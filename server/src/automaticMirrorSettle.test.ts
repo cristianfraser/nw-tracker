@@ -50,7 +50,7 @@ const inRollback = (fn: (a: Accounts) => void) => () => {
 const mv = (day: string, amount: number, description: string, document_no = ""): ParsedCheckingMovement => ({
   occurred_on: day,
   amount_clp: amount,
-  branch: "Agustinas",
+  branch: "Matriz",
   description,
   document_no,
 });

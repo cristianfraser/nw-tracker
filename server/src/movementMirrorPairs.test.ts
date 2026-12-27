@@ -386,17 +386,17 @@ describe("listMirrorPairCandidates", () => {
 
     it("a manual link stays high beside a same-day competitor", () => {
       cleanupEvidence();
-      const one = cartola(ids.checking, "2026-06-15", -3_737_371, 0);
-      const two = cartola(ids.checking, "2026-06-15", -3_737_371, 1);
-      insLeg(ids.checking, -3_737_371, "2026-06-15", null, one.note);
-      insLeg(ids.checking, -3_737_371, "2026-06-15", null, two.note);
-      const dep = insLeg(ids.fund, 3_737_371, "2026-06-15");
+      const one = cartola(ids.checking, "2026-06-15", -3_700_000, 0);
+      const two = cartola(ids.checking, "2026-06-15", -3_700_000, 1);
+      insLeg(ids.checking, -3_700_000, "2026-06-15", null, one.note);
+      insLeg(ids.checking, -3_700_000, "2026-06-15", null, two.note);
+      const dep = insLeg(ids.fund, 3_700_000, "2026-06-15");
       try {
         insertDepositLink({
           account_id: ids.fund,
           purchase_key: one.key,
           deposit_movement_id: dep,
-          payment_clp: 3737371,
+          payment_clp: 3700000,
           amortization_clp: 0,
           link_source: "manual",
         });

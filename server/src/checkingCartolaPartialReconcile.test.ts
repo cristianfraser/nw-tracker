@@ -98,15 +98,15 @@ describe("checkingCartolaPartialReconcile", () => {
     // diverging mojibake for accents
     expect(
       partialDescriptionsMatch(
-        "0284239814 TRANSF A MAURICIÃ,N OYARZUN",
-        "0284239814 Transf a MauriciÃ¡n Oyarzun"
+        "0000011111 TRANSF A SEBASTIÃ,N ROJAS",
+        "0000011111 Transf a SebastiÃ¡n Rojas"
       )
     ).toBe(true);
     // different counterparties must NOT match
     expect(
       partialDescriptionsMatch(
-        "0118331354 TRANSF A HUGO SALINAS",
-        "0118331354 Transf a HUGO ESTEBAN OLAVE"
+        "0000022222 TRANSF A ANA ROJAS",
+        "0000022222 Transf a ANA MARIA SOTO"
       )
     ).toBe(false);
     // degenerate short prefixes must NOT match
@@ -181,7 +181,7 @@ describe("checkingCartolaPartialReconcile", () => {
         {
           occurred_on: occurredOn,
           amount_clp: amountClp,
-          branch: "Agustinas",
+          branch: "Matriz",
           description,
           document_no: "",
         },
@@ -263,7 +263,7 @@ describe("checkingCartolaPartialReconcile", () => {
         period_to: "1801-09-30",
         saldo_inicial_clp: 0,
         saldo_final_clp: amountClp,
-        movements: [{ occurred_on: occurredOn, amount_clp: amountClp, branch: "Agustinas", description, document_no: "" }],
+        movements: [{ occurred_on: occurredOn, amount_clp: amountClp, branch: "Matriz", description, document_no: "" }],
         skipped: [],
         notes: [],
       }));
@@ -294,7 +294,7 @@ describe("checkingCartolaPartialReconcile", () => {
     const occurredOn = "2099-08-27";
     const amountClp = -20_022;
     const description = "COM.MANTENCION PLAN";
-    const officialNote = movementNote(periodMonth, "Agustinas", description, "", {
+    const officialNote = movementNote(periodMonth, "Matriz", description, "", {
       occurredOn,
       amountMinor: amountClp,
       cartolaIndex: 0,
@@ -357,7 +357,7 @@ describe("checkingCartolaPartialReconcile", () => {
     uniqueCategoryInsert.run(accountId, checkingMovementPurchaseKey(partialId), bills.id);
     const stableKey = `checking-cartola:${accountId}:${periodMonth}:${listed.occurred_on}:${listed.amount_clp}:0`;
     try {
-      const r = importCheckingCartola(accountId, cartolaOf(periodMonth, [{ ...listed, branch: "Agustinas" }]));
+      const r = importCheckingCartola(accountId, cartolaOf(periodMonth, [{ ...listed, branch: "Matriz" }]));
       expect(r.partialsRestated).toBe(1);
       const migrated = db
         .prepare(
@@ -396,7 +396,7 @@ describe("checkingCartolaPartialReconcile", () => {
     );
     insertBillLink(entryId, checkingMovementPurchaseKey(partialId), "manual");
     try {
-      const r = importCheckingCartola(accountId, cartolaOf(periodMonth, [{ ...listed, branch: "Agustinas" }]));
+      const r = importCheckingCartola(accountId, cartolaOf(periodMonth, [{ ...listed, branch: "Matriz" }]));
       expect(r.partialsRestated).toBe(1);
       expect(billLinkPurchaseKey(entryId)).toBe(`checking-cartola:${accountId}:${periodMonth}:${listed.occurred_on}:${listed.amount_clp}:0`);
     } finally {

@@ -55,7 +55,7 @@ describe("checkingCartolaImport", () => {
       movements: Array.from({ length: count }, (_, i) => ({
         occurred_on: "2099-05-10",
         amount_clp: 100 + i,
-        branch: "Agustinas",
+        branch: "Matriz",
         description: `Test ${i}`,
         document_no: "",
       })),

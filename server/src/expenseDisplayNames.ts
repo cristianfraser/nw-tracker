@@ -8,13 +8,13 @@
  *   - a checking transfer whose mail names its counterparty: «Transf. a <label>» / «Transf. de <label>»
  *     (the bank's own wording is cut — «Transf a INMOBILIARIA Y CONSTR» — or names nobody)
  *   - else the bank's clutter dropped (BCI's « (T)», the PDF's glued «COMPRAS P.A.T.» column,
- *     «, SANTIAGO», an account number or the old «Agustinas » branch at the start), the payment
+ *     «, SANTIAGO», an account number or the old branch name at the start), the payment
  *     processor's prefix taken off («MERPAGO*», «PAYU *», «HAULMER*»… → `merchant_processor`),
  *     then the vendor catalog (`vendorCatalog.ts`); a card merchant the listing cut reads as the
  *     longer merchant it starts on the same account, when they all read the same
  *   - a name the catalog does not know, with a shop's or processor's own receipt: the receipt's payee
  *   - a card name the catalog does not know, on the charge of a grocery receipt: the catalog's name
- *     for the receipt's branch («SUPERMERCADO PLAZA OLMO LTDA.» → «Lider Express (Olmo)»)
+ *     for the receipt's branch («SUPERMERCADO PLAZA ALERCE LTDA.» → «Lider Express (Alerce)»)
  *   - a payslip line: its label spelled, its employer without the legal suffix
  *
  * Link label (`link_label`):
@@ -99,7 +99,7 @@ export function appStoreLabel(name: string, catalog: VendorCatalog): string {
   return [...new Set(apps)].join(" + ");
 }
 
-/** Brands receipts print with a branch («Fogata Burger - Aurora», «El Fogon Bar (Olmo)»). */
+/** Brands receipts print with a branch («Fogata Burger - Aurora», «El Fogon Bar (Alerce)»). */
 export function brandsFromPayees(payees: Iterable<string>): string[] {
   const brands = new Set<string>();
   for (const p of payees) {

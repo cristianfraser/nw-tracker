@@ -277,7 +277,7 @@ class MailedCartolaByTextTest(unittest.TestCase):
     def test_cartola_without_printed_header_fails_loudly(self) -> None:
         text = (
             "CUENTA CORRIENTE ML\n0-000-00-01234-5\nDETALLE DE MOVIMIENTOS\n"
-            "01/09 Agustinas Traspaso 12.345 987.654\n"
+            "01/09 Matriz Traspaso 12.345 987.654\n"
         )
         _root, inbox, moved, errors, _mcc, cc_errors, _m = self._run({"LCA_CTA_CTE_CRONO-5_6.pdf": text})
         self.assertEqual(moved, 0)

@@ -163,7 +163,7 @@ describe("facturado paid with purchases on another card", () => {
     facturado("2036-03", 1_200_000);
     line("p1m", "02/04/2036", "EXPRESS PLAZA O", 1_000_000);
     line("p200", "02/04/2036", "EXPRESS PLAZA O", 200_000);
-    ids.single = line("p1200", "05/04/2036", "RECAUDACION EX PLAZA OLMO", 1_200_000);
+    ids.single = line("p1200", "05/04/2036", "RECAUDACION EX PLAZA ALERCE", 1_200_000);
 
     // 2036-04: two one-shot charges.
     facturado("2036-04", 1_100_000);
@@ -202,7 +202,7 @@ describe("facturado paid with purchases on another card", () => {
 
     // 2036-11: a payment the user already gave a category.
     facturado("2036-11", 777_777);
-    ids.mine = line("mine", "03/12/2036", "RECAUDACION EX PLAZA OLMO", 777_777);
+    ids.mine = line("mine", "03/12/2036", "RECAUDACION EX PLAZA ALERCE", 777_777);
     putFlowCategory(financing, resolveCcExpensePurchaseKey(ids.mine), null, "replace", "person");
 
     // 2036-12: a charge converted to cuotas: the purchase is its plan, never the plan and its line.
@@ -319,7 +319,7 @@ describe("facturado paid with purchases on another card", () => {
     const before = listCcFacturadoFinancingLinks().find((r) => r.financed_account_id === financed && r.financed_billing_month === "2036-02")!;
     db.prepare(`DELETE FROM cc_statement_lines WHERE id = ?`).run(ids.oneShot);
     // The bank lists it again under another name (a pending listing that settled).
-    const settled = line("pay-settled", "03/03/2036", "RECAUDACION EX PLAZA OLMO", 1_234_567);
+    const settled = line("pay-settled", "03/03/2036", "RECAUDACION EX PLAZA ALERCE", 1_234_567);
     const p = planFacturadoFinancingLinks();
     expect(p.stale_record_ids).toContain(before.id);
     expect(lineIds(p.matches.find(forMonth("2036-02")))).toEqual([`line:${settled}`]);

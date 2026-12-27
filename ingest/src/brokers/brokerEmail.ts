@@ -441,7 +441,7 @@ function fintualSharesSaleFromSnippet(m: RegExpExecArray, snippet: string): Part
 /**
  * Racional's snippet: "Acciones compradas 25 Precio promedio US$50 Monto comprado
  * US$1250". The Margin-era template renders BOTH table column headers before each value
- * ("Acciones compradas Acciones vendidas 12.40518672 … Monto comprado Monto vendido US$6202.59")
+ * ("Acciones compradas Acciones vendidas 12.5 … Monto comprado Monto vendido US$6250")
  * — the subject («Invertiste en …» / «Vendiste …») is what says whether the single value is the
  * buy or the sale column. The sale mail uses the same template (first seen 2026-11-23).
  */

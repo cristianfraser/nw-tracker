@@ -55,10 +55,10 @@ describe("compareActivePurchases", () => {
     // after the two that started in October, whatever its name.
     const express = plan("EXPRESS PLAZA O", 3, "2026-11");
     const arcal = plan("MUNICIPALIDAD DE ARCAL", 3, "2026-10");
-    const olmo = plan("RECAUDACION EX PLAZA OLMO", 3, "2026-10");
-    expect(sortActivePurchases([express, arcal, olmo]).map((p) => p.label)).toEqual([
+    const alerce = plan("RECAUDACION EX PLAZA ALERCE", 3, "2026-10");
+    expect(sortActivePurchases([express, arcal, alerce]).map((p) => p.label)).toEqual([
       "MUNICIPALIDAD DE ARCAL",
-      "RECAUDACION EX PLAZA OLMO",
+      "RECAUDACION EX PLAZA ALERCE",
       "EXPRESS PLAZA O",
     ]);
   });

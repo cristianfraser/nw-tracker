@@ -51,7 +51,7 @@ function createAccount(name: string): number {
   );
 }
 
-const mv = (day: string, amount: number, what: string, branch = "Agustinas"): ParsedCheckingMovement => ({
+const mv = (day: string, amount: number, what: string, branch = "Matriz"): ParsedCheckingMovement => ({
   occurred_on: day,
   amount_clp: amount,
   branch,
@@ -193,7 +193,7 @@ describe("the cartola ledger guard", () => {
     run(account, [JAN()]);
     febDailyRows(account);
     importCheckingPartialMovements(account, [{ occurred_on: "1807-03-03", amount_clp: -2_000, description: `${TAG} Compra E`, document_no: "" }], READ_AFTER_ROWS);
-    const prefixedMarch = cartola("1807-03", "1807-03 cartola.pdf", 122_000, [mv("1807-03-03", -2_000, "Agustinas Compra E")]);
+    const prefixedMarch = cartola("1807-03", "1807-03 cartola.pdf", 122_000, [mv("1807-03-03", -2_000, "Matriz Compra E")]);
     const logs = run(account, [FEB(), prefixedMarch]);
     expect(logs.map((f) => [f.period_month, f.status])).toEqual([
       ["1807-02", "imported"],
@@ -223,7 +223,7 @@ describe("the cartola ledger guard", () => {
           opening_balance: opening,
           closing_balance: closing,
           month_closing_balances: null,
-          movements: moves.map((m) => ({ date: m.occurred_on, branch: m.branch, description: `Agustinas ${m.description}`, document_no: "", amount: m.amount_clp })),
+          movements: moves.map((m) => ({ date: m.occurred_on, branch: m.branch, description: `Matriz ${m.description}`, document_no: "", amount: m.amount_clp })),
           skipped_rows: [],
           notes: [],
         },

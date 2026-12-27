@@ -19,7 +19,7 @@ function insertCheckingCartolaCredit(
   description: string,
   opts: { cartolaMonth: string; branch?: string; doc?: string; idx: number }
 ): number {
-  const branch = opts.branch ?? "Agustinas";
+  const branch = opts.branch ?? "Matriz";
   const docPart = opts.doc ? `|doc:${opts.doc}` : "";
   const note =
     `import:cartola|${opts.cartolaMonth}|${branch}|${description}` +
@@ -41,7 +41,7 @@ function insertCheckingCartolaWithdrawal(
   description: string,
   opts: { cartolaMonth: string; branch?: string; doc?: string; idx: number }
 ): number {
-  const branch = opts.branch ?? "Agustinas";
+  const branch = opts.branch ?? "Matriz";
   const docPart = opts.doc ? `|doc:${opts.doc}` : "";
   const note =
     `import:cartola|${opts.cartolaMonth}|${branch}|${description}` +

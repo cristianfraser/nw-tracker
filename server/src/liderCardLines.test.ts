@@ -39,7 +39,7 @@ describe("liderCardLines", () => {
   function line(partial: Partial<CcListingLine>): CcListingLine {
     return {
       transaction_date: "2026-07-29",
-      merchant: "EXPRESS OLMO, SANTIAGO",
+      merchant: "EXPRESS ALERCE, SANTIAGO",
       currency: "clp",
       amount: 21360,
       raw_line: "vitest",
@@ -51,10 +51,10 @@ describe("liderCardLines", () => {
     const id = masterId();
     if (id == null) return;
     // The manual paste recorded this purchase under a different merchant rendering.
-    seedLine(id, "29/7/2026", "SUPERMERCADO PLAZA OLMO LTDA.", 21360);
+    seedLine(id, "29/7/2026", "SUPERMERCADO PLAZA ALERCE LTDA.", 21360);
 
     expect(findLedgerLineSameDayAndAmount(id, "2026-07-29", 21360, "clp")?.merchant).toBe(
-      "SUPERMERCADO PLAZA OLMO LTDA."
+      "SUPERMERCADO PLAZA ALERCE LTDA."
     );
     expect(findLedgerLineSameDayAndAmount(id, "2026-07-28", 21360, "clp")).toBeNull();
     expect(findLedgerLineSameDayAndAmount(id, "2026-07-29", 20471, "clp")).toBeNull();
@@ -63,7 +63,7 @@ describe("liderCardLines", () => {
   it("withholds a feed line the ledger already covers under another merchant", () => {
     const id = masterId();
     if (id == null) return;
-    seedLine(id, "29/7/2026", "SUPERMERCADO PLAZA OLMO LTDA.", 21360);
+    seedLine(id, "29/7/2026", "SUPERMERCADO PLAZA ALERCE LTDA.", 21360);
 
     const { importable, sameDayAmount } = classifyLiderLines(id, [
       line({}),
@@ -71,14 +71,14 @@ describe("liderCardLines", () => {
     ]);
     expect(importable.map((l) => l.merchant)).toEqual(["EXPRESS FICTICIA 2., SANTIAGO"]);
     expect(sameDayAmount).toHaveLength(1);
-    expect(sameDayAmount[0]!.same_day_amount_match?.merchant).toBe("SUPERMERCADO PLAZA OLMO LTDA.");
+    expect(sameDayAmount[0]!.same_day_amount_match?.merchant).toBe("SUPERMERCADO PLAZA ALERCE LTDA.");
   });
 
   it("leaves a fuzzy-matching merchant to the shared dedupe so the skip is logged", () => {
     const id = masterId();
     if (id == null) return;
     // The PDF convention adds " (T)"; the BCI normalizer already matches these two.
-    seedLine(id, "29/7/2026", "EXPRESS OLMO, SANTIAGO (T)", 21360);
+    seedLine(id, "29/7/2026", "EXPRESS ALERCE, SANTIAGO (T)", 21360);
 
     const { importable, sameDayAmount } = classifyLiderLines(id, [line({})]);
     expect(sameDayAmount).toHaveLength(0);

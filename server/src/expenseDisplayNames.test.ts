@@ -192,7 +192,7 @@ describe("text rules", () => {
 
 describe("merchant cleanup", () => {
   it("drops the bank's clutter and the processor prefix", () => {
-    expect(cleanBankMerchant("EXPRESS OLMO, SANTIAGO (T)")).toBe("EXPRESS OLMO");
+    expect(cleanBankMerchant("EXPRESS ALERCE, SANTIAGO (T)")).toBe("EXPRESS ALERCE");
     expect(cleanBankMerchant("ENEL                            COMPRAS P.A.T.")).toBe("ENEL");
     expect(cleanBankMerchant("0012345678 Transf. Ana P")).toBe("Transf. Ana P");
     expect(cleanBankMerchant("Agustinas Giro en Cajero Automático")).toBe("Giro en Cajero Automático");
@@ -223,7 +223,7 @@ describe("merchant cleanup", () => {
 });
 
 describe("link labels", () => {
-  const brands = brandsFromPayees(["Fogata Burger - Aurora", "El Fogon Bar (Olmo)", "Tres Tios - Burgers, Papas & Shakes"]);
+  const brands = brandsFromPayees(["Fogata Burger - Aurora", "El Fogon Bar (Alerce)", "Tres Tios - Burgers, Papas & Shakes"]);
 
   it("receipts: the payee, a branch in parentheses, never the processor", () => {
     expect(receiptLabel(receipt("uber_eats", "Fogata Burger - Aurora"), catalog, brands)?.text).toBe("Fogata Burger (Aurora)");

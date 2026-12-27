@@ -27,7 +27,7 @@ import { getCcExpenseCategoryBySlug } from "./ccExpenseCategories.js";
 const MONTH = "1805-04";
 const TAG = "VITEST KEEPROWS";
 
-const mv = (date: string, amount: number, what: string) => ({ date, branch: "Agustinas", description: `${TAG} ${what}`, document_no: "", amount });
+const mv = (date: string, amount: number, what: string) => ({ date, branch: "Matriz", description: `${TAG} ${what}`, document_no: "", amount });
 
 /** A cartola of the month whose printed balances agree with the ledger as it stands (`agreeingCartolaBalances`). */
 function statement(movements: ReturnType<typeof mv>[], month = MONTH): BankAccountStatement {
@@ -256,14 +256,14 @@ describe("a checking cartola over the daily rows, through the cartola apply", ()
   }));
 
   it("a replaced month restates rows an older reader stored with the branch, spaces or document number elsewhere", inRollback(() => {
-    const row = (date: string, amount: number, description: string, document_no = "") => ({ date, branch: "Agustinas", description, document_no, amount });
+    const row = (date: string, amount: number, description: string, document_no = "") => ({ date, branch: "Matriz", description, document_no, amount });
     // As the old PDF reader stored them: the SUCURSAL cell at the description's start, a run of
     // spaces, a document number glued to the description.
     applyBankAccountStatements(
       payload(
         statement([
-          row("1805-04-25", 4_000, `Agustinas ${TAG} 0111111111 Transf. Uno`, "1234567"),
-          row("1805-04-25", 4_000, `Agustinas ${TAG} 0222222222 Transf.  Dos`, "1234567"),
+          row("1805-04-25", 4_000, `Matriz ${TAG} 0111111111 Transf. Uno`, "1234567"),
+          row("1805-04-25", 4_000, `Matriz ${TAG} 0222222222 Transf.  Dos`, "1234567"),
           row("1805-04-26", -7_000, `${TAG} Traspaso a Cuentaejemplo7654321`),
           row("1805-04-26", -7_000, `${TAG} Traspaso a Cuentaotro`),
         ])

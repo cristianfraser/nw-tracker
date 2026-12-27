@@ -61,7 +61,7 @@ describe("withSpecificCategoryRules", () => {
     setExpenseCategoryRule("Transf. Internet a otro Bancos", recipient, fun.id);
     try {
       const out = withSpecificCategoryRules([
-        { ...base, category_slug: "unclassified", merchant: "Agustinas Transf. Internet a otro Bancos", merchant_key: "TRANSF. INTERNET A OTRO BANCOS", category_from_bank_name: true as const, category_link: recipient },
+        { ...base, category_slug: "unclassified", merchant: "Matriz Transf. Internet a otro Bancos", merchant_key: "TRANSF. INTERNET A OTRO BANCOS", category_from_bank_name: true as const, category_link: recipient },
         { ...base, category_slug: "unclassified", merchant: "Transf a ANA PRUEBA", merchant_key: "TRANSF A ANA PRUEBA", category_from_bank_name: true as const, category_link: recipient },
       ]);
       expect(out.map((l) => l.category_slug)).toEqual(["fun", "fun"]);
