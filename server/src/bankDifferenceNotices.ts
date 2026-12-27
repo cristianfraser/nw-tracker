@@ -114,7 +114,7 @@ function hasLasted(rows: readonly NoticeRow[]): boolean {
 
 /**
  * The notification of a difference: the condition's own row turns unread the first time, so the
- * condition is not listed twice over; a later one is a new row.
+ * condition does not count as raised twice; a later one raises it again.
  */
 function notifyDifference(key: string, neverTold: boolean, body: string): void {
   const open = latestCondition(key);

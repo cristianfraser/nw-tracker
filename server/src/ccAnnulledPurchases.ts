@@ -142,7 +142,7 @@ export function annulOpenBucketLines(
     // before the snapshot, so the flow it creates is the one the annulment records.
     const override = selLineOverride.get(lineId) as { category_id: number } | undefined;
     if (override) {
-      putFlowCategory(accountId, purchaseKey, override.category_id, "keep");
+      putFlowCategory(accountId, purchaseKey, override.category_id, "keep", "person");
       line = selLine.get(lineId) as BucketLineSnapshot;
     }
     const merchant = String(line.merchant ?? "").trim();

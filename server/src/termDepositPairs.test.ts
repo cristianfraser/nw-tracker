@@ -9,6 +9,9 @@ import type { ParsedCheckingMovement } from "./checkingCartolaParse.js";
 import { db } from "./db.js";
 import "./checkingRestatementCarry.js";
 import "./expenseAssignmentWrites.js";
+import { movementFlowId } from "./flows/flowIdentity.js";
+import { putFlowCategory, type CategorySetBy } from "./flows/flowCategories.js";
+import { checkingGastosMovementPurchaseKey } from "./flowsCheckingGastos.js";
 import { buildFlowsExpenseLines } from "./flowsExpenses.js";
 import { rolledBack } from "./ingestReceiver.js";
 import { checkOwnTransfers } from "./ledgerIntegrity.js";
@@ -341,6 +344,37 @@ describe("a person's answer", () => {
     expect(db.prepare(`SELECT occurred_on FROM movements WHERE id = ?`).pluck().get(legs.restored_in_id)).toBe("2024-03-09");
     rejectMirrorPairs([{ out_movement_id: legs.restored_out_id, in_movement_id: legs.restored_in_id }]);
     expect(settleTermDeposits(TODAY).rows_changed).toBe(0);
+  }));
+});
+
+describe("a category filed on a deposit's charge", () => {
+  const chargeId = (w: World) => db.prepare(`SELECT id FROM movements WHERE account_id = ? AND amount_minor < 0`).pluck().get(w.corriente) as number;
+  const filed = (movementId: number) =>
+    db.prepare(`SELECT c.slug, f.set_by FROM flow_categories f JOIN cc_expense_categories c ON c.id = f.category_id WHERE f.flow_id = ?`).all(movementFlowId(movementId));
+  const file = (w: World, setBy: CategorySetBy) =>
+    putFlowCategory(w.corriente, checkingGastosMovementPurchaseKey(chargeId(w), "gastos"), db.prepare(`SELECT id FROM cc_expense_categories WHERE slug = 'deposits'`).pluck().get() as number, "replace", setBy);
+
+  it("keeps the pair from being made only when a person filed it, and stays theirs through a pair by hand and its undo",
+    world((w) => {
+      const setBy = "person";
+      cartola(w.corriente, "2024-03", [charge()]);
+      file(w, setBy);
+      receipt();
+      settleAutomaticMirrorPairs();
+      expect(ledger(w)).toMatchObject([{ rule: null, part: "principal" }]);
+      const [pair] = offered(w);
+      const [made] = convertMirrorPairs([{ out_movement_id: pair!.out.movement_id, in_movement_id: pair!.in.movement_id }]).converted;
+      expect(filed(made!.transfer_movement_id)).toEqual([{ slug: "deposits", set_by: setBy }]);
+      expect(filed(undoMirrorConversion(made!.transfer_movement_id).restored_out_id)).toEqual([{ slug: "deposits", set_by: setBy }]);
+    })
+  );
+
+  it("the app's own reading of the expenses keeps no pair from being made", world((w) => {
+    cartola(w.corriente, "2024-03", [charge()]);
+    file(w, "automatic");
+    receipt();
+    settleAutomaticMirrorPairs();
+    expect(ledger(w)).toMatchObject([{ rule: "term_deposit", part: "principal" }]);
   }));
 });
 

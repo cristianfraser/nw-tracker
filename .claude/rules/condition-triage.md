@@ -24,7 +24,8 @@ paths:
   The first two are always off on the demo.
 - The server does not investigate: a worker claims the `condition.triage` job. Its routes are under the ingest access
   rules.
-- An episode is a key's oldest open notification. Findings and attempts belong to it.
+- An episode is a key's one open notification. Findings and attempts belong to it, and one is stale when the
+  condition was raised again after its snapshot (`raised_count`, `created_at`), never by comparing ids.
 - **Every condition family has a tier in `TRIAGE_FAMILY_SPECS`** (contracts), matched by longest prefix: `synthetic`
   (rules, then a reproduction and the model), `rules` (coded rules, nothing sent) or `none` (never picked, with its
   reason). A family's module is `families/<family>.ts`, mapped in `families/index.ts`.

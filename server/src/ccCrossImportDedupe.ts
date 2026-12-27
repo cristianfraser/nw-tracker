@@ -36,9 +36,10 @@ export const selLineCategory = db.prepare<[number]>(
 );
 
 export const upsertUniqueCat = {
+  /** The category is one a person gave the line. */
   run: (account: number, key: string | null, category: number | null) => {
     if (key == null) throw new Error(`account ${account}: a plan with no expense key`);
-    return putFlowCategory(account, key, category, "keep");
+    return putFlowCategory(account, key, category, "keep", "person");
   },
 };
 

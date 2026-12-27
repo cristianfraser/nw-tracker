@@ -103,7 +103,7 @@ describe("cartola plan applied", () => {
 
   function categorize(movementId: number): number {
     const cat = (db.prepare(`SELECT id FROM cc_expense_categories ORDER BY id LIMIT 1`).get() as { id: number }).id;
-    putFlowCategory(checking, buildExpenseKey({ kind: "checking_mv", movementId, portion: "gastos" }), cat, "replace");
+    putFlowCategory(checking, buildExpenseKey({ kind: "checking_mv", movementId, portion: "gastos" }), cat, "replace", "person");
     return cat;
   }
 

@@ -57,14 +57,14 @@ describe("bank row facts", () => {
     const row = (db.prepare(`SELECT id FROM movements WHERE account_id = ?`).get(checking) as { id: number }).id;
     const key = checkingGastosMovementPurchaseKey(row);
     expect(key).toBe(`checking-cartola:${checking}:${PERIOD}:1803-07-10:-120000:0`);
-    putFlowCategory(checking, key, category(), "replace");
+    putFlowCategory(checking, key, category(), "replace", "person");
     // A receipt says the payment was made the day before the bank posted it.
     redateMovementKeepingBankDay({ movementId: row, accountId: checking, occurredOn: "1803-07-09", bankPostedOn: "1803-07-10" });
     expect(cartolaRowPurchaseKey(row, checking)).toBe(key);
     expect(resolveExpenseKey(db, key)!.rows).toEqual([{ table: "movements", id: row }]);
     expect(getFlowCategory(checking, key)?.category_id).toBe(category());
     const other = (db.prepare(`SELECT id FROM cc_expense_categories ORDER BY id DESC LIMIT 1`).get() as { id: number }).id;
-    putFlowCategory(checking, key, other, "replace");
+    putFlowCategory(checking, key, other, "replace", "person");
     expect(getFlowCategory(checking, key)?.category_id).toBe(other);
   });
 

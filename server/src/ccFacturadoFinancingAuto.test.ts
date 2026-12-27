@@ -203,7 +203,7 @@ describe("facturado paid with purchases on another card", () => {
     // 2036-11: a payment the user already gave a category.
     facturado("2036-11", 777_777);
     ids.mine = line("mine", "03/12/2036", "RECAUDACION EX PLAZA OLMO", 777_777);
-    putFlowCategory(financing, resolveCcExpensePurchaseKey(ids.mine), null, "replace");
+    putFlowCategory(financing, resolveCcExpensePurchaseKey(ids.mine), null, "replace", "person");
 
     // 2036-12: a charge converted to cuotas: the purchase is its plan, never the plan and its line.
     facturado("2036-12", 654_321);
@@ -302,10 +302,10 @@ describe("facturado paid with purchases on another card", () => {
 
     const transfer = getCcExpenseCategoryBySlug("checking_internal_transfer")!;
     for (const id of [ids.oneShot, ids.pairA, ids.pairB, ids.mixLine, ids.twin1, ids.twin2]) {
-      expect(getFlowCategory(financing, resolveCcExpensePurchaseKey(id!))).toEqual({ category_id: transfer.id });
+      expect(getFlowCategory(financing, resolveCcExpensePurchaseKey(id!))).toMatchObject({ category_id: transfer.id });
     }
     expect(getFlowCategory(financing, resolveCcExpensePurchaseKey(ids.twin3!))).toBeUndefined();
-    expect(getFlowCategory(financing, resolveCcExpensePurchaseKey(ids.mine!))).toEqual({ category_id: null });
+    expect(getFlowCategory(financing, resolveCcExpensePurchaseKey(ids.mine!))).toMatchObject({ category_id: null });
 
     // Again: every recorded facturado is skipped, every PAGO is on file.
     const again = applyFacturadoFinancingLinks(plantFinancingPayment)!;

@@ -54,8 +54,9 @@ import { newStockBucketSlug } from "./brokerInstruments.js";
 import { notificationChileYmd } from "./brokerNotifications.js";
 import { matchConversionsOnFile, matchDepositsOnFile, matchPartsOnFile, onFileAmbiguousReason, type OnFileVerdict } from "./brokerMoneyOnFile.js";
 import { resettleOpenBankHistoryGaps } from "./bankHistoryGaps.js";
+import { planUntilNothingReleased } from "./brokerLineRelease.js";
 import { recordDepositMailClaim } from "./brokerMailTransfers.js";
-import { depositLinesAmbiguousReason, matchDepositCheckingLines, promoteCheckingLineToDeposit, type DepositMailQuery } from "./brokerDepositCheckingLines.js";
+import { claimedMovementId, depositLinesAmbiguousReason, matchDepositCheckingLines, promoteCheckingLineToDeposit, releaseContestedDeposits, type DepositMailQuery } from "./brokerDepositCheckingLines.js";
 
 /** Same sanity band as the CC divisas mirror tier: an implied CLP/USD far outside is a parse bug. */
 const FX_SANITY_MIN_CLP_PER_USD = 300;
@@ -406,12 +407,32 @@ function depositQuery(row: RacionalEmailPlannedMovement): DepositMailQuery | nul
 export function planRacionalEmailMovements(
   events: readonly BrokerNotification[]
 ): RacionalEmailPlannedMovement[] {
+  return planRacionalMails(events).planned;
+}
+
+/** {@link planRacionalEmailMovements} for a send about to be written: the matches its mails would not make together are taken back first. */
+export function settleAndPlanRacionalMails(events: readonly BrokerNotification[]): RacionalEmailPlannedMovement[] {
+  const messageIds = new Set(events.map((e) => e.message_id));
+  return planUntilNothingReleased(
+    () => planRacionalMails(events),
+    (plan) => releaseContestedDeposits("racional", plan.open_deposits, messageIds)
+  ).planned;
+}
+
+function planRacionalMails(events: readonly BrokerNotification[]): { planned: RacionalEmailPlannedMovement[]; open_deposits: DepositMailQuery[] } {
   const rows: RacionalEmailPlannedMovement[] = [];
   const candidates: LedgerCandidate[][] = [];
   const sorted = [...events].sort((a, b) => a.occurred_at.localeCompare(b.occurred_at));
   for (const e of sorted) {
     if (e.kind === "deposit") {
       const { row, candidates: onFile } = planDeposit(e);
+      // A deposit matched to its line is that transfer, wherever the bank dated it: a nearer mail may not take it.
+      const claimed = claimedMovementId(e.message_id);
+      if (claimed != null) {
+        rows.push({ ...row, duplicate_of: claimed, requires_manual: null });
+        candidates.push([]);
+        continue;
+      }
       rows.push(row);
       candidates.push(onFile);
       continue;
@@ -426,7 +447,7 @@ export function planRacionalEmailMovements(
     rows.push(row);
     candidates.push(sameDayCandidates(row));
   }
-  const claimed = claimLedgerRows(candidates);
+  const claimed = claimLedgerRows(candidates, stoodFor(rows));
   const settled = markOnFileByAnyRoute(
     rows.map((row, i) => {
       const id = claimed[i];
@@ -434,14 +455,16 @@ export function planRacionalEmailMovements(
     })
   );
   // A deposit no transfer stands for, held to the plain lines checking lists.
-  const lines = matchDepositCheckingLines(settled.map(depositQuery));
-  return settled.map((row, i) => {
+  const queries = settled.map(depositQuery);
+  const lines = matchDepositCheckingLines(queries);
+  const planned = settled.map((row, i) => {
     const verdict = lines[i];
     if (verdict == null) return row;
     if ("duplicate_of" in verdict) return { ...row, duplicate_of: verdict.duplicate_of };
     if ("ambiguous" in verdict) return { ...row, code: "checking_line_ambiguous" as const, requires_manual: depositLinesAmbiguousReason(verdict.ambiguous) };
     return { ...row, occurred_on: verdict.occurred_on, checking_line_mail_day: row.occurred_on, promote_movement_id: verdict.promote_movement_id };
   });
+  return { planned, open_deposits: queries.flatMap((q) => q ?? []) };
 }
 
 export type RacionalEmailApplyResult = {

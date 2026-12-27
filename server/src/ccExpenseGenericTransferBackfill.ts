@@ -23,7 +23,7 @@ export function backfillGenericTransferUniquePurchases(): {
 } {
   const insertIgnore = {
     run: (account: number, key: string, category: number | null) => ({
-      changes: putFlowCategory(account, key, category, "keep") ? 1 : 0,
+      changes: putFlowCategory(account, key, category, "keep", "automatic") ? 1 : 0,
     }),
   };
   const lineCategory = db.prepare(

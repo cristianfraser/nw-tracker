@@ -419,6 +419,7 @@ export function restateMovementUnits(
       .prepare(`UPDATE movements SET amount_minor = ?, units_delta = ?, flow_kind = ?, note = ? WHERE id = ?`)
       .run(toMinorIn(row.amount, current.currency), row.unitsDelta, row.flowKind, row.note, movementId);
   });
+  settleFlowKind(movementId, dbHandle);
 }
 
 /** States what a row on file is; its amount keeps its sign. The flow's kind follows, as the insert trigger would have set it. */
@@ -429,6 +430,11 @@ export function restateMovementKind(movementId: number, flowKind: string, dbHand
     () => dbHandle.prepare(`UPDATE movements SET flow_kind = ? WHERE id = ?`).run(flowKind, movementId).changes
   );
   if (changes !== 1) throw new Error(`movement ${movementId}: no row to restate`);
+  settleFlowKind(movementId, dbHandle);
+}
+
+/** The row's flow takes the kind the insert trigger would give the row as it is now. */
+function settleFlowKind(movementId: number, dbHandle: Database): void {
   dbHandle
     .prepare(`UPDATE flows SET kind = (SELECT ${movementKindSql("m")} FROM movements m WHERE m.id = @id) WHERE id = (SELECT flow_id FROM movements WHERE id = @id)`)
     .run({ id: movementId });
@@ -446,6 +452,7 @@ export function restateBankRowDocument(movementId: number, row: { note: string; 
     () => dbHandle.prepare(`UPDATE movements SET note = ?, flow_kind = ? WHERE id = ?`).run(row.note, row.flowKind, movementId).changes
   );
   if (changes !== 1) throw new Error(`movement ${movementId}: no row to restate`);
+  settleFlowKind(movementId, dbHandle);
 }
 
 /**
@@ -483,7 +490,33 @@ export function promoteSingleLegToTransfer(
        WHERE id = ? AND from_account_id IS NULL AND to_account_id IS NULL`
     )
     .run(row.fromAccountId, row.toAccountId, row.amount === undefined ? null : toMinorIn(row.amount, currency), row.note, row.unitsDelta, row.counterUnitsDelta ?? null, row.occurredOn, row.flowKind !== undefined ? 1 : 0, row.flowKind ?? null, movementId).changes);
+  if (changes === 1) settleFlowKind(movementId, dbHandle);
   return changes === 1;
+}
+
+/**
+ * Turns a peso transfer back into the row of one of its two accounts, in place (the other end is on file apart, or
+ * nothing on file says it): the row keeps its id and its size, signed by the side the account was on, and
+ * takes the units and the day given; its note and kind stay. Throws when it is no transfer of the account.
+ */
+export function demoteTransferToSingleLeg(
+  movementId: number,
+  row: { accountId: number; unitsDelta: number | null; occurredOn: string },
+  dbHandle: Database = db
+): void {
+  const before = touchedBy([movementId], dbHandle, row.occurredOn);
+  const changes = withSplitRowsSettled(before, dbHandle, () =>
+    dbHandle
+      .prepare(
+        `UPDATE movements
+         SET account_id = @account, amount_minor = CASE WHEN to_account_id = @account THEN amount_minor ELSE -amount_minor END,
+             from_account_id = NULL, to_account_id = NULL, units_delta = @units, occurred_on = @day
+         WHERE id = @id AND currency = @home AND counter_currency IS NULL AND @account IN (from_account_id, to_account_id)`
+      )
+      .run({ id: movementId, account: row.accountId, units: row.unitsDelta, day: row.occurredOn, home: HOME_CURRENCY }).changes
+  );
+  if (changes !== 1) throw new Error(`movement ${movementId} is no peso transfer of account ${row.accountId} — not turned back into its row`);
+  settleFlowKind(movementId, dbHandle);
 }
 
 /** Moves a movement to another day. A bank row keeps the bank's day: `redateMovementKeepingBankDay`. */

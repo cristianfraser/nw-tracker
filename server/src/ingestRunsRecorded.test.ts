@@ -99,12 +99,13 @@ describe("recorded ingest runs", () => {
     recordIngestRunMessage(ingestRunById(failed)!, { nowYmd: "2099-02-28" });
     const crashed = run("nightly", "2099-03-02T01:10:00.000Z", { status: "failed", exit_code: 1, steps: [{ label: "fetch", ok: true }] });
     recordIngestRunMessage(ingestRunById(crashed)!, { nowYmd: "2099-03-01" });
+    // One open row, with the first failure's text kept as a log.
     expect(messagesSince()).toEqual([
       { kind: "notification", title: "Sources poll (full) failed" },
-      { kind: "notification", title: "Sources poll (full) failed" },
+      { kind: "log", title: "Sources poll (full) failed" },
     ]);
-    const open = db.prepare(`SELECT COUNT(*) AS c FROM app_messages WHERE id > ? AND resolved_at IS NULL`).get(messageFloor) as { c: number };
-    expect(open.c).toBe(2);
+    const open = db.prepare(`SELECT raised_count FROM app_messages WHERE id > ? AND kind = 'notification' AND resolved_at IS NULL`).all(messageFloor);
+    expect(open).toEqual([{ raised_count: 2 }]);
     expect(latestRecordedIngestRun("nightly", { succeededOnly: true })?.at.toISOString()).not.toBe("2099-03-02T01:10:00.000Z");
     expect(latestRecordedIngestRun("nightly")).toMatchObject({ succeeded: false, failedLabels: ["runner exited 1 with no failed step"] });
   });
