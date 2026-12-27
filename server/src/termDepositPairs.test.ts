@@ -149,6 +149,25 @@ describe("a term deposit and its checking lines", () => {
     expect(settleTermDeposits(TODAY)).toMatchObject({ rows_changed: 0, covered: [NUMBER] });
   }));
 
+  // The transfer takes the row's day, and the statements are held to the day the bank posted the credit.
+  it.each([["the row first", true], ["the row last", false]] as const)("a payout credited in the next month agrees with every statement, %s", (_name, rowFirst) =>
+    world((w) => {
+      receipt({ event: "collected", principal: 1_003_000, payout: PAYOUT, start_on: "2024-04-26", end_on: "2024-05-31" });
+      db.prepare(`DELETE FROM movements WHERE account_id = ?`).run(w.dap);
+      // Friday 31 May, credited on Monday 3 June.
+      const row = () => hand(w, "2024-05-31", -PAYOUT);
+      if (rowFirst) row();
+      cartola(w.corriente, "2024-05", [line("2024-05-02", 1_000, "Invented credit")]);
+      cartola(w.corriente, "2024-06", [credit(NUMBER, "2024-06-03")], 9_001_000);
+      if (!rowFirst) row();
+      settleAutomaticMirrorPairs();
+      const paired = [expect.objectContaining({ day: "2024-05-31", f: w.dap, t: w.corriente, rule: "term_deposit" })];
+      expect(ledger(w)).toEqual(paired);
+      cartola(w.corriente, "2024-07", [line("2024-07-02", 1_000, "Invented credit")], 9_001_000 + PAYOUT);
+      expect(ledger(w)).toEqual(paired);
+    })()
+  );
+
   it("a renewal of the same day takes no line, whatever has its pesos", world((w) => {
     receipt();
     db.prepare(`DELETE FROM movements WHERE account_id = ?`).run(w.dap);
