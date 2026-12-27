@@ -5,7 +5,7 @@ import { Button } from "@crfrsr/ui";
 import { api } from "../api";
 import { ConfirmDialog } from "../components/ui/ConfirmDialog";
 import { invalidateResources, resources } from "../queries/resources";
-import { useHeldFlowsDepositsReconciliation } from "../queries/hooks";
+import { useCashDepositSearch, useHeldFlowsDepositsReconciliation } from "../queries/hooks";
 import { PageGridTile } from "../components/layout/PageGridTile";
 import { FlowMonthList, MonthRowDay } from "../components/flows/FlowMonthList";
 import listStyles from "../components/flows/FlowMonthRows.module.css";
@@ -90,18 +90,29 @@ function money(v: number | null, unit: DisplayUnit): string {
   return v == null ? "—" : formatFlowMoney(v, unit);
 }
 
-type AskedKind = "confirm" | "cash" | "undo" | "line";
+type AskedKind = "confirm" | "cash" | "removeCash" | "undo" | "line";
 
 const ASKED_TITLE: Record<AskedKind, string> = {
   confirm: "depositsReconciliation.confirmReturnTitle",
   cash: "depositsReconciliation.cashTitle",
+  removeCash: "depositsReconciliation.cashTitle",
   undo: "depositsReconciliation.undoReturnTitle",
   line: "depositsReconciliation.confirmLineTitle",
+};
+
+const ASKED_CONFIRM: Record<AskedKind, string> = {
+  confirm: "depositsReconciliation.confirmReturn",
+  cash: "depositsReconciliation.confirmReturn",
+  removeCash: "depositsReconciliation.cashRemoveDeposit",
+  undo: "depositsReconciliation.undoReturn",
+  line: "depositsReconciliation.confirmReturn",
 };
 
 /** The question before an answer is written: what changes in income and expenses. */
 function askedMessage(kind: AskedKind, row: AskedRow, credits: number): string {
   if (kind === "line") return "depositsReconciliation.confirmLineMessage";
+  if (kind === "removeCash") return "depositsReconciliation.cashRemoveMessage";
+  if (kind === "cash" && "taken_in_cash" in row && row.taken_in_cash) return "depositsReconciliation.cashAddMessage";
   if (kind === "cash") return credits > 0 ? "depositsReconciliation.cashDepositedMessage" : "depositsReconciliation.cashSpentMessage";
   if (kind === "confirm") return "depositsReconciliation.confirmReturnMessage";
   return "cash_spent" in row && row.cash_spent != null ? "depositsReconciliation.undoCashMessage" : "depositsReconciliation.undoReturnMessage";
@@ -152,6 +163,8 @@ type ReturnActions = {
   refuseLine: (row: DepositReconciliationRow, line: DepositReturnCreditRow) => void;
   /** Taken in cash: `credit` is the cash deposit that is part of it, null when none is. */
   cash: (row: ReturnRow, credit: DepositReturnCreditRow | null) => void;
+  /** One of several cash deposits is not part of it. */
+  removeCash: (row: ReturnRow, credit: DepositReturnCreditRow) => void;
   confirm: (row: ReturnRow, credits: DepositReturnCreditRow[]) => void;
   undo: (row: ReturnRow) => void;
   refuse: (row: ReturnRow, credits: DepositReturnCreditRow[]) => void;
@@ -161,22 +174,29 @@ function lineText(r: { occurred_on: string; account_name: string; amount: number
   return `${r.occurred_on} · ${r.account_name} · ${money(r.amount, unit)}`;
 }
 
+function Credit({ credit, unit, children }: { credit: DepositReturnCreditRow; unit: DisplayUnit; children?: ReactNode }) {
+  return (
+    <span className={styles.credit}>
+      {lineText(credit, unit)}
+      <span className={listStyles.sub}>{credit.description}</span>
+      {children}
+    </span>
+  );
+}
+
 /** The credits an outgoing movement may be, each set with its buttons, and the ones a person confirmed. */
 function ReturnAnswers({ row, intro, unit, actions }: { row: ReturnRow; intro: string; unit: DisplayUnit; actions: ReturnActions }) {
   const { t } = useTranslation();
-  const credits = (set: DepositReturnCreditRow[]) =>
-    set.map((c) => (
-      <span key={c.movement_id} className={styles.credit}>
-        {lineText(c, unit)}
-        <span className={listStyles.sub}>{c.description}</span>
-      </span>
-    ));
+  // Each deposit of a withdrawal taken in cash is one the person added, so one of several goes by itself.
+  const removable = "taken_in_cash" in row && row.taken_in_cash && row.confirmed.length > 1;
   return (
     <>
       {row.offers.length > 0 ? <span className={listStyles.sub}>{intro}</span> : null}
       {row.offers.map((set) => (
         <span key={set.map((c) => c.movement_id).join("-")} className={styles.answer}>
-          {credits(set)}
+          {set.map((c) => (
+            <Credit key={c.movement_id} credit={c} unit={unit} />
+          ))}
           <span className={styles.actions}>
             <Button variant="ghost" disabled={actions.busy} onClick={() => actions.confirm(row, set)}>
               {t("depositsReconciliation.confirmReturn")}
@@ -191,10 +211,20 @@ function ReturnAnswers({ row, intro, unit, actions }: { row: ReturnRow; intro: s
         <>
           <span className={listStyles.sub}>{t("depositsReconciliation.confirmedIntro")}</span>
           <span className={styles.answer}>
-            {credits(row.confirmed)}
+            {row.confirmed.map((c) => (
+              <Credit key={c.movement_id} credit={c} unit={unit}>
+                {removable ? (
+                  <span className={styles.actions}>
+                    <Button variant="ghost" disabled={actions.busy} onClick={() => actions.removeCash(row, c)}>
+                      {t("depositsReconciliation.cashRemoveDeposit")}
+                    </Button>
+                  </span>
+                ) : null}
+              </Credit>
+            ))}
             <span className={styles.actions}>
               <Button variant="ghost" disabled={actions.busy} onClick={() => actions.undo(row)}>
-                {t("depositsReconciliation.undoReturn")}
+                {t(removable ? "depositsReconciliation.undoAll" : "depositsReconciliation.undoReturn")}
               </Button>
             </span>
           </span>
@@ -204,35 +234,66 @@ function ReturnAnswers({ row, intro, unit, actions }: { row: ReturnRow; intro: s
   );
 }
 
-/** «Taken in cash…»: the cash deposits of other amounts near a withdrawal, and «it was spent». Opened by the person, never proposed. */
-function CashChoices({ row, credits, unit, actions }: { row: DepositRedemptionRow; credits: DepositReturnCreditRow[]; unit: DisplayUnit; actions: ReturnActions }) {
+/** A cash deposit a person may say is part of a withdrawal, with its button. */
+function CashDeposits({ row, credits, unit, actions }: { row: DepositRedemptionRow; credits: DepositReturnCreditRow[]; unit: DisplayUnit; actions: ReturnActions }) {
+  const { t } = useTranslation();
+  return credits.map((c) => (
+    <span key={c.movement_id} className={styles.answer}>
+      <Credit credit={c} unit={unit} />
+      <span className={styles.actions}>
+        <Button variant="ghost" disabled={actions.busy} onClick={() => actions.cash(row, c)}>
+          {t("depositsReconciliation.cashDeposited")}
+        </Button>
+      </span>
+    </span>
+  ));
+}
+
+/**
+ * «Taken in cash…»: the cash deposits near a withdrawal, those of a wider search the person asks for, and «it was spent». Of
+ * one already answered so, another deposit. Opened by the person, never proposed.
+ */
+function CashChoices({ row, near, unit, actions }: { row: DepositRedemptionRow; near: DepositReturnCreditRow[]; unit: DisplayUnit; actions: ReturnActions }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
+  const [searching, setSearching] = useState(false);
+  const search = useCashDepositSearch(row.movement_id, unit, open && searching);
+  const waiting = searching && search.isPending;
+  const listed = new Set(near.map((c) => c.movement_id));
+  const further = search.data?.credits.filter((c) => !listed.has(c.movement_id));
   return (
     <span className={styles.answer}>
       <Button variant="ghost" aria-expanded={open} disabled={actions.busy} onClick={() => setOpen((o) => !o)}>
-        {t("depositsReconciliation.cashAnswer")}
+        {t(row.taken_in_cash ? "depositsReconciliation.cashAddDeposit" : "depositsReconciliation.cashAnswer")}
       </Button>
       {open ? (
         <>
-          <span className={listStyles.sub}>{t(credits.length > 0 ? "depositsReconciliation.cashExplain" : "depositsReconciliation.cashNoDeposits")}</span>
-          {credits.map((c) => (
-            <span key={c.movement_id} className={styles.answer}>
-              <span className={styles.credit}>
-                {lineText(c, unit)}
-                <span className={listStyles.sub}>{c.description}</span>
+          <span className={listStyles.sub}>{t(near.length > 0 ? "depositsReconciliation.cashExplain" : "depositsReconciliation.cashNoDeposits")}</span>
+          <CashDeposits row={row} credits={near} unit={unit} actions={actions} />
+          {search.data != null && further != null ? (
+            <>
+              <span className={listStyles.sub}>
+                {t(further.length > 0 ? "depositsReconciliation.cashSearchFound" : "depositsReconciliation.cashSearchNone", { from: search.data.from, to: search.data.to })}
               </span>
-              <span className={styles.actions}>
-                <Button variant="ghost" disabled={actions.busy} onClick={() => actions.cash(row, c)}>
-                  {t("depositsReconciliation.cashDeposited")}
-                </Button>
-              </span>
+              <CashDeposits row={row} credits={further} unit={search.data.unit} actions={actions} />
+            </>
+          ) : null}
+          {search.error != null ? (
+            <span className="error" role="alert">
+              {search.error.message}
             </span>
-          ))}
+          ) : null}
           <span className={styles.actions}>
-            <Button variant="ghost" disabled={actions.busy} onClick={() => actions.cash(row, null)}>
-              {t("depositsReconciliation.cashNotDeposited")}
-            </Button>
+            {search.data == null ? (
+              <Button variant="ghost" aria-busy={waiting} disabled={actions.busy || waiting} onClick={() => (searching ? void search.refetch() : setSearching(true))}>
+                {t("depositsReconciliation.cashSearch")}
+              </Button>
+            ) : null}
+            {row.taken_in_cash ? null : (
+              <Button variant="ghost" disabled={actions.busy} onClick={() => actions.cash(row, null)}>
+                {t("depositsReconciliation.cashNotDeposited")}
+              </Button>
+            )}
           </span>
         </>
       ) : null}
@@ -258,7 +319,7 @@ function RedemptionAnswers({ row, unit, actions }: { row: DepositRedemptionRow; 
           </Button>
         </span>
       ) : null}
-      {row.cash_credits != null ? <CashChoices row={row} credits={row.cash_credits} unit={unit} actions={actions} /> : null}
+      {row.cash_credits != null ? <CashChoices row={row} near={row.cash_credits} unit={unit} actions={actions} /> : null}
     </>
   );
 }
@@ -551,6 +612,7 @@ export function DepositsReconciliationPage() {
       if (kind === "refuseLine") return api.rejectMovementMirrors(credits.map((c) => ({ out_movement_id: c.movement_id, in_movement_id: row.movement_id })));
       if (kind === "undo") return api.undoCapitalReturn({ withdrawal_movement_id: row.movement_id });
       if (kind === "cash") return api.confirmCashWithdrawal({ withdrawal_movement_id: row.movement_id, credit_movement_id: credits[0]?.movement_id ?? null });
+      if (kind === "removeCash") return Promise.all(credits.map((c) => api.removeCashDeposit({ withdrawal_movement_id: row.movement_id, credit_movement_id: c.movement_id })));
       if (kind === "refuse") return api.rejectMovementMirrors(credits.map((c) => ({ out_movement_id: row.movement_id, in_movement_id: c.movement_id })));
       return api.confirmCapitalReturn({ withdrawal_movement_id: row.movement_id, credit_movement_ids: credits.map((c) => c.movement_id) });
     },
@@ -575,6 +637,7 @@ export function DepositsReconciliationPage() {
     busy: answer.isPending,
     confirm: (row, credits) => setAsked({ kind: "confirm", row, credits }),
     cash: (row, credit) => setAsked({ kind: "cash", row, credits: credit == null ? [] : [credit] }),
+    removeCash: (row, credit) => setAsked({ kind: "removeCash", row, credits: [credit] }),
     undo: (row) => setAsked({ kind: "undo", row, credits: row.confirmed }),
     refuse: (row, credits) => answer.mutate({ kind: "refuse", row, credits }),
     line: (row, line) => setAsked({ kind: "line", row, credits: [line] }),
@@ -678,7 +741,7 @@ export function DepositsReconciliationPage() {
                 credits: asked.credits.map((c) => lineText(c, unit)).join(" + "),
               })
         }
-        confirmLabel={asked?.kind === "undo" ? t("depositsReconciliation.undoReturn") : t("depositsReconciliation.confirmReturn")}
+        confirmLabel={t(ASKED_CONFIRM[asked?.kind ?? "confirm"])}
         cancelLabel={t("depositsReconciliation.cancel")}
         confirmDisabled={answer.isPending}
         onConfirm={() => {

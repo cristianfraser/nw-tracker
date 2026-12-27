@@ -873,6 +873,12 @@ export const api = {
     j<{ linked: number }>("/api/flows/deposits/reconciliation/returns", { method: "POST", body: JSON.stringify(body) }),
   confirmCashWithdrawal: (body: FlowsReq.CashWithdrawalConfirm) =>
     j<{ shared_clp: number }>("/api/flows/deposits/reconciliation/cash", { method: "POST", body: JSON.stringify(body) }),
+  removeCashDeposit: (body: FlowsReq.CashDepositRemove) =>
+    j<{ shared_clp: number }>("/api/flows/deposits/reconciliation/cash/remove", { method: "POST", body: JSON.stringify(body) }),
+  cashDepositSearch: (withdrawalId: number, unit: DisplayUnit) =>
+    j<import("./types").CashDepositSearchPayload>(
+      `/api/flows/deposits/reconciliation/cash/search?withdrawal=${withdrawalId}&unit=${encodeURIComponent(unit)}`
+    ),
   confirmDepositLine: (body: FlowsReq.DepositLineConfirm) =>
     j<{ transfer_movement_id: number }>("/api/flows/deposits/reconciliation/bank-line", { method: "POST", body: JSON.stringify(body) }),
   undoCapitalReturn: (body: FlowsReq.CapitalReturnUndo) =>

@@ -9,6 +9,7 @@ import type { BrokerNotification, TransferNotice } from "nw-tracker-contracts";
 import { settleAutomaticMirrorPairs } from "./automaticMirrorSettle.js";
 import { applyBankTransferNotices, settleBankTransferNotices } from "./bankTransferNotices.js";
 import { transferDayOfLine } from "./brokerMailTransfers.js";
+import { confirmCashWithdrawal } from "./capitalReturnAnswers.js";
 import { applyBrokerNotifications } from "./brokerNotificationsApply.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { checkingAccountId, importCheckingCartola } from "./checkingCartolaImport.js";
@@ -21,14 +22,16 @@ import { rolledBack } from "./ingestReceiver.js";
 import { bankPostedOn } from "./movementBankPostings.js";
 import { listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts.js";
 import { checkingGastosMovementPurchaseKey } from "./flowsCheckingGastos.js";
-import { classifyDepositsReconciliation } from "./flowsDepositsReconciliation.js";
+import { buildDepositsReconciliationPagePayload, cashDepositSearch, classifyDepositsReconciliation } from "./flowsDepositsReconciliation.js";
 import type { ParsedDepositMatchSegment } from "./ccExpenseDepositMatchNotes.js";
 import { syncExpenseDepositLinksFromGastosLines } from "./expenseDepositLinks.js";
 import { syncExpenseLinksNow } from "./expenseAssignmentWrites.js";
 import { handReturnLinks } from "./handReturnLinks.js";
 import { rejectMirrorPairs } from "./movementMirrorConvert.js";
+import { mirrorEligibleOutflowsOf } from "./movementMirrorPairs.js";
 import { insertMovement, promoteSingleLegToTransfer } from "./movementWrites.js";
 import { insertSavingsRow } from "./savingsRows.js";
+import { applyTermDepositReceipt } from "./termDeposits.js";
 import { brokerNotification, fintualRetiroPaid } from "./test/brokerNotificationFixtures.js";
 
 const GOALS = ["Vitest Orden Uno", "Vitest Orden Dos"] as const;
@@ -39,7 +42,7 @@ const NOW = "2097-04-02T15:00:00.000Z";
 /** `racional`: into that broker's peso cash; the others are Fintual's. */
 type DepositShape = "balance" | "goal" | "split" | "racional";
 type Deposit = { what: "deposit"; shape: DepositShape; day: number; double: boolean };
-type Line = { what: "line"; day: number; double: boolean; named: boolean; credit?: boolean; /** Of a second checking account. */ other?: boolean; /** What it prints when it is no broker's money. */ prints?: "person" | "card" | "charge" };
+type Line = { what: "line"; day: number; double: boolean; named: boolean; credit?: boolean; /** Of a second checking account. */ other?: boolean; /** What it prints when it is no broker's money. */ prints?: "person" | "card" | "charge" | "term_deposit" };
 /** The mail that announces a goal's deposit, before the investment's own. */
 type Announcement = { what: "announcement"; day: number; double: boolean };
 /** A retiro paid from one of the goals, and a bank credit (`Line` with `credit`). */
@@ -48,7 +51,9 @@ type Retiro = { what: "retiro"; goal: 0 | 1; day: number; double: boolean };
 type Cartola = { what: "cartola" };
 /** The bank's mails of two of the lines' transfers: one names the broker, the other somebody else. */
 type Notices = { what: "notices"; broker_day: number; other_day: number };
-type Doc = Announcement | Deposit | Retiro | Line | Cartola | Notices;
+/** The bank's mail of the term deposit that a line printed as one opened. */
+type TermDeposit = { what: "term_deposit"; day: number };
+type Doc = Announcement | Deposit | Retiro | Line | Cartola | Notices | TermDeposit;
 
 const ymd = (day: number) => `2097-03-${String(10 + day).padStart(2, "0")}`;
 const pesos = (d: { double: boolean }) => (d.double ? 2 : 1) * AMOUNT;
@@ -67,9 +72,11 @@ function mailOf(d: Deposit | Retiro | Announcement, n: number): BrokerNotificati
   });
 }
 
+const TERM_DEPOSIT_NUMBER = "099900000001";
 const EXPLAINED = { person: "0222222230 Transf. a Ana Rojas", card: "Pago Tarjeta De Credito", charge: "COM.MANTENCION PLAN" };
-const descriptionOf = (l: Line) => (l.prints != null ? EXPLAINED[l.prints] : l.named ? "Transf a Fintual Adm" : "Transf. Internet a otro Bancos");
-const printed = (l: Line) => ({ occurred_on: ymd(l.day), amount_clp: l.credit ? pesos(l) : -pesos(l), description: descriptionOf(l), document_no: "" });
+const termDepositText = (l: Line) => (l.credit ? `DAP ${TERM_DEPOSIT_NUMBER} ABONADO` : "Cargo Mercado Capitales");
+const descriptionOf = (l: Line) => (l.prints === "term_deposit" ? termDepositText(l) : l.prints != null ? EXPLAINED[l.prints] : l.named ? "Transf a Fintual Adm" : "Transf. Internet a otro Bancos");
+const printed = (l: Line) => ({ occurred_on: ymd(l.day), amount_clp: l.credit ? pesos(l) : -pesos(l), description: descriptionOf(l), document_no: l.prints === "term_deposit" ? TERM_DEPOSIT_NUMBER.slice(-7) : "" });
 
 function otherCheckingId(): number {
   const id = listMovementBalanceCashAccountIds().find((a) => a !== checkingAccountId());
@@ -105,6 +112,11 @@ function sendNotices(d: Notices): void {
     amount: AMOUNT, from: party(null, NUMBER), to: party(rut, number), comment: null, scheduled: false,
   });
   applyBankTransferNotices({ issuer: "santander", notices: [notice(d.broker_day, broker, "555001"), notice(d.other_day, "222222230", "555002")] });
+}
+
+function sendTermDeposit(d: TermDeposit): void {
+  const payload = { bank: "santander", deposit_number: TERM_DEPOSIT_NUMBER, event: "opened", currency: "clp", principal: AMOUNT, payout: AMOUNT + 3_000, start_on: ymd(d.day), end_on: "2097-04-15", renewable: true } as const;
+  applyTermDepositReceipt(payload, "<vitest-order-term-deposit@test>", NOW.slice(0, 10));
 }
 
 /** Every movement of the month on checking and on the broker's accounts, without its id. */
@@ -157,6 +169,7 @@ function after(docs: readonly { doc: Doc; n: number }[], then?: (poll: () => voi
       if (doc.what === "deposit" || doc.what === "retiro" || doc.what === "announcement") mails[doc.what === "deposit" && doc.shape === "racional" ? "racional" : "fintual"].push(mailOf(doc, n));
       else if (doc.what === "line") lines.push(doc);
       else if (doc.what === "notices") sendNotices(doc);
+      else if (doc.what === "term_deposit") sendTermDeposit(doc);
       else sendCartola(docs.flatMap(({ doc: d }) => (d.what === "line" && !d.other ? [d] : [])));
       poll();
     };
@@ -195,7 +208,7 @@ afterEach(() => {
 });
 
 const deposit = fc.record({ what: fc.constant("deposit" as const), shape: fc.constantFrom<DepositShape>("balance", "goal", "split"), day: fc.integer({ min: 0, max: 4 }), double: fc.boolean() });
-const line = fc.record({ what: fc.constant("line" as const), day: fc.integer({ min: 0, max: 5 }), double: fc.boolean(), named: fc.boolean(), other: fc.boolean(), prints: fc.oneof({ weight: 5, arbitrary: fc.constant(undefined) }, { weight: 1, arbitrary: fc.constantFrom("person" as const, "card" as const, "charge" as const) }) });
+const line = fc.record({ what: fc.constant("line" as const), day: fc.integer({ min: 0, max: 5 }), double: fc.boolean(), named: fc.boolean(), other: fc.boolean(), prints: fc.oneof({ weight: 5, arbitrary: fc.constant(undefined) }, { weight: 1, arbitrary: fc.constantFrom("person" as const, "card" as const, "charge" as const, "term_deposit" as const) }) });
 const announcement = fc.record({ what: fc.constant("announcement" as const), day: fc.integer({ min: 0, max: 2 }), double: fc.boolean() });
 
 describe("deposits to a broker and the bank's lines", () => {
@@ -272,7 +285,7 @@ describe("deposits to a broker and the bank's lines", () => {
     expect(found).toEqual(after([deposit, { doc: line, n: 1 }]));
   });
 
-  it.each(["person", "card", "charge"] as const)("a line whose text explains it (%s) is no deposit's, alone or beside another", (prints) => {
+  it.each(["person", "card", "charge", "term_deposit"] as const)("a line whose text explains it (%s) is no deposit's, alone or beside another", (prints) => {
     const deposit: Doc = { what: "deposit", shape: "goal", day: 1, double: false };
     const explained: Doc = { what: "line", day: 1, double: false, named: false, prints };
     const alone = expectOneLedger([deposit, explained]);
@@ -281,6 +294,32 @@ describe("deposits to a broker and the bank's lines", () => {
     const beside = expectOneLedger([deposit, explained, { what: "line", day: 1, double: false, named: false }]);
     expect(beside.ledger).toHaveLength(2);
     expect(beside.waiting).not.toContainEqual(expect.objectContaining({ family: "deposit-line-tie:" }));
+  });
+
+  it("a term deposit's charge is the term deposit's and never the broker's, whichever document comes first", { timeout: 240_000 }, () => {
+    const goal: Doc = { what: "deposit", shape: "goal", day: 1, double: false };
+    const charge: Doc = { what: "line", day: 1, double: false, named: false, prints: "term_deposit" };
+    const opened: Doc = { what: "term_deposit", day: 1 };
+    const pair = (left: { ledger: unknown[] }) =>
+      left.ledger.filter((m) => (m as { f: number | null }).f === checkingAccountId()).map((m) => (m as { units: number | null }).units);
+    const alone = expectOneLedger([goal, charge, opened, { what: "cartola" }]);
+    // One transfer into the term deposit, and the broker's deposit still waiting on its goal.
+    expect([alone.ledger.length, pair(alone)]).toEqual([2, [null]]);
+    const beside = expectOneLedger([goal, charge, opened, { what: "cartola" }, { what: "line", day: 1, double: false, named: false }]);
+    expect(beside.ledger).toHaveLength(2);
+    expect(pair(beside).sort()).toEqual([10.3457, null]);
+    for (const left of [alone, beside]) expect(left.waiting).not.toContainEqual(expect.objectContaining({ family: "deposit-line-tie:" }));
+  });
+
+  it("a term deposit's payout is no retiro's credit, alone or beside the one that is", { timeout: 240_000 }, () => {
+    const retiro: Doc = { what: "retiro", goal: 0, day: 1, double: false };
+    const payout: Doc = { what: "line", day: 1, double: false, named: false, credit: true, prints: "term_deposit" };
+    const arrivals = (left: { ledger: unknown[] }) => left.ledger.filter((m) => (m as { t: number | null }).t === checkingAccountId()).length;
+    const plain = (left: { ledger: unknown[] }) => left.ledger.filter((m) => (m as { alone: number | null }).alone === checkingAccountId()).length;
+    const alone = expectOneLedger([retiro, payout]);
+    const beside = expectOneLedger([retiro, payout, { what: "line", day: 1, double: false, named: false, credit: true }]);
+    // The retiro written from its mail, then the one with its credit: the payout is a row of its own in both.
+    for (const left of [alone, beside]) expect([arrivals(left), plain(left)]).toEqual([1, 1]);
   });
 
   it("a tie of old history raises nothing, and one raised in time stays until it is settled", () => {
@@ -316,7 +355,7 @@ describe("deposits to a broker and the bank's lines", () => {
   // By the daily listing: with a cartola on file first, a retiro none of its credits is, is never written.
   it("leave one ledger in every order of retiros and credits", () => {
     const retiro = fc.record({ what: fc.constant("retiro" as const), goal: fc.constantFrom<0 | 1>(0, 1), day: fc.integer({ min: 0, max: 4 }), double: fc.constant(false) });
-    const credit = line.map((l): Line => ({ ...l, double: false, credit: true, prints: l.prints && "person" }));
+    const credit = line.map((l): Line => ({ ...l, double: false, credit: true, prints: l.prints && (l.prints === "term_deposit" ? l.prints : "person") }));
     fc.assert(
       fc.property(fc.array(retiro, { minLength: 1, maxLength: 2 }), fc.array(credit, { minLength: 1, maxLength: 2 }), (retiros, credits) => {
         expectOneLedger([...retiros, ...credits]);
@@ -430,12 +469,43 @@ describe("what a person answered stays, whatever arrives later", () => {
     expect(left.waiting).not.toContainEqual(tie);
   });
 
+  const savingsWithdrawal = () => {
+    const key = `import:panel|vitest-order-savings`;
+    const savings = Number(db.prepare(`INSERT INTO accounts (asset_group_id, name, notes, import_key) SELECT id, 'Vitest orden ahorro', ?, ? FROM asset_groups WHERE slug = 'cash_eqs__cuenta_ahorro_vivienda'`).run(key, key).lastInsertRowid);
+    return { savings, out: insertSavingsRow({ accountId: savings, amount: -AMOUNT, currency: "clp", occurredOn: ymd(1), note: "vitest order" }, "withdrawal") };
+  };
+
+  it("a withdrawal a person said was taken in cash is never searched, and the page lists it beside the ties and the term deposits", () => {
+    after([], (poll, arrives) => {
+      const { savings, out } = savingsWithdrawal();
+      poll();
+      expect(mirrorEligibleOutflowsOf(savings).map((l) => l.id)).toEqual([out]);
+      confirmCashWithdrawal(out, null);
+      arrives(goalDeposit, 0);
+      arrives({ ...plainLine, credit: true }, 1);
+      // Neither the goal's deposit nor the credit of its pesos is its other side.
+      expect(mirrorEligibleOutflowsOf(savings)).toEqual([]);
+      expect(classifyDepositsReconciliation().redemptions.find((r) => r.movement_id === out)).toMatchObject({ status: "taken_in_cash", offers: [], confirmed: [] });
+      expect(classifyDepositsReconciliation().rows.find((r) => r.movement_id === goalRow())?.status).not.toBe("resolved_internal_transfer");
+      arrives(plainLine, 2);
+      arrives(plainLine, 3);
+      arrives({ what: "term_deposit", day: 2 }, 4);
+
+      const page = buildDepositsReconciliationPagePayload("clp");
+      const rows = <R>(list: { months: { rows: R[] }[] }[]) => list.flatMap((s) => s.months.flatMap((m) => m.rows));
+      expect(rows(page.deposits.sections).find((r) => r.movement_id === goalRow())).toMatchObject({ status: "unlinked_for_person", lines: lineIds().map((movement_id) => ({ movement_id })) });
+      expect(rows(page.redemptions.sections).find((r) => r.movement_id === out)).toMatchObject({ taken_in_cash: true, cash_spent: { amount: AMOUNT } });
+      expect(cashDepositSearch(out, "clp")).toMatchObject({ from: "2097-02-01" });
+      const opening = db.prepare(`SELECT movement_id FROM term_deposit_movements WHERE deposit_number = ? AND part = 'principal'`).pluck().get(TERM_DEPOSIT_NUMBER);
+      expect(rows([page.own_transfers]).map((r) => r.movement_id)).toContain(opening);
+      expect(db.prepare(`SELECT state FROM flow_withdrawal_answers w JOIN movements m ON m.flow_id = w.flow_id WHERE m.id = ?`).pluck().get(out)).toBe("stands");
+    });
+  });
+
   it.each(["return", "cash"] as const)("a credit a person said is another withdrawal's (%s) is no retiro's", (answer) => {
     after(numbered([{ ...plainLine, credit: true }]), (_poll, arrives) => {
       const credit = db.prepare(`SELECT id FROM movements WHERE account_id = ? AND amount_minor = ? AND occurred_on = ?`).pluck().get(checkingAccountId(), AMOUNT, ymd(1)) as number;
-      const key = `import:panel|vitest-order-savings`;
-      const savings = Number(db.prepare(`INSERT INTO accounts (asset_group_id, name, notes, import_key) SELECT id, 'Vitest orden ahorro', ?, ? FROM asset_groups WHERE slug = 'cash_eqs__cuenta_ahorro_vivienda'`).run(key, key).lastInsertRowid);
-      const out = insertSavingsRow({ accountId: savings, amount: -AMOUNT, currency: "clp", occurredOn: ymd(1), note: "vitest order" }, "withdrawal");
+      const { out } = savingsWithdrawal();
       const flow = db.prepare(`SELECT flow_id FROM movements WHERE id = ?`).pluck();
       if (answer === "cash") db.prepare(`INSERT INTO flow_cash_withdrawals (flow_id) VALUES (?)`).run(flow.get(out));
       db.prepare(`INSERT INTO flow_links (flow_id, kind, counterpart_flow_id, account_id, payment_clp, amortization_clp, link_source) VALUES (?, 'funded_deposit', ?, ?, ?, 0, 'manual')`).run(flow.get(out), flow.get(credit), checkingAccountId(), AMOUNT);

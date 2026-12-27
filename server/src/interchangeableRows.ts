@@ -5,22 +5,36 @@
  * naming it, a refused pair), leaves them for a person.
  */
 import { db } from "./db.js";
-import { CHECKING_INTERNAL_TRANSFER_CC_EXPENSE_SLUG } from "./ccExpenseCategories.js";
+import { CHECKING_INTERNAL_TRANSFER_CC_EXPENSE_SLUG, FILED_BY_READING_SQL } from "./ccExpenseCategories.js";
 import { isHomeCurrency } from "./displayUnits.js";
 import { movementFlowId } from "./flows/flowIdentity.js";
 import { FLOW_HOLDING_TABLES } from "./flows/flowTriggerSpecs.js";
 import { listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts.js";
 import { movementRecordsNaming } from "./movementWrites.js";
 
+const IS_INTERNAL_TRANSFER_SQL = `(category_id IS NOT NULL AND category_id IN (SELECT id FROM cc_expense_categories WHERE slug = '${CHECKING_INTERNAL_TRANSFER_CC_EXPENSE_SLUG}'))`;
+
 /** Whether anything but the category «internal transfer», which the category rules write and a conversion agrees with, is filed on the movement. */
 export function holdsAssignment(movementId: number): boolean {
   const flowId = movementFlowId(movementId);
   const filed = [...FLOW_HOLDING_TABLES, "flow_links"].some((table) => {
-    const other =
-      table === "flow_categories" ? `AND category_id NOT IN (SELECT id FROM cc_expense_categories WHERE slug = '${CHECKING_INTERNAL_TRANSFER_CC_EXPENSE_SLUG}')` : "";
+    const other = table === "flow_categories" ? `AND category_id IS NOT NULL AND NOT ${IS_INTERNAL_TRANSFER_SQL}` : "";
     return db.prepare(`SELECT 1 FROM ${table} WHERE flow_id = ? ${other}`).get(flowId) != null;
   });
   return filed || db.prepare(`SELECT 1 FROM flow_links WHERE counterpart_flow_id = ?`).get(flowId) != null;
+}
+
+/**
+ * {@link holdsAssignment}, less what reading the expenses files by itself: the category of a line whose pesos some deposit
+ * has, and its link to it. Both are there or not by which document came first, and the next reading files them again.
+ */
+export function holdsAnswer(movementId: number): boolean {
+  const flowId = movementFlowId(movementId);
+  const byReading: Record<string, string> = { flow_categories: `(${FILED_BY_READING_SQL} OR ${IS_INTERNAL_TRANSFER_SQL})`, flow_links: "(kind = 'funded_deposit' AND link_source = 'auto')" };
+  return (
+    [...FLOW_HOLDING_TABLES, "flow_links"].some((t) => db.prepare(`SELECT 1 FROM ${t} WHERE flow_id = ? AND NOT ${byReading[t] ?? "0"}`).get(flowId) != null) ||
+    db.prepare(`SELECT 1 FROM flow_links WHERE counterpart_flow_id = ? AND NOT ${byReading.flow_links}`).get(flowId) != null
+  );
 }
 
 /** Whether the account is a peso checking account, one with no cartola included: no broker's mail is about it. */
@@ -49,12 +63,12 @@ function mailTimeFollows(movementId: number): boolean {
 }
 
 /**
- * Records a conversion or its undo would lose with the row. A mail's pairing, the record of a row written from one
- * and the time of the broker's mail that booked it follow it (`movementMirrorConvert.ts`).
+ * Records a conversion or its undo would lose with the row. A mail's pairing, the record of a row written from one,
+ * the deposit it is a part of and the time of the broker's mail that booked it follow it (`movementMirrorConvert.ts`).
  */
 export function recordsLost(movementId: number): string[] {
   const mailFollows = mailTimeFollows(movementId);
-  const follows = new Set(["movement_transfer_notices", "transfer_notice_movements", ...(mailFollows ? ["movement_event_times"] : [])]);
+  const follows = new Set(["movement_transfer_notices", "transfer_notice_movements", "term_deposit_movements", ...(mailFollows ? ["movement_event_times"] : [])]);
   const records = movementRecordsNaming(movementId).filter((t) => !follows.has(t));
   // The claim of a broker's deposit mail goes with its time: without it the mail would book the deposit again.
   if (!mailFollows && db.prepare(`SELECT 1 FROM broker_deposit_mail_claims WHERE movement_id = ?`).get(movementId) != null) records.push("broker_deposit_mail_claims");

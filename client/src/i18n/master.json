@@ -8614,8 +8614,40 @@
       "es": "¿Qué depósito en efectivo es parte del retiro? Los montos pueden ser distintos."
     },
     "cashNoDeposits": {
-      "en": "There is no other cash deposit within a month of it.",
-      "es": "No hay otro depósito en efectivo dentro de un mes."
+      "en": "There is no other cash deposit from its month to a month after it.",
+      "es": "No hay otro depósito en efectivo desde su mes hasta un mes después."
+    },
+    "cashSearch": {
+      "en": "Search more months",
+      "es": "Buscar en más meses"
+    },
+    "cashSearchFound": {
+      "en": "Other cash deposits from {{from}} to {{to}}:",
+      "es": "Otros depósitos en efectivo del {{from}} al {{to}}:"
+    },
+    "cashSearchNone": {
+      "en": "There is no other cash deposit from {{from}} to {{to}}.",
+      "es": "No hay otro depósito en efectivo del {{from}} al {{to}}."
+    },
+    "cashAddDeposit": {
+      "en": "Add another deposit…",
+      "es": "Agregar otro depósito…"
+    },
+    "cashRemoveDeposit": {
+      "en": "Not part of it",
+      "es": "No es parte"
+    },
+    "undoAll": {
+      "en": "Undo all",
+      "es": "Deshacer todo"
+    },
+    "cashAddMessage": {
+      "en": "{{credits}} is also part of {{out}}. The expense left is what no deposit covers; if the deposits add up to more than the withdrawal, only the extra counts as income.",
+      "es": "{{credits}} también es parte de {{out}}. Queda como gasto lo que ningún depósito cubre; si los depósitos suman más que el retiro, solo lo que sobra cuenta como ingreso."
+    },
+    "cashRemoveMessage": {
+      "en": "{{credits}} is not part of {{out}}. The deposit counts again as it did before you linked it, and what the other deposits do not cover is an expense of that day.",
+      "es": "{{credits}} no es parte de {{out}}. El depósito vuelve a contar como antes de vincularlo, y lo que los otros depósitos no cubren es un gasto de ese día."
     },
     "cashDeposited": {
       "en": "Part of it",
@@ -8642,8 +8674,8 @@
       "es": "{{out}} se retiró en efectivo y nunca se depositó: todo pasa a ser un gasto de ese día, para que lo clasifiques. Puedes deshacerlo aquí."
     },
     "undoCashMessage": {
-      "en": "{{out}} goes back to unpaired: its expense and the category you gave it are removed, and a deposit linked to it counts as income again.",
-      "es": "{{out}} vuelve a quedar sin vincular: se quitan su gasto y la categoría que le diste, y un depósito vinculado vuelve a contar como ingreso."
+      "en": "{{out}} goes back to unpaired: its expense and the category you gave it are removed, and a deposit linked to it counts again as it did before.",
+      "es": "{{out}} vuelve a quedar sin vincular: se quitan su gasto y la categoría que le diste, y un depósito vinculado vuelve a contar como antes."
     },
     "cancel": {
       "en": "Cancel",
@@ -8682,8 +8714,8 @@
       "es": "Traspasos entre tus cuentas con un solo lado"
     },
     "ownTransfersExplain": {
-      "en": "The bank names one of your accounts, and no movement on file is the other side. Until you pair or classify it, a credit may count as income and a debit as spending.",
-      "es": "El banco nombra una de tus cuentas y ningún movimiento registrado es el otro lado. Mientras no lo parees o clasifiques, un abono puede contar como ingreso y un cargo como gasto."
+      "en": "The bank names one of your accounts, and no movement on file is the other side. Until you pair or classify it, a credit may count as income and a debit as spending. The opening or payout of a term deposit is here too while no bank line is paired with it.",
+      "es": "El banco nombra una de tus cuentas y ningún movimiento registrado es el otro lado. Mientras no lo parees o clasifiques, un abono puede contar como ingreso y un cargo como gasto. La apertura o el pago de un depósito a plazo también está aquí mientras no se paree con su movimiento del banco."
     },
     "sectionNeedsAttention": {
       "en": "Unlinked (statements on file, no line fits)",

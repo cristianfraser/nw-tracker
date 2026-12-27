@@ -31,7 +31,7 @@ import { bankDateMatchesTransferDate } from "./checkingTransferLegReconcile.js";
 import { db } from "./db.js";
 import { flowHoldsAssignments } from "./flows/mirrorLegFlows.js";
 import { MATCH_WINDOWS } from "./matching/windows.js";
-import { CHECKING_INTERNAL_TRANSFER_CC_EXPENSE_SLUG, DEPOSITS_CC_EXPENSE_SLUG } from "./ccExpenseCategories.js";
+import { FILED_BY_READING_SQL } from "./ccExpenseCategories.js";
 import { checkingMovementFlowKind } from "./checkingBankCharges.js";
 import { HOME_CURRENCY, currencyMinorDigits } from "./displayUnits.js";
 import { listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts.js";
@@ -299,13 +299,6 @@ export function openMailTransfers(accountId: number, dbHandle: Database = db): O
     ...retiros.map(({ amount_minor, ...r }) => ({ ...r, broker: "fintual" as const, ...retiroLineDays(r.mail_day), signed_coins: amount_minor })),
   ];
 }
-
-/**
- * The categories that reading the expenses files on a plain bank line by itself (`registerUniquePurchaseMode`):
- * none, on a transfer that prints no name, or the one that says the pesos stayed the owner's. The same one filed
- * by a person (`set_by`) is theirs.
- */
-const FILED_BY_READING_SQL = `(set_by = 'automatic' AND (category_id IS NULL OR category_id IN (SELECT id FROM cc_expense_categories WHERE slug IN ('${CHECKING_INTERNAL_TRANSFER_CC_EXPENSE_SLUG}', '${DEPOSITS_CC_EXPENSE_SLUG}'))))`;
 
 /** What a person filed on the transfer would go with it, or a tax settlement names it. */
 export function heldByAPerson(movementId: number, dbHandle: Database): boolean {

@@ -19,8 +19,10 @@ describe("who filed a category", () => {
       CREATE TABLE flow_big_groups (flow_id INTEGER);
       CREATE TABLE flow_parts (flow_id INTEGER, kind TEXT);
       CREATE TABLE flow_links (flow_id INTEGER, kind TEXT, link_source TEXT);
+      CREATE TABLE flow_cash_withdrawals (flow_id INTEGER);
+      INSERT INTO flow_cash_withdrawals VALUES (11);
       CREATE TABLE flow_evidence (flow_id INTEGER, source_table TEXT, stated_description TEXT);
-      INSERT INTO flow_categories VALUES (1, NULL), (2, NULL), (3, 1), (4, 1), (5, 2), (6, 2), (7, 3), (8, 1), (9, 1), (10, 1);
+      INSERT INTO flow_categories VALUES (1, NULL), (2, NULL), (3, 1), (4, 1), (5, 2), (6, 2), (7, 3), (8, 1), (9, 1), (10, 1), (11, 1);
       INSERT INTO flow_evidence VALUES (1, 'movements', 'Transf. Internet a otro Bancos'), (2, 'movements', 'Compra Nacional');
       INSERT INTO flow_notes VALUES (4, 'vitest'), (3, '');
       INSERT INTO flow_links VALUES (5, 'funded_deposit', 'auto'), (9, 'funded_deposit', 'manual');

@@ -28,6 +28,7 @@ import { listOverdueUnconfirmedManualCardPayments } from "./ccManualPayments.js"
 import { describeUnlistedRetiro, reportUnlistedDeposits, reportUnlistedRetiros } from "./retiroUnlistedCondition.js";
 import { checkMortgageCardMatches } from "./mortgagePaymentCardMatch.js";
 import { runLedgerIntegrityCheck } from "./ledgerIntegrity.js";
+import { settleWithdrawalAnswerConditions } from "./withdrawalAnswers.js";
 import { settleTermDeposits } from "./termDeposits.js";
 import { createContribucionesBillsFromPayments } from "./contribucionesAutoBills.js";
 
@@ -362,13 +363,15 @@ function termDepositsSettle(o: TaskOptions): TaskOutcome {
  * the other sections' findings still settled.
  */
 function ledgerIntegrityCheck(o: TaskOptions): TaskOutcome {
+  // The answers a write undid without settling them itself (one outside `movementWrite`).
+  const undone = inTaskTransaction(o, settleWithdrawalAnswerConditions);
   const r = runLedgerIntegrityCheck({ dryRun: o.dry_run });
   const report = r.sections.map(
     (s) => `${s.section}: ${s.checked} checked, ${s.findings.length === 0 ? "clean" : `${s.findings.length} finding(s)`}`
   );
   const notices = r.sections.flatMap((s) => s.findings.map((f) => `${f.title} (${f.key}): ${f.body}`));
   for (const n of notices) report.push(`  ${n}`);
-  if (r.raised.length > 0) report.push(`raised: ${r.raised.join(", ")}`);
+  if (r.raised.length + undone.length > 0) report.push(`raised: ${[...undone, ...r.raised].join(", ")}`);
   if (r.resolved.length > 0) report.push(`resolved: ${r.resolved.join(", ")}`);
   const lines = o.dry_run ? ["(dry run: nothing was raised or resolved)", ...report] : report;
   const withNotices = notices.length > 0 ? { notices } : {};

@@ -58,6 +58,7 @@ import { isForeignCashAccountIn } from "./cashCurrency.js";
 import { handReturnLinks } from "./handReturnLinks.js";
 import { HOME_CURRENCY } from "./displayUnits.js";
 import { HOUSING_SAVINGS_KIND } from "./savingsRows.js";
+import { termDepositFitReader, type TermDepositFitReader } from "./termDepositLines.js";
 import { unemploymentFundBankRowIds } from "./unemploymentFundBankRows.js";
 
 export type MirrorLegDto = {
@@ -368,7 +369,6 @@ export function mirrorLegDirectionAllowed(
   _note: string | null,
   direction: "out" | "in"
 ): boolean {
-  if (kindSlug != null && kindSlug === TERM_DEPOSIT_KIND) return false;
   // State-bonus rows carry a flow_kind of their own and so are already excluded by loadEligibleLegs; no note check is needed here.
   if (direction === "in") {
     if (kindSlug != null && PAYROLL_FUNDED_KINDS.has(kindSlug)) return false;
@@ -445,6 +445,8 @@ export type PairingContext = {
   kindSlugFor: (accountId: number) => string | null;
   /** What the legs' bank lines and mails say of each other. */
   counterparts: () => CounterpartReader;
+  /** How the deposit account's rows and the checking lines among the legs fit (`termDepositLines.ts`). */
+  termDeposits: () => TermDepositFitReader;
 };
 
 export function loadPairingContext(): PairingContext {
@@ -468,15 +470,18 @@ export function loadPairingContext(): PairingContext {
     }
   }
   const spent = loadSpendingCategorizedOutflowIds(outs, checkingIds);
+  const free = outs.filter((o) => !spent.has(o.id));
   let counterparts: CounterpartReader | null = null;
+  let termDeposits: TermDepositFitReader | null = null;
   return {
-    outs: outs.filter((o) => !spent.has(o.id)),
+    outs: free,
     ins,
     rejected: loadRejectedPairKeys(),
     fundCredits: unemploymentFundBankRowIds(),
     checkingIds,
     kindSlugFor,
     counterparts: () => (counterparts ??= counterpartReader(kindSlugFor)),
+    termDeposits: () => (termDeposits ??= termDepositFitReader([...free, ...ins], kindSlugFor, checkingIds)),
   };
 }
 
@@ -515,7 +520,10 @@ export const counterpartLeg = (leg: EligibleLegRow, side: "out" | "in") => ({
   printed: leg.transfer != null ? leg.transfer.printed : bankPrintedText(leg.id),
 });
 
-/** The pairing rule for one (outflow, inflow): amount, accounts, the unemployment fund's credits, units, window, rejection, whom the lines name. */
+/**
+ * The pairing rule for one (outflow, inflow): amount, accounts, the unemployment fund's credits, units, window,
+ * term deposits (whose rows and lines pair only with each other), rejection, whom the lines name.
+ */
 export function pairingWindow(
   ctx: PairingContext,
   out: EligibleLegRow,
@@ -528,13 +536,17 @@ export function pairingWindow(
   // One transfer row carries one units_delta — a pair where both legs move cuotas
   // (fund → fund) cannot be represented; leave those as two rows.
   if (legHasUnits(out) && legHasUnits(inn)) return null;
+  // The deposit's own day rule is in the fit.
+  const deposits = ctx.termDeposits();
+  const withDeposit = [out, inn].some((l) => ctx.kindSlugFor(l.account_id) === TERM_DEPOSIT_KIND);
+  if (withDeposit ? deposits.fit(out, inn) == null : deposits.isDepositLine(out) || deposits.isDepositLine(inn)) return null;
   const outMonthPrecision = mirrorLegIsMonthPrecision(ctx.kindSlugFor(out.account_id));
   const inMonthPrecision = mirrorLegIsMonthPrecision(ctx.kindSlugFor(inn.account_id));
   const monthPrecision = outMonthPrecision || inMonthPrecision;
   if (monthPrecision) {
     if (!monthPrecisionPairAllowed(out, inn, outMonthPrecision, inMonthPrecision)) return null;
-  } else {
-    if (!mirrorPairDaysAllowed(out.occurred_on, inn.occurred_on)) return null;
+  } else if (!withDeposit && !mirrorPairDaysAllowed(out.occurred_on, inn.occurred_on)) {
+    return null;
   }
   if (ctx.rejected.has(`${out.id}|${inn.id}`)) return null;
   if (ctx.counterparts().verdict(counterpartLeg(out, "out"), counterpartLeg(inn, "in")) === "someone_else") return null;
@@ -627,6 +639,8 @@ export function listMirrorPairCandidates(): MirrorPairCandidate[] {
     if (!mirrorLegDirectionAllowed(inKind, lp.in.note, "in")) continue;
     const byHand = lp.link_source === "manual";
     if (!byHand && ctx.counterparts().verdict(counterpartLeg(lp.out, "out"), counterpartLeg(lp.in, "in")) === "someone_else") continue;
+    // The matcher's guess by pesos gives way to the term deposit the line opened.
+    if (!byHand && inKind !== TERM_DEPOSIT_KIND && ctx.termDeposits().isDepositLine(lp.out)) continue;
     usedOut.add(lp.out.id);
     usedIn.add(lp.in.id);
     const monthStraddle = monthKey(lp.in.occurred_on) !== monthKey(lp.out.occurred_on);

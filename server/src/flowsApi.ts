@@ -21,6 +21,8 @@ import {
   kindSlugForAccount,
   leafPortfolioGroupSlugByAccountIds,
 } from "./portfolioGroupTree.js";
+import { linkedAccountsByMovement } from "./handReturnLinks.js";
+import { accountNameForId } from "./movementTransfer.js";
 import { paginate, type Paginated } from "./pagination.js";
 import { checkingMovementKey, checkingSpendingMovementKeys } from "./checkingSpendingMovements.js";
 import { transferCounterpartiesByMovementSide } from "./bankTransferNotices.js";
@@ -47,6 +49,8 @@ export type FlowsApiRow = AccountMovementApiRow & {
    * names no side (`internalTransferFlowType`). False on every other row.
    */
   internal: boolean;
+  /** The account at the other end of a link a person made (`handReturnLinks.ts`): the row is no transfer, so it has no counterpart. */
+  linked_account_name: string | null;
   /** The target's bucket on an internal transfer; null otherwise. */
   counterpart_bucket_slug: string | null;
   /**
@@ -143,6 +147,7 @@ function assembleFlowRowsRaw(
 ): RawFlowsApiRow[] {
   const onPage = new Map(accountEntries.map((e) => [e.account_id, e]));
   const rows: RawFlowsApiRow[] = [];
+  const linked = linkedAccountsByMovement();
   for (const entry of accountEntries) {
     const movements = movementsByAccount.get(entry.account_id) ?? [];
     for (const m of movements) {
@@ -161,6 +166,7 @@ function assembleFlowRowsRaw(
           account_name: entry.name,
           bucket_slug: entry.bucket_slug,
           internal: true,
+          linked_account_name: null,
           counterpart_bucket_slug: target.bucket_slug,
         });
         continue;
@@ -172,6 +178,7 @@ function assembleFlowRowsRaw(
         account_name: entry.name,
         bucket_slug: entry.bucket_slug,
         internal: false,
+        linked_account_name: [...(linked.get(m.id) ?? [])].map(accountNameForId).join(" + ") || null,
         counterpart_bucket_slug: null,
       });
     }

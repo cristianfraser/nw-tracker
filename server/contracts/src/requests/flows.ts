@@ -191,10 +191,14 @@ export type CapitalReturnUndo = z.input<typeof capitalReturnUndoSchema>;
 
 /**
  * `POST /api/flows/deposits/reconciliation/cash`: the withdrawal was taken in cash. `credit_movement_id`: the cash deposit
- * that is part of it, of any amount; null when none of it was deposited.
+ * that is part of it, of any amount; null when none of it was deposited. Sent again, it adds another deposit.
  */
 export const cashWithdrawalConfirmSchema = z.object({ withdrawal_movement_id: rowIdSchema, credit_movement_id: rowIdSchema.nullable() });
 export type CashWithdrawalConfirm = z.input<typeof cashWithdrawalConfirmSchema>;
+
+/** `POST /api/flows/deposits/reconciliation/cash/remove`: one of several deposits is not part of it. */
+export const cashDepositRemoveSchema = z.object({ withdrawal_movement_id: rowIdSchema, credit_movement_id: rowIdSchema });
+export type CashDepositRemove = z.input<typeof cashDepositRemoveSchema>;
 
 /** `POST /api/flows/deposits/reconciliation/bank-line`: the bank line, one the page offers, that paid a deposit to a goal. */
 export const depositLineConfirmSchema = z.object({ deposit_movement_id: rowIdSchema, line_movement_id: rowIdSchema });

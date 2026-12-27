@@ -33,15 +33,17 @@ import { planOfConvertedLine } from "./cards/purchases.js";
 import { anyDepositLinkOnPurchase, syncExpenseDepositLinksFromGastosLines } from "./expenseDepositLinks.js";
 import { expenseLinesForDepositLinkSync, expenseLinesForDepositLinkSyncInPieces } from "./flowsExpenses.js";
 import { changeLogHeadId } from "./markInputChanges.js";
+import { settleWithdrawalAnswerConditions } from "./withdrawalAnswers.js";
 import { registerExpenseLinkSync, requestExpenseLinkSync } from "./expenseLinkSync.js";
 
 // ---------------------------------------------------------------------------------------------
 // Expense deposit links: synced after the writes that can change them
 // ---------------------------------------------------------------------------------------------
 
-/** Re-syncs the expense deposit links from the lines on file (churn-free: unchanged rows stay). */
+/** Re-syncs the expense deposit links from the lines on file (churn-free: unchanged rows stay), and says which answers the write undid. */
 export function syncExpenseLinksNow(): void {
   syncExpenseDepositLinksFromGastosLines(expenseLinesForDepositLinkSync());
+  settleWithdrawalAnswerConditions();
 }
 
 /** How many times {@link syncExpenseLinksInPieces} builds the lines before it syncs in one go. */
@@ -60,6 +62,7 @@ export async function syncExpenseLinksInPieces(between: () => Promise<void>): Pr
     const lines = await expenseLinesForDepositLinkSyncInPieces(between);
     if (changeLogHeadId() === head && !dbInTransaction()) {
       syncExpenseDepositLinksFromGastosLines(lines);
+      settleWithdrawalAnswerConditions();
       return;
     }
   }

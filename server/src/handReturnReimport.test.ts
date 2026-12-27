@@ -4,7 +4,8 @@
  */
 import { describe, expect, it } from "vitest";
 import { clearAggregationCache } from "./cacheRegistry.js";
-import { confirmCapitalReturn, confirmCashWithdrawal } from "./capitalReturnAnswers.js";
+import { openAppMessageKeys, resolveAppMessagesByHand } from "./appMessages.js";
+import { confirmCapitalReturn, confirmCashWithdrawal, undoCapitalReturn } from "./capitalReturnAnswers.js";
 import { deleteCheckingCartolaMonthImport, importCheckingCartola } from "./checkingCartolaImport.js";
 import type { ParsedCheckingCartola } from "./checkingCartolaParse.js";
 import { foldListedRowIntoConfirmed } from "./checkingCartolaRestate.js";
@@ -12,6 +13,9 @@ import "./checkingRestatementCarry.js";
 import { checkingMovementKey, checkingSpendingMovementKeys } from "./checkingSpendingMovements.js";
 import { supersedeImportedCheckingRowsForTransfer } from "./checkingTransferLegReconcile.js";
 import { db } from "./db.js";
+import { applyBankAccountStatements } from "./bankAccountStatementsApply.js";
+import { syncExpenseLinksNow } from "./expenseAssignmentWrites.js";
+import { registerExpenseLinkSync } from "./expenseLinkSync.js";
 import { matchRetiroCredits } from "./fintualWithdrawalPairing.js";
 import { movementFlowId } from "./flows/flowIdentity.js";
 import { buildFlowsCheckingIncomePayload } from "./flowsCheckingInflows.js";
@@ -19,8 +23,9 @@ import { classifyDepositsReconciliation } from "./flowsDepositsReconciliation.js
 import { buildFlowsExpensesPayload } from "./flowsExpenses.js";
 import { handReturnLinks } from "./handReturnLinks.js";
 import { rolledBack } from "./ingestReceiver.js";
+import { runIngestTask } from "./ingestTasks.js";
 import { dailyListingFacts } from "./movementListingFacts.js";
-import { deleteMovements, insertBankPesoMovement, insertMovement } from "./movementWrites.js";
+import { deleteMovements, insertBankPesoMovement, insertMovement, movementWrite } from "./movementWrites.js";
 import { partialMovementNote } from "./partialBankMovement.js";
 import { insertSavingsRow } from "./savingsRows.js";
 
@@ -135,6 +140,134 @@ describe("a cash deposit a person linked, and the documents that list it later",
     expect(supersedeImportedCheckingRowsForTransfer(transfer, w.savings, w.bank, DEPOSIT, DAY).removed_ids).toEqual([inn]);
     expect([linked(out), cashAnswers(out)]).toEqual([[], 0]);
     expect(figures(w, out)).toEqual(asked(0));
+  }));
+});
+
+describe("an answer the app takes back", () => {
+  const open = (out: number) => openAppMessageKeys("withdrawal-answer:").includes(`withdrawal-answer:${out}`);
+  /** A write and the sync it ends with, which the test setup leaves out. */
+  const written = (write: () => unknown) => {
+    movementWrite(write);
+    syncExpenseLinksNow();
+  };
+  const gone = (ids: number[]) => written(() => deleteMovements(ids));
+  const nightly = (dry_run: boolean) => runIngestTask("ledger_integrity_check", { dry_run, recheck: false });
+  const answered = (w: World) => {
+    const out = withdrawal(w);
+    const [a, b] = [daily(w, DEPOSIT), daily(w, 10_000)];
+    confirmCashWithdrawal(out, a);
+    clearAggregationCache();
+    confirmCashWithdrawal(out, b);
+    return { out, a, b };
+  };
+
+  it("goes with all its deposits, and says so once until the person answers again", world((w) => {
+    const { out, a, b } = answered(w);
+    expect(open(out)).toBe(false);
+    gone([b]);
+    expect([linked(out), cashAnswers(out), open(out)]).toEqual([[], 0, true]);
+    clearAggregationCache();
+    confirmCashWithdrawal(out, a);
+    expect(open(out)).toBe(false);
+    undoCapitalReturn(out);
+    expect(open(out)).toBe(false);
+  }));
+
+  it("is told by the bank document's own import, which says it once; one that keeps the rows keeps the answer", world((w) => {
+    const NUMBER = "0079990088";
+    db.prepare(`INSERT INTO bank_account_numbers (account_id, issuer, number, currency) VALUES (?, 'santander', ?, 'clp')`).run(w.bank, NUMBER);
+    const statement = (text: string) => ({
+      document: "vitest-return-reimport.xlsx",
+      period_month: "2024-05",
+      period_from: "2024-05-01",
+      period_to: "2024-05-31",
+      opening_balance: 1_000_000,
+      closing_balance: 1_000_000 + DEPOSIT + 10_000,
+      month_closing_balances: null,
+      movements: [DEPOSIT, 10_000].map((amount) => ({ date: DAY, branch: "Agustinas", description: text, document_no: "", amount })),
+      skipped_rows: [],
+      notes: [],
+    });
+    const send = (text: string, force_reimport: boolean) => {
+      const { files } = applyBankAccountStatements({ account: { issuer: "santander", product: "checking", number: NUMBER }, force_reimport, statements: [statement(text)], unreadable: [] });
+      expect(files.map((f) => f.status)).toEqual(["imported"]);
+      clearAggregationCache();
+    };
+    registerExpenseLinkSync(syncExpenseLinksNow);
+    try {
+      const { out, a, b } = answered(w);
+      const shares = () => handReturnLinks().filter((l) => l.withdrawal_movement_id === out).map((l) => l.shared_clp).sort((x, y) => x - y);
+      db.exec(`SAVEPOINT vitest_kept`);
+      send(TEXT, false);
+      send("Deposito Efectivo Caja", true);
+      expect([shares(), open(out)]).toEqual([[10_000, DEPOSIT], false]);
+      db.exec(`ROLLBACK TO vitest_kept`);
+      db.exec(`RELEASE vitest_kept`);
+      clearAggregationCache();
+      // The document lists as one line what a transfer on file and the daily row both are.
+      insertMovement({ fromAccountId: w.savings, toAccountId: w.bank, amount: 10_000, currency: "clp", occurredOn: DAY });
+      send(TEXT, false);
+      expect(db.prepare(`SELECT id FROM movements WHERE id IN (?, ?)`).pluck().all(a, b)).toEqual([a]);
+      expect([linked(out), cashAnswers(out), open(out)]).toEqual([[], 0, true]);
+      const said = db.prepare(`SELECT COUNT(*) FROM app_messages WHERE condition_key = ?`).pluck();
+      send(TEXT, true);
+      expect(said.get(`withdrawal-answer:${out}`)).toBe(1);
+      confirmCashWithdrawal(out, a);
+      expect(open(out)).toBe(false);
+    } finally {
+      registerExpenseLinkSync(() => undefined);
+    }
+  }));
+
+  it("stays closed once the person closes it, until another answer is lost", world((w) => {
+    const { out, a, b } = answered(w);
+    gone([b]);
+    resolveAppMessagesByHand(`withdrawal-answer:${out}`);
+    gone([daily(w, 5_000)]);
+    nightly(false);
+    expect(open(out)).toBe(false);
+    clearAggregationCache();
+    confirmCashWithdrawal(out, a);
+    gone([a]);
+    expect(open(out)).toBe(true);
+    gone([out]);
+    expect(open(out)).toBe(false);
+  }));
+
+  it("is told too of a credit that is no cash", world((w) => {
+    const out = withdrawal(w);
+    const inn = daily(w, OUT, DAY, "0777777777 Transf.");
+    confirmCapitalReturn(out, [inn]);
+    gone([inn]);
+    expect([linked(out), open(out)]).toEqual([[], true]);
+  }));
+
+  it("is told by the nightly check when the write did not say it", world((w) => {
+    const { out, b } = answered(w);
+    // Something filed on the deposit keeps its flow, not its link.
+    db.prepare(`INSERT INTO flow_refunds (flow_id, category_id) SELECT ?, MIN(id) FROM cc_expense_categories`).run(movementFlowId(b));
+    deleteMovements([b]);
+    expect([linked(out), cashAnswers(out), open(out)]).toEqual([[], 0, false]);
+    nightly(true);
+    expect(open(out)).toBe(false);
+    nightly(false);
+    expect(open(out)).toBe(true);
+  }));
+
+  it("waits on the row kept for the withdrawal's money", world((w) => {
+    const TRANSFER = "0111111111 Transf a FINTUAL ADMINISTRADORA G";
+    const wire = daily(w, -OUT, DAY, TRANSFER);
+    const back = daily(w, OUT, "2024-05-17", "ABONO TRANSFERENCIA ELECTRONICA");
+    clearAggregationCache();
+    confirmCapitalReturn(wire, [back]);
+    gone([back]);
+    expect(open(wire)).toBe(true);
+    const kept = insertMovement({ accountId: w.bank, amount: -OUT, currency: "clp", occurredOn: DAY, note: "vitest mail row" });
+    written(() => {
+      foldListedRowIntoConfirmed(wire, kept, w.bank);
+      deleteMovements([wire]);
+    });
+    expect([open(wire), open(kept)]).toEqual([false, true]);
   }));
 });
 

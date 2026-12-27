@@ -288,6 +288,11 @@ export function IncomeMonthList({
 
   return (
     <>
+      {patchIncomeMovement.error ? (
+        <p className="error" role="alert">
+          {patchIncomeMovement.error.message}
+        </p>
+      ) : null}
       <PaginatedTable page={page} pageSize={PAGE_SIZE} total={total} onPageChange={setPage} loading={loading}>
         <div className={styles.frame}>
           <div data-select-list="" className={cn(styles.list, styles.months)}>
@@ -323,7 +328,7 @@ export function IncomeMonthList({
           if (!excludeTarget) return;
           patchIncomeMovement.mutate(
             { movement_id: excludeTarget.movement_id, excluded: true },
-            { onSuccess: () => setExcludeTarget(null) }
+            { onSettled: () => setExcludeTarget(null) }
           );
         }}
       />

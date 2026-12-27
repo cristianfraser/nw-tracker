@@ -789,10 +789,24 @@ export interface DepositRedemptionRow {
   offers: DepositReturnCreditRow[][];
   /** The bank credits a person said are its money. */
   confirmed: DepositReturnCreditRow[];
-  /** The cash deposits of other amounts near it, when a person may say it was taken in cash; null when not. */
+  /**
+   * The cash deposits near it, when a person may say it was taken in cash, or said so and part of it is not deposited;
+   * null when not. `cash/search` lists more.
+   */
   cash_credits: DepositReturnCreditRow[] | null;
+  /** A person said it was taken in cash; `confirmed` are then its deposits, of any amount. */
+  taken_in_cash: boolean;
   /** The part of it that was spent in cash, in the payload's unit: an expense line of its day. */
   cash_spent: { occurred_on: string; amount: number | null } | null;
+}
+
+/** `GET /api/flows/deposits/reconciliation/cash/search?withdrawal=&unit=`: every cash deposit that may be part of a withdrawal, oldest first. */
+export interface CashDepositSearchPayload {
+  unit: string;
+  /** The days searched, first and last. */
+  from: string;
+  to: string;
+  credits: DepositReturnCreditRow[];
 }
 
 /** A line of a bank account: a credit offered or confirmed as an outgoing movement's money, or a line listed by itself. */

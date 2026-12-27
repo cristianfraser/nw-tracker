@@ -28,6 +28,7 @@ const TEXT_FIELDS = new Set([
   "from_account_name",
   "to_account_name",
   "counterpart_account_name",
+  "linked_account_name",
   "cash_account_name",
   "deposit_account_name",
   "merchant",

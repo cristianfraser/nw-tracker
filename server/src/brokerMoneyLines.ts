@@ -1,6 +1,7 @@
 /**
  * Which bank lines are money a broker's mail may still be about. A line that is explained never is: one that prints
- * another person's RUT, a card's or credit line's payment, a charge of the bank, one a person linked to a deposit.
+ * another person's RUT, a card's or credit line's payment, a charge of the bank, a term deposit's (the capital-markets
+ * desk's charge, or the credit that names the deposit), one a person linked to a deposit.
  * The mail's search over the lines on file and a bank document's lines looking for a mail's transfer
  * (`transferLegAssignment.ts`) ask the same, or the ledger would depend on which came first: so what decides is what
  * the bank printed, never a pair the card's payment has or not yet.
@@ -9,7 +10,7 @@ import type { Database } from "better-sqlite3";
 import { bankRowText, isBankListedRow } from "./bankRowFacts.js";
 import { fixedBankDescriptionPattern } from "./cards/bankDescriptionRules.js";
 import { isCheckingBankChargeDescription } from "./checkingBankCharges.js";
-import { stripCheckingBranchPrefix } from "./checkingDescriptionPredicates.js";
+import { isDapReturnCreditDescription, isMercadoCapitalesCargoDescription, stripCheckingBranchPrefix } from "./checkingDescriptionPredicates.js";
 import { db } from "./db.js";
 import { printsAnotherPerson } from "./mirrorCounterparts.js";
 
@@ -19,8 +20,11 @@ const CARD_PAYMENT = fixedBankDescriptionPattern("cc_payment");
 export function printExplains(): (description: string) => boolean {
   const anotherPerson = printsAnotherPerson();
   return (description) => {
-    const text = stripCheckingBranchPrefix(description);
-    return isCheckingBankChargeDescription(description) || CARD_PAYMENT.test(description.trim()) || CARD_PAYMENT.test(text) || anotherPerson(description) || anotherPerson(text);
+    if (isCheckingBankChargeDescription(description)) return true;
+    // The desk's money orders are left out with its deposits: which of the two a charge is, only a later document says.
+    return [description.trim(), stripCheckingBranchPrefix(description).trim()].some(
+      (text) => CARD_PAYMENT.test(text) || anotherPerson(text) || isMercadoCapitalesCargoDescription(text) || isDapReturnCreditDescription(text)
+    );
   };
 }
 

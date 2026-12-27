@@ -432,11 +432,17 @@ describe("a credit a person says is a withdrawal's money", () => {
     expect(verdict(again)).toBe("net_worth_capital_return");
   }));
 
-  it("may be marked a refund afterwards, and the expenses still load", world(({ bank, fund }) => {
+  it("is no refund too: the mark is refused, and one on file counts nothing while it is linked", world(({ bank, fund }) => {
     const out = withdrawal(fund, "1812-03-10");
     const late = credit(bank, "1812-04-08");
     confirmCapitalReturn(out, [late]);
-    markCheckingExpenseRefund(late);
+    refusal(() => markCheckingExpenseRefund(late));
+    db.prepare(`INSERT INTO flow_refunds (flow_id, category_id) SELECT flow_id, (SELECT MIN(id) FROM cc_expense_categories) FROM movements WHERE id = ?`).run(late);
+    clearAggregationCache();
+    expect(loadCheckingExpenseRefunds().find((r) => r.movement_id === late)).toBeUndefined();
+    expect(verdict(late)).toBe("net_worth_capital_return");
+    undoCapitalReturn(out);
+    clearAggregationCache();
     expect(loadCheckingExpenseRefunds().find((r) => r.movement_id === late)?.amount_clp).toBe(AMOUNT);
   }));
 

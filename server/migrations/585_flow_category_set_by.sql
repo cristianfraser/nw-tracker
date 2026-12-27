@@ -6,6 +6,8 @@ ALTER TABLE flow_categories ADD COLUMN set_by TEXT NOT NULL DEFAULT 'automatic' 
 -- is taken as its own: none on a line printed as a transfer, internal transfer, deposits beside its automatic link.
 UPDATE flow_categories SET set_by = 'person'
   WHERE EXISTS (SELECT 1 FROM flow_notes n WHERE n.flow_id = flow_categories.flow_id AND n.notes <> '')
+    -- What was spent of a withdrawal taken in cash is filed by a person alone (`cashWithdrawals.ts`).
+    OR EXISTS (SELECT 1 FROM flow_cash_withdrawals c WHERE c.flow_id = flow_categories.flow_id)
     OR EXISTS (SELECT 1 FROM flow_big_groups g WHERE g.flow_id = flow_categories.flow_id)
     OR EXISTS (SELECT 1 FROM flow_parts p WHERE p.flow_id = flow_categories.flow_id AND p.kind <> 'bank_fee')
     OR EXISTS (SELECT 1 FROM flow_links l WHERE l.flow_id = flow_categories.flow_id AND l.link_source = 'manual')

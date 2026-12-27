@@ -9,6 +9,7 @@ import { db } from "./db.js";
 import { IngestConflict, IngestRefusal } from "./ingestReceiver.js";
 import { minorAmountSql } from "./moneySql.js";
 import { insertMovement } from "./movementWrites.js";
+import { stateListingFactsOfFixtures } from "./test/dailyListingFacts.js";
 import { termDepositPeriods } from "./termDepositPeriods.js";
 import { applyTermDepositCertificate, applyTermDepositReceipt, settleTermDeposits, termDepositSchedule, termDepositValueOn } from "./termDeposits.js";
 
@@ -289,13 +290,19 @@ describe("term deposit documents", () => {
     typed("2024-05-13", -1_006_000);
     db.prepare(`INSERT INTO valuations (account_id, as_of_date, value, currency) VALUES (?, '2024-04-08', 1003000, 'clp'), (?, '2024-05-13', 0, 'clp')`).run(id, id);
   };
+  /** The capital-markets desk's charge that opened the deposit, on a checking account. */
+  const charge = (occurredOn: string) => {
+    const documentNo = NUMBER.slice(-7);
+    extraMovements.push(insertMovement({ accountId: checkingAccountId(), amount: -1_000_000, currency: "clp", occurredOn, note: `import:cartola|2024-03|Agustinas|Cargo Mercado Capitales|on:${occurredOn}|amt:-1000000|doc:${documentNo}|idx:7` }));
+    stateListingFactsOfFixtures();
+  };
   const balance = (id: number, day: string) =>
     (db.prepare(`SELECT COALESCE(SUM(${minorAmountSql("amount_minor", "currency")}), 0) AS n FROM movements WHERE account_id = ? AND occurred_on <= ?`).get(id, day) as { n: number }).n;
 
   it("adds the periods before the account's own first row, paid by the checking debit, and leaves every later balance", withoutAccount(() => {
     const id = applied(opened(), "2024-12-31");
     typedFrom(id);
-    extraMovements.push(insertMovement({ accountId: checkingAccountId(), amount: -1_000_000, currency: "clp", occurredOn: "2024-03-05", note: "import:cartola|2024-03|vitest cargo|doc:0000002" }));
+    charge("2024-03-05");
     const s = applyTermDepositCertificate(certificate([period(), renewal()]), "2024-12-31");
     expect(s).toMatchObject({ rows_changed: 3, covered: [], added_before: [{ deposit_number: NUMBER, from: "2024-03-04", to: "2024-04-08", paid_on: "2024-03-05" }] });
     expect(["2024-03-04", "2024-04-08", "2024-05-13"].map((d) => balance(id, d))).toEqual([1_000_000, 1_003_000, 0]);
@@ -310,7 +317,7 @@ describe("term deposit documents", () => {
     typedFrom(id);
     expect(applyTermDepositCertificate(certificate([period(), renewal()]), "2024-12-31").added_before).toMatchObject([{ paid_on: null }]);
     expect(rows(id)[0]).toMatchObject({ amount: 1_000_000, flow_kind: "opening_balance" });
-    extraMovements.push(insertMovement({ accountId: checkingAccountId(), amount: -1_000_000, currency: "clp", occurredOn: "2024-03-04", note: "import:cartola|2024-03|vitest cargo|doc:0000003" }));
+    charge("2024-03-04");
     expect(settleTermDeposits("2024-12-31").rows_changed).toBe(1);
     expect(rows(id)[0]).toMatchObject({ flow_kind: null });
   }));

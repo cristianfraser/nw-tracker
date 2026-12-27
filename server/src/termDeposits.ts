@@ -11,9 +11,11 @@
  * one keeps renewing with no mail until it is collected. So the ledger is derived again on each
  * receipt and by the `term_deposits_settle` task of every poll, and only what changed is written.
  *
- * - **Rows** are single-leg on the deposit account: the principal in, the interest
- *   (`savings_earnings`) and the payout. The checking side is the bank statement's own row, netted by
- *   its text (`flowsCheckingGastos.ts`), so a transfer here would count the money twice.
+ * - **Rows** are written single-leg on the deposit account: the principal in, the interest
+ *   (`savings_earnings`) and the payout. A principal or a payout then becomes one transfer with the
+ *   checking line that names the deposit (`termDepositPairs.ts`), whichever of the two came first. A
+ *   transfer is read here as the row it was (`depositMovements`); one the documents now state
+ *   otherwise is taken apart, restated and judged again.
  * - **When it ends**, by the best evidence on file: the checking credit that names the deposit
  *   («DAP <number> ABONADO»), the bank's `collected` receipt, its last certified period, or, for a
  *   deposit that does not renew (the bank mails nothing when it ends), its stated maturity on the next
@@ -28,7 +30,7 @@
  *   a row this module does not own puts in, on a day a document names, just what the deposit had
  *   reached by then, the periods before that day are missing. They are booked as a deposit of their
  *   own that is paid out into that row the same day, so no later balance changes and what was put in
- *   becomes the first principal. A checking debit of that size pays it; with none on file the
+ *   becomes the first principal. A checking line pays it (`openingChargeDay`); with none on file the
  *   principal row is an opening balance (`opening_balance`), and the settlement names it.
  */
 import { addDaysIso } from "nw-tracker-contracts/formats/dates";
@@ -37,17 +39,21 @@ import { accountKindSlugForAccountId } from "./accountBucket.js";
 import { TERM_DEPOSIT_ACCOUNT_IMPORT_KEY } from "./accountIdentityKeys.js";
 import { TERM_DEPOSIT_KIND } from "./accountProfile.js";
 import { SAVINGS_EARNINGS_FLOW_KIND } from "./cashAccountInterest.js";
-import { dapReferenceFromDescription } from "./checkingDescriptionPredicates.js";
-import { loadAllCheckingWithdrawals, loadMovementBalanceCashCredits } from "./checkingCartolaLoaders.js";
+import { dapReferenceFromDescription, isMercadoCapitalesCargoDescription } from "./checkingDescriptionPredicates.js";
+import { loadAllCheckingWithdrawals, loadTermDepositReturnCredits } from "./checkingCartolaLoaders.js";
 import { db } from "./db.js";
 import { isHomeCurrency, toMinorIn } from "./displayUnits.js";
 import { createImportedAccount } from "./importedAccounts.js";
 import { requireLoadedCurrency } from "./ingestCurrencies.js";
 import { IngestConflict, IngestRefusal, storeOnce } from "./ingestReceiver.js";
-import { isChileBusinessDay, nextChileBusinessDayYmd } from "./marketHolidays.js";
+import { isChileBusinessDay } from "./marketHolidays.js";
 import { minorAmountSql } from "./moneySql.js";
-import { MOVEMENT_AMOUNT_COLUMNS_SQL, type MovementAmountFields } from "./movementAmounts.js";
-import { signedClpDeltaForAccountMovement } from "./movementTransfer.js";
+import { MOVEMENT_AMOUNT_COLUMNS_SQL } from "./movementAmounts.js";
+import { signedClpDeltaForAccountMovement, type MovementTransferRow } from "./movementTransfer.js";
+import { convertMirrorPairs, undoMirrorConversion, type MirrorPairRef } from "./movementMirrorConvert.js";
+import { listMirrorPairCandidates, resolveMirrorPairRef } from "./movementMirrorPairs.js";
+import { settleTermDepositPairs } from "./automaticMirrorSettle.js";
+import { bankDayFrom, openingDaysAllowed, termDepositLineReader } from "./termDepositLines.js";
 import { FLOW_KIND_OPENING_BALANCE } from "./movementFlowType.js";
 import { deleteMovements, insertMovement, movementWrite, restateMovementAmount, restateMovementUnits } from "./movementWrites.js";
 
@@ -75,14 +81,6 @@ function conflict(number: string, message: string): never {
 
 /** Periods of one deposit differ by a few days: each ends on a bank day. */
 export const RENEWAL_LENGTH_SLACK_DAYS = 7;
-
-/** The day a deposit that ends on `day` is paid or renewed. */
-export function bankDayFrom(day: string): string {
-  if (isChileBusinessDay(day)) return day;
-  const next = nextChileBusinessDayYmd(day);
-  if (!next) throw new Error(`term deposits: no bank day after ${day}`);
-  return next;
-}
 
 export type TermDepositFacts = {
   opened?: TermDepositStatement;
@@ -226,18 +224,6 @@ function findTermDepositAccount(): number | null {
   return ids[0] ?? null;
 }
 
-type DepositMovement = MovementAmountFields & {
-  id: number;
-  account_id: number | null;
-  from_account_id: number | null;
-  to_account_id: number | null;
-  occurred_on: string;
-  note: string | null;
-  units_delta: number | null;
-  flow_kind: string | null;
-  owned_key: string | null;
-};
-
 type Part = "principal" | "interest" | "payout";
 const PART_NOTE: Readonly<Record<Part, string>> = { principal: "abono", interest: "interes", payout: "retiro" };
 
@@ -273,14 +259,21 @@ function storedDeposits(): Map<string, StoredDeposit> {
 export function settleTermDeposits(today: string): TermDepositSettlement {
   const deposits = storedDeposits();
   if (deposits.size === 0) return { account_id: findTermDepositAccount(), rows_changed: 0, covered: [], awaiting_payout: [], added_before: [] };
-  return movementWrite(() => db.transaction(() => settleStored(deposits, today))());
+  return movementWrite(() =>
+    db.transaction(() => {
+      const settled = settleStored(deposits, today);
+      settleTermDepositPairs();
+      return settled;
+    })()
+  );
 }
 
 /** A deposit the ledger books from the documents. A lead is paid out into the row the account already had. */
 export type PlannedDeposit = StoredDeposit & { key: string; schedule: TermDepositSchedule };
 /** A row on the deposit account that no document derived. */
 export type HandDepositRow = { id: number; on: string; delta: number; interest: boolean };
-type OwnedRow = { id: number; amount: number; occurred_on: string; flow_kind: string | null };
+/** A row a document booked, as it is on the deposit account. `paired`: it is a transfer with a checking account now. */
+type OwnedRow = { id: number; amount: number; occurred_on: string; flow_kind: string | null; paired: { by_hand: boolean; checking_on: string } | null };
 
 export type TermDepositPlan = {
   owned: Map<string, OwnedRow>;
@@ -314,23 +307,53 @@ function leadOf(key: string, d: StoredDeposit, others: readonly HandDepositRow[]
   return null;
 }
 
-/** What the account's rows are to be: which documents it books, and which its own rows already hold. */
-function planDeposits(deposits: ReadonlyMap<string, StoredDeposit>, accountId: number, today: string): TermDepositPlan {
-  const movements = db
+/**
+ * The deposit account's rows, oldest first, with the amount signed for it. A transfer made from a pair is read as
+ * the row it was, on that row's own day: the transfer itself has the paying side's.
+ */
+function depositMovements(accountId: number): (OwnedRow & { owned_key: string | null })[] {
+  const rows = db
     .prepare(
       `SELECT m.id, m.account_id, m.from_account_id, m.to_account_id, m.occurred_on, m.note, m.units_delta, m.flow_kind,
-              ${MOVEMENT_AMOUNT_COLUMNS_SQL}, (SELECT t.bank || '|' || t.deposit_number || '|' || t.part FROM term_deposit_movements t WHERE t.movement_id = m.id) AS owned_key
-       FROM movements m WHERE m.account_id = @a OR m.from_account_id = @a OR m.to_account_id = @a ORDER BY m.occurred_on, m.id`
+              ${MOVEMENT_AMOUNT_COLUMNS_SQL}, (SELECT t.bank || '|' || t.deposit_number || '|' || t.part FROM term_deposit_movements t WHERE t.movement_id = m.id) AS owned_key,
+              g.automatic, g.out_occurred_on, g.in_occurred_on
+       FROM movements m LEFT JOIN movement_mirror_merges g ON g.transfer_movement_id = m.id
+       WHERE m.account_id = @a OR m.from_account_id = @a OR m.to_account_id = @a ORDER BY m.occurred_on, m.id`
     )
-    .all({ a: accountId }) as DepositMovement[];
+    .all({ a: accountId }) as (MovementTransferRow & {
+    id: number;
+    occurred_on: string;
+    owned_key: string | null;
+    automatic: number | null;
+    out_occurred_on: string | null;
+    in_occurred_on: string | null;
+  })[];
+  return rows
+    .map((m) => {
+      const [on, checkingOn] = m.to_account_id === accountId ? [m.in_occurred_on, m.out_occurred_on] : [m.out_occurred_on, m.in_occurred_on];
+      return {
+        id: m.id,
+        owned_key: m.owned_key,
+        amount: signedClpDeltaForAccountMovement(m, accountId),
+        occurred_on: on ?? m.occurred_on,
+        flow_kind: m.flow_kind ?? null,
+        paired: checkingOn == null ? null : { by_hand: m.automatic === 0, checking_on: checkingOn },
+      };
+    })
+    .sort((a, b) => a.occurred_on.localeCompare(b.occurred_on) || a.id - b.id);
+}
+
+/** What the account's rows are to be: which documents it books, and which its own rows already hold. */
+function planDeposits(deposits: ReadonlyMap<string, StoredDeposit>, accountId: number, today: string): TermDepositPlan {
+  const movements = depositMovements(accountId);
   const owned = new Map(movements.flatMap((m) => (m.owned_key ? [[m.owned_key, m] as const] : [])));
   const others = movements
     .filter((m) => !m.owned_key)
-    .map((m) => ({ id: m.id, on: m.occurred_on, delta: signedClpDeltaForAccountMovement(m, accountId), interest: m.flow_kind === SAVINGS_EARNINGS_FLOW_KIND }));
+    .map((m) => ({ id: m.id, on: m.occurred_on, delta: m.amount, interest: m.flow_kind === SAVINGS_EARNINGS_FLOW_KIND }));
   const lastOther = others.at(-1)?.on ?? null;
 
   const credits = new Map<string, TermDepositCredit>();
-  for (const c of deposits.size > 0 ? loadMovementBalanceCashCredits() : []) {
+  for (const c of deposits.size > 0 ? loadTermDepositReturnCredits() : []) {
     const number = dapReferenceFromDescription(c.description);
     if (!number) continue;
     if (credits.has(number)) conflict(number, `two checking credits name it (${credits.get(number)!.occurred_on}, ${c.occurred_on})`);
@@ -363,16 +386,28 @@ export function termDepositPlan(today: string): TermDepositPlan | null {
   return accountId == null ? null : planDeposits(storedDeposits(), accountId, today);
 }
 
-/** How far a deposit's checking debit may be from its first day. */
-const OPENING_DEBIT_DAYS = 5;
-
-/** The day of the checking debit that paid `principal` into a deposit of `day`, or null. */
-function openingDebitDay(day: string, principal: number): string | null {
+/**
+ * The day of the checking line that paid `principal` into deposit `number` of `day`, or null: the row's own when the
+ * two are a transfer already, else the nearest charge of the desk for those pesos that names no other deposit.
+ */
+function openingChargeDay(number: string, day: string, principal: number, stored: OwnedRow | undefined): string | null {
+  if (stored?.paired != null && stored.amount === principal) return stored.paired.checking_on;
+  const lines = termDepositLineReader();
+  const away = (on: string) => Math.abs(dayNumber(on) - dayNumber(day));
   const near = loadAllCheckingWithdrawals()
-    .filter((w) => Math.abs(w.amount_clp) === principal && Math.abs(dayNumber(w.occurred_on) - dayNumber(day)) <= OPENING_DEBIT_DAYS)
-    .sort((a, b) => Math.abs(dayNumber(a.occurred_on) - dayNumber(day)) - Math.abs(dayNumber(b.occurred_on) - dayNumber(day)));
+    .filter((w) => Math.abs(w.amount_clp) === principal && openingDaysAllowed(w.occurred_on, day) && isMercadoCapitalesCargoDescription(w.description))
+    .filter((w) => (lines.openedBy({ ...w, amount: principal }) ?? number) === number)
+    .sort((a, b) => away(a.occurred_on) - away(b.occurred_on));
   return near[0]?.occurred_on ?? null;
 }
+
+/** Takes a paired row off its checking line; returns the pair as its two rows. The deposit's row is its own again. */
+function unpair(row: OwnedRow): MirrorPairRef {
+  const legs = undoMirrorConversion(row.id);
+  return { out_movement_id: legs.restored_out_id, in_movement_id: legs.restored_in_id };
+}
+
+const depositLeg = (pair: MirrorPairRef, amount: number): number => (amount > 0 ? pair.in_movement_id : pair.out_movement_id);
 
 function settleStored(deposits: ReturnType<typeof storedDeposits>, today: string): TermDepositSettlement {
   const accountId =
@@ -397,21 +432,27 @@ function settleStored(deposits: ReturnType<typeof storedDeposits>, today: string
   for (const d of leads) {
     const { opened_on, principal, closed } = d.schedule;
     if (!closed) throw new Error(`term deposit ${d.number}: the account's own row for it is after ${today}`);
-    const paidOn = openingDebitDay(opened_on, principal);
+    const paidOn = openingChargeDay(d.number, opened_on, principal, owned.get(`${d.key}|principal`));
     want(d, "principal", opened_on, principal, paidOn == null ? FLOW_KIND_OPENING_BALANCE : null);
     bookEnd(d);
     addedBefore.push({ deposit_number: d.number, from: opened_on, to: closed.on, paid_on: paidOn });
   }
 
-  let changed = deleteMovements([...owned].filter(([key]) => !wanted.has(key)).map(([, m]) => m.id));
+  // A transfer is the checking line too: only the deposit's side of it may go.
+  const unwanted = [...owned].filter(([key]) => !wanted.has(key)).map(([, m]) => (m.paired ? depositLeg(unpair(m), m.amount) : m.id));
+  let changed = deleteMovements(unwanted);
   const own = db.prepare(`INSERT INTO term_deposit_movements (movement_id, bank, deposit_number, part) VALUES (?, ?, ?, ?)`);
   for (const [key, w] of wanted) {
     const note = `import:dap|${PART_NOTE[w.part]}|doc=${w.number}`;
     const stored = owned.get(key);
     if (stored) {
       if (stored.amount === w.amount && stored.occurred_on === w.on && stored.flow_kind === w.flowKind) continue;
-      restateMovementAmount(stored.id, { amount: w.amount, currency: "clp", occurredOn: w.on, note });
-      if (stored.flow_kind !== w.flowKind) restateMovementUnits(stored.id, { amount: w.amount, unitsDelta: null, flowKind: w.flowKind, note });
+      const pair = stored.paired && unpair(stored);
+      const id = pair ? depositLeg(pair, stored.amount) : stored.id;
+      restateMovementAmount(id, { amount: w.amount, currency: "clp", occurredOn: w.on, note });
+      if (stored.flow_kind !== w.flowKind) restateMovementUnits(id, { amount: w.amount, unitsDelta: null, flowKind: w.flowKind, note });
+      // The rule judges its own pairs again after this; a person's stays where it still fits.
+      if (pair && stored.paired?.by_hand && resolveMirrorPairRef(listMirrorPairCandidates(), pair)) convertMirrorPairs([pair]);
     } else {
       const id = insertMovement({ accountId, amount: w.amount, currency: "clp", occurredOn: w.on, note, flowKind: w.flowKind });
       own.run(id, w.bank, w.number, w.part);
