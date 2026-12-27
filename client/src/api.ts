@@ -557,6 +557,7 @@ export const api = {
       supports_checking_recent_xlsx: boolean;
       supports_checking_cartola_xlsx: boolean;
       supports_cuenta_vista_web_paste: boolean;
+      supports_deposit_certificate_pdf: boolean;
     }>(`/api/accounts/${id}/import-specs`),
   importCcWebPaste: (id: string | number, text: string) =>
     j<Record<string, unknown>>(`/api/accounts/${id}/imports/cc-web-paste`, {
@@ -590,6 +591,14 @@ export const api = {
     form.append("file", file);
     return jForm<Record<string, unknown>>(
       `/api/accounts/${id}/imports/checking-cartola-xlsx`,
+      form
+    );
+  },
+  importDepositCertificatePdf: (id: string | number, file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return jForm<import("nw-tracker-contracts/depositCertificateUpload").DepositCertificateUploadAnswer>(
+      `/api/accounts/${id}/imports/deposit-certificate-pdf`,
       form
     );
   },

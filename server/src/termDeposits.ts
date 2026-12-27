@@ -217,11 +217,13 @@ type ReceiptRow = {
 const RECEIPT_COLUMNS = `bank, deposit_number, event, currency, ${minorAmountSql("principal_minor", "currency")} AS principal,
   ${minorAmountSql("payout_minor", "currency")} AS payout, start_on, end_on, renewable`;
 
+export const isTermDepositAccount = (accountId: number): boolean => accountKindSlugForAccountId(accountId) === TERM_DEPOSIT_KIND;
+
 /** The account term deposits sit on, whatever import key it was created under; null when there is none. */
 function findTermDepositAccount(): number | null {
   const ids = (db.prepare(`SELECT id FROM accounts ORDER BY id`).all() as { id: number }[])
     .map((a) => a.id)
-    .filter((id) => accountKindSlugForAccountId(id) === TERM_DEPOSIT_KIND);
+    .filter(isTermDepositAccount);
   if (ids.length > 1) throw new Error(`term deposits: accounts ${ids.join(", ")} are all of kind ${TERM_DEPOSIT_KIND}; one is expected`);
   return ids[0] ?? null;
 }

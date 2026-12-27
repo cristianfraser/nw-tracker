@@ -154,6 +154,8 @@ export const parsedTermDepositCertificatesSchema = z.looseObject({
       z.looseObject({
         source_file: z.string(),
         parse_status: z.literal("ok"),
+        /** The name a certificate is filed under. */
+        file_name: z.string(),
         year: z.number().int(),
         number: z.string(),
         rows: z.array(

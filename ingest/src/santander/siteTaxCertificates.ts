@@ -3,6 +3,7 @@ import type { ApiCall, Recorder } from "../capture.js";
 import { hasDocument, recordDocument, recordedKeys } from "../documentLedger.js";
 import { log, logStep } from "../log.js";
 import { reportKeyedNotices } from "../stepResult.js";
+import { certificateYearUploaded } from "../termDeposits/santanderCertificate.js";
 import { openRoute } from "./navigate.js";
 import { assertGatewayReached, pick, pickString } from "./payload.js";
 import { ENDPOINT, ROUTE, SELECTOR, TEXT } from "./routes.js";
@@ -21,7 +22,8 @@ import { browserGoneError, errorMessage } from "./stepSupport.js";
  *
  * A year never obtained is not forgotten when it leaves the three-year window: every year asked for is
  * written in the ledger too, and stays wanted until it is obtained or the bank lists no certificate
- * for it. A view that does not offer the year has not said that.
+ * for it. A view that does not offer the year has not said that. One a person uploaded in the app is
+ * obtained too (`termDeposits/certificateUpload.ts`), recorded apart: the bank has not answered for it.
  *
  * The bank may redirect a call instead of answering it, for a while or (one year, 2026-12-25) at every
  * try; why is not known. A redirected list or file is asked for once more on the spot (by hand, a second
@@ -51,14 +53,14 @@ const CERTIFICATE = "1890";
 const isOffline = (c: ApiCall): boolean => c.status >= 300 && c.status < 400;
 
 /**
- * The income years whose certificate the bank has not answered for yet: the last three and every one
+ * The income years whose certificate is still to be obtained: the last three and every one
  * asked for before. Those never asked first, latest first; then the one asked longest ago.
  */
 export function certificateYearsWanted(today: string): number[] {
   const asked = recordedKeys("santander", ASKED_KIND).map(Number);
   const last = Number(today.slice(0, 4)) - 1;
   const neverAsked = Array.from({ length: YEARS_BACK }, (_, i) => last - i).filter((y) => !asked.includes(y));
-  return [...neverAsked, ...asked].filter((y) => !hasDocument("santander", LEDGER_KIND, String(y)));
+  return [...neverAsked, ...asked].filter((y) => !hasDocument("santander", LEDGER_KIND, String(y)) && !certificateYearUploaded(y));
 }
 
 /** Whether «none» is the bank's last word on a year. */
@@ -160,7 +162,7 @@ function outcomeLine(outcome: YearOutcome): string {
  * it has: the judgment is of the others.
  */
 function reportMissing(missing: ReadonlyMap<number, YearOutcome>, left: readonly number[]): void {
-  const notices = [...missing].map(([year, outcome]) => ({ subject: String(year), text: `deposit certificate of ${year} still not obtained: ${outcomeLine(outcome)}` }));
+  const notices = [...missing].map(([year, outcome]) => ({ subject: String(year), text: `deposit certificate of ${year} still not obtained: ${outcomeLine(outcome)}. If the bank's site gives you its PDF, upload it with «Import» on the term deposit account's page.` }));
   const judged = recordedKeys("santander", ASKED_KIND).filter((y) => !left.includes(Number(y)));
   reportKeyedNotices("deposit-certificate-missing", notices, process.env, left.length > 0 ? { subjectPrefixes: judged } : {});
 }

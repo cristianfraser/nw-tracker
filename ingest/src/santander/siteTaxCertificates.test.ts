@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiCall, Recorder } from "../capture.js";
 import { stepFailureClassOf } from "../stepFailure.js";
 import { readStepResult, STEP_RESULT_ENV } from "../stepResult.js";
+import { recordCertificateYearUploaded } from "../termDeposits/santanderCertificate.js";
 import { APP_BASE, ENDPOINT, ROUTE, SELECTOR } from "./routes.js";
 import { certificateFileCall, certificatesListed, certificateYearsWanted, fetchTaxCertificates } from "./siteTaxCertificates.js";
 
@@ -115,7 +116,7 @@ describe("tax-certificates", () => {
   };
   const missingNotice = (year: number, why: string) => ({
     key: `ingest-notice:deposit-certificate-missing:${year}`,
-    text: `deposit certificate of ${year} still not obtained: ${why}`,
+    text: `deposit certificate of ${year} still not obtained: ${why}. If the bank's site gives you its PDF, upload it with «Import» on the term deposit account's page.`,
   });
   const inbox = () => (fs.existsSync(path.join(dir, "inbox")) ? fs.readdirSync(path.join(dir, "inbox")).toSorted() : []);
 
@@ -287,6 +288,15 @@ describe("tax-certificates", () => {
       site.page.evaluate = async () => { throw new Error("the page is stuck"); };
       await expect(fetchTaxCertificates(site.page, site.recorder, opts("2026-12-31"))).rejects.toThrow("stuck");
       expect(certificateYearsWanted("2027-01-01")).toEqual([2026, 2025, 2024, 2023]);
+    });
+
+    it("is not asked for once a person uploaded it, and its notice ends", async () => {
+      await lastDaysOf2026();
+      reported();
+      recordCertificateYearUploaded(2023);
+      const site = fakeSite({ 2026: [["1890"]], 2023: [["1890"]] });
+      expect(await fetchTaxCertificates(site.page, site.recorder, opts("2027-01-01"))).toBe("2026: 1 saved");
+      expect(reported()).toEqual({ families: ["deposit-certificate-missing"], notices: [] });
     });
 
     it("is not remembered by a capture run", async () => {
