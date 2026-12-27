@@ -184,8 +184,8 @@ type ChainCardRule = {
   /** The parsed payment method that is the chain's co-branded card — the only leg that becomes a card line. */
   payment_method: string;
   batch_kind: ImportBatchKind;
-  /** Null while the chain's card has no account (no statement of it imported yet). */
-  master_account_id: () => number | null;
+  /** The card's account on the purchase day; null while it has none (no statement of it imported yet), or nothing says which. */
+  master_account_id: (dayIso: string) => number | null;
   classify: (accountId: number, lines: readonly CcListingLine[]) => { importable: CcListingLine[] };
   raw_line_prefix: string;
 };
@@ -234,15 +234,15 @@ const CHAIN_MATCH_RULES: Readonly<Record<string, ChainMatchRule>> = {
 /**
  * Where a chain's purchase becomes a card line, as this module decides it: on one card (a card
  * rule's master) or on whichever card bills the chain's merchant name (a match rule); null for a
- * chain whose receipts store items only, and while the rule's card has no account. The condition triage reads it
+ * chain whose receipts store items only, and while nothing says which account the rule's card has on `dayIso`. The condition triage reads it
  * (`conditionTriage/families/groceryReceipt.ts`).
  */
 export type ReceiptCardScope = { kind: "card"; account_id: number } | { kind: "merchant"; merchant: RegExp };
 
-export function receiptCardScope(chain: string): ReceiptCardScope | null {
+export function receiptCardScope(chain: string, dayIso: string): ReceiptCardScope | null {
   const card = CHAIN_CARD_RULES[chain];
   if (card) {
-    const accountId = card.master_account_id();
+    const accountId = card.master_account_id(dayIso);
     return accountId == null ? null : { kind: "card", account_id: accountId };
   }
   const match = CHAIN_MATCH_RULES[chain];
@@ -539,7 +539,7 @@ export function applyStoreReceipt(payload: StoreReceiptPayload): StoreReceiptApp
     ({ receiptId, classified } = writeReceipt(receipt, receiptKey, resolution, rule));
   }
 
-  const cardAccountId = rule && resolution.action !== "skip" && paid > 0 ? rule.master_account_id() : null;
+  const cardAccountId = rule && resolution.action !== "skip" && paid > 0 ? rule.master_account_id(purchaseIso) : null;
   let movement: StoreReceiptApplyDetails["movement"];
   if (resolution.action === "skip") {
     movement = { status: "not_attempted" };

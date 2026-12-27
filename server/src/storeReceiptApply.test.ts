@@ -204,7 +204,7 @@ describe("store.receipt apply", () => {
       expect(recent).toMatchObject({ receipt_status: "inserted", items: 1, movement: { status: "awaiting_card_line" }, final: false });
       const old = applyStoreReceipt(receiptPayload("vitest-72", { payments, purchasedAt: "2020-01-04 10:00:00" }));
       expect(old).toMatchObject({ receipt_status: "inserted", items: 1, movement: { status: "no_card_line" }, final: true });
-      expect(receiptCardScope("lider")).toBeNull();
+      expect(receiptCardScope("lider", "2020-01-04")).toBeNull();
     } finally {
       db.exec("ROLLBACK");
       clearAggregationCache();

@@ -147,9 +147,9 @@ function cardRetired(accountId: number): boolean {
 function cardSide(row: ReceiptRow): CardSide | null {
   if (row.state !== "waiting" || row.last_movement_status !== "awaiting_card_line" || row.paid_with !== "card") return null;
   if (row.purchased_at == null || row.chain == null || row.paid_amount_minor == null || row.paid_currency == null) return null;
-  const scope = receiptCardScope(row.chain);
-  if (scope == null) return null;
   const purchaseDay = row.purchased_at.slice(0, 10);
+  const scope = receiptCardScope(row.chain, purchaseDay);
+  if (scope == null) return null;
   const from = addDaysIso(purchaseDay, -LINE_WINDOW_DAYS);
   const to = addDaysIso(purchaseDay, LINE_WINDOW_DAYS);
   let cards: number[];
