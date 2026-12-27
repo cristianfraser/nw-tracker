@@ -22,7 +22,7 @@ describe("brokerNotificationIsBookable", () => {
         brokerNotification({ kind: "deposit", subject: "d", occurred_at: "2097-01-02T12:00:00Z", amount: 1000, currency: "clp" })
       )
     ).toBe(true);
-    expect(brokerNotificationIsBookable(racionalDividend("2097-01-02T12:00:00Z", 2.94))).toBe(false);
+    expect(brokerNotificationIsBookable(racionalDividend("2097-01-02T12:00:00Z", 4))).toBe(false);
     // A buy needs the share count as well as the money.
     expect(
       brokerNotificationIsBookable(
@@ -36,8 +36,8 @@ describe("racionalFetchDecision", () => {
   it("asks for a crawl only for nudges no clean crawl has answered", () => {
     // Notifications are re-sent every run, so without the coverage check one dividend mail kept
     // the Racional crawl running every night long after its dividend was booked.
-    const first = racionalDividend("2097-09-18T11:57:16.000Z", 1.23);
-    const second = racionalDividend("2097-09-22T10:40:49.000Z", null);
+    const first = racionalDividend("2097-09-18T11:00:00.000Z", 1.23);
+    const second = racionalDividend("2097-09-22T10:00:00.000Z", null);
     const deposit = brokerNotification({
       kind: "deposit",
       subject: "Tu depósito",

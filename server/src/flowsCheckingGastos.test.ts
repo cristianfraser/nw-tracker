@@ -700,7 +700,7 @@ describe("flowsCheckingGastos", () => {
   it("pairs two same-amount reserva deposits 1:1 with two same-amount outflows (same-date first)", () => {
     // The reserve goal (fondo_reserva, cash bucket): two 3M deposits on different days plus two 3M
     // checking wires. Sharing one usedDepositKeys set across the loop must give a 1:1 pairing —
-    // not both outflows claiming the earlier deposit (which orphaned mov 10721).
+    // not both outflows claiming the earlier deposit (which once orphaned a movement).
     const reservaId = 44;
     const checkingId = 10;
     const deposits: DepositMatchCandidate[] = [

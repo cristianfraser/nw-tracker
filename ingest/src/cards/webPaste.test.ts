@@ -3,12 +3,12 @@ import { cardPastedListingSchema } from "nw-tracker-contracts";
 import { parseCardWebPaste, parseWebPasteText } from "./webPaste.js";
 
 const SANTANDER = `21/05/2026 		PETROX 	-$2.150 		
-18/05/2026 		JUMBO ESTACION CENTRAL 	-$34.919 		
+18/05/2026 		JUMBO ESTACION CENTRAL 	-$30.000 		
 		MP*MICOCACOLA 	-$43.210 		
-07/05/2026 		PAGO 		+$6.593.647`;
+07/05/2026 		PAGO 		+$5.000.000`;
 
-const BCI = `12/06/2026\tTOKU *METLIFE HIPOTE\t\t$1.258.815
-12/06/2026\tFIBRA HOGAR\t\t$23.229`;
+const BCI = `12/06/2026\tTOKU *METLIFE HIPOTE\t\t$1.000.000
+12/06/2026\tFIBRA HOGAR\t\t$20.000`;
 
 describe("card web paste", () => {
   it("reads dated rows, and rows under a date that inherit it, signed as printed", () => {
@@ -16,9 +16,9 @@ describe("card web paste", () => {
     expect(errors).toEqual([]);
     expect(lines.map((l) => [l.date, l.merchant, l.amount, l.currency])).toEqual([
       ["2026-05-21", "PETROX", -2150, "clp"],
-      ["2026-05-18", "JUMBO ESTACION CENTRAL", -34919, "clp"],
+      ["2026-05-18", "JUMBO ESTACION CENTRAL", -30000, "clp"],
       ["2026-05-18", "MP*MICOCACOLA", -43210, "clp"],
-      ["2026-05-07", "PAGO", 6593647, "clp"],
+      ["2026-05-07", "PAGO", 5000000, "clp"],
     ]);
   });
 
@@ -26,8 +26,8 @@ describe("card web paste", () => {
     const { lines, errors } = parseWebPasteText(BCI);
     expect(errors).toEqual([]);
     expect(lines.map((l) => [l.date, l.merchant, l.amount])).toEqual([
-      ["2026-06-12", "TOKU *METLIFE HIPOTE", 1258815],
-      ["2026-06-12", "FIBRA HOGAR", 23229],
+      ["2026-06-12", "TOKU *METLIFE HIPOTE", 1000000],
+      ["2026-06-12", "FIBRA HOGAR", 20000],
     ]);
   });
 

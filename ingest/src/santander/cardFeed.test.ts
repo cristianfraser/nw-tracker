@@ -16,7 +16,7 @@ function row(overrides: Partial<SantanderMovementRow> = {}): SantanderMovementRo
     Fecha: "04/08/2026",
     Descripcion: "COMPRA NORMAL",
     Comercio: "VITEST MERCHANT",
-    Importe: "31.688",
+    Importe: "12.345",
     DescripcionRubro: null,
     Ciudad: "SANTIAGO",
     TipoBen: "Titular",
@@ -44,7 +44,7 @@ describe("santanderMovementDateToIso", () => {
 
 describe("amounts", () => {
   it("reads CLP dot-grouped integers and USD decimal commas, debt-positive", () => {
-    expect(santanderMovementRowToLine(row(), "clp").amount).toBe(31688);
+    expect(santanderMovementRowToLine(row(), "clp").amount).toBe(12345);
     expect(santanderMovementRowToLine(row({ Importe: "18,52" }), "usd").amount).toBe(18.52);
     expect(santanderMovementRowToLine(row({ Importe: "1.234,56" }), "usd").amount).toBe(1234.56);
   });
@@ -66,7 +66,7 @@ describe("row mapping", () => {
   it("uses Comercio as the merchant and keeps the whole row as raw text", () => {
     const line = santanderMovementRowToLine(row({ Descripcion: "COMPRA NACIONAL POR INTERNET", Comercio: "MP*VITEST" }), "clp");
     expect(line.merchant).toBe("MP*VITEST");
-    expect(line.raw_text).toBe("04/08/2026 COMPRA NACIONAL POR INTERNET MP*VITEST 31.688");
+    expect(line.raw_text).toBe("04/08/2026 COMPRA NACIONAL POR INTERNET MP*VITEST 12.345");
   });
 
   it("falls back to Descripcion only when Comercio is absent", () => {
@@ -115,10 +115,10 @@ describe("cuota purchases", () => {
   it("reads the cuota count from the stamp tax: term = cuotas + 1 months at 0,066%, capped at 0,8%", () => {
     // Two «cuota comercio» purchases of 3 cuotas each.
     expect(cuotaCountFromStampTax(26_500, 70)).toEqual({ status: "exact", cuota_count: 3 });
-    expect(cuotaCountFromStampTax(1_629_164, 4_301)).toEqual({ status: "exact", cuota_count: 3 });
+    expect(cuotaCountFromStampTax(1_500_000, 3_960)).toEqual({ status: "exact", cuota_count: 3 });
     expect(cuotaCountFromStampTax(100_000, 462)).toEqual({ status: "exact", cuota_count: 6 });
     // 12 cuotas (0,858%) is past the cap: only «12 or more».
-    expect(cuotaCountFromStampTax(164_890, 1_319)).toEqual({ status: "capped" });
+    expect(cuotaCountFromStampTax(150_000, 1_200)).toEqual({ status: "capped" });
     // A tiny principal whose peso rounding hides the term is not a count.
     expect(cuotaCountFromStampTax(1_000, 3).status).toBe("inconsistent");
   });
@@ -134,13 +134,13 @@ describe("cuota purchases", () => {
           rows: [
             row({ Fecha: "28/08/2026", Descripcion: "CUOTA COMERCIO", Comercio: "MUNICIPALIDAD DE ARCAL", Importe: "26.500" }),
             tax("28/08/2026", "MUNICIPALIDAD DE ARCAL"),
-            row({ Fecha: "07/09/2026", Descripcion: "N/CUOTAS PRECIO CONTADO", Comercio: "MEGANEUMATICO SOLANA", Importe: "171.530" }),
+            row({ Fecha: "07/09/2026", Descripcion: "N/CUOTAS PRECIO CONTADO", Comercio: "MEGANEUMATICO SOLANA", Importe: "150.000" }),
             // Two cuota purchases, one tax, same day and merchant: no count.
             row({ Fecha: "06/09/2026", Descripcion: "CUOTA COMERCIO", Comercio: "TIENDA DOBLE", Importe: "30.000" }),
             row({ Fecha: "06/09/2026", Descripcion: "CUOTA COMERCIO", Comercio: "TIENDA DOBLE", Importe: "30.000" }),
             tax("06/09/2026", "TIENDA DOBLE"),
             // A close-day billing reference shares a cuota description but is not a purchase.
-            row({ Fecha: "25/08/2026", Descripcion: "CUOTAS COMERCIO", Comercio: "CUOT: 000000013OPER: 000901", Importe: "15.393" }),
+            row({ Fecha: "25/08/2026", Descripcion: "CUOTAS COMERCIO", Comercio: "CUOT: 000000013OPER: 000901", Importe: "15.000" }),
           ],
         },
       ])
@@ -164,18 +164,18 @@ describe("the stamp-tax row", () => {
           account: "800099990022",
           currency: "CLP",
           rows: [
-            row({ Fecha: "04/12/2026", Descripcion: "CUOTA COMERCIO", Comercio: "EXPRESS PLAZA OLMO", Importe: "1.184.650" }),
-            row({ Fecha: "04/12/2026", Descripcion: "IMPTO. DECRETO LEY 3475", Comercio: "EXPRESS PLAZA OLMO", Importe: "3.127" }),
+            row({ Fecha: "04/12/2097", Descripcion: "CUOTA COMERCIO", Comercio: "EXPRESS VITEST", Importe: "1.000.000" }),
+            row({ Fecha: "04/12/2097", Descripcion: "IMPTO. DECRETO LEY 3475", Comercio: "EXPRESS VITEST", Importe: "2.640" }),
           ],
         },
       ])
     );
     const [purchase, tax] = payload.cards[0]!.lines;
     expect(tax!.merchant).toBe("IMPTO. DECRETO LEY 3475");
-    expect(tax!.raw_text).toContain("EXPRESS PLAZA OLMO");
+    expect(tax!.raw_text).toContain("EXPRESS VITEST");
     expect(tax!.cuota_purchase).toBeUndefined();
-    expect(purchase!.merchant).toBe("EXPRESS PLAZA OLMO");
-    expect(purchase!.cuota_purchase).toMatchObject({ stamp_tax_clp: 3_127, cuota_count: 3, count_source: "stamp_tax" });
+    expect(purchase!.merchant).toBe("EXPRESS VITEST");
+    expect(purchase!.cuota_purchase).toMatchObject({ stamp_tax_clp: 2_640, cuota_count: 3, count_source: "stamp_tax" });
     expect(cardUnbilledMovementsKind.payload.safeParse(payload).success).toBe(true);
   });
 });

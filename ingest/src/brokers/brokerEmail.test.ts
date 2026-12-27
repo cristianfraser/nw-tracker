@@ -57,7 +57,7 @@ describe("brokerEmail", () => {
     const sell = classifyBrokerEmail({
       sender: FINTUAL,
       subject: "Vendiste US $1.234,57 dólares de 12,345678901 acciones de Vitest Mining Corporation",
-      date: "2026-11-10T15:00:00Z",
+      date: "2097-11-10T15:00:00Z",
     });
     expect(sell).toMatchObject({
       kind: "sell",
@@ -78,7 +78,7 @@ describe("brokerEmail", () => {
         "Recibiste un dividendo de Vitest B plc. Hola Camila Recibiste un dividendo de VTBBB por US $6,80 " +
         "y lo asignamos a tu cuenta Como el dividendo es mayor o igual a US $0,20, cuando abra el mercado " +
         "reinvertiremos este monto en acciones de Vitest B plc.",
-      date: "2026-10-06T02:00:00Z",
+      date: "2097-10-06T02:00:00Z",
     });
     expect(dividend).toMatchObject({
       kind: "dividend",
@@ -98,7 +98,7 @@ describe("brokerEmail", () => {
         "Reinvertimos tu dividendo de VTBBB Hola Camila Reinvertimos tu dividendo de $6,80 en VTBBB " +
         "Monto invertido US $6,80 Precio de la acción US $195,25 Acciones compradas 0,034827145 " +
         "Si tienes dudas responde este correo y te ayudamos.",
-      date: "2026-10-06T13:30:00Z",
+      date: "2097-10-06T13:30:00Z",
     });
     expect(fill).toMatchObject({
       kind: "buy",
@@ -115,7 +115,7 @@ describe("brokerEmail", () => {
       sender: FINTUAL,
       subject: "Reinvertimos tu dividendo de VTBBB",
       snippet: "Hola Camila, revisa tu cuenta.",
-      date: "2026-10-06T13:30:00Z",
+      date: "2097-10-06T13:30:00Z",
     });
     expect(bare).toMatchObject({ kind: "buy", is_transaction: true, is_complete: false, ticker: "VTBBB" });
   });
@@ -125,12 +125,12 @@ describe("brokerEmail", () => {
       sender: FINTUAL,
       subject: "Recibimos tu depósito",
       snippet:
-        "Decide cómo lo quieres invertir. Hola Camila Recibimos tus $700.000 Decide cómo los " +
+        "Decide cómo lo quieres invertir. Hola Camila Recibimos tus $500.000 Decide cómo los " +
         "quieres invertir. Si no lo haces dentro de los próximos 7 días, devolveremos el depósito",
-      date: "2026-10-07T14:24:12Z",
+      date: "2097-10-07T15:00:00Z",
     });
-    expect(deposit).toMatchObject({ kind: "deposit", is_complete: true, amount: 700000, currency: "clp" });
-    const bare = classifyBrokerEmail({ sender: FINTUAL, subject: "Recibimos tu depósito", snippet: "Hola", date: "2026-10-07T14:24:12Z" });
+    expect(deposit).toMatchObject({ kind: "deposit", is_complete: true, amount: 500000, currency: "clp" });
+    const bare = classifyBrokerEmail({ sender: FINTUAL, subject: "Recibimos tu depósito", snippet: "Hola", date: "2097-10-07T15:00:00Z" });
     expect(bare).toMatchObject({ kind: "deposit", is_transaction: true, is_complete: false, amount: null });
   });
 
@@ -139,16 +139,16 @@ describe("brokerEmail", () => {
       sender: FINTUAL,
       subject: "Compraste dólares",
       snippet:
-        "Hola Camila Compraste US $ 685,85 El miércoles 7 de octubre a las 11:24 con tus $700.000 " +
-        "pesos chilenos compraste US $ 685,85 a un tipo de cambio de $984,46 CLP/USD. Todo esto",
-      date: "2026-10-07T14:24:53Z",
+        "Hola Camila Compraste US $ 500,00 El lunes 7 de octubre a las 12:00 con tus $500.000 " +
+        "pesos chilenos compraste US $ 500,00 a un tipo de cambio de $1.000,00 CLP/USD. Todo esto",
+      date: "2097-10-07T15:00:00Z",
     });
     expect(fx).toMatchObject({
       kind: "wallet_funded",
       is_complete: true,
-      amount: 685.85,
-      clp_amount: 700000,
-      price: 984.46,
+      amount: 500,
+      clp_amount: 500000,
+      price: 1000,
       currency: "usd",
     });
   });
@@ -158,7 +158,7 @@ describe("brokerEmail", () => {
       sender: FINTUAL,
       subject: "Recibiste un dividendo de VTBBB",
       snippet: "Hola Camila, revisa tu cuenta.",
-      date: "2026-10-06T02:00:00Z",
+      date: "2097-10-06T02:00:00Z",
     });
     expect(dividend).toMatchObject({ kind: "dividend", is_transaction: true, is_complete: false, ticker: "VTBBB", amount: null });
   });
@@ -179,20 +179,20 @@ describe("brokerEmail", () => {
       sender: RACIONAL,
       subject: "Invertiste en Silver Trust ETF iShares (SLV)",
       snippet:
-        "Tu orden de compra de Silver Trust ETF iShares (SLV) Acciones compradas 25.86438214 " +
-        "Precio promedio US$48.15 Monto comprado US$1245.37 Comisión transacción US$0 Horario Mercado",
-      date: "2026-07-01T16:47:32Z",
+        "Tu orden de compra de Silver Trust ETF iShares (SLV) Acciones compradas 25 " +
+        "Precio promedio US$50 Monto comprado US$1250 Comisión transacción US$0 Horario Mercado",
+      date: "2097-07-01T16:00:00Z",
     });
     expect(buy).toMatchObject({
       broker: "racional",
       kind: "buy",
       is_transaction: true,
       ticker: "SLV",
-      amount: 1245.37,
-      price: 48.15,
+      amount: 1250,
+      price: 50,
       currency: "usd",
     });
-    expect(buy.units).toBe("25.86438214");
+    expect(buy.units).toBe("25");
   });
 
   it("reads a sale from the shared trade template (the sold column's values)", () => {
@@ -203,7 +203,7 @@ describe("brokerEmail", () => {
         "Tu orden de venta de Vitest Silver Trust (VITSLV) Acciones compradas Acciones vendidas 3.5 " +
         "Precio promedio US$40.1 Monto comprado Monto vendido US$140 Comisión transacción US$0 " +
         "Horario Extendido Mercado",
-      date: "2026-11-23T19:51:48Z",
+      date: "2097-11-23T19:00:00Z",
     });
     expect(sell).toMatchObject({
       broker: "racional",
@@ -227,7 +227,7 @@ describe("brokerEmail", () => {
         "Tus acciones de VTSPL se convirtieron en 3 ***** Hola, VTSPL realiz\u00f3 una divisi\u00f3n de acciones ( https://x.example/l ) " +
         "(o stock split ), en la que cada acci\u00f3n se convirti\u00f3 en 3 acciones. Esto significa que las 12.34567891 acciones " +
         "que ten\u00edas de VTSPL pre split , ahora se convirtieron en 37.03703673 acciones post split.",
-      date: "2026-11-05T05:35:54Z",
+      date: "2097-11-05T05:00:00Z",
     });
     expect(split).toMatchObject({
       kind: "stock_split",
@@ -244,9 +244,9 @@ describe("brokerEmail", () => {
     const funded = classifyBrokerEmail({
       sender: RACIONAL,
       subject: "Agregaste USD $5.432,10 a tu Billetera",
-      date: "2026-07-01T16:43:33Z",
+      date: "2097-07-01T16:00:00Z",
     });
-    // This is the CLP→USD conversion — ledger movement 11106's USD leg.
+    // The CLP→USD conversion's USD leg.
     expect(funded).toMatchObject({
       kind: "wallet_funded",
       is_transaction: true,
@@ -289,23 +289,23 @@ describe("brokerEmail", () => {
       classifyBrokerEmail({
         sender: RACIONAL,
         subject: "Recibiste dividendos de VEA 💸",
-        date: "2026-06-23T10:46:13Z",
+        date: "2097-06-23T10:00:00Z",
       })
     ).toMatchObject({ kind: "dividend", ticker: "VEA", is_transaction: true, is_complete: false, amount: null });
     // Since 2026-09-18 the subject carries the amount: complete, imports without a crawl.
     expect(
       classifyBrokerEmail({
         sender: RACIONAL,
-        subject: "Recibiste USD $2,94 en dividendos de SOXX",
-        date: "2026-09-18T11:57:16Z",
+        subject: "Recibiste USD $4,00 en dividendos de SOXX",
+        date: "2097-09-18T11:00:00Z",
       })
     ).toMatchObject({
       kind: "dividend",
       ticker: "SOXX",
-      // The subject figure is the GROSS dividend (Racional credited 2,50 after the 15% US
+      // The subject figure is the GROSS dividend (Racional credits 3,40 after the 15% US
       // withholding), so it is recorded but never bookable: the event stays a nudge.
       amount: null,
-      gross_amount: 2.94,
+      gross_amount: 4,
       currency: "usd",
       is_transaction: true,
       is_complete: false,
@@ -347,7 +347,7 @@ describe("brokerEmail", () => {
       snippet:
         "Tienes nuevos dólares en tu Billetera Camila, acabas de ganar dividendos por tu " +
         "inversión en VEA (VEA). Ya puedes utilizarlo para comprar más Stocks.",
-      date: "2026-06-23T10:46:13Z",
+      date: "2097-06-23T10:00:00Z",
     });
     expect(nudge).toMatchObject({ kind: "dividend", is_transaction: true, is_complete: false });
     expect(nudge.amount).toBeNull();
@@ -361,8 +361,8 @@ describe("brokerEmail", () => {
       subject: "Pagamos tu retiro de 🏦 Reserva",
       snippet:
         "Se pagó a tu cuenta de banco. Hola Camila Pagamos tu retiro de $2.000.000 " +
-        "El miércoles 08 de julio a las 11:13 pagamos tu retiro desde 🏦 Reserva. Monto $2.000.000",
-      date: "2026-07-08T15:13:19Z",
+        "El lunes 08 de julio a las 11:00 pagamos tu retiro desde 🏦 Reserva. Monto $2.000.000",
+      date: "2097-07-08T15:00:00Z",
     });
     expect(paid).toMatchObject({
       kind: "withdrawal_paid",
@@ -374,27 +374,27 @@ describe("brokerEmail", () => {
   });
 
   it("reads the account a retiro was paid into, and sends it with the notification", () => {
-    // 2026-11-27: the pesos went to the cuenta vista, whose number differs from the corriente's.
+    // The pesos went to the cuenta vista, whose number differs from the corriente's.
     const snippet = (account: string) =>
-      "Se pagó a tu cuenta de banco. Hola Camila Pagamos tu retiro de $100.000 El viernes 27 de " +
-      `noviembre a las 11:08 pagamos tu retiro desde 🏦 Reserva. Monto $100.000 Destino Cuenta ${account} de ` +
-      "Banco Santander El retiro se hizo desde el Fondo Mutuo Very Conservative Streep Serie A (75,2328 cuotas).";
+      "Se pagó a tu cuenta de banco. Hola Camila Pagamos tu retiro de $100.000 El miércoles 27 de " +
+      `noviembre a las 11:00 pagamos tu retiro desde 🏦 Reserva. Monto $100.000 Destino Cuenta ${account} de ` +
+      "Banco Santander El retiro se hizo desde el Fondo Mutuo Very Conservative Streep Serie A (80,1111 cuotas).";
     const paid = classifyBrokerEmail({
       message_id: "<retiro-vista@test>",
       sender: FINTUAL,
       subject: "Pagamos tu retiro de 🏦 Reserva",
       snippet: snippet("9990005005"),
-      date: "2026-11-27T14:08:40Z",
+      date: "2097-11-27T14:00:00Z",
     });
-    expect(paid).toMatchObject({ kind: "withdrawal_paid", paid_to: "bank", destination_account: "9990005005", units: "75.2328" });
+    expect(paid).toMatchObject({ kind: "withdrawal_paid", paid_to: "bank", destination_account: "9990005005", units: "80.1111" });
     expect(toBrokerNotification(paid)).toMatchObject({ kind: "withdrawal_paid", destination_account: "9990005005" });
     // A mail that prints no number (a retiro to the Fintual balance) states none.
     const toFintual = classifyBrokerEmail({
       message_id: "<retiro-balance@test>",
       sender: FINTUAL,
       subject: "Pagamos tu retiro de 🏦 Reserva",
-      snippet: "tus $100.000 pesos chilenos quedaron disponibles para invertir en Fintual. equivalente a 62,8396 cuotas .",
-      date: "2026-09-29T14:00:33Z",
+      snippet: "tus $100.000 pesos chilenos quedaron disponibles para invertir en Fintual. equivalente a 70,2222 cuotas .",
+      date: "2097-09-23T14:00:00Z",
     });
     expect(toFintual.destination_account).toBeNull();
     expect(toBrokerNotification(toFintual)).not.toHaveProperty("destination_account");
@@ -408,22 +408,22 @@ describe("brokerEmail", () => {
       subject: "Pagamos tu retiro de 🏦 Reserva",
       snippet:
         "Camila pagamos tu retiro de 🏦 Reserva Hola Camila Pagamos tu retiro de $100.000 El " +
-        "martes 29 de septiembre a las 11:00 tus $100.000 pesos chilenos quedaron disponibles para " +
+        "lunes 23 de septiembre a las 11:00 tus $100.000 pesos chilenos quedaron disponibles para " +
         "invertir en Fintual. Se retiró de 🏦 Reserva : $100.000 desde Fondo Mutuo Very " +
-        "Conservative Streep Serie A, equivalente a 62,8396 cuotas . Decide cómo lo quieres invertir.",
-      date: "2026-09-29T14:00:33Z",
+        "Conservative Streep Serie A, equivalente a 70,2222 cuotas . Decide cómo lo quieres invertir.",
+      date: "2097-09-23T14:00:00Z",
     });
     expect(paid).toMatchObject({
       kind: "withdrawal_paid",
       is_complete: true,
       amount: 100000,
-      units: "62.8396",
+      units: "70.2222",
       paid_to: "fintual",
     });
   });
 
   it("reads the goal a retiro was paid from, emoji and all", () => {
-    const goal = (subject: string) => classifyBrokerEmail({ sender: FINTUAL, subject, date: "2026-08-07T19:56:08Z" }).goal_name;
+    const goal = (subject: string) => classifyBrokerEmail({ sender: FINTUAL, subject, date: "2097-08-07T19:00:00Z" }).goal_name;
     expect(goal("Pagamos tu retiro de 🏦 Reserva")).toBe("Reserva");
     expect(goal("Pagamos tu retiro de 💰 Meta Retiro")).toBe("Meta Retiro");
     expect(goal("Pagamos tu retiro")).toBeNull();
@@ -440,10 +440,10 @@ describe("brokerEmail", () => {
 
   it("sends each broker's money mails, collapsed and oldest first, as canonical notifications", () => {
     const scan = scanBrokerEmails([
-      { message_id: "<b>", sender: RACIONAL, subject: "Recibiste dividendos de VEA 💸", date: "2026-09-22T10:40:49.000Z" },
-      { message_id: "<a>", sender: RACIONAL, subject: "Tu depósito de CLP $1.000.000 está listo para invertir", date: "2026-09-01T12:00:00.000Z" },
-      { message_id: "<n>", sender: RACIONAL, subject: "Así se movió tu plata en junio", date: "2026-07-01T12:00:00.000Z" },
-      { message_id: "<u>", sender: RACIONAL, subject: "Una plantilla que nadie lee", date: "2026-07-02T12:00:00.000Z" },
+      { message_id: "<b>", sender: RACIONAL, subject: "Recibiste dividendos de VEA 💸", date: "2097-09-22T10:00:00.000Z" },
+      { message_id: "<a>", sender: RACIONAL, subject: "Tu depósito de CLP $1.000.000 está listo para invertir", date: "2097-09-01T12:00:00.000Z" },
+      { message_id: "<n>", sender: RACIONAL, subject: "Así se movió tu plata en junio", date: "2097-07-01T12:00:00.000Z" },
+      { message_id: "<u>", sender: RACIONAL, subject: "Una plantilla que nadie lee", date: "2097-07-02T12:00:00.000Z" },
       { message_id: "<f>", sender: FINTUAL, subject: "Recibiste un dividendo de SPY por 2,72 dólares", date: "2025-08-06T06:00:00Z" },
     ]);
     expect(scan.unrecognised.map((e) => e.message_id)).toEqual(["<u>"]);
@@ -466,9 +466,9 @@ describe("brokerEmail", () => {
       sender: FINTUAL,
       subject: "Pagamos tu retiro de 🏦 Reserva",
       snippet:
-        "Pagamos tu retiro de $100.000 El martes 29 de septiembre a las 11:00 tus $100.000 pesos chilenos " +
-        "quedaron disponibles para invertir en Fintual. … Serie A, equivalente a 62,8396 cuotas .",
-      date: "2026-09-29T14:00:33Z",
+        "Pagamos tu retiro de $100.000 El lunes 23 de septiembre a las 11:00 tus $100.000 pesos chilenos " +
+        "quedaron disponibles para invertir en Fintual. … Serie A, equivalente a 70,2222 cuotas .",
+      date: "2097-09-23T14:00:00Z",
     });
     expect(toBrokerNotification(paid).paid_to).toBe("broker_balance");
     expect(() => toBrokerNotification({ ...paid, message_id: null })).toThrow(/no Message-ID/);
@@ -478,24 +478,24 @@ describe("brokerEmail", () => {
     const retiro = {
       sender: FINTUAL,
       subject: "Pagamos tu retiro de 🏦 Reserva",
-      date: "2026-08-31T15:08:35Z",
+      date: "2097-08-31T15:00:00Z",
     };
     const body =
       "Pagamos tu retiro de $100.000 desde 🏦 Reserva. El retiro se hizo desde el Fondo Mutuo " +
-      "Very Conservative Streep Serie A (68,0961 cuotas).";
+      "Very Conservative Streep Serie A (60,3333 cuotas).";
     const events = [
       // Short-preview copy from an older scan: amount only, no cuotas.
       classifyBrokerEmail({ ...retiro, message_id: "<m1>", snippet: "Pagamos tu retiro de $100.000" }),
       classifyBrokerEmail({ ...retiro, message_id: "<m1>", snippet: body }),
       // A different mail, same everything else — a real second retiro.
-      classifyBrokerEmail({ ...retiro, message_id: "<m2>", snippet: body, date: "2026-08-31T15:47:56Z" }),
+      classifyBrokerEmail({ ...retiro, message_id: "<m2>", snippet: body, date: "2097-08-31T16:00:00Z" }),
       // Hand-built input with no id passes through untouched.
       classifyBrokerEmail({ ...retiro, snippet: body }),
     ];
     const collapsed = collapseBrokerEmailEventsByMessageId(events);
     expect(collapsed).toHaveLength(3);
     const m1 = collapsed.find((e) => e.message_id === "<m1>")!;
-    expect(m1.units).toBe("68.0961");
+    expect(m1.units).toBe("60.3333");
     expect(collapsed.filter((e) => e.message_id === "<m2>")).toHaveLength(1);
     expect(collapsed.filter((e) => e.message_id == null)).toHaveLength(1);
   });
@@ -503,14 +503,14 @@ describe("brokerEmail", () => {
 
 // Real 2026-08-25 template excerpts (amounts anonymized to synthetic values).
 const CONVERSION_SNIPPET =
-  "*** Agregaste dólares a Billetera de Stocks *** Camila, tus $1.086,49 dólares ya están en " +
+  "*** Agregaste dólares a Billetera de Stocks *** Camila, tus $1.000,00 dólares ya están en " +
   "tránsito a tu cuenta de inversión en Estados Unidos, y te aparecerán en tu Poder de Compra " +
   "( https://example.test ) para invertir en Stocks. Estos dólares los compraste con tu " +
-  "depósito de $1.000.000, a un precio promedio de $915,20 por dólar.";
+  "depósito de $1.000.000, a un precio promedio de $1.000,00 por dólar.";
 
 const BUY_SNIPPET_MARGIN_ERA =
   "*** Tu orden de compra de Vitest Semis ETF (VITSOX) *** Acciones compradas Acciones " +
-  "vendidas 2.11462728 Precio promedio US$513.8 Monto comprado Monto vendido US$1086.49 " +
+  "vendidas 2.5 Precio promedio US$400 Monto comprado Monto vendido US$1000 " +
   "Comisión transacción US$0 Horario Extendido Mercado";
 
 describe("brokerEmail — mail no template reads", () => {
@@ -567,30 +567,30 @@ describe("brokerEmail — 2026-08 Racional templates", () => {
       sender: RACIONAL,
       subject: "Invertiste en Vitest Semis ETF (VITSOX)",
       snippet: BUY_SNIPPET_MARGIN_ERA,
-      date: "2026-08-25T16:45:39.000Z",
+      date: "2097-08-25T16:00:00.000Z",
     });
     expect(buy).toMatchObject({
       kind: "buy",
       is_transaction: true,
       is_complete: true,
       ticker: "VITSOX",
-      amount: 1086.49,
-      price: 513.8,
+      amount: 1000,
+      price: 400,
       currency: "usd",
     });
-    expect(buy.units).toBe("2.11462728");
+    expect(buy.units).toBe("2.5");
   });
 
   it("reads the conversion's CLP leg from the body (digit-terminated, sentence comma excluded)", () => {
     const funded = classifyBrokerEmail({
       sender: RACIONAL,
-      subject: "Agregaste USD $1.086,49 a tu Billetera",
+      subject: "Agregaste USD $1.000,00 a tu Billetera",
       snippet: CONVERSION_SNIPPET,
-      date: "2026-08-25T16:44:14.000Z",
+      date: "2097-08-25T16:00:00.000Z",
     });
     expect(funded).toMatchObject({
       kind: "wallet_funded",
-      amount: 1086.49,
+      amount: 1000,
       currency: "usd",
       clp_amount: 1_000_000,
     });

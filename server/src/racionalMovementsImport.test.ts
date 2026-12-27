@@ -19,9 +19,8 @@ import { brokerMovement } from "./test/brokerMovementFixtures.js";
 
 /**
  * Duplicate detection has to survive how the ledger actually looks, which real data showed is
- * not one-row-per-feed-row: the 2026-03-05 VEA purchase the app reports as a single US$xxx,xx
- * line exists as TWO ledger rows that add up to it, and the 2026-03-26 one is recorded at
- * US$xx,xx against the feed's US$xx,xx. Matching a single row by exact amount misses both and
+ * not one-row-per-feed-row: a purchase the app reports as a single line can exist as TWO ledger
+ * rows that add up to it, and another can be recorded at a figure slightly off the feed's. Matching a single row by exact amount misses both and
  * would import a second copy of each.
  */
 describe("racionalMovementsImport duplicate detection", () => {
@@ -39,7 +38,7 @@ describe("racionalMovementsImport duplicate detection", () => {
     return { from: rows[0]!.id, to: rows[1]!.id };
   }
 
-  function seedTransfer(from: number, to: number, amount: number, day = "2026-03-05"): number {
+  function seedTransfer(from: number, to: number, amount: number, day = "2097-03-05"): number {
     db.prepare(
       `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, note)
        VALUES (?, ?, ?, 'usd', ?, 'vitest-racional')`
@@ -50,7 +49,7 @@ describe("racionalMovementsImport duplicate detection", () => {
   }
 
   /** A planned buy with the accounts overridden, so the test needs no real Racional wiring. */
-  function plannedBuy(from: number, to: number, amount: number, day = "2026-03-05"): RacionalPlannedMovement {
+  function plannedBuy(from: number, to: number, amount: number, day = "2097-03-05"): RacionalPlannedMovement {
     const source = brokerMovement({
       kind: "buy",
       title: "Compra VEA",
@@ -91,13 +90,13 @@ describe("racionalMovementsImport duplicate detection", () => {
 
   it("flags a near-miss as a conflict instead of importing a second copy", () => {
     const { from, to } = twoAccounts();
-    const existing = seedTransfer(from, to, 40.15, "2026-03-26");
+    const existing = seedTransfer(from, to, 40.15, "2097-03-26");
 
-    const [marked] = markDuplicates([plannedBuy(from, to, 39.55, "2026-03-26")]);
+    const [marked] = markDuplicates([plannedBuy(from, to, 39.55, "2097-03-26")]);
     expect(marked!.duplicate_of).toBeNull();
     // A conflict, not `requires_manual`: the ledger and the feed disagree about one movement,
-    // which is a data error that must fail the step (the gross-booked SOXX dividend of
-    // 2026-09-18 sat as an «ok» log line for four days as a requires_manual).
+    // which is a data error that must fail the step (a gross-booked dividend once
+    // sat as an «ok» log line for four days as a requires_manual).
     expect(marked!.requires_manual).toBeNull();
     expect(marked!.conflict).toMatch(/totalling 40\.15 usd vs the feed's 39\.55/);
     expect(marked!.conflict).toContain(String(existing));
@@ -105,7 +104,7 @@ describe("racionalMovementsImport duplicate detection", () => {
 
   it("leaves a genuinely new movement importable", () => {
     const { from, to } = twoAccounts();
-    const [marked] = markDuplicates([plannedBuy(from, to, 999.99, "2026-04-17")]);
+    const [marked] = markDuplicates([plannedBuy(from, to, 999.99, "2097-04-17")]);
     expect(marked!.duplicate_of).toBeNull();
     expect(marked!.requires_manual).toBeNull();
   });

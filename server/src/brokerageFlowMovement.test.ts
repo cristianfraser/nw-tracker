@@ -26,27 +26,27 @@ describe("compareFlowRowsForDisplay", () => {
   it("renders a same-day funding chain newest-first regardless of entry order", () => {
     // Entered out of order: fx and buys first (low ids), funding transfers last.
     const rows: Row[] = [
-      { id: 11106, occurred_on: "2026-07-01", flow_kind: "fx_exchange" },
-      { id: 11109, occurred_on: "2026-07-01", flow_kind: "stock_buy" },
-      { id: 11113, occurred_on: "2026-07-01", flow_kind: null },
-      { id: 11112, occurred_on: "2026-07-01", flow_kind: null },
+      { id: 11, occurred_on: "2097-07-01", flow_kind: "fx_exchange" },
+      { id: 14, occurred_on: "2097-07-01", flow_kind: "stock_buy" },
+      { id: 18, occurred_on: "2097-07-01", flow_kind: null },
+      { id: 17, occurred_on: "2097-07-01", flow_kind: null },
     ];
     // Top-to-bottom: buy, fx, plain transfers (funding, entry order via id).
-    expect(sorted(rows)).toEqual([11109, 11106, 11113, 11112]);
+    expect(sorted(rows)).toEqual([14, 11, 18, 17]);
   });
 
   it("sorts by date before intra-day rank", () => {
     const rows: Row[] = [
-      { id: 1, occurred_on: "2026-07-02", flow_kind: "deposit" },
-      { id: 2, occurred_on: "2026-07-01", flow_kind: "stock_buy" },
+      { id: 1, occurred_on: "2097-07-02", flow_kind: "deposit" },
+      { id: 2, occurred_on: "2097-07-01", flow_kind: "stock_buy" },
     ];
     expect(sorted(rows)).toEqual([1, 2]);
   });
 
   it("keeps id DESC as the tie-break within a rank", () => {
     const rows: Row[] = [
-      { id: 5, occurred_on: "2026-07-01", flow_kind: "stock_buy" },
-      { id: 9, occurred_on: "2026-07-01", flow_kind: "stock_buy" },
+      { id: 5, occurred_on: "2097-07-01", flow_kind: "stock_buy" },
+      { id: 9, occurred_on: "2097-07-01", flow_kind: "stock_buy" },
     ];
     expect(sorted(rows)).toEqual([9, 5]);
   });

@@ -21,10 +21,10 @@ function deposit(at: string, messageId: string) {
 function conversion(at: string, messageId: string, clpAmount: number | null) {
   return brokerNotification({
     kind: "wallet_funded",
-    subject: "Agregaste USD $1.086,49 a tu Billetera",
+    subject: "Agregaste USD $1.000,00 a tu Billetera",
     occurred_at: at,
     message_id: messageId,
-    amount: 1086.49,
+    amount: 1000,
     currency: "usd",
     clp_amount: clpAmount,
   });
@@ -89,9 +89,9 @@ describe("planRacionalEmailMovements", () => {
         occurred_at: iso,
         message_id: "<vitest-buy@test>",
         ticker: "VITSOX",
-        units: "2.11462728",
-        price: 513.8,
-        amount: 1086.49,
+        units: "2.5",
+        price: 400,
+        amount: 1000,
         currency: "usd",
       }),
     ];
@@ -114,7 +114,7 @@ describe("planRacionalEmailMovements", () => {
     expect(conv).toMatchObject({
       amount: 1_000_000,
       currency: "clp",
-      counter_amount: 1086.49,
+      counter_amount: 1000,
       counter_currency: "usd",
       from_account_id: racionalClp.id,
       to_account_id: racionalUsd.id,
@@ -153,7 +153,7 @@ describe("planRacionalEmailMovements", () => {
         .prepare(
           `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, counter_amount_minor, counter_currency,
              flow_kind, occurred_on, note)
-           VALUES (?, ?, 1000000, 'clp', 108649, 'usd', 'fx_exchange', ?, 'vitest-racional-email')`
+           VALUES (?, ?, 1000000, 'clp', 100000, 'usd', 'fx_exchange', ?, 'vitest-racional-email')`
         )
         .run(racionalClp.id, racionalUsd.id, ymd).lastInsertRowid
     );
@@ -208,11 +208,11 @@ describe("planRacionalEmailMovements", () => {
       // 15% US withholding), so even with a held ticker and a subject amount nothing is planned.
       const grossOnly = brokerNotification({
         kind: "dividend",
-        subject: "Recibiste USD $2,94 en dividendos de VTDIV",
+        subject: "Recibiste USD $4,00 en dividendos de VTDIV",
         occurred_at: iso,
         message_id: "<vitest-div@test>",
         ticker: "VTDIV",
-        gross_amount: 2.94,
+        gross_amount: 4,
         currency: "usd",
       });
       expect(planRacionalEmailMovements([grossOnly])).toEqual([]);
@@ -248,7 +248,7 @@ describe("planRacionalEmailMovements", () => {
       brokerNotification({
         kind: "sell",
         subject: `Vendiste Vitest Sell ETF (${ticker})`,
-        occurred_at: `${ymd}T19:51:48.000Z`,
+        occurred_at: `${ymd}T19:00:00.000Z`,
         message_id: messageId,
         ticker,
         units: "3.5",

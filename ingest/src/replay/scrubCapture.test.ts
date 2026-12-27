@@ -13,7 +13,7 @@ const FEED_ROW = {
   Fecha: "04/08/2026",
   Descripcion: "COMPRA NORMAL",
   Comercio: "VITEST MERCHANT ONE",
-  Importe: "31.688",
+  Importe: "12.345",
   DescripcionRubro: "VITEST RUBRO",
   Ciudad: "VITESTVILLE",
   TipoBen: "Titular",

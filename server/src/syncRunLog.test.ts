@@ -12,8 +12,8 @@ import {
 
 describe("syncRunLog formatters", () => {
   it("formatSyncClp uses es-CL thousands", () => {
-    expect(formatSyncClp(28_824_791)).toBe("28.824.791");
-    expect(formatSyncClp(28824791)).toBe("28.824.791");
+    expect(formatSyncClp(10_000_000)).toBe("10.000.000");
+    expect(formatSyncClp(10000000)).toBe("10.000.000");
   });
 
   it("formatSyncFxRate uses es-CL decimals", () => {
@@ -40,15 +40,15 @@ describe("formatSyncLogBody", () => {
       {
         group: "afp",
         label: "AFP UNO",
-        oldValue: formatSyncClp(28_824_791),
-        newValue: formatSyncClp(28_735_067),
+        oldValue: formatSyncClp(10_000_000),
+        newValue: formatSyncClp(9_900_000),
         oldDate: "2026-06-04",
         newDate: "2026-06-05",
       },
     ];
     const body = formatSyncLogBody(["afp_uno"], changes);
     expect(body).toContain("Stale: afp_uno");
-    expect(body).toContain("2026-06-04 28.824.791 > 2026-06-05 28.735.067 (-89.724)");
+    expect(body).toContain("2026-06-04 10.000.000 > 2026-06-05 9.900.000 (-100.000)");
   });
 
   it("appends signed delta for FX and USD closes", () => {

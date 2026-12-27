@@ -68,18 +68,18 @@ describe("computeCuotaRetirements", () => {
   });
 
   it("cuotas-first on multi-leg partial payments: the first leg retires the cuota", () => {
-    // Feb-2025 shape: facturado 8.xxx.xxx paid 3M + 3M + 2.xxx.xxx; cuota 1.115.824.
+    // A facturado paid in three legs (3M + 3M + 2M).
     const { drops, retired_on_by_month } = computeCuotaRetirements(
-      [month({ month: "2025-02", cuota: 1_115_824, pay_by_iso: "2025-03-10", close_iso: "2025-02-24", facturado: 9_790_431 })],
+      [month({ month: "2097-02", cuota: 1_000_000, pay_by_iso: "2097-03-10", close_iso: "2097-02-24", facturado: 8_000_000 })],
       [
-        { iso: "2025-02-26", amount: 3_000_000 },
-        { iso: "2025-03-01", amount: 3_000_000 },
-        { iso: "2025-03-10", amount: 2_144_871 },
+        { iso: "2097-02-26", amount: 3_000_000 },
+        { iso: "2097-03-01", amount: 3_000_000 },
+        { iso: "2097-03-10", amount: 2_000_000 },
       ],
       0
     );
-    expect(drops).toEqual([{ iso: "2025-02-26", amount: 1_115_824 }]);
-    expect(retired_on_by_month.get("2025-02")).toBe("2025-02-26");
+    expect(drops).toEqual([{ iso: "2097-02-26", amount: 1_000_000 }]);
+    expect(retired_on_by_month.get("2097-02")).toBe("2097-02-26");
   });
 
   it("a partial first leg smaller than the cuota retires in pieces", () => {
@@ -102,18 +102,18 @@ describe("computeCuotaRetirements", () => {
     // Oct's payment is missing from evidence; Nov's exact payment must pay NOV, not fill Oct.
     const { drops, retired_on_by_month } = computeCuotaRetirements(
       [
-        month({ month: "2025-10", cuota: 400_170, pay_by_iso: "2025-11-10", close_iso: "2025-10-22", facturado: 4_198_020 }),
-        month({ month: "2025-11", cuota: 400_168, pay_by_iso: "2025-12-10", close_iso: "2025-11-24", facturado: 2_170_000 }),
+        month({ month: "2097-10", cuota: 400_000, pay_by_iso: "2097-11-10", close_iso: "2097-10-22", facturado: 4_000_000 }),
+        month({ month: "2097-11", cuota: 399_000, pay_by_iso: "2097-12-10", close_iso: "2097-11-24", facturado: 2_170_000 }),
       ],
-      [{ iso: "2025-11-28", amount: 2_170_000 }],
+      [{ iso: "2097-11-28", amount: 2_170_000 }],
       0
     );
     expect(drops).toEqual([
-      { iso: "2025-11-28", amount: 400_168 },
-      { iso: "2025-11-10", amount: 400_170 },
+      { iso: "2097-11-28", amount: 399_000 },
+      { iso: "2097-11-10", amount: 400_000 },
     ]);
-    expect(retired_on_by_month.get("2025-11")).toBe("2025-11-28");
-    expect(retired_on_by_month.has("2025-10")).toBe(false);
+    expect(retired_on_by_month.get("2097-11")).toBe("2097-11-28");
+    expect(retired_on_by_month.has("2097-10")).toBe(false);
   });
 
   it("a zero-cuota facturación absorbs its own payment instead of spilling it forward", () => {
