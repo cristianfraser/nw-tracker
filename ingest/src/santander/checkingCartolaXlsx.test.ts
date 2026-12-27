@@ -41,8 +41,8 @@ describe("checkingCartolaXlsx", () => {
   });
 
   it("parses Chilean amounts", () => {
-    expect(parseCartolaAmount("$1.172.918")).toBe(1172918);
-    expect(parseCartolaAmount("24687317")).toBe(24687317);
+    expect(parseCartolaAmount("$1.234.567")).toBe(1234567);
+    expect(parseCartolaAmount("12345678")).toBe(12345678);
     expect(parseCartolaAmount("1.234,56")).toBe(1235);
     expect(parseCartolaAmount("1234,56")).toBe(1235);
   });
@@ -57,20 +57,20 @@ describe("checkingCartolaXlsx", () => {
       cartolaWorkbook([
         ["", "", "", "", "Desde", "01/04/2026"],
         ["", "", "", "", "Hasta", "30/04/2026"],
-        ["Saldo inicial:", "$6.049.282"],
-        ["Saldo final:", "$49.282"],
+        ["Saldo inicial:", "$6.000.000"],
+        ["Saldo final:", "$50.000"],
         HEADER,
-        ["17/04", "OF.CENTRAL", "TRANSFERENCIA A CORREDORA", "5551001", "$5.000.000", "", "$1.049.282"],
-        ["20/04", "INTERNET", "ABONO TRANSFERENCIA RECIBIDA", "5551002", "", "2000000", "$3.049.282"],
-        ["25/04", "INTERNET", "PAGO TARJETA CREDITO", "", "$3.000.000", "", "$49.282"],
+        ["17/04", "OF.CENTRAL", "TRANSFERENCIA A CORREDORA", "5551001", "$5.000.000", "", "$1.000.000"],
+        ["20/04", "INTERNET", "ABONO TRANSFERENCIA RECIBIDA", "5551002", "", "2000000", "$3.000.000"],
+        ["25/04", "INTERNET", "PAGO TARJETA CREDITO", "", "$2.950.000", "", "$50.000"],
       ]),
       "2026-04-30 Cartola de cuenta Corriente - Abril 2026.xlsx"
     );
     expect(cartola.period_month).toBe("2026-04");
     expect(cartola.period_from).toBe("2026-04-01");
     expect(cartola.period_to).toBe("2026-04-30");
-    expect(cartola.saldo_inicial_clp).toBe(6_049_282);
-    expect(cartola.saldo_final_clp).toBe(49_282);
+    expect(cartola.saldo_inicial_clp).toBe(6_000_000);
+    expect(cartola.saldo_final_clp).toBe(50_000);
     expect(cartola.movements).toHaveLength(3);
     const corredora = cartola.movements.find((m) => m.description.includes("CORREDORA"));
     expect(corredora?.amount_clp).toBe(-5_000_000);

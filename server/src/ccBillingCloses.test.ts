@@ -257,7 +257,7 @@ describe("credit-card close evidence", () => {
       from: "25/08/2026",
       to: "24/09/2026",
       currency: "clp",
-      monto: 1_640_258,
+      monto: 1_640_500,
       nextFrom: "24/09/2026",
       nextTo: "24/10/2026",
     });
@@ -386,7 +386,7 @@ describe("credit-card close evidence", () => {
             listingLine("2026-09-22", "PENDIENTE VITEST", 7_000),
             listingLine("2026-09-25", "SWITCH VITEST", 15_900),
           ],
-          { date: "2026-09-24", clp: 1_640_258, usd: 438.70 }
+          { date: "2026-09-24", clp: 1_640_500, usd: 438.70 }
         ),
       ]),
       "card-movements-2026-09-25T15-55-26.json"
@@ -397,7 +397,7 @@ describe("credit-card close evidence", () => {
       close_iso: "2026-09-24",
       billing_month: "2026-09",
       status: "new",
-      saldo_inicial: { clp: 1_640_258, usd: 438.70 },
+      saldo_inicial: { clp: 1_640_500, usd: 438.70 },
       rows_billing_month: "2026-10",
       lines_moved_forward: 2,
     });
@@ -415,11 +415,11 @@ describe("credit-card close evidence", () => {
       close_date: "24/09/2026",
       close_date_iso: "2026-09-24",
       close_date_source: "feed",
-      facturado: 1_640_258,
+      facturado: 1_640_500,
       facturado_other_streams: [{ currency: "usd", amount: 438.70 }],
       provisional_estimate_total: 15_000,
     });
-    expect(september.facturado_total).toBe(1_640_258 + (facturadoOtherStreamIn(september, "usd")!.billing_amount ?? 0));
+    expect(september.facturado_total).toBe(1_640_500 + (facturadoOtherStreamIn(september, "usd")!.billing_amount ?? 0));
     expect(facturadoOtherStreamIn(september, "usd")!.billing_amount).toBeGreaterThan(0);
     const october = facturaciones.find((f) => f.billing_month === "2026-10")!;
     expect(october).toMatchObject({ is_open_month: true, is_provisional_close: false, close_date_source: "estimated" });
@@ -435,7 +435,7 @@ describe("credit-card close evidence", () => {
     // The feed repeats the same close every day; a different figure for it is a contradiction.
     expect(recordFeedBillingClose(accountId, {
       close_iso: "2026-09-24",
-      saldo_inicial: { clp: 1_640_258, usd: 438.70 },
+      saldo_inicial: { clp: 1_640_500, usd: 438.70 },
       source_file: "repeat",
     }).status).toBe("seen");
     expect(() =>
@@ -517,7 +517,7 @@ describe("credit-card close evidence", () => {
         listingCard(
           BANK_ACCOUNT,
           [listingLine("2026-09-24", "CLINICA VITEST", 2_400), listingLine("2026-09-24", "PENDIENTE VITEST", 7_000)],
-          { date: "2026-09-24", clp: 1_640_258, usd: 438.70 }
+          { date: "2026-09-24", clp: 1_640_500, usd: 438.70 }
         ),
       ]),
       "card-movements-2026-09-26T00-30-00.json"
@@ -1132,7 +1132,7 @@ describe("credit-card close evidence", () => {
 
   it("skips a pasted SALDO INICIAL row instead of importing the previous bill as a charge", () => {
     const { statements, skipped_saldo_inicial } = listingStatements(accountId, CARD_GROUP, LAST4, [
-      webLine("2026-09-24", "SALDO INICIAL", -1_640_258),
+      webLine("2026-09-24", "SALDO INICIAL", -1_640_500),
       webLine("2026-09-25", "SWITCH VITEST", -15_900),
     ]);
     expect(skipped_saldo_inicial).toHaveLength(1);
@@ -1308,7 +1308,7 @@ describe("credit-card close evidence", () => {
   it("flags a statement that disagrees with the feed's SALDO INICIAL for the same close", () => {
     recordFeedBillingClose(accountId, {
       close_iso: "2026-09-24",
-      saldo_inicial: { clp: 1_640_258, usd: null },
+      saldo_inicial: { clp: 1_640_500, usd: null },
       source_file: "feed",
     });
     expect(feedCloseStatementMismatches(accountId)).toEqual([]);
@@ -1321,7 +1321,7 @@ describe("credit-card close evidence", () => {
       monto: 1_640_000,
     });
     expect(feedCloseStatementMismatches(accountId)).toEqual([
-      expect.stringMatching(/bills 1640000, the feed's SALDO INICIAL for that close is 1640258/),
+      expect.stringMatching(/bills 1640000, the feed's SALDO INICIAL for that close is 1640500/),
     ]);
   });
 });

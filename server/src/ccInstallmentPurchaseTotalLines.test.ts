@@ -152,7 +152,7 @@ describe("ccInstallmentPurchaseTotalLines merge", () => {
       installment_flag: 0,
       merchant: "EXPRESS PLAZA O",
       merchant_key: "EXPRESS PLAZA O",
-      amount_clp: 1_365_314,
+      amount_clp: 1_350_000,
       purchase_on: "2026-06-30",
       purchase_month: "2026-06",
       billing_month: "2026-07",
@@ -179,7 +179,7 @@ describe("ccInstallmentPurchaseTotalLines merge", () => {
     const survivor = merged.find((l) => l.statement_line_id === 241231);
     expect(survivor).toBeDefined();
     expect(survivor!.line_role).toBe("purchase");
-    expect(survivor!.amount_clp).toBe(1_365_314);
+    expect(survivor!.amount_clp).toBe(1_350_000);
 
     const total = merged.find((l) => l.line_role === "installment_purchase_total");
     expect(total).toBeDefined();
@@ -247,7 +247,7 @@ describe("ccInstallmentPurchaseTotalLines merge", () => {
           nro_cuota_total: 3,
         })
       );
-    const cuotas = [...mk(7000, 400_000), ...mk(8000, 455_105)];
+    const cuotas = [...mk(7000, 400_000), ...mk(8000, 450_000)];
 
     expect(() => mergeInstallmentPurchaseTotalsIntoLines(cuotas, [], emptyMaps)).toThrow(
       /Ambiguous installment cuota group/

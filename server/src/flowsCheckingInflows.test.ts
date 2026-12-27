@@ -76,7 +76,7 @@ describe("flowsCheckingInflows", () => {
       "2099-08-01",
       -10_000_000,
       "00350323026401111111",
-      { cartolaMonth: "2099-08", doc: "3381144", idx: 9998701 }
+      { cartolaMonth: "2099-08", doc: "1111110", idx: 9998701 }
     );
     const abonoId = insertCheckingCartolaCredit(
       corrienteId,

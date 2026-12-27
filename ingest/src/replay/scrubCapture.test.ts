@@ -152,7 +152,7 @@ function fakeStatement(): { national: unknown; international: unknown } {
               FechaProxFact: "2026-09-24",
               DeudaTotalFact: "00000123456",
               TotalPagos: "00000098765",
-              TotalCargos: "00000001980-",
+              TotalCargos: "00000002000-",
               FechaCargo: "          ",
             },
             Matriz: [
@@ -160,7 +160,7 @@ function fakeStatement(): { national: unknown; international: unknown } {
               { ...NATIONAL_ROW, NombreComercio: "VITEST INTERNET SHOP", CodTxs: "005", MontoTxs: "0000007312" },
               { ...NATIONAL_ROW, NombreComercio: "VITEST CUOTAS", CodTxs: "205", NumeroCuotas: "01", TotalCuotas: "03", MontoTxs: "0000036011", MontoCuota: "0000108034" },
               { ...NATIONAL_ROW, NombreComercio: "MONTO CANCELADO", CodTxs: "067", MontoTxs: "0000098765" },
-              { ...NATIONAL_ROW, NombreComercio: "VITEST NOTA", CodTxs: "510", MontoTxs: "0000001980" },
+              { ...NATIONAL_ROW, NombreComercio: "VITEST NOTA", CodTxs: "510", MontoTxs: "0000002000" },
               { ...NATIONAL_ROW, NombreComercio: "IMPTO. DECRETO LEY 3475", CodTxs: "203", MontoTxs: "0000000061" },
             ],
           },
