@@ -12,8 +12,8 @@ import { applyFundNameLookups, carryOverBookedNames, recordFundNameTrade, settle
 import { applyFintualEmailMovementsWithIds, pairedDividendTicker, settleAndPlanFintualMails, tickerFromFundName } from "./fintualEmailImport.js";
 import { judgeOverdueRetiros } from "./fintualSplitRetiros.js";
 import { listOverdueUnconfirmedSyntheticRetiros } from "./fintualSyntheticRetiros.js";
-import { openDepositLineTies } from "./depositLineTies.js";
-import { reportTiedDeposits, reportUnlistedRetiros } from "./retiroUnlistedCondition.js";
+import { settleDepositTieConditions } from "./depositLineTies.js";
+import { reportUnlistedRetiros } from "./retiroUnlistedCondition.js";
 import { applyRacionalEmailMovements, settleAndPlanRacionalMails } from "./racionalEmailImport.js";
 import { brokerAdapter, brokerPlanRow, type BrokerSlug } from "./brokerAdapter.js";
 import { brokerCleanThrough } from "./brokerReadCoverage.js";
@@ -79,7 +79,7 @@ function applyFintualNotifications(payload: BrokerNotificationsPayload): BrokerN
   }
   const applied = applyFintualEmailMovementsWithIds(planned);
   const written = applied.written;
-  reportTiedDeposits(openDepositLineTies(), chileCalendarTodayYmd());
+  settleDepositTieConditions();
   settleFundNameQuestions(broker, planned.flatMap((p) => (p.requires_manual != null && p.unknown_fund ? [p.unknown_fund.name] : [])), notifications);
   for (const [index, { source }] of planned.entries()) {
     const movementId = applied.movement_ids[index];

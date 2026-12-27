@@ -137,7 +137,8 @@ export function applyAdditionalCardNoCuentaForLine(opts: {
 
   if (existingUnique != null) {
     if (existingUnique.category_id == null) {
-      if (opts.skipIfUserCleared !== false) {
+      // «Único» with no category that no person filed is overwritten.
+      if (existingUnique.set_by === "person" && opts.skipIfUserCleared !== false) {
         return {
           applied: false,
           skippedUserCleared: true,

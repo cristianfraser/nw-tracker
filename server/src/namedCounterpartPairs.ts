@@ -8,9 +8,9 @@
  * (`EligibleLegRow.stated_kind`). A row with none of these may be interest or an adjustment entered without its
  * kind, so it waits for a person. With a fund
  * or a broker the window may cross a month end; between two of the owner's bank accounts such a pair is a person's
- * to make: the transfer takes the departure's day, which moves the arrival's month. A row that
- * names someone else is no competitor; **a row that says nothing is one**, because a mail is paired by
- * amount and day and may sit on the wrong line of two.
+ * to make: the transfer takes the departure's day, which moves the arrival's month. Neither a
+ * row that names someone else nor, beside one that names the account, a row that says nothing is a competitor. A mail that
+ * may sit on the wrong line of two names nobody (`NoticeCounterpart.certain`), so both of its lines then say nothing.
  *
  * Everything is judged again each time, the transfers this rule made included, as the two rows they were:
  * a second row that fits, listed later, withdraws the pair. So the result is the same whichever document
@@ -80,13 +80,17 @@ export function judgeNamedCounterpartPairs(): NamedCounterpartVerdict {
     const key = `${i.currency}|${i.amount}`;
     (insByAmount.get(key) ?? insByAmount.set(key, []).get(key)!).push(i);
   }
+  const named = (out: Leg, inn: Leg) => reader.verdict(counterpartLeg(out, "out"), counterpartLeg(inn, "in")) === "names";
+  const fits = outs.flatMap((out) =>
+    (insByAmount.get(`${out.currency}|${Math.abs(out.amount)}`) ?? []).filter((i) => pairingWindow(ctx, out, i) != null).map((inn) => ({ out, inn, named: named(out, inn) }))
+  );
+  const namedRows = new Set(fits.filter((f) => f.named).flatMap((f) => [f.out, f.inn]));
   const insOf = new Map<Leg, Leg[]>();
   const outsOf = new Map<Leg, Leg[]>();
-  for (const out of outs) {
-    const fitting = (insByAmount.get(`${out.currency}|${Math.abs(out.amount)}`) ?? []).filter((i) => pairingWindow(ctx, out, i) != null);
-    if (fitting.length === 0) continue;
-    insOf.set(out, fitting);
-    for (const i of fitting) (outsOf.get(i) ?? outsOf.set(i, []).get(i)!).push(out);
+  for (const f of fits) {
+    if (!f.named && (namedRows.has(f.out) || namedRows.has(f.inn))) continue;
+    (insOf.get(f.out) ?? insOf.set(f.out, []).get(f.out)!).push(f.inn);
+    (outsOf.get(f.inn) ?? outsOf.set(f.inn, []).get(f.inn)!).push(f.out);
   }
 
   const isChecking = (l: Leg) => CARTOLA_CHECKING_KIND_SLUGS.has(ctx.kindSlugFor(l.account_id) ?? "");
@@ -105,7 +109,7 @@ export function judgeNamedCounterpartPairs(): NamedCounterpartVerdict {
     (isChecking(out) || isChecking(inn)) &&
     !reader.sameBank(out.account_id, inn.account_id) &&
     (out.occurred_on.slice(0, 7) === inn.occurred_on.slice(0, 7) || reader.atInstitution(out.account_id) || reader.atInstitution(inn.account_id)) &&
-    reader.verdict(counterpartLeg(out, "out"), counterpartLeg(inn, "in")) === "names";
+    named(out, inn);
   const free = (l: Leg) => l.transfer != null || (settled(l) && recordsLost(l.id).length === 0 && !namedByRefusal(l.id));
   /** Rows no one can tell apart. What a person filed on a transfer already made does not take it apart. */
   const equal = (rows: readonly Leg[], side: "out" | "in") =>

@@ -130,6 +130,8 @@ function cleanup(): void {
 
 beforeAll(() => {
   goal = account(GOAL, "import:fintual|cert|key=vitest-pa-goal");
+  db.prepare(`INSERT INTO account_roles (account_id, role, param) VALUES (?, 'fintual_goal', 'vitest-pa-goal')`).run(goal);
+  db.prepare(`UPDATE accounts SET fund_series_key = 'fintual_goal_vitest-pa-goal' WHERE id = ?`).run(goal);
   bank = account("vitest PA Bank", null);
   usdBank = account("vitest PA Bank USD", null);
   balance = account("vitest Fintual CLP", "import:panel|kind=clp|key=fintual_clp");

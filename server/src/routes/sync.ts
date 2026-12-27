@@ -42,7 +42,6 @@ import {
   updateExpenseGenericUniqueMerchant,
 } from "../expenseGenericUniqueMerchants.js";
 import { normalizeCcExpenseMerchantKey } from "../ccExpenseCategories.js";
-import { backfillGenericTransferUniquePurchases } from "../ccExpenseGenericTransferBackfill.js";
 import { InputError, writeHandler } from "../inputError.js";
 import { parseBody, queryChoice, queryFlag } from "./shared.js";
 import {
@@ -265,10 +264,9 @@ app.post("/api/import-sync/generic-unique-merchants", writeHandler((req, res) =>
     res.status(400).json({ error: "merchant required" });
     return;
   }
-  // A key already listed is an `InputError` → 409; a failing backfill is a 500.
+  // A key already listed is an `InputError` → 409.
   const row = createExpenseGenericUniqueMerchant(merchantKey);
-  const backfill = backfillGenericTransferUniquePurchases();
-  res.json({ row, backfill });
+  res.json({ row });
 }));
 
 app.patch("/api/import-sync/generic-unique-merchants/:id", writeHandler((req, res) => {
@@ -284,8 +282,7 @@ app.patch("/api/import-sync/generic-unique-merchants/:id", writeHandler((req, re
   }
   // An id that is not listed is an `InputError` → 404, a key another row holds → 409.
   const row = updateExpenseGenericUniqueMerchant(id, merchantKey);
-  const backfill = backfillGenericTransferUniquePurchases();
-  res.json({ row, backfill });
+  res.json({ row });
 }));
 
 app.delete("/api/import-sync/generic-unique-merchants/:id", writeHandler((req, res) => {

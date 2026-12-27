@@ -51,7 +51,6 @@ import { EXPENSE_KEY_PREFIXES } from "./expenseKeys.js";
 import { bankDateMatchesTransferDate } from "./checkingTransferLegReconcile.js";
 import { db } from "./db.js";
 import { FLOW_PARTS_BY_LINE_SQL } from "./flows/flowParts.js";
-import { MONTH_BUCKET_INTERNAL_TRANSFER_CATEGORIES } from "./flowsCheckingGastos.js";
 import { listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts.js";
 import { bankPrintedText, counterpartReader, type CounterpartReader } from "./mirrorCounterparts.js";
 import { ownTraspasoEvidence } from "./ownTraspasoEvidence.js";
@@ -61,7 +60,7 @@ import { handLinksOfDebits } from "./flows/debitClaims.js";
 import { handDepositLinks } from "./handDepositLinks.js";
 import { handReturnLinks } from "./handReturnLinks.js";
 import { HOME_CURRENCY } from "./displayUnits.js";
-import { HOUSING_SAVINGS_KIND } from "./monthPrecisionAccountKinds.js";
+import { HOUSING_SAVINGS_KIND, MONTH_PRECISION_ACCOUNT_KIND_SLUGS } from "./monthPrecisionAccountKinds.js";
 import { CLASSIFIED_AS_INCOME_SQL } from "./outsideDeposits.js";
 import { termDepositFitReader, type LegTransfer, type TermDepositFit, type TermDepositFitReader } from "./termDepositLines.js";
 import { unemploymentFundBankRowIds } from "./unemploymentFundBankRows.js";
@@ -107,8 +106,7 @@ export type MirrorPairCandidate = {
   /**
    * Pair comes from an existing deposit link (auto/manual gastos match) rather
    * than the date/amount heuristic — the link *is* the evidence, so no window applies. The
-   * link row cascades away when the deposit leg is deleted at conversion. An auto link with a
-   * competing same-amount outflow in the window is ambiguous: the matcher picked one of them.
+   * link row cascades away when the deposit leg is deleted at conversion.
    */
   linked: boolean;
   /** The link is one a person made: the pair is answered, whatever months its legs are in. */
@@ -205,14 +203,15 @@ function kindIsLegOnItsAccount(r: EligibleLegRow): boolean {
  * own accounts, and an undo could not tell it from a `deposit`), and so are anchor/opening calibration rows, rows already explained by a link (a
  * `funded_deposit` flow link), a payroll liquidación (payroll_work_earnings — income by
  * construction, never a transfer leg), a credit the user classified as income, and Buda buffer
- * rows (budaWallet.ts). Amounts come back signed in the row's currency.
+ * rows (budaWallet.ts). Amounts come back signed in the row's currency. `matched`: with the deposits the app itself
+ * linked, for the matcher that makes those links again.
  */
-function loadEligibleLegs(): EligibleLegRow[] {
+function loadEligibleLegs(matched = false): EligibleLegRow[] {
   const shared = `m.account_id IS NOT NULL
          AND m.amount_minor != 0
          AND ${movementNotAnchorSql("m")}
          AND ${NOT_BUDA_ROW_SQL}
-         AND NOT EXISTS (SELECT 1 FROM ${EXPENSE_DEPOSIT_LINKS_SQL} l WHERE l.deposit_movement_id = m.id)
+         AND NOT EXISTS (SELECT 1 FROM ${EXPENSE_DEPOSIT_LINKS_SQL} l WHERE l.deposit_movement_id = m.id${matched ? " AND l.link_source <> 'auto'" : ""})
          AND NOT EXISTS (SELECT 1 FROM payroll_work_earnings p WHERE p.movement_id = m.id)
          AND NOT EXISTS (${CLASSIFIED_AS_INCOME_SQL})`;
   const pesos = (
@@ -307,7 +306,7 @@ export const MIRROR_MONTH_PRECISION_BOUNDARY_DAYS = MATCH_WINDOWS.mirror_month_p
 
 /** Month-bucket kinds whose movements carry a conventional month-end date, not a real day. */
 export function mirrorLegIsMonthPrecision(kindSlug: string | null): boolean {
-  return kindSlug != null && MONTH_BUCKET_INTERNAL_TRANSFER_CATEGORIES.has(kindSlug);
+  return kindSlug != null && MONTH_PRECISION_ACCOUNT_KIND_SLUGS.has(kindSlug);
 }
 
 function prevMonthKey(mk: string): string {
@@ -449,6 +448,8 @@ export type PairingContext = {
   /** The ones a person did. */
   handLinkedOuts: EligibleLegRow[];
   ins: EligibleLegRow[];
+  /** {@link ins} by movement, with the deposits the app linked: the deposit matcher judges those again. */
+  linkedOrFreeIns: () => ReadonlyMap<number, EligibleLegRow>;
   rejected: Set<string>;
   /** Credits a bank prints as the unemployment fund's: only a withdrawal from its account can be their other leg. */
   fundCredits: Set<number>;
@@ -485,10 +486,15 @@ export function loadPairingContext(): PairingContext {
   const free = outs.filter((o) => !spent.has(o.id) && !handLinked.has(o.id));
   let counterparts: CounterpartReader | null = null;
   let termDeposits: TermDepositFitReader<EligibleLegRow> | null = null;
+  let linkedOrFreeIns: ReadonlyMap<number, EligibleLegRow> | null = null;
   return {
     outs: free,
     handLinkedOuts: outs.filter((o) => !spent.has(o.id) && handLinked.has(o.id)),
     ins,
+    linkedOrFreeIns: () =>
+      (linkedOrFreeIns ??= new Map(
+        loadEligibleLegs(true).flatMap((l) => (l.amount > 0 && mirrorLegDirectionAllowed(kindSlugFor(l.account_id), l.note, "in") ? [[l.id, l] as const] : []))
+      )),
     rejected: loadRejectedPairKeys(),
     fundCredits: unemploymentFundBankRowIds(),
     checkingIds,
@@ -684,13 +690,6 @@ export function listMirrorPairCandidates(): MirrorPairCandidate[] {
     usedOut.add(lp.out.id);
     usedIn.add(lp.in.id);
     const monthStraddle = monthKey(lp.in.occurred_on) !== monthKey(lp.out.occurred_on);
-    // An auto link is the deposit matcher's pick; a same-amount outflow inside the window is an
-    // equally good match by amount and date, so the reviewer chooses. A manual link is the user's.
-    const outAlternatives = byHand
-      ? []
-      : ctx.outs
-          .filter((o) => o.id !== lp.out.id && pairingWindow(ctx, o, lp.in) != null)
-          .map((o) => alternative(ctx, o, lp.in, "out"));
     result.push({
       out: toLegDto(lp.out, outKind),
       in: toLegDto(lp.in, inKind),
@@ -701,10 +700,12 @@ export function listMirrorPairCandidates(): MirrorPairCandidate[] {
       // (out) date, shifting the deposit's month attribution (e.g. cuotas count one month earlier).
       month_straddle: monthStraddle,
       out_candidate_count: 1,
-      in_candidate_count: 1 + outAlternatives.length,
-      out_alternatives: outAlternatives,
+      in_candidate_count: 1,
+      // Neither has a competitor: a person made the link, or the matcher, which weighs every pair this list would offer
+      // (`depositDebitPairs.ts`).
+      out_alternatives: [],
       in_alternatives: [],
-      confidence: !byHand && (monthStraddle || outAlternatives.length > 0) ? "ambiguous" : "high",
+      confidence: !byHand && monthStraddle ? "ambiguous" : "high",
       linked: true,
       linked_by_hand: byHand,
       own_traspaso: false,

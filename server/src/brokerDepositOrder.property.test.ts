@@ -200,15 +200,12 @@ function after(docs: readonly { doc: Doc; n: number }[], then?: (poll: () => voi
       then(poll, arrives);
       poll();
     }
-    // The links only where a document names the deposit: the desk's charge of a deposit nothing on file names is still
-    // linked by the expenses, or not, by which came first.
-    const renewed = docs.some(({ doc }) => doc.what === "renewal");
     // The expenses are read once more: the last settle may have joined what they had linked by its pesos.
-    if (renewed) syncExpenseLinksNow();
-    const state = () => ({ ledger: ledger(), waiting: waiting(), ...(renewed ? { joined: joined() } : {}) });
+    syncExpenseLinksNow();
+    const state = () => ({ ledger: ledger(), waiting: waiting(), joined: joined() });
     const left = state();
     poll();
-    if (renewed) syncExpenseLinksNow();
+    syncExpenseLinksNow();
     expect(state(), "a poll with nothing new").toEqual(left);
     return left;
   });
@@ -266,6 +263,15 @@ describe("deposits to a broker and the bank's lines", () => {
     ], (order) => order.indexOf(1) < order.indexOf(2));
     expect(left.ledger).toHaveLength(2);
     expect(left.waiting).not.toContainEqual(expect.objectContaining({ family: "deposit-line-tie:" }));
+  }, 240_000);
+
+  it("a line the bank posted a day late ties once its mail dates it on the deposit's day, though the deposit had its line by then", () => {
+    const left = expectOneLedger([
+      { what: "deposit", shape: "goal", day: 1, double: false }, { what: "line", day: 1, double: false, named: false }, { what: "line", day: 2, double: false, named: false },
+      { what: "notices", broker_day: 1, other_day: 1 },
+    ]);
+    expect(left.ledger).toHaveLength(3);
+    expect(left.waiting).toContainEqual(expect.objectContaining({ family: "deposit-line-tie:" }));
   }, 240_000);
 
   it("the expenses guess no line of a tied deposit, whatever category one of them has", () => {
@@ -483,7 +489,7 @@ describe("what a person answered stays, whatever arrives later", () => {
 
     after(numbered([goalDeposit, plainLine, plainLine]), (poll, arrives) => {
       const before = lineIds();
-      undoConfirmedMirrorPair(confirmDepositLine(goalRow(), before[1]!).transfer_movement_id, null);
+      undoConfirmedMirrorPair(confirmDepositLine(goalRow(), before[1]!).transfer_movement_id!, null);
       expect(transfers()).toEqual([]);
       poll();
       // The other line is the only one left that may be it.
@@ -506,7 +512,7 @@ describe("what a person answered stays, whatever arrives later", () => {
       const { transfer_movement_id: transfer } = confirmDepositLine(tie!.movement_id, line.id);
       const day = db.prepare(`SELECT occurred_on FROM movements WHERE id = ?`).pluck().get(transfer) as string;
       expect(day).toBe(transferDayOfLine(line.occurred_on, tie!.mail_day));
-      expect(bankPostedOn(transfer, checkingAccountId())).toBe(line.occurred_on);
+      expect(bankPostedOn(transfer!, checkingAccountId())).toBe(line.occurred_on);
       expect(day).not.toBe(line.occurred_on);
     });
   });

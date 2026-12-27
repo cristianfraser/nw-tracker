@@ -4,9 +4,13 @@
  * credit, an answer of the deposits reconciliation (`undoCapitalReturn`).
  */
 import { db } from "./db.js";
+import { appFiledCategorySql } from "./ccExpenseCategories.js";
+import { claimDebit } from "./flows/debitClaims.js";
 import { movementFlowId } from "./flows/flowIdentity.js";
+import { WHOLE_FLOW_PIECE } from "./flows/flowKeyedAssignments.js";
 import { handReturnLinks } from "./handReturnLinks.js";
 import { InputError } from "./inputError.js";
+import { MOVEMENT_CLP_LEG_SQL } from "./movementAmounts.js";
 import { movementWrite } from "./movementWrites.js";
 
 export type HandDepositLink = { debit_movement_id: number; deposit_movement_id: number };
@@ -22,6 +26,21 @@ export function handDepositLinks(): HandDepositLink[] {
     )
     .all() as HandDepositLink[];
   return rows.filter((r) => !returns.has(r.debit_movement_id));
+}
+
+/** Links a debit whole to the deposit a person says it paid. */
+export function linkDebitByHand(debitId: number, depositId: number): void {
+  const pesosOf = db.prepare(`SELECT account_id, ABS(${MOVEMENT_CLP_LEG_SQL}) AS pesos FROM movements WHERE id = ?`);
+  const debit = pesosOf.get(debitId) as { account_id: number; pesos: number };
+  const paymentClp = Math.round(debit.pesos);
+  const [flowId, counterpartFlowId] = [movementFlowId(debitId), movementFlowId(depositId)];
+  // What the app filed by itself is no answer beside this one.
+  db.prepare(`DELETE FROM flow_categories WHERE flow_id = ? AND ${appFiledCategorySql()}`).run(flowId);
+  claimDebit({ flowId, portion: "gastos", pieceSeq: WHOLE_FLOW_PIECE, counterpartFlowId, paymentClp, source: "manual" });
+  db.prepare(
+    `INSERT INTO flow_links (flow_id, kind, counterpart_flow_id, account_id, payment_clp, amortization_clp, link_source)
+     VALUES (?, 'funded_deposit', ?, ?, ?, ?, 'manual')`
+  ).run(flowId, counterpartFlowId, debit.account_id, paymentClp, paymentClp);
 }
 
 /** Takes one back: both rows can be matched again, by the app too. The debit keeps its category. */

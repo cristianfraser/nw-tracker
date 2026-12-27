@@ -11,13 +11,10 @@ import {
   buildCheckingGastosLines,
   computeMercadoCapitalesInternalTransferMonths,
   createSplittableInternalTransferPool,
-  depositMatchesInternalTransferTiming,
   splitCheckingWithdrawalAgainstDeposits,
-  matchWithdrawalToDeposit,
-  matchWithdrawalToInvestmentDeposit,
   withdrawalIsReversedByDapAbono,
-  withdrawalMatchesInternalCashTransfer,
 } from "./flowsCheckingGastos.js";
+import { depositMatchesDebitTiming, pairDebitsWithDeposits } from "./depositDebitPairs.js";
 import {
   loadCheckingCredits,
   type CheckingCredit,
@@ -77,6 +74,21 @@ function deleteCheckingMovements(ids: readonly number[]): void {
   const placeholders = ids.map(() => "?").join(", ");
   db.prepare(`DELETE FROM movements WHERE id IN (${placeholders})`).run(...ids);
 }
+
+const WIRE = "Transf. Internet a otro Bancos";
+
+/** The deposit and the rest of each debit, all judged at once like the lines are. */
+function splitAll(debits: readonly { occurred_on: string; amount_clp: number; description?: string }[], deposits: readonly DepositMatchCandidate[], accountId: number) {
+  const rows = debits.map((d, i) => ({ description: WIRE, ...d, id: i + 1, account_id: accountId }));
+  const { byDebit, open } = pairDebitsWithDeposits(rows, deposits);
+  const splittablePool = createSplittableInternalTransferPool(deposits);
+  const takenDepositKeys = new Set([...byDebit.values(), ...open.map((o) => o.deposit)].map((d) => d.claim_key));
+  for (const key of takenDepositKeys) splittablePool.delete(key);
+  const splits = rows.map((row) => splitCheckingWithdrawalAgainstDeposits(row, deposits, { exact: byDebit.get(row.id) ?? null, splittablePool, takenDepositKeys }));
+  return { splits, open, splittablePool };
+}
+const splitOne = (...[debit, deposits, accountId]: [{ occurred_on: string; amount_clp: number; description?: string }, readonly DepositMatchCandidate[], number]) =>
+  requireAt(splitAll([debit], deposits, accountId).splits, 0, "split");
 
 describe("flowsCheckingGastos", () => {
   it("builds checking-internal lines for exactly paired corriente/vista transfers", () => {
@@ -424,7 +436,7 @@ describe("flowsCheckingGastos", () => {
       insertCheckingCartolaWithdrawal(
         corrienteId,
         "2099-11-18",
-        -17_269_545,
+        -12_345_600,
         "Cargo Mercado Capitales",
         { cartolaMonth: "2099-11", branch: "Montenegri", doc: "6721639", idx: 8804 }
       ),
@@ -452,7 +464,7 @@ describe("flowsCheckingGastos", () => {
     expect(mcMerchants("2099-11")).toEqual([
       expect.objectContaining({
         id: movementIds[2],
-        amount: 17_269_545,
+        amount: 12_345_600,
         merchant: "Cargo Mercado Capitales",
       }),
     ]);
@@ -531,79 +543,31 @@ describe("flowsCheckingGastos", () => {
     expect(isExcludedCheckingWithdrawal("PAGO EN LINEA CMR FALABELLA")).toBe(true);
   });
 
-  it("treats checking outflows paired with cash/efectivo deposits as internal", () => {
-    const reservaId = 990_021;
+  it("a deposit on a cash account keeps the debit that paid it internal", () => {
     const deposits: DepositMatchCandidate[] = [
-      {
-        occurred_on: "2097-03-15",
-        amount_clp: 500_000,
-        account_id: reservaId,
-        category_slug: "fondo_reserva",
-        group_slug: "cash_eqs",
-        claim_key: "flowsCheckingGastos-541",
-        movement_id: null,
-      },
-      {
-        occurred_on: "2097-03-15",
-        amount_clp: 500_000,
-        account_id: 999_999,
-        category_slug: "spy",
-        group_slug: "brokerage",
-        claim_key: "flowsCheckingGastos-548",
-        movement_id: null,
-      },
+      { occurred_on: "2097-03-15", amount_clp: 500_000, account_id: 990_021, category_slug: "fondo_reserva", group_slug: "cash_eqs", claim_key: "reserva", movement_id: null },
     ];
-    expect(
-      withdrawalMatchesInternalCashTransfer(
-        { occurred_on: "2097-03-16", amount_clp: -500_000 },
-        deposits
-      )
-    ).toBe(true);
-    expect(
-      withdrawalMatchesInternalCashTransfer(
-        { occurred_on: "2097-03-16", amount_clp: -500_000 },
-        deposits
-      )
-    ).toBe(true);
+    expect(splitOne({ occurred_on: "2097-03-16", amount_clp: -500_000 }, deposits, 1).internalClp).toBe(500_000);
+  });
+
+  it("a debit that two deposits fit is neither's: both wait for a person", () => {
+    const deposits: DepositMatchCandidate[] = [
+      { occurred_on: "2097-03-15", amount_clp: 500_000, account_id: 990_021, category_slug: "fondo_reserva", group_slug: "cash_eqs", claim_key: "reserva", movement_id: null },
+      { occurred_on: "2097-03-16", amount_clp: 500_000, account_id: 999_999, category_slug: "spy", group_slug: "brokerage", claim_key: "spy", movement_id: null },
+    ];
+    const { splits, open } = splitAll([{ occurred_on: "2097-03-16", amount_clp: -500_000 }], deposits, 1);
+    expect(splits.map((x) => [x.internalClp, x.investmentDeposit, x.gastosClp])).toEqual([[0, null, 500_000]]);
+    expect(open.map((o) => o.deposit.claim_key).sort()).toEqual(["reserva", "spy"]);
+    expect(isInvestmentDepositTarget("cash_eqs")).toBe(false);
+    expect(isInvestmentDepositTarget("brokerage")).toBe(true);
   });
 
   it("treats checking outflows paired with cuenta ahorro vivienda deposit in same month as internal", () => {
     const deposits: DepositMatchCandidate[] = [
-      {
-        occurred_on: "2021-03-31",
-        amount_clp: 1_500_000,
-        account_id: 23,
-        category_slug: "cuenta_ahorro_vivienda",
-        group_slug: "cash_eqs",
-        claim_key: "flowsCheckingGastos-572",
-        movement_id: null,
-      },
+      { occurred_on: "2021-03-31", amount_clp: 1_500_000, account_id: 23, category_slug: "cuenta_ahorro_vivienda", group_slug: "cash_eqs", claim_key: "ahorro", movement_id: null },
     ];
-    expect(
-      withdrawalMatchesInternalCashTransfer(
-        { occurred_on: "2021-03-01", amount_clp: -1_500_000 },
-        deposits
-      )
-    ).toBe(true);
-    expect(
-      withdrawalMatchesInternalCashTransfer(
-        { occurred_on: "2021-04-01", amount_clp: -1_500_000 },
-        deposits
-      )
-    ).toBe(false);
-    expect(
-      depositMatchesInternalTransferTiming(
-        { occurred_on: "2021-03-01" },
-        { occurred_on: "2021-03-31", category_slug: "cuenta_ahorro_vivienda" }
-      )
-    ).toBe(true);
-    expect(
-      depositMatchesInternalTransferTiming(
-        { occurred_on: "2021-03-01" },
-        { occurred_on: "2021-03-05", category_slug: "fondo_reserva" },
-        3
-      )
-    ).toBe(false);
+    const internal = (day: string) => splitOne({ occurred_on: day, amount_clp: -1_500_000 }, deposits, 1).internalClp;
+    expect([internal("2021-03-01"), internal("2021-04-01")]).toEqual([1_500_000, 0]);
   });
 
   it("detects ATM withdrawals including branch-prefixed descriptions", () => {
@@ -627,33 +591,10 @@ describe("flowsCheckingGastos", () => {
         movement_id: null,
       },
     ];
-    const split = splitCheckingWithdrawalAgainstDeposits(
-      {
-        occurred_on: "2017-11-21",
-        amount_clp: -30_000,
-        description: "Agustinas Giro en Cajero Automático",
-      },
-      deposits,
-      {
-        splittablePool: createSplittableInternalTransferPool(deposits),
-        usedDepositKeys: new Set(),
-        withdrawalAccountId: 41,
-        withdrawalCategorySlug: "cuenta_vista",
-      }
-    );
+    const split = splitOne({ occurred_on: "2017-11-21", amount_clp: -30_000, description: "Agustinas Giro en Cajero Automático" }, deposits, 41);
     expect(split.internalClp).toBe(0);
     expect(split.gastosClp).toBe(30_000);
     expect(split.investmentDeposit).toBeNull();
-    expect(withdrawalMatchesInternalCashTransfer(
-      {
-        occurred_on: "2017-11-21",
-        amount_clp: -30_000,
-        description: "Giro en Cajero Automático",
-      },
-      deposits,
-      3,
-      createSplittableInternalTransferPool(deposits)
-    )).toBe(false);
   });
 
   it("does not net same-day cuenta vista deposits against vista withdrawals (Aug 2019)", () => {
@@ -678,29 +619,13 @@ describe("flowsCheckingGastos", () => {
         movement_id: null,
       },
     ];
-    const split = splitCheckingWithdrawalAgainstDeposits(
-      {
-        occurred_on: "2019-08-01",
-        amount_clp: -800_000,
-        description: "Transf. Internet a otro Bancos",
-      },
-      deposits,
-      {
-        splittablePool: createSplittableInternalTransferPool(deposits),
-        usedDepositKeys: new Set(),
-        withdrawalAccountId: vistaId,
-        withdrawalCategorySlug: "cuenta_vista",
-      }
-    );
+    const split = splitOne({ occurred_on: "2019-08-01", amount_clp: -800_000, description: "Transf. Internet a otro Bancos" }, deposits, vistaId);
     expect(split.internalClp).toBe(0);
     expect(split.gastosClp).toBe(800_000);
     expect(split.investmentDeposit).toBeNull();
   });
 
   it("pairs two same-amount reserva deposits 1:1 with two same-amount outflows (same-date first)", () => {
-    // The reserve goal (fondo_reserva, cash bucket): two 3M deposits on different days plus two 3M
-    // checking wires. Sharing one usedDepositKeys set across the loop must give a 1:1 pairing —
-    // not both outflows claiming the earlier deposit (which once orphaned a movement).
     const reservaId = 44;
     const checkingId = 10;
     const deposits: DepositMatchCandidate[] = [
@@ -723,77 +648,21 @@ describe("flowsCheckingGastos", () => {
         movement_id: null,
       },
     ];
-    const opts = {
-      splittablePool: createSplittableInternalTransferPool(deposits),
-      usedDepositKeys: new Set<string>(),
-      withdrawalAccountId: checkingId,
-      withdrawalCategorySlug: "cuenta_corriente",
-    };
-
-    // Process the later outflow first: same-date preference should still pick the 11-22 deposit.
-    const splitNov22 = splitCheckingWithdrawalAgainstDeposits(
-      {
-        occurred_on: "2097-11-22",
-        amount_clp: -3_000_000,
-        description: "Transf. Internet a otro Bancos",
-      },
-      deposits,
-      opts
-    );
-    expect(splitNov22.internalClp).toBe(3_000_000);
-    expect(splitNov22.internalMatchedDeposits).toHaveLength(1);
-    expect(requireAt(splitNov22.internalMatchedDeposits, 0, "matched deposit").deposit.occurred_on).toBe("2097-11-22");
-
-    const splitNov19 = splitCheckingWithdrawalAgainstDeposits(
-      {
-        occurred_on: "2097-11-19",
-        amount_clp: -3_000_000,
-        description: "Transf. Internet a otro Bancos",
-      },
-      deposits,
-      opts
-    );
-    expect(splitNov19.internalClp).toBe(3_000_000);
-    expect(splitNov19.internalMatchedDeposits).toHaveLength(1);
-    expect(requireAt(splitNov19.internalMatchedDeposits, 0, "matched deposit").deposit.occurred_on).toBe("2097-11-19");
+    // The later debit first: the order given changes nothing.
+    const { splits } = splitAll([{ occurred_on: "2097-11-22", amount_clp: -3_000_000 }, { occurred_on: "2097-11-19", amount_clp: -3_000_000 }], deposits, checkingId);
+    expect(splits.map((x) => x.internalMatchedDeposits.map((m) => [m.deposit.occurred_on, m.amount_clp]))).toEqual([
+      [["2097-11-22", 3_000_000]],
+      [["2097-11-19", 3_000_000]],
+    ]);
   });
 
   it("shows both Jul 2019 cuenta vista $700k outflows when not exactly paired (Jul 2019)", () => {
     const vistaId = 99;
     const corrienteId = 10;
-    const splitOpts = {
-      splittablePool: createSplittableInternalTransferPool([]),
-      usedDepositKeys: new Set<string>(),
-      withdrawalAccountId: vistaId,
-      withdrawalCategorySlug: "cuenta_vista",
-    };
-
-    const splitJul1 = splitCheckingWithdrawalAgainstDeposits(
-      {
-        occurred_on: "2019-07-01",
-        amount_clp: -700_000,
-        description: "Transf. Internet a otro Bancos",
-      },
-      [],
-      splitOpts
-    );
-    expect(splitJul1.internalClp).toBe(0);
-    expect(splitJul1.gastosClp).toBe(700_000);
-
-    const splitJul2 = splitCheckingWithdrawalAgainstDeposits(
-      {
-        occurred_on: "2019-07-02",
-        amount_clp: -700_000,
-        description: "Traspaso Internet a Cta. Cte.",
-      },
-      [],
-      {
-        ...splitOpts,
-        usedDepositKeys: new Set(),
-      }
-    );
-    expect(splitJul2.internalClp).toBe(0);
-    expect(splitJul2.gastosClp).toBe(700_000);
+    const splitJul1 = splitOne({ occurred_on: "2019-07-01", amount_clp: -700_000 }, [], vistaId);
+    expect([splitJul1.internalClp, splitJul1.gastosClp]).toEqual([0, 700_000]);
+    const splitJul2 = splitOne({ occurred_on: "2019-07-02", amount_clp: -700_000, description: "Traspaso Internet a Cta. Cte." }, [], vistaId);
+    expect([splitJul2.internalClp, splitJul2.gastosClp]).toEqual([0, 700_000]);
 
     const deposits: DepositMatchCandidate[] = [
       {
@@ -806,20 +675,7 @@ describe("flowsCheckingGastos", () => {
         movement_id: null,
       },
     ];
-    const splitJul2Paired = splitCheckingWithdrawalAgainstDeposits(
-      {
-        occurred_on: "2019-07-02",
-        amount_clp: -700_000,
-        description: "Traspaso Internet a Cta. Cte.",
-      },
-      deposits,
-      {
-        splittablePool: createSplittableInternalTransferPool(deposits),
-        usedDepositKeys: new Set(),
-        withdrawalAccountId: vistaId,
-        withdrawalCategorySlug: "cuenta_vista",
-      }
-    );
+    const splitJul2Paired = splitOne({ occurred_on: "2019-07-02", amount_clp: -700_000, description: "Traspaso Internet a Cta. Cte." }, deposits, vistaId);
     expect(splitJul2Paired.internalClp).toBe(700_000);
     expect(splitJul2Paired.gastosClp).toBe(0);
 
@@ -869,37 +725,11 @@ describe("flowsCheckingGastos", () => {
         movement_id: null,
       },
     ];
-    const splitNov27 = splitCheckingWithdrawalAgainstDeposits(
-      {
-        occurred_on: "2017-11-27",
-        amount_clp: -300_000,
-        description: "Agustinas Transf. Internet a otro Bancos",
-      },
-      deposits,
-      {
-        splittablePool: createSplittableInternalTransferPool(deposits),
-        usedDepositKeys: new Set(),
-        withdrawalAccountId: corrienteId,
-        withdrawalCategorySlug: "cuenta_corriente",
-      }
-    );
+    const splitNov27 = splitOne({ occurred_on: "2017-11-27", amount_clp: -300_000, description: "Agustinas Transf. Internet a otro Bancos" }, deposits, corrienteId);
     expect(splitNov27.internalClp).toBe(0);
     expect(splitNov27.gastosClp).toBe(300_000);
 
-    const splitNov30 = splitCheckingWithdrawalAgainstDeposits(
-      {
-        occurred_on: "2017-11-30",
-        amount_clp: -300_000,
-        description: "Agustinas Transf. Internet a otro Bancos",
-      },
-      deposits,
-      {
-        splittablePool: createSplittableInternalTransferPool(deposits),
-        usedDepositKeys: new Set(),
-        withdrawalAccountId: corrienteId,
-        withdrawalCategorySlug: "cuenta_corriente",
-      }
-    );
+    const splitNov30 = splitOne({ occurred_on: "2017-11-30", amount_clp: -300_000, description: "Agustinas Transf. Internet a otro Bancos" }, deposits, corrienteId);
     expect(splitNov30.internalClp).toBe(0);
     expect(splitNov30.gastosClp).toBe(300_000);
   });
@@ -917,20 +747,7 @@ describe("flowsCheckingGastos", () => {
         movement_id: null,
       },
     ];
-    const split = splitCheckingWithdrawalAgainstDeposits(
-      {
-        occurred_on: "2017-11-30",
-        amount_clp: -200_000,
-        description: "Transf. Internet a otro Bancos",
-      },
-      deposits,
-      {
-        splittablePool: createSplittableInternalTransferPool(deposits),
-        usedDepositKeys: new Set(),
-        withdrawalAccountId: vistaId,
-        withdrawalCategorySlug: "cuenta_vista",
-      }
-    );
+    const split = splitOne({ occurred_on: "2017-11-30", amount_clp: -200_000, description: "Transf. Internet a otro Bancos" }, deposits, vistaId);
     expect(split.internalClp).toBe(0);
     expect(split.gastosClp).toBe(200_000);
     expect(split.investmentDeposit).toBeNull();
@@ -938,28 +755,15 @@ describe("flowsCheckingGastos", () => {
 
   it("never pairs a CMR card payment with a same-day vista traspaso credit, and keeps it out of gastos", () => {
     const vistaId = 99;
-    const split = splitCheckingWithdrawalAgainstDeposits(
-      {
-        occurred_on: "2019-07-15",
-        amount_clp: -393_690,
-        description: "PAGO EN LINEA PROM. CMR FALABE",
-      },
-      [],
-      {
-        splittablePool: createSplittableInternalTransferPool([]),
-        usedDepositKeys: new Set(),
-        withdrawalAccountId: vistaId,
-        withdrawalCategorySlug: "cuenta_vista",
-      }
-    );
+    const split = splitOne({ occurred_on: "2019-07-15", amount_clp: -123_400, description: "PAGO EN LINEA PROM. CMR FALABE" }, [], vistaId);
     expect(split.internalClp).toBe(0);
-    expect(split.gastosClp).toBe(393_690);
+    expect(split.gastosClp).toBe(123_400);
 
     const vistaIdReal = requireVistaId();
     const movId = insertCheckingCartolaWithdrawal(
       vistaIdReal,
       "2099-07-15",
-      -393_690,
+      -123_400,
       "PAGO EN LINEA PROM. CMR FALABE",
       { cartolaMonth: "2099-07", branch: "93", doc: "0121638", idx: 8811 }
     );
@@ -969,7 +773,7 @@ describe("flowsCheckingGastos", () => {
       checkingCredits: [
         {
           occurred_on: "2099-07-15",
-          amount_clp: 393_690,
+          amount_clp: 123_400,
           ...rowTextOfFixtureNote("import:cartola|2099-07|401|Traspaso Internet desde Cta.Ct|on:2099-07-15|amt:393690|idx:10"),
         },
       ],
@@ -993,20 +797,7 @@ describe("flowsCheckingGastos", () => {
         movement_id: null,
       },
     ];
-    const split = splitCheckingWithdrawalAgainstDeposits(
-      {
-        occurred_on: "2019-08-01",
-        amount_clp: -800_000,
-        description: "Transf. Internet a otro Bancos",
-      },
-      deposits,
-      {
-        splittablePool: createSplittableInternalTransferPool(deposits),
-        usedDepositKeys: new Set(),
-        withdrawalAccountId: corrienteId,
-        withdrawalCategorySlug: "cuenta_corriente",
-      }
-    );
+    const split = splitOne({ occurred_on: "2019-08-01", amount_clp: -800_000, description: "Transf. Internet a otro Bancos" }, deposits, corrienteId);
     expect(split.internalClp).toBe(800_000);
     expect(split.gastosClp).toBe(0);
   });
@@ -1056,22 +847,17 @@ describe("flowsCheckingGastos", () => {
       {
         occurred_on: "2098-01-09",
         amount_clp: 10_000_000,
-        account_id: 1,
+        account_id: 2,
         category_slug: "fondo_reserva",
         group_slug: "cash_eqs",
         claim_key: "flowsCheckingGastos-1020",
         movement_id: null,
       },
     ];
-    const pool = createSplittableInternalTransferPool(deposits);
-    const withdrawal = {
-      occurred_on: "2098-01-09",
-      amount_clp: -5_000_000,
-      description: "TRASPASO A FONDO RESERVA",
-    };
-    expect(withdrawalMatchesInternalCashTransfer(withdrawal, deposits, 3, pool)).toBe(true);
-    expect(withdrawalMatchesInternalCashTransfer(withdrawal, deposits, 3, pool)).toBe(true);
-    expect(pool.get("flowsCheckingGastos-1020")).toBe(0);
+    const wire = { occurred_on: "2098-01-09", amount_clp: -5_000_000, description: "TRASPASO A FONDO RESERVA" };
+    const { splits, splittablePool } = splitAll([wire, wire], deposits, 1);
+    expect(splits.map((x) => x.internalClp)).toEqual([5_000_000, 5_000_000]);
+    expect(splittablePool.get("flowsCheckingGastos-1020")).toBe(0);
   });
 
   it("does not allocate splittable reserva pool to checking wires on other days", () => {
@@ -1086,16 +872,9 @@ describe("flowsCheckingGastos", () => {
         movement_id: null,
       },
     ];
-    const pool = createSplittableInternalTransferPool(deposits);
-    expect(
-      withdrawalMatchesInternalCashTransfer(
-        { occurred_on: "2098-01-06", amount_clp: -232_000 },
-        deposits,
-        3,
-        pool
-      )
-    ).toBe(false);
-    expect(pool.get("flowsCheckingGastos-1041")).toBe(10_000_000);
+    const { splits, splittablePool } = splitAll([{ occurred_on: "2098-01-06", amount_clp: -232_000 }], deposits, 1);
+    expect(splits.map((x) => x.internalClp)).toEqual([0]);
+    expect(splittablePool.get("flowsCheckingGastos-1041")).toBe(10_000_000);
   });
 
   it("does not partial-match May 2023 541k wire against unrelated ahorro month deposit", () => {
@@ -1119,16 +898,7 @@ describe("flowsCheckingGastos", () => {
         movement_id: null,
       },
     ];
-    const split = splitCheckingWithdrawalAgainstDeposits(
-      { occurred_on: "2023-05-05", amount_clp: -541_000 },
-      deposits,
-      {
-        splittablePool: createSplittableInternalTransferPool(deposits),
-        usedDepositKeys: new Set(),
-        withdrawalAccountId: 1,
-        withdrawalCategorySlug: "cuenta_corriente",
-      }
-    );
+    const split = splitOne({ occurred_on: "2023-05-05", amount_clp: -541_000 }, deposits, 1);
     expect(split.internalClp).toBe(0);
     expect(split.gastosClp).toBe(541_000);
     expect(split.investmentDeposit).toBeNull();
@@ -1146,20 +916,7 @@ describe("flowsCheckingGastos", () => {
         movement_id: null,
       },
     ];
-    const split = splitCheckingWithdrawalAgainstDeposits(
-      {
-        occurred_on: "2098-11-17",
-        amount_clp: -89_188,
-        description: "0781235563 Transf a COMUNIDAD EDIFICIO",
-      },
-      deposits,
-      {
-        splittablePool: createSplittableInternalTransferPool(deposits),
-        usedDepositKeys: new Set(),
-        withdrawalAccountId: 99,
-        withdrawalCategorySlug: "cuenta_corriente",
-      }
-    );
+    const split = splitOne({ occurred_on: "2098-11-17", amount_clp: -89_188, description: "0781235563 Transf a COMUNIDAD EDIFICIO" }, deposits, 99);
     expect(split.internalClp).toBe(0);
     expect(split.gastosClp).toBe(89_188);
   });
@@ -1187,16 +944,7 @@ describe("flowsCheckingGastos", () => {
         movement_id: null,
       },
     ];
-    const split = splitCheckingWithdrawalAgainstDeposits(
-      { occurred_on: "2099-03-10", amount_clp: -4_600_000, description: "TRASPASO A FONDO RESERVA" },
-      deposits,
-      {
-        splittablePool: createSplittableInternalTransferPool(deposits),
-        usedDepositKeys: new Set<string>(),
-        withdrawalAccountId: corrienteId,
-        withdrawalCategorySlug: "cuenta_corriente",
-      }
-    );
+    const split = splitOne({ occurred_on: "2099-03-10", amount_clp: -4_600_000, description: "TRASPASO A FONDO RESERVA" }, deposits, corrienteId);
     expect(split.internalClp).toBe(4_000_000);
     expect(split.gastosClp).toBe(600_000);
     expect(split.investmentMatchClp).toBe(600_000);
@@ -1269,58 +1017,6 @@ describe("flowsCheckingGastos", () => {
     } finally {
       deleteCheckingMovements([movId]);
     }
-  });
-
-  it("investment deposit match ignores cash/efectivo inflows", () => {
-    const reservaId = 990_021;
-    const deposits: DepositMatchCandidate[] = [
-      {
-        occurred_on: "2097-03-15",
-        amount_clp: 500_000,
-        account_id: reservaId,
-        category_slug: "fondo_reserva",
-        group_slug: "cash_eqs",
-        claim_key: "flowsCheckingGastos-1196",
-        movement_id: null,
-      },
-      {
-        occurred_on: "2097-03-16",
-        amount_clp: 500_000,
-        account_id: 999_999,
-        category_slug: "spy",
-        group_slug: "brokerage",
-        claim_key: "flowsCheckingGastos-1203",
-        movement_id: null,
-      },
-    ];
-    expect(
-      matchWithdrawalToInvestmentDeposit(
-        { occurred_on: "2097-03-16", amount_clp: -500_000 },
-        deposits
-      )?.category_slug
-    ).toBe("spy");
-    expect(isInvestmentDepositTarget("cash_eqs")).toBe(false);
-    expect(isInvestmentDepositTarget("brokerage")).toBe(true);
-  });
-
-  it("matchWithdrawalToDeposit still matches any candidate", () => {
-    const deposits: DepositMatchCandidate[] = [
-      {
-        occurred_on: "2097-03-15",
-        amount_clp: 500_000,
-        account_id: 1,
-        category_slug: "fondo_reserva",
-        group_slug: "cash_eqs",
-        claim_key: "flowsCheckingGastos-1223",
-        movement_id: null,
-      },
-    ];
-    expect(
-      matchWithdrawalToDeposit(
-        { occurred_on: "2097-03-16", amount_clp: -500_000 },
-        deposits
-      )?.category_slug
-    ).toBe("fondo_reserva");
   });
 
   it("uses stable purchase keys for checking gastos lines", () => {
@@ -1406,24 +1102,10 @@ describe("flowsCheckingGastos", () => {
         movement_id: null,
       },
     ];
-    expect(
-      matchWithdrawalToDeposit(
-        { occurred_on: "2097-03-17", amount_clp: -500_000 },
-        deposits
-      )
-    ).toEqual(deposits[0]);
-    expect(
-      matchWithdrawalToDeposit(
-        { occurred_on: "2097-03-20", amount_clp: -500_000 },
-        deposits
-      )
-    ).toBeNull();
-    expect(
-      matchWithdrawalToDeposit(
-        { occurred_on: "2097-03-16", amount_clp: -500_001 },
-        deposits
-      )
-    ).toBeNull();
+    const matched = (day: string, clp: number) => splitOne({ occurred_on: day, amount_clp: clp }, deposits, 2).investmentDeposit;
+    expect(matched("2097-03-17", -500_000)).toEqual(deposits[0]);
+    expect(matched("2097-03-20", -500_000)).toBeNull();
+    expect(matched("2097-03-16", -500_001)).toBeNull();
   });
 
   it("excludes ledger anchor movements from gastos and cartola credit matching", () => {
@@ -1484,13 +1166,7 @@ describe("flowsCheckingGastos", () => {
 
   it("does not auto-match FERRADA wire against coincident cross-account inflow (Aug 2017)", () => {
     const corrienteId = 10;
-    const split = splitCheckingWithdrawalAgainstDeposits(
-      {
-        occurred_on: "2017-08-29",
-        amount_clp: -30_000,
-        description: "Agustinas Transf a FERRADA OLAVE",
-      },
-      [
+    const split = splitOne({ occurred_on: "2017-08-29", amount_clp: -30_000, description: "Agustinas Transf a FERRADA OLAVE" }, [
         {
           occurred_on: "2017-08-29",
           amount_clp: 30_000,
@@ -1500,14 +1176,7 @@ describe("flowsCheckingGastos", () => {
           claim_key: "flowsCheckingGastos-1391",
           movement_id: null,
         },
-      ],
-      {
-        splittablePool: createSplittableInternalTransferPool([]),
-        usedDepositKeys: new Set(),
-        withdrawalAccountId: corrienteId,
-        withdrawalCategorySlug: "cuenta_corriente",
-      }
-    );
+      ], corrienteId);
     expect(split.internalClp).toBe(0);
     expect(split.gastosClp).toBe(30_000);
   });
@@ -1579,19 +1248,18 @@ describe("internal-transfer timing helpers", () => {
   it("day-precision deposits match within the day gap in either direction", () => {
     const w = { occurred_on: "2026-05-10" };
     const dep = (d: string) => ({ occurred_on: d, category_slug: "fondo_reserva" });
-    expect(depositMatchesInternalTransferTiming(w, dep("2026-05-12"))).toBe(true);
-    expect(depositMatchesInternalTransferTiming(w, dep("2026-05-08"))).toBe(true);
-    expect(depositMatchesInternalTransferTiming(w, dep("2026-05-14"))).toBe(false);
-    expect(depositMatchesInternalTransferTiming(w, dep("2026-05-14"), 5)).toBe(true);
+    expect(depositMatchesDebitTiming(w, dep("2026-05-12"))).toBe(true);
+    expect(depositMatchesDebitTiming(w, dep("2026-05-08"))).toBe(true);
+    expect(depositMatchesDebitTiming(w, dep("2026-05-14"))).toBe(false);
   });
 
   it("month-bucket deposits (cuenta ahorro) match by calendar month only", () => {
     const dep = (d: string) => ({ occurred_on: d, category_slug: "cuenta_ahorro_vivienda" });
     expect(
-      depositMatchesInternalTransferTiming({ occurred_on: "2026-05-02" }, dep("2026-05-31"))
+      depositMatchesDebitTiming({ occurred_on: "2026-05-02" }, dep("2026-05-31"))
     ).toBe(true);
     expect(
-      depositMatchesInternalTransferTiming({ occurred_on: "2026-06-01" }, dep("2026-05-31"))
+      depositMatchesDebitTiming({ occurred_on: "2026-06-01" }, dep("2026-05-31"))
     ).toBe(false);
   });
 });
@@ -1609,34 +1277,28 @@ describe("internal transfers between the two checking accounts", () => {
   });
 
   it("pairs only the bank's own traspaso with a credit printed as one", () => {
-    const traspaso = { occurred_on: "2018-05-07", amount_clp: -30_000, description: "Traspaso Internet a Cuentamática" };
-    expect(withdrawalMatchesInternalCashTransfer(traspaso, [credit(true)], 3, undefined, 1)).toBe(true);
+    const traspaso = { occurred_on: "2018-05-07", amount_clp: -30_000, description: "Traspaso Internet a Cta. Cte." };
+    expect(splitOne(traspaso, [credit(true)], 1).internalClp).toBe(30_000);
     // A third party's transfer into the other account funded by nobody.
-    expect(withdrawalMatchesInternalCashTransfer(traspaso, [credit(false)], 3, undefined, 1)).toBe(false);
+    expect(splitOne(traspaso, [credit(false)], 1).internalClp).toBe(0);
   });
 
   it("never pairs a wire to another bank with a checking credit", () => {
     const wire = { occurred_on: "2018-05-04", amount_clp: -30_000, description: "Transf. Internet a otro Bancos" };
-    expect(withdrawalMatchesInternalCashTransfer(wire, [credit(false)], 3, undefined, 1)).toBe(false);
-    expect(withdrawalMatchesInternalCashTransfer(wire, [credit(true)], 3, undefined, 1)).toBe(false);
+    expect(splitOne(wire, [credit(false)], 1).internalClp).toBe(0);
+    expect(splitOne(wire, [credit(true)], 1).internalClp).toBe(0);
   });
 
   it("leaves the credit to the real traspaso of the next day", () => {
-    const used = new Set<string>();
-    const deposits = [credit(true, "2019-02-01")];
-    const opts = { splittablePool: new Map<string, number>(), usedDepositKeys: used, withdrawalAccountId: 1, withdrawalCategorySlug: "cuenta_corriente" };
-    const wire = splitCheckingWithdrawalAgainstDeposits(
-      { occurred_on: "2019-01-31", amount_clp: -30_000, description: "Transf. Internet a otro Bancos" },
-      deposits,
-      opts
+    const { splits } = splitAll(
+      [
+        { occurred_on: "2019-01-31", amount_clp: -30_000 },
+        { occurred_on: "2019-02-01", amount_clp: -30_000, description: "Traspaso Internet a Cta. Cte." },
+      ],
+      [credit(true, "2019-02-01")],
+      1
     );
-    expect(wire.internalClp).toBe(0);
-    const traspaso = splitCheckingWithdrawalAgainstDeposits(
-      { occurred_on: "2019-02-01", amount_clp: -30_000, description: "Traspaso Internet a Cta. Cte." },
-      deposits,
-      opts
-    );
-    expect(traspaso.internalClp).toBe(30_000);
+    expect(splits.map((x) => x.internalClp)).toEqual([0, 30_000]);
   });
 
   it("reads the bank's own traspaso wording on both sides", () => {

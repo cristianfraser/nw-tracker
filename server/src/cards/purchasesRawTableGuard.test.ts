@@ -36,7 +36,6 @@ const RAW_TABLE_READERS: Record<string, string> = {
   "santanderStatementImport.ts": "raw: stale-echo lookup",
   "ccExpenseCategories.ts": "raw: purchase key → line ids through parser_row_id (key resolvers)",
   "expenseDepositLinks.ts": "raw: mortgage-link category writer by line id",
-  "ccExpenseGenericTransferBackfill.ts": "raw: category backfill",
   // The flow identity (F9 step 3): which rows a key names, the flows seeded from them.
   "flows/flowKeyResolve.ts": "raw: expense key → the rows it names (flows' evidence)",
   "flows/flowFirstSeen.ts": "raw: a card line's flow → its first-seen day (writer and line-id readers)",

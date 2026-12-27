@@ -557,13 +557,14 @@ function fileOneShotAsInternalTransfer(accountId: number, lineId: number, mercha
   const lineRow = db.prepare(`SELECT 1 AS o FROM cc_expense_line_categories WHERE statement_line_id = ?`).get(lineId);
   if (lineRow) return false;
   const key = resolveCcExpensePurchaseKey(lineId);
-  if (getFlowCategory(accountId, key) !== undefined) return false;
+  const filed = getFlowCategory(accountId, key);
+  if (filed != null && (filed.set_by === "person" || filed.category_id != null)) return false;
   if (userDeclinedAutoCategoryForPurchase(accountId, key)) return false;
   const cat = getCcExpenseCategoryBySlug(CHECKING_INTERNAL_TRANSFER_CC_EXPENSE_SLUG);
   if (!cat) throw new Error(`expense category ${CHECKING_INTERNAL_TRANSFER_CC_EXPENSE_SLUG} missing`);
   const ruled = generalRuleCategoryIdReaching(merchant);
   if (ruled != null && (ruled === cat.id || ruled === getCcExpenseCategoryBySlug(NO_CUENTA_CC_EXPENSE_SLUG)?.id)) return false;
-  putFlowCategory(accountId, key, cat.id, "keep", "automatic");
+  putFlowCategory(accountId, key, cat.id, "replace", "automatic");
   return true;
 }
 

@@ -4,7 +4,6 @@ import {
   categoryUniqueForExpenseLine,
   loadCcExpenseCategoryMaps,
   normalizeCcExpenseMerchantKey,
-  registerGenericUniquePurchaseMode,
   resolveCcExpenseCategorySlug,
   stableInstallmentHPurchaseKeyFromLedgerArgs,
 } from "./ccExpenseCategories.js";
@@ -179,13 +178,6 @@ export function buildInstallmentPaymentGastosLines(
           }) ?? fallbackKey
         : fallbackKey;
     const lineId = installmentPaymentGastosLineId(row.payment_id);
-    registerGenericUniquePurchaseMode(
-      row.account_id,
-      purchaseKey,
-      merchantKey,
-      uniquePurchaseModeKeys,
-      { statementLineId: lineId }
-    );
     const categorySlug = resolveCcExpenseCategorySlug({
       statementLineId: lineId,
       accountId: row.account_id,

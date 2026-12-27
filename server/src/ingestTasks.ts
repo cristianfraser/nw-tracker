@@ -28,6 +28,7 @@ import { listOverdueUnconfirmedSyntheticCcPayments } from "./santanderSyntheticC
 import { listOverdueUnconfirmedManualCardPayments } from "./ccManualPayments.js";
 import { describeUnlistedRetiro, reportUnlistedDeposits, reportUnlistedRetiros } from "./retiroUnlistedCondition.js";
 import { checkMortgageCardMatches } from "./mortgagePaymentCardMatch.js";
+import { settleDepositTieConditions } from "./depositLineTies.js";
 import { runLedgerIntegrityCheck } from "./ledgerIntegrity.js";
 import { settleWithdrawalAnswerConditions } from "./withdrawalAnswers.js";
 import { settleTermDeposits } from "./termDeposits.js";
@@ -366,8 +367,8 @@ function termDepositsSettle(o: TaskOptions): TaskOutcome {
  * the other sections' findings still settled.
  */
 function ledgerIntegrityCheck(o: TaskOptions): TaskOutcome {
-  // The answers a write undid without settling them itself (one outside `movementWrite`).
-  const undone = inTaskTransaction(o, settleWithdrawalAnswerConditions);
+  // The answers a write undid without settling them itself (one outside `movementWrite`), and the deposits that wait for one.
+  const undone = inTaskTransaction(o, () => [...settleWithdrawalAnswerConditions(), ...settleDepositTieConditions()]);
   const r = runLedgerIntegrityCheck({ dryRun: o.dry_run });
   const report = r.sections.map(
     (s) => `${s.section}: ${s.checked} checked, ${s.findings.length === 0 ? "clean" : `${s.findings.length} finding(s)`}`

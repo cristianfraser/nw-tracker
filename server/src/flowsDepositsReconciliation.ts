@@ -11,7 +11,7 @@ import { pairOneToOne } from "./matching/pairing.js";
 import { MATCH_WINDOWS } from "./matching/windows.js";
 import { PAYROLL_FUNDED_KINDS, TERM_DEPOSIT_KIND } from "./accountProfile.js";
 import { db } from "./db.js";
-import { openDepositLineTies } from "./depositLineTies.js";
+import { depositLinesOffered } from "./depositLineTies.js";
 import { accountKindSlugForAccountId } from "./accountBucket.js";
 import { CASH_FEE_FLOW_KIND, SAVINGS_EARNINGS_FLOW_KIND } from "./accountDeposits.js";
 import {
@@ -552,11 +552,11 @@ export function classifyDepositsReconciliation(): DepositReconciliationLedger {
   // Built before the deposit totals so the internal-transfer pass can reclassify both sides first.
   const { claims: capitalReturnClaims, offers } = loadCapitalReturnClaimsAndOffers();
   const bankRow = bankRowReader(accountNameFor, () => (fxError = true));
-  for (const tie of openDepositLineTies()) {
-    const row = rows.find((r) => r.movement_id === tie.movement_id);
-    if (row == null) continue;
+  for (const [depositId, lines] of depositLinesOffered()) {
+    const row = rows.find((r) => r.movement_id === depositId);
+    if (row == null || !row.status.startsWith("unlinked")) continue;
     row.status = "unlinked_for_person";
-    row.lines = tie.lines.map((l) => bankRow(l.id));
+    row.lines = lines.map(bankRow);
   }
   const confirmed = new Map<number, ReturnCredit[]>();
   for (const l of handReturnLinks()) confirmed.set(l.withdrawal_movement_id, [...(confirmed.get(l.withdrawal_movement_id) ?? []), bankRow(l.credit_movement_id)]);

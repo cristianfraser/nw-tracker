@@ -22,7 +22,7 @@
 import { bankDocumentsSettleDay } from "./bankDataCoverage.js";
 import { db } from "./db.js";
 import { InputError } from "./inputError.js";
-import { holdsAssignment, recordsLost } from "./interchangeableRows.js";
+import { holdsAnswer, recordsLost } from "./interchangeableRows.js";
 import { bankPostedOn, redateMovementKeepingBankDay } from "./movementBankPostings.js";
 import {
   convertMirrorPairs,
@@ -49,7 +49,7 @@ function ownTraspasos(): MirrorPairRef[] {
       (c) =>
         c.own_traspaso &&
         c.blocked_reason == null &&
-        [c.out, c.in].every((leg) => settled(leg) && !holdsAssignment(leg.movement_id) && recordsLost(leg.movement_id).length === 0)
+        [c.out, c.in].every((leg) => settled(leg) && !holdsAnswer(leg.movement_id) && recordsLost(leg.movement_id).length === 0)
     )
     .map(refOf);
 }

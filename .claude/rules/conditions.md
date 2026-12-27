@@ -167,6 +167,9 @@ paths:
   checking account to cover it: its recent days count from the day the last of them would be late. A credit that names nobody and fits neither a withdrawal nor a wire to a fund raises nothing: it cannot be told from income.
 - **`withdrawal-answer:<movement>` is raised once per answer lost**, whatever its age, outside `SECTIONS`: that loop would
   open one closed by hand again every night. `flow_withdrawal_answers.state` remembers that it was said.
+- **`deposit-line-tie:<movement>` has two sources** (`settleDepositTieConditions`): whoever settles its keys judges both, or
+  it ends the other's. Outside `SECTIONS` for the same reason. A matcher's deposit is asked for only once no other line
+  of its days can come.
 - **`own-transfer:<account>` waits for the other account's statement**, or for the day it is late, and counts recent lines
   as above. With the owner's RUT unknown its open conditions are held: a line that prints it then names nobody. On the
   term-deposit account it counts the openings and payouts with no checking line.

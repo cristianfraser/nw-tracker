@@ -1,11 +1,11 @@
 /**
- * Whether equal rows of one account are the same but for their place in the statement. N of them against N
- * on another account can then be paired in statement order: every choice leaves the same ledger. Anything
+ * Whether equal rows of one account are the same but for their place in the statement. Any of them against as many or
+ * fewer on another account can then be paired in statement order: every choice leaves the same ledger. Anything
  * that tells one from another, or that the choice would move (something filed on it, a link, a record
  * naming it, a refused pair), leaves them for a person.
  */
 import { db } from "./db.js";
-import { CHECKING_INTERNAL_TRANSFER_CC_EXPENSE_SLUG, FILED_BY_READING_SQL } from "./ccExpenseCategories.js";
+import { appFiledCategorySql, CHECKING_INTERNAL_TRANSFER_CC_EXPENSE_SLUG } from "./ccExpenseCategories.js";
 import { isHomeCurrency } from "./displayUnits.js";
 import { movementFlowId } from "./flows/flowIdentity.js";
 import { FLOW_HOLDING_TABLES } from "./flows/flowTriggerSpecs.js";
@@ -15,28 +15,18 @@ import { movementRecordsNaming } from "./movementWrites.js";
 const IS_INTERNAL_TRANSFER_SQL = `category_id IN (SELECT id FROM cc_expense_categories WHERE slug = '${CHECKING_INTERNAL_TRANSFER_CC_EXPENSE_SLUG}')`;
 
 /** A category that is no person's answer about the row. */
-export const NO_ANSWER_CATEGORY_SQL = `(category_id IS NULL OR ${FILED_BY_READING_SQL} OR ${IS_INTERNAL_TRANSFER_SQL})`;
-
-/** Whether anything but the category «internal transfer», which the category rules write and a conversion agrees with, is filed on the movement. */
-export function holdsAssignment(movementId: number): boolean {
-  const flowId = movementFlowId(movementId);
-  const filed = [...FLOW_HOLDING_TABLES, "flow_links"].some((table) => {
-    const other = table === "flow_categories" ? `AND category_id IS NOT NULL AND NOT ${IS_INTERNAL_TRANSFER_SQL}` : "";
-    return db.prepare(`SELECT 1 FROM ${table} WHERE flow_id = ? ${other}`).get(flowId) != null;
-  });
-  return filed || db.prepare(`SELECT 1 FROM flow_links WHERE counterpart_flow_id = ?`).get(flowId) != null;
-}
+export const NO_ANSWER_CATEGORY_SQL = `(category_id IS NULL OR ${appFiledCategorySql()} OR ${IS_INTERNAL_TRANSFER_SQL})`;
 
 /**
- * {@link holdsAssignment}, less what reading the expenses files by itself: the category of a line whose pesos some deposit
- * has, and its link to it. Both are there or not by which document came first, and the next reading files them again.
+ * Whether a person's word, or a record's, is on the movement: not a category that is no answer, nor the matcher's own
+ * deposit link. Both are there or not by which document came first, and the next sync makes the link again.
  */
 export function holdsAnswer(movementId: number): boolean {
   const flowId = movementFlowId(movementId);
-  const byReading: Record<string, string> = { flow_categories: NO_ANSWER_CATEGORY_SQL, flow_links: "(kind = 'funded_deposit' AND link_source = 'auto')" };
+  const byTheApp: Record<string, string> = { flow_categories: NO_ANSWER_CATEGORY_SQL, flow_links: "(kind = 'funded_deposit' AND link_source = 'auto')" };
   return (
-    [...FLOW_HOLDING_TABLES, "flow_links"].some((t) => db.prepare(`SELECT 1 FROM ${t} WHERE flow_id = ? AND NOT ${byReading[t] ?? "0"}`).get(flowId) != null) ||
-    db.prepare(`SELECT 1 FROM flow_links WHERE counterpart_flow_id = ? AND NOT ${byReading.flow_links}`).get(flowId) != null
+    [...FLOW_HOLDING_TABLES, "flow_links"].some((t) => db.prepare(`SELECT 1 FROM ${t} WHERE flow_id = ? AND NOT ${byTheApp[t] ?? "0"}`).get(flowId) != null) ||
+    db.prepare(`SELECT 1 FROM flow_links WHERE counterpart_flow_id = ? AND NOT ${byTheApp.flow_links}`).get(flowId) != null
   );
 }
 
@@ -101,20 +91,20 @@ export function statedAlike<L extends SameRow>(rows: readonly L[], statedOf: (ro
 
 /** Whether nothing on file is about this row and not its equals. */
 export function nothingFiled(movementId: number): boolean {
-  return !holdsAssignment(movementId) && recordsLost(movementId).length === 0 && !namedByRefusal(movementId);
+  return !holdsAnswer(movementId) && recordsLost(movementId).length === 0 && !namedByRefusal(movementId);
 }
 
 export function interchangeableRows<L extends SameRow>(rows: readonly L[], statedOf: (row: L) => string | null): boolean {
   return statedAlike(rows, statedOf) && rows.every((r) => nothingFiled(r.id));
 }
 
+/** The row's place in the document that lists it; 0 where none is stated. */
+export function statementPosition(movementId: number): number {
+  return (db.prepare(`SELECT stated_position AS p FROM flow_evidence WHERE source_table = 'movements' AND source_row_id = ?`).get(movementId) as { p: number | null } | undefined)?.p ?? 0;
+}
+
 /** Rows of one account and day in the order their document lists them; rows of a listing, which states none, as they were written. */
 export function inStatementOrder<L extends { id: number }>(rows: readonly L[]): L[] {
-  const position = new Map(
-    rows.map((r) => [
-      r.id,
-      (db.prepare(`SELECT stated_position AS p FROM flow_evidence WHERE source_table = 'movements' AND source_row_id = ?`).get(r.id) as { p: number | null } | undefined)?.p ?? 0,
-    ])
-  );
+  const position = new Map(rows.map((r) => [r.id, statementPosition(r.id)]));
   return [...rows].sort((a, b) => (position.get(a.id) ?? 0) - (position.get(b.id) ?? 0) || a.id - b.id);
 }
