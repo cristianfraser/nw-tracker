@@ -11,11 +11,12 @@ import { db } from "./db.js";
 import { expectedBankInterest } from "./f22/bankInterest.js";
 import { movementFlowId } from "./flows/flowIdentity.js";
 import "./checkingRestatementCarry.js";
-import "./expenseAssignmentWrites.js";
+import { syncExpenseLinksNow } from "./expenseAssignmentWrites.js";
 import { putFlowCategory, type CategorySetBy } from "./flows/flowCategories.js";
 import { checkingGastosMovementPurchaseKey } from "./flowsCheckingGastos.js";
 import { buildFlowsExpenseLines } from "./flowsExpenses.js";
 import { buildFlowsCheckingIncomePayload } from "./flowsCheckingInflows.js";
+import { buildDepositsReconciliationPagePayload } from "./flowsDepositsReconciliation.js";
 import { IngestConflict, rolledBack } from "./ingestReceiver.js";
 import { checkOwnTransfers } from "./ledgerIntegrity.js";
 import { convertMirrorPairs, rejectMirrorPairs, undoMirrorConversion } from "./movementMirrorConvert.js";
@@ -583,6 +584,115 @@ describe("a renewal with money added or taken out", () => {
       for (const table of ["flow_notes", "flow_big_groups"]) expect(filedOn(table)).toEqual([{ account_id: w.corriente, amount_minor: -pesos }]);
     })()
   );
+
+  const slugId = (slug: string) => db.prepare(`SELECT id FROM cc_expense_categories WHERE slug = ?`).pluck().get(slug) as number;
+  const category = (movementId: number, accountId: number, setBy: CategorySetBy) =>
+    db.prepare(`INSERT INTO flow_categories (flow_id, account_id, category_id, set_by) VALUES (?, ?, ?, ?)`).run(movementFlowId(movementId), accountId, slugId("deposits"), setBy);
+  const categories = (movementId: number) => db.prepare(`SELECT account_id, set_by FROM flow_categories WHERE flow_id = ?`).all(movementFlowId(movementId));
+  const differenceTransfer = () => db.prepare(`SELECT transfer_movement_id FROM term_deposit_differences`).pluck().get() as number;
+  const pesosOf = (what: string) => (what === "added" ? ADDED : -TAKEN);
+  const differenceLine = (what: string, number = OTHER) => (what === "added" ? charge(number, RENEWED, ADDED) : credit(number, RENEWED, TAKEN));
+  const checkingSide = (what: string, pair: { restored_out_id: number; restored_in_id: number }) => (what === "added" ? pair.restored_out_id : pair.restored_in_id);
+
+  it.each(["added", "taken out"])("a category of a person's on the line keeps the pair from being made, the app's own does not, and both come back with an undo, money %s", (what) => {
+    for (const setBy of ["person", "automatic"] as const) {
+      world((w) => {
+        x();
+        y(REACHED + pesosOf(what));
+        march(w);
+        cartola(w.corriente, "2024-04", [differenceLine(what)], 8_000_000, { settle: false });
+        const [c] = offered(w).filter((p) => p.renewed_amount != null);
+        category((what === "added" ? c!.out : c!.in).movement_id, w.corriente, setBy);
+        settleAutomaticMirrorPairs();
+        if (setBy === "person") {
+          expect(differenceTransfer()).toBeUndefined();
+          convertMirrorPairs([pairOf(c!)]);
+        }
+        expect(categories(differenceTransfer())).toEqual([{ account_id: w.corriente, set_by: setBy }]);
+        expect(categories(checkingSide(what, undoMirrorConversion(differenceTransfer())))).toEqual([{ account_id: w.corriente, set_by: setBy }]);
+      })();
+    }
+  });
+
+  it.each(["added", "taken out"])("an undo is refused for what a person filed under the deposit account, never for the app's own, money %s", (what) =>
+    world((w) => {
+      x();
+      y(REACHED + pesosOf(what));
+      march(w);
+      april(w, [differenceLine(what)]);
+      const transfer = differenceTransfer();
+      category(transfer, w.dap, "person");
+      const paired = stored(w);
+      expect(() => undoAutomaticMirrorPair(transfer)).toThrow(/something filed on it/);
+      // A second line that fits: the rule would not make the pair now, and it stands for the answer on it.
+      cartola(w.vista, "2024-04", [differenceLine(what, NUMBER)]);
+      expect(differenceTransfer()).toBe(transfer);
+      expect(categories(transfer)).toEqual([{ account_id: w.dap, set_by: "person" }]);
+      expect(stored(w).filter((r) => (r as { account_id: number | null }).account_id !== w.vista)).toEqual(paired);
+
+      db.prepare(`UPDATE flow_categories SET set_by = 'automatic' WHERE flow_id = ?`).run(movementFlowId(transfer));
+      const retired = db.prepare(`SELECT COUNT(*) FROM flows WHERE retired_on IS NOT NULL`).pluck();
+      const before = retired.get();
+      settleAutomaticMirrorPairs();
+      expect(differenceTransfer()).toBeUndefined();
+      expect(retired.get()).toBe(before);
+      expect(waiting(w).filter((l) => l.occurred_on === RENEWED)).toHaveLength(4);
+    })()
+  );
+
+  it.each(["added", "taken out"])("a difference no line proves is on the reconciliation page, with its line, until they are paired, money %s", (what) => {
+    const listed = () => {
+      const { own_transfers } = buildDepositsReconciliationPagePayload("clp");
+      return own_transfers.months.flatMap((m) => m.rows.map((r) => r.movement_id));
+    };
+    const open = (w: World) => (db.prepare(`SELECT id FROM movements WHERE account_id = ? AND occurred_on = ? AND flow_kind IS NULL`).pluck().all(w.dap, RENEWED) as number[]);
+    const principal = REACHED + pesosOf(what);
+    for (const byHand of [false, true]) {
+      world((w) => {
+        if (byHand) for (const [day, amount] of [[OPENED, PRINCIPAL], [RENEWED, -REACHED], [RENEWED, principal], [ENDED, -principal]] as const) hand(w, day, amount);
+        x();
+        y(principal);
+        march(w);
+        const differences = settleTermDeposits(TODAY).open_differences;
+        // No renewal of one deposit into another states a difference of its own; its rows wait all the same.
+        expect(differences).toEqual([]);
+        expect(open(w)).toHaveLength(2);
+        expect(listed()).toEqual(expect.arrayContaining(open(w)));
+        // Two lines that fit: neither is paired.
+        cartola(w.corriente, "2024-04", [differenceLine(what)], 8_000_000, { settle: false });
+        cartola(w.vista, "2024-04", [differenceLine(what, NUMBER)]);
+        const lines = db.prepare(`SELECT id FROM movements WHERE account_id IN (?, ?) AND occurred_on = ?`).pluck().all(w.corriente, w.vista, RENEWED) as number[];
+        expect(lines).toHaveLength(2);
+        expect(listed()).toEqual(expect.arrayContaining([...open(w), ...lines]));
+        convertMirrorPairs([pairOf(offered(w)[0]!)]);
+        const left = listed();
+        expect(open(w).filter((id) => left.includes(id))).toEqual([]);
+        expect(lines.filter((id) => left.includes(id))).toHaveLength(1);
+      })();
+      world((w) => {
+        if (byHand) for (const [day, amount] of [[OPENED, PRINCIPAL], [RENEWED, -REACHED], [RENEWED, principal], [ENDED, -principal]] as const) hand(w, day, amount);
+        march(w);
+        const { open_differences } = certificate([period(), period({ start_on: RENEWED, end_on: ENDED, principal, payout: principal + 4_000 })]);
+        expect(open_differences).toHaveLength(1);
+        expect(open(w)).toHaveLength(2);
+        expect(listed()).toEqual(expect.arrayContaining(open(w)));
+      })();
+    }
+  });
+
+  it("the charge of money added is no deposit's of another account while it waits, whatever its pesos", world((w) => {
+    x();
+    y(REACHED + ADDED);
+    march(w);
+    const goal = account("brokerage_mutual_funds__fintual_risky_norris");
+    const elsewhere = insertMovement({ accountId: goal, amount: ADDED, currency: "clp", occurredOn: RENEWED, note: "by hand" });
+    cartola(w.corriente, "2024-04", [charge(OTHER, RENEWED, ADDED)], 8_000_000, { settle: false });
+    cartola(w.vista, "2024-04", [charge(NUMBER, RENEWED, ADDED)]);
+    syncExpenseLinksNow();
+    expect(db.prepare(`SELECT COUNT(*) FROM flow_links WHERE counterpart_flow_id = ?`).pluck().get(movementFlowId(elsewhere))).toBe(0);
+    expect(waiting(w).filter((l) => l.occurred_on === RENEWED)).toHaveLength(4);
+    expect(spent(w).map((l) => l.amount_clp)).toEqual([ADDED]);
+  }));
 
   it.each([["added", REACHED + ADDED], ["taken out", REACHED - TAKEN]] as const)("money %s on a weekend moves the marks on the bank day, and the days before grow to what it had reached", (_what, principal) =>
     world((w) => {
