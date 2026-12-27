@@ -19,6 +19,12 @@ if (!file) throw new Error("--db=<absolute path of a database> is required");
 async function pairingOnCopy(source: Database.Database): Promise<OwnMoneyPairing> {
   // Mode 0700: it holds a person's whole database.
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nw-replay-summary-"));
+  // An interrupted run would skip the `finally`.
+  const stop = (signal: NodeJS.Signals) => {
+    fs.rmSync(dir, { recursive: true, force: true });
+    process.exit(signal === "SIGINT" ? 130 : 143);
+  };
+  process.once("SIGINT", stop).once("SIGTERM", stop);
   try {
     const copy = path.join(dir, "copy.db");
     await source.backup(copy);
