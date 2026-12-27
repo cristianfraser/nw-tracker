@@ -366,6 +366,12 @@ describe("the 1040 draft", () => {
     expect(row("24")).toMatchObject({ printed_line: "24" });
     expect(buildF1040Payload(2024, TODAY).rows.find((r) => r.line === "12")).toMatchObject({ printed_line: "12" });
     expect(p.tax_filed).toBe(p.tax_draft - 200);
+    // A dividend the ledger lacks is named in its own year and moves no figure.
+    expect(p.missing_dividends).toEqual([]);
+    db.prepare(`INSERT INTO broker_dividend_gaps (broker, paid_on, symbol, net_amount_minor, currency) VALUES ('fintual', '2025-03-31', 'VTGAPU', 272, 'usd')`).run();
+    onTestFinished(() => void db.prepare(`DELETE FROM broker_dividend_gaps WHERE symbol = 'VTGAPU'`).run());
+    expect(buildF1040Payload(2025, TODAY)).toEqual({ ...p, missing_dividends: [{ date: "2025-03-31", ticker: "VTGAPU", net: 2.72, currency: "usd" }] });
+    expect(buildF1040Payload(2024, TODAY).missing_dividends).toEqual([]);
 
     const refund = filedLines["35a"];
     expect(refund).toBeGreaterThan(0);

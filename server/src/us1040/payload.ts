@@ -6,6 +6,8 @@
  * beside the return, the filed return and its settlement. A nonresident year is not drafted: the
  * payload says why and carries the W-2s. Server: us1040/draft.ts, us1040/filed.ts.
  */
+import { wholeYearWindow } from "../dateWindow.js";
+import { missingDividends } from "../taxFacts/missingDividends.js";
 import { roundToCurrency, sumInCurrency } from "../displayUnits.js";
 import type {
   UsTaxReturnResponse,
@@ -123,6 +125,7 @@ export function buildF1040Payload(taxYear: number, todayYmd: string = chileWallC
       filing_status: [...statuses][0]!,
       stubs: stubs.length,
       notes: [],
+      missing_dividends: missingDividends(wholeYearWindow(taxYear)),
       w2s: w2s.map(w2Row),
       fica: { social_security: 0, medicare: 0, total: 0, additional_medicare_tax: 0 },
       rows: [],
@@ -180,6 +183,7 @@ export function buildF1040Payload(taxYear: number, todayYmd: string = chileWallC
     filing_status: d.filingStatus,
     stubs: d.stubs,
     notes: d.notes,
+    missing_dividends: missingDividends(wholeYearWindow(taxYear)),
     w2s: d.w2s.map(w2Row),
     fica: {
       social_security: d.fica.socialSecurity,

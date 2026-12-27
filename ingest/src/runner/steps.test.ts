@@ -220,10 +220,11 @@ describe("a step's count", () => {
 
 describe("a step's keyed notices", () => {
   it("rides on the report as judged, passed or failed, and is left out when the step judged none", () => {
-    const keyed = { families: ["racional-detail" as const], notices: [{ key: "ingest-notice:racional-detail:racional", text: "x".repeat(1200) }] };
+    const keyed = { families: ["racional-detail" as const], notices: [{ key: "ingest-notice:racional-detail:racional", text: "x".repeat(1200), facts: ["a", "b"] }] };
     const record = runStepRecord("Racional crawl", true, 1, { keyed_notices: keyed });
     expect(ingestRunStepSchema.safeParse(record).success).toBe(true);
     expect(record.keyed_notices?.notices[0]?.text).toHaveLength(1000);
+    expect(record.keyed_notices?.notices[0]?.facts).toEqual(["a", "b"]);
     expect(record).not.toHaveProperty("notices");
     expect(runStepRecord("Racional crawl", false, 1, { keyed_notices: { families: ["racional-detail"], notices: [] } }).keyed_notices).toEqual({ families: ["racional-detail"], notices: [] });
     expect(runStepRecord("Racional crawl", true, 1, {})).not.toHaveProperty("keyed_notices");

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { INGEST_RUN_STEP_LINE_MAX, type StatementDividend } from "nw-tracker-contracts";
+import { INGEST_NOTICE_FACTS_MAX, INGEST_RUN_STEP_LINE_MAX, type StatementDividend } from "nw-tracker-contracts";
 import { answerIsClean } from "./accionesRecorded.js";
 import { dividendGapNotices } from "./dividendGaps.js";
 
@@ -31,6 +31,7 @@ describe("dividend history gaps", () => {
     expect(notice!.subject).toBe("fintual");
     expect(notice!.text).toMatch(/^2 old Fintual dividend\(s\)/);
     expect(notice!.text).toContain("2024-01-31 VTAAA 2.72; 2024-04-30 VTAAA 2.72.");
+    expect(notice!.facts).toEqual(["2024-01-31 VTAAA 2.72", "2024-04-30 VTAAA 2.72"]);
   });
 
   it("counts what does not fit the line a report carries", () => {
@@ -38,5 +39,9 @@ describe("dividend history gaps", () => {
     const [notice] = dividendGapNotices(many);
     expect(notice!.text.length).toBeLessThanOrEqual(INGEST_RUN_STEP_LINE_MAX);
     expect(notice!.text).toMatch(/; and \d+ more\.$/);
+    // The facts are whole, or not stated at all.
+    expect(notice!.facts).toHaveLength(400);
+    const beyond = Array.from({ length: INGEST_NOTICE_FACTS_MAX + 1 }, (_, i) => dividend("2024-01-31", `VT${i}`));
+    expect(dividendGapNotices(beyond)[0]).not.toHaveProperty("facts");
   });
 });

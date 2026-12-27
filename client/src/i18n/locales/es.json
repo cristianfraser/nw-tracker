@@ -4642,6 +4642,15 @@
     "taxYearOption": "AT{{year}} (ingresos {{income}})",
     "estimatedTitle": "Estimado desde la app hasta que el tercero lo informe",
     "estimatedNote": "≈ estimado desde la app: rescates de fondos (FIFO, costo reajustado por IPC), intereses del crédito hipotecario e intereses reales de depósitos a plazo y cuentas de ahorro. Los reemplazan las DJ que los terceros presentan en marzo.",
+    "missingDividends": {
+      "fact": "Faltan {{count}} dividendos del año en estas cifras",
+      "factOne": "Falta 1 dividendo del año en estas cifras",
+      "title": "Dividendos que faltan en las cifras",
+      "explain": "Un documento del corredor los informa y la app no tiene registro de su pago, así que ninguna cifra de esta declaración los incluye. Se registran al importar el documento que consigna el pago.",
+      "date": "Pagado",
+      "ticker": "Ticker",
+      "net": "Neto"
+    },
     "fundsNotEstimated": "Fuera de la estimación de rescates de fondos hasta declarar la meta (conocida solo por sus correos, sin fondo ni cuotas registradas):",
     "bankInterestNotEstimated": {
       "title": "Fuera de la estimación de intereses bancarios:",

@@ -165,7 +165,7 @@ function boundedKeyedNotices(k: IngestKeyedNotices, line: (text: string) => stri
   return {
     families: k.families,
     ...(k.scopes ? { scopes: k.scopes } : {}),
-    notices: k.notices.slice(0, INGEST_RUN_STEP_NOTICES_MAX).map((n) => ({ key: n.key, text: line(n.text) })),
+    notices: k.notices.slice(0, INGEST_RUN_STEP_NOTICES_MAX).map((n) => ({ ...n, text: line(n.text) })),
   };
 }
 

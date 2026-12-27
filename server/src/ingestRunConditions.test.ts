@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { LIDER_HAND_CHECK_COMMAND, SOURCE_IDS, ingestNoticeConditionKey, type IngestRunCompletion, type IngestRunStep, type IngestRunUnit, type SourceId, type SourceSwitches } from "nw-tracker-contracts";
-import { insertAppMessage } from "./appMessages.js";
+import { insertAppMessage, resolveAppMessagesByHand } from "./appMessages.js";
 import { HOURLY_RUN_CONDITION_KEY, NIGHTLY_RUN_CONDITION_KEY } from "./dailyRunLog.js";
 import { db } from "./db.js";
 import { bankLoginConditionKey, bankLoginPushes, ingestUnitConditionKey } from "./ingestRunConditions.js";
@@ -255,7 +255,7 @@ describe("one key per failed unit", () => {
 
 describe("keyed notices", () => {
   const key = ingestNoticeConditionKey("santander-card-listing", "1234-clp");
-  const judged = (notices: { key: string; text: string }[]) => ({ families: ["santander-card-listing" as const], notices });
+  const judged = (notices: { key: string; text: string; facts?: string[] }[]) => ({ families: ["santander-card-listing" as const], notices });
 
   it("raises once while open, and resolves when the family's next judgment lacks it", () => {
     const step = (notices: { key: string; text: string }[], stepOk = true): IngestRunStep => ({
@@ -276,6 +276,39 @@ describe("keyed notices", () => {
     expect(isOpen(key)).toBe(false);
     // A keyed notice is no run notice: the clean run that carried one was a log.
     expect(written().filter((m) => m.condition_key == null).every((m) => m.kind === "log" || m.title === "Sources poll (full) failed")).toBe(true);
+  });
+
+  it("one closed by hand comes back only when a fact is added, or after it ended", () => {
+    const notice = (...facts: string[]) => ({ key, text: `${facts.length} missing`, ...(facts.length > 0 ? { facts } : {}) });
+    const run = (notices: { key: string; text: string; facts?: string[] }[]) =>
+      completeIngestRun(requested("nightly"), completion([{ label: "import Santander card movements", ok: true, seconds: 1, keyed_notices: judged(notices) }]));
+    const raised = () => written().filter((m) => m.condition_key === key).length;
+
+    run([notice("a")]);
+    run([notice("a", "b")]);
+    expect(raised()).toBe(1);
+    // Acknowledged as it stood when closed, «b» included.
+    resolveAppMessagesByHand(key);
+    run([notice("b", "a")]);
+    run([notice("b")]);
+    expect(raised()).toBe(1);
+    expect(isOpen(key)).toBe(false);
+    // «a» left and came back: new again.
+    run([notice("a", "b")]);
+    expect(raised()).toBe(2);
+    expect(isOpen(key)).toBe(true);
+    // Closed by hand and then over: the next one is raised whatever it holds.
+    resolveAppMessagesByHand(key);
+    run([]);
+    run([notice("a", "b")]);
+    expect(raised()).toBe(3);
+    // One that states no facts comes back on the next run, as before.
+    run([]);
+    run([notice()]);
+    resolveAppMessagesByHand(key);
+    run([notice()]);
+    expect(raised()).toBe(5);
+    run([]);
   });
 
   it("a judgment scoped to some subjects leaves the others' notices open", () => {

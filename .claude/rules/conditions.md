@@ -74,6 +74,9 @@ paths:
   `insertAppMessage` throws on a keyed one.
 - **Resolving by hand means «I know».** A condition raised on each occurrence comes back on the next. A failing sync
   source or scheduled job stays quiet until a new failure streak. A late document or a reminder is never raised again.
+  - **One whose raiser states its `facts` comes back only when a fact is added** (`conditionFacts.ts`): the way for a
+    standing notice about something that may never be fixed. A fact is one item, whole and worded the same every run:
+    text that changes by itself (a count, «since») would raise it again each time. A list too long goes without, never cut.
 - **`bank-login:lider`'s wait for a person pushes to the phone once a Chile day** (`bankLoginPushes`, the owner's call):
   the site asks again at every ended session. The condition and its unread notification are raised each time, and a push
   about another latch that day (a rejected clave) does not count.

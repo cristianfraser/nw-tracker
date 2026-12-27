@@ -127,10 +127,18 @@ const INGEST_NOTICE_FAMILY_TITLES: Record<IngestNoticeFamily, string> = {
   "contribuciones-unfiled": "contribuciones payment not filed",
 };
 
+/** Bound of a notice's `facts`; a longer list is left out whole, never cut. */
+export const INGEST_NOTICE_FACTS_MAX = 2000;
+
 export const ingestKeyedNoticeSchema = z
   .object({
     key: z.string().regex(KEY_PATTERN, { message: "not an ingest-notice key of a known family" }),
     text: z.string().min(1).max(INGEST_RUN_STEP_LINE_MAX),
+    /**
+     * What the notice is made of, item by item, whole (the text may cut its list): closed by hand, it is
+     * raised again only when an item is added. Left out, it comes back on the next run that lists it.
+     */
+    facts: z.array(z.string().min(1).max(200)).min(1).max(INGEST_NOTICE_FACTS_MAX).optional(),
   })
   .strict();
 export type IngestKeyedNotice = z.infer<typeof ingestKeyedNoticeSchema>;

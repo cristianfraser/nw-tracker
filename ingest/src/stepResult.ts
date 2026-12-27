@@ -123,14 +123,14 @@ export function reportStepResult(result: StepResult, env: NodeJS.ProcessEnv = pr
  */
 export function reportKeyedNotices(
   family: IngestNoticeFamily,
-  notices: readonly { subject: string; text: string }[],
+  notices: readonly { subject: string; text: string; facts?: string[] }[],
   env: NodeJS.ProcessEnv = process.env,
   opts: { subjectPrefixes?: readonly string[] } = {}
 ): void {
   // One notice per subject (the first): a key is listed once.
-  const bySubject = new Map<string, string>();
-  for (const n of notices) if (!bySubject.has(n.subject)) bySubject.set(n.subject, n.text);
-  const keyed = [...bySubject].map(([subject, text]) => ({ key: ingestNoticeConditionKey(family, subject), text }));
+  const bySubject = new Map<string, { text: string; facts?: string[] }>();
+  for (const n of notices) if (!bySubject.has(n.subject)) bySubject.set(n.subject, { text: n.text, ...(n.facts ? { facts: n.facts } : {}) });
+  const keyed = [...bySubject].map(([subject, said]) => ({ key: ingestNoticeConditionKey(family, subject), ...said }));
   // A judgment of some subjects only (the cards a listing listed): the others' notices stand.
   const prefixes = opts.subjectPrefixes ? [...new Set(opts.subjectPrefixes)] : null;
   if (prefixes && prefixes.length === 0) return; // judged nothing

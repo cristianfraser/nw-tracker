@@ -1,14 +1,14 @@
 /**
  * The standing notice of the dividends Fintual's documents print that the ledger has no record of
  * and that are too old to expect one (the server's `history_gap`): one per broker, ended by the run
- * of the step that finds none. Recent ones are conflicts and fail the step instead.
+ * of the step that finds none. Closed by hand, it comes back only when another dividend joins the list. Recent ones are conflicts and fail the step instead.
  */
-import { INGEST_RUN_STEP_LINE_MAX, ingestNoticeSubject, type StatementDividend } from "nw-tracker-contracts";
+import { INGEST_NOTICE_FACTS_MAX, INGEST_RUN_STEP_LINE_MAX, ingestNoticeSubject, type StatementDividend } from "nw-tracker-contracts";
 
 export const DIVIDEND_GAP_SUBJECT = ingestNoticeSubject("fintual");
 
 /** One notice, or none. A dividend both the monthly statement and a certificate print counts once. */
-export function dividendGapNotices(gaps: readonly StatementDividend[]): { subject: string; text: string }[] {
+export function dividendGapNotices(gaps: readonly StatementDividend[]): { subject: string; text: string; facts?: string[] }[] {
   const unique = new Map(gaps.map((d) => [`${d.date} ${d.symbol} ${d.net.toFixed(2)}`, d]));
   if (unique.size === 0) return [];
   const listed = [...unique.keys()].sort();
@@ -26,5 +26,5 @@ export function dividendGapNotices(gaps: readonly StatementDividend[]): { subjec
     shown += 1;
   }
   const rest = listed.length - shown;
-  return [{ subject: DIVIDEND_GAP_SUBJECT, text: `${head} ${list}${rest > 0 ? `; and ${rest} more` : ""}.` }];
+  return [{ subject: DIVIDEND_GAP_SUBJECT, text: `${head} ${list}${rest > 0 ? `; and ${rest} more` : ""}.`, ...(listed.length <= INGEST_NOTICE_FACTS_MAX ? { facts: listed } : {}) }];
 }

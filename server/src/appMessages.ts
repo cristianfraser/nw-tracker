@@ -6,6 +6,7 @@ import type {
   AppMessagesJobFilter,
   AppMessagesKindFilter,
 } from "nw-tracker-contracts/dto/sync";
+import { acknowledgeConditionFacts, conditionFactsAcknowledged, forgetConditionFacts, storeConditionFacts } from "./conditionFacts.js";
 import { db, dbInTransaction } from "./db.js";
 import { conditionKeyPushes, pushChannel, pushNotificationForCondition } from "./pushNotify.js";
 
@@ -114,6 +115,7 @@ function pushAfterCommit(id: number, title: string, conditionKey: string): void 
 /** Ends a condition: stamps `resolved_at` on its open notifications. Returns how many it resolved. */
 export function resolveAppMessages(conditionKey: string, dryRun = false): number {
   if (dryRun) return 0;
+  forgetConditionFacts(conditionKey);
   return db
     .prepare(
       `UPDATE app_messages SET resolved_at = datetime('now'), resolved_by = 'check'
@@ -128,9 +130,11 @@ export function resolveAppMessages(conditionKey: string, dryRun = false): number
  * Where the reporting code re-notifies while the condition holds (a failed backup, the scheduler's
  * `next`, the late-document check failing, a failed run), it is raised again on its next occurrence;
  * a failing sync source (one notification per streak) and a late document (one per column and
- * month) stay quiet until a new streak or another month.
+ * month) stay quiet until a new streak or another month. One whose raiser states its facts comes
+ * back only when one is added (`conditionFacts.ts`).
  */
 export function resolveAppMessagesByHand(conditionKey: string): number {
+  acknowledgeConditionFacts(conditionKey);
   return db
     .prepare(
       `UPDATE app_messages SET resolved_at = datetime('now'), resolved_by = 'hand', read_at = COALESCE(read_at, datetime('now'))
@@ -155,13 +159,14 @@ export function hasOpenAppMessage(conditionKey: string): boolean {
  * Raises a condition once: writes its notification only while none of its key is open. While one is,
  * its text is brought up to date where the raiser states other facts now. That is the same notification
  * (its id, date, read mark and job stay, nothing is pushed): the triage knows an episode by its id.
- * Returns whether it wrote a new one (false for a dry run).
+ * Returns whether it wrote a new one (false for a dry run). With `facts` (what the condition is made
+ * of, item by item), one a person closed is not raised again while it holds nothing they did not see.
  */
 export function raiseConditionOnce(
   conditionKey: string,
   title: string,
   body: string,
-  options: Omit<InsertAppMessageOptions, "conditionKey"> = {}
+  { facts, ...options }: Omit<InsertAppMessageOptions, "conditionKey"> & { facts?: readonly string[] } = {}
 ): boolean {
   if (options.dryRun) return false;
   const open = db
@@ -169,7 +174,12 @@ export function raiseConditionOnce(
     .get(conditionKey) as { id: number; title: string; body: string } | undefined;
   if (open) {
     if (open.title !== title || open.body !== body) db.prepare(`UPDATE app_messages SET title = ?, body = ? WHERE id = ?`).run(title, body, open.id);
+    if (facts) storeConditionFacts(conditionKey, facts);
     return false;
+  }
+  if (facts) {
+    if (conditionFactsAcknowledged(conditionKey, facts)) return false;
+    storeConditionFacts(conditionKey, facts);
   }
   insertAppMessage("notification", title, body, { ...options, conditionKey });
   return true;

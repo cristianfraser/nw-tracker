@@ -18,9 +18,9 @@
  * recent ({@link LATE_DOCUMENT_RECENT_DAYS}): a dividend the broker just paid and the ledger lacks
  * is exactly what must not pass as an ok log line. An older one is a `history_gap`: the mail or
  * certificate that books it may be gone for good, so nothing is booked and the step passes, with
- * the gap in the answer for ingest's standing notice. The same net booked near that day under another
- * account is no gap but a row that disagrees (`dividendPayoutsElsewhere`). Sweep interest is
- * reported, not booked.
+ * the gap in the answer for ingest's standing notice and in `broker_dividend_gaps` for the tax
+ * pages. The same net booked near that day under another account is no gap but a row that disagrees
+ * (`dividendPayoutsElsewhere`). Sweep interest is reported, not booked.
  */
 import { addDaysIso, daysBetweenIso, type BrokerDividendStatementApplyDetails, type BrokerDividendStatementPayload } from "nw-tracker-contracts";
 import { accountsWithEquityTicker } from "./accountEquityTicker.js";
@@ -28,6 +28,7 @@ import { accountOrNull, brokerAdapter, dividendPayoutsElsewhere, fintualUsdAccou
 import { IngestRefusal } from "./ingestReceiver.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { db } from "./db.js";
+import { toMinorIn } from "./displayUnits.js";
 import { LATE_DOCUMENT_RECENT_DAYS } from "./documentLateDays.js";
 import {
   DIVIDEND_DETAIL_SOURCE_RANK,
@@ -167,6 +168,13 @@ export function applyFintualDividendDetails(
   return out;
 }
 
+/** Keeps `broker_dividend_gaps` as this document's dividends stand; a dividend two documents print is one row. */
+function settleDividendGaps(broker: BrokerDividendStatementPayload["broker"], plans: readonly FintualDividendDetailPlan[]): void {
+  const add = db.prepare(`INSERT OR IGNORE INTO broker_dividend_gaps (broker, paid_on, symbol, net_amount_minor, currency) VALUES (?, ?, ?, ?, 'usd')`);
+  const end = db.prepare(`DELETE FROM broker_dividend_gaps WHERE broker = ? AND paid_on = ? AND symbol = ? AND net_amount_minor = ? AND currency = 'usd'`);
+  for (const { printed: p, history_gap } of plans) (history_gap ? add : end).run(broker, p.date, p.symbol, toMinorIn(p.net, "usd"));
+}
+
 export function applyBrokerDividendStatement(
   payload: BrokerDividendStatementPayload,
   today: string = chileCalendarTodayYmd()
@@ -183,6 +191,7 @@ export function applyBrokerDividendStatement(
     );
   }
   const plans = planFintualDividendDetails(payload.dividends, source, payload.document.name, { holderFor: accountsWithEquityTicker, fintualUsd }, today);
+  settleDividendGaps(payload.broker, plans);
   const outcomes = new Map<number, string>();
   for (const o of applyFintualDividendDetails(plans)) outcomes.set(o.movement_id, o.outcome);
   return {
