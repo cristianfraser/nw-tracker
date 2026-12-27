@@ -20,7 +20,7 @@ function insertCartolaLine(
   idx: number
 ): number {
   const note =
-    `import:cartola|${occurredOn.slice(0, 7)}|Matriz|${description}|` +
+    `import:cartola|${occurredOn.slice(0, 7)}|Principal|${description}|` +
     `on:${occurredOn}|amt:${amountClp}|idx:${idx}`;
   const ins = db
     .prepare(

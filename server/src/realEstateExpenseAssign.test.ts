@@ -212,7 +212,7 @@ describe("listRealEstateUnlinkedPurchases", () => {
           .run(
             vistaId,
             -amount,
-            `import:cartola|2099-06|Matriz|${description}|on:2099-06-10|amt:-${amount}|idx:${idx}`
+            `import:cartola|2099-06|Principal|${description}|on:2099-06-10|amt:-${amount}|idx:${idx}`
           ).lastInsertRowid
       );
     const linkedId = insertPurchase("VITEST ZQX GAS", 30000, 9998821);

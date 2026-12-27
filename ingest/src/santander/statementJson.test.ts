@@ -228,7 +228,7 @@ function nationalBody(
         INFO: { CODERR: "00", DESERR: "", MSGUSUARIO: "" },
         OUTPUT: {
           RESPUESTA: { Cuenta: account, FechaFactActual: close, FechaFactAnt: "0001-01-01" },
-          Matriz: rows.map((r) => ({
+          Principal: rows.map((r) => ({
             Pan: "000000#000009999",
             NombreComercio: r.merchant,
             FechaTxs: r.date,

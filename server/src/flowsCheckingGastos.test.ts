@@ -47,7 +47,7 @@ function insertCheckingCartolaWithdrawal(
   description: string,
   opts: { cartolaMonth: string; branch?: string; doc?: string; idx: number }
 ): number {
-  const branch = opts.branch ?? "Matriz";
+  const branch = opts.branch ?? "Principal";
   const docPart = opts.doc ? `|doc:${opts.doc}` : "";
   const note =
     `import:cartola|${opts.cartolaMonth}|${branch}|${description}` +
@@ -180,22 +180,22 @@ describe("flowsCheckingGastos", () => {
       {
         occurred_on: "2097-03-11",
         amount_clp: 20_020_000,
-        ...rowTextOfFixtureNote("import:cartola|2097-03|MATRIZ|DAP 026401111111 ABONADO|doc:1111111"),
+        ...rowTextOfFixtureNote("import:cartola|2097-03|PRINCIPAL|DAP 026401111111 ABONADO|doc:1111111"),
       },
       {
         occurred_on: "2097-03-18",
         amount_clp: 30_030_000,
-        ...rowTextOfFixtureNote("import:cartola|2097-03|MATRIZ|DAP 026402222222 ABONADO|doc:2222222"),
+        ...rowTextOfFixtureNote("import:cartola|2097-03|PRINCIPAL|DAP 026402222222 ABONADO|doc:2222222"),
       },
       {
         occurred_on: "2097-03-25",
         amount_clp: 40_040_000,
-        ...rowTextOfFixtureNote("import:cartola|2097-03|MATRIZ|DAP 026403333333 ABONADO|doc:3333333"),
+        ...rowTextOfFixtureNote("import:cartola|2097-03|PRINCIPAL|DAP 026403333333 ABONADO|doc:3333333"),
       },
       {
         occurred_on: "2097-04-02",
         amount_clp: 50_050_000,
-        ...rowTextOfFixtureNote("import:cartola|2097-04|MATRIZ|DAP 026404444444 ABONADO|doc:4444444"),
+        ...rowTextOfFixtureNote("import:cartola|2097-04|PRINCIPAL|DAP 026404444444 ABONADO|doc:4444444"),
       },
     ];
     expect(
@@ -245,7 +245,7 @@ describe("flowsCheckingGastos", () => {
       {
         occurred_on: "2097-09-09",
         amount_clp: 802_500,
-        ...rowTextOfFixtureNote("import:cartola|2097-09|MATRIZ|DAP 026405555555 ABONADO|doc:5555555"),
+        ...rowTextOfFixtureNote("import:cartola|2097-09|PRINCIPAL|DAP 026405555555 ABONADO|doc:5555555"),
       },
     ];
     expect(
@@ -272,7 +272,7 @@ describe("flowsCheckingGastos", () => {
           {
             occurred_on: "2097-10-04",
             amount_clp: 4_020_000,
-            ...rowTextOfFixtureNote("import:cartola|2097-10|MATRIZ|DAP 026406666666 ABONADO|doc:6666666"),
+            ...rowTextOfFixtureNote("import:cartola|2097-10|PRINCIPAL|DAP 026406666666 ABONADO|doc:6666666"),
           },
         ]
       )
@@ -290,7 +290,7 @@ describe("flowsCheckingGastos", () => {
         {
           occurred_on: "2097-08-20",
           amount_clp: 4_200_000,
-          ...rowTextOfFixtureNote("import:cartola|2097-08|MATRIZ|DAP 026406666666 ABONADO|doc:6666666"),
+          ...rowTextOfFixtureNote("import:cartola|2097-08|PRINCIPAL|DAP 026406666666 ABONADO|doc:6666666"),
         },
       ])
     ).toBe(false);
@@ -299,7 +299,7 @@ describe("flowsCheckingGastos", () => {
         {
           occurred_on: "2097-09-23",
           amount_clp: 4_300_000,
-          ...rowTextOfFixtureNote("import:cartola|2097-09|MATRIZ|DAP 026406666666 ABONADO|doc:6666666"),
+          ...rowTextOfFixtureNote("import:cartola|2097-09|PRINCIPAL|DAP 026406666666 ABONADO|doc:6666666"),
         },
       ])
     ).toBe(false);
@@ -308,7 +308,7 @@ describe("flowsCheckingGastos", () => {
         {
           occurred_on: "2098-08-23",
           amount_clp: 4_600_000,
-          ...rowTextOfFixtureNote("import:cartola|2098-08|MATRIZ|DAP 026406666666 ABONADO|doc:6666666"),
+          ...rowTextOfFixtureNote("import:cartola|2098-08|PRINCIPAL|DAP 026406666666 ABONADO|doc:6666666"),
         },
       ])
     ).toBe(false);
@@ -317,7 +317,7 @@ describe("flowsCheckingGastos", () => {
         {
           occurred_on: "2097-09-23",
           amount_clp: 4_200_000,
-          ...rowTextOfFixtureNote("import:cartola|2097-09|MATRIZ|DAP 026439999999 ABONADO|doc:9999999"),
+          ...rowTextOfFixtureNote("import:cartola|2097-09|PRINCIPAL|DAP 026439999999 ABONADO|doc:9999999"),
         },
       ])
     ).toBe(false);
@@ -334,7 +334,7 @@ describe("flowsCheckingGastos", () => {
         {
           occurred_on: "2097-01-08",
           amount_clp: 1_010_000,
-          ...rowTextOfFixtureNote("import:cartola|2097-01|MATRIZ|DAP 02645000 ABONADO|doc:5000"),
+          ...rowTextOfFixtureNote("import:cartola|2097-01|PRINCIPAL|DAP 02645000 ABONADO|doc:5000"),
         },
       ])
     ).toBe(true);
@@ -343,7 +343,7 @@ describe("flowsCheckingGastos", () => {
         {
           occurred_on: "2097-12-30",
           amount_clp: 1_099_000,
-          ...rowTextOfFixtureNote("import:cartola|2097-12|MATRIZ|DAP 02645000 ABONADO|doc:5000"),
+          ...rowTextOfFixtureNote("import:cartola|2097-12|PRINCIPAL|DAP 02645000 ABONADO|doc:5000"),
         },
       ])
     ).toBe(true);
@@ -352,7 +352,7 @@ describe("flowsCheckingGastos", () => {
         {
           occurred_on: "2097-12-30",
           amount_clp: 1_120_000,
-          ...rowTextOfFixtureNote("import:cartola|2097-12|MATRIZ|DAP 02645000 ABONADO|doc:5000"),
+          ...rowTextOfFixtureNote("import:cartola|2097-12|PRINCIPAL|DAP 02645000 ABONADO|doc:5000"),
         },
       ])
     ).toBe(false);
@@ -369,7 +369,7 @@ describe("flowsCheckingGastos", () => {
         {
           occurred_on: "2097-01-17",
           amount_clp: 1_001_000,
-          ...rowTextOfFixtureNote("import:cartola|2097-01|MATRIZ|DAP 02641001001 ABONADO|doc:1001"),
+          ...rowTextOfFixtureNote("import:cartola|2097-01|PRINCIPAL|DAP 02641001001 ABONADO|doc:1001"),
         },
       ])
     ).toBe(true);
@@ -378,7 +378,7 @@ describe("flowsCheckingGastos", () => {
         {
           occurred_on: "2097-01-17",
           amount_clp: 1_001_000,
-          ...rowTextOfFixtureNote("import:cartola|2097-01|MATRIZ|DAP 02641001002 ABONADO|doc:1002"),
+          ...rowTextOfFixtureNote("import:cartola|2097-01|PRINCIPAL|DAP 02641001002 ABONADO|doc:1002"),
         },
       ])
     ).toBe(true);
@@ -396,7 +396,7 @@ describe("flowsCheckingGastos", () => {
           {
             occurred_on: "2097-10-04",
             amount_clp: 4_020_000,
-            ...rowTextOfFixtureNote("import:cartola|2097-10|MATRIZ|COBRO VVISTA 026406666666-0000|doc:6666666"),
+            ...rowTextOfFixtureNote("import:cartola|2097-10|PRINCIPAL|COBRO VVISTA 026406666666-0000|doc:6666666"),
           },
         ]
       )
@@ -409,12 +409,12 @@ describe("flowsCheckingGastos", () => {
       {
         occurred_on: "2099-03-11",
         amount_clp: 20_020_000,
-        ...rowTextOfFixtureNote("import:cartola|2099-03|MATRIZ|DAP 026401111111 ABONADO|doc:1111111"),
+        ...rowTextOfFixtureNote("import:cartola|2099-03|PRINCIPAL|DAP 026401111111 ABONADO|doc:1111111"),
       },
       {
         occurred_on: "2099-09-09",
         amount_clp: 802_500,
-        ...rowTextOfFixtureNote("import:cartola|2099-09|MATRIZ|DAP 026405555555 ABONADO|doc:5555555"),
+        ...rowTextOfFixtureNote("import:cartola|2099-09|PRINCIPAL|DAP 026405555555 ABONADO|doc:5555555"),
       },
     ];
 
@@ -438,7 +438,7 @@ describe("flowsCheckingGastos", () => {
         "2099-11-18",
         -12_345_600,
         "Cargo Mercado Capitales",
-        { cartolaMonth: "2099-11", branch: "Matriz", doc: "7777777", idx: 8804 }
+        { cartolaMonth: "2099-11", branch: "Principal", doc: "7777777", idx: 8804 }
       ),
     ];
 
@@ -572,8 +572,8 @@ describe("flowsCheckingGastos", () => {
 
   it("detects ATM withdrawals including branch-prefixed descriptions", () => {
     expect(checkingOutflowIsAtmWithdrawal("Giro en Cajero Automático")).toBe(true);
-    expect(checkingOutflowIsAtmWithdrawal("Matriz Giro en Cajero Automático")).toBe(true);
-    expect(stripCheckingBranchPrefix("Matriz Transf. Internet a otro Bancos")).toBe(
+    expect(checkingOutflowIsAtmWithdrawal("Principal Giro en Cajero Automático")).toBe(true);
+    expect(stripCheckingBranchPrefix("Principal Transf. Internet a otro Bancos")).toBe(
       "Transf. Internet a otro Bancos"
     );
     expect(checkingOutflowIsAtmWithdrawal("Transf. Internet a otro Bancos")).toBe(false);
@@ -591,7 +591,7 @@ describe("flowsCheckingGastos", () => {
         movement_id: null,
       },
     ];
-    const split = splitOne({ occurred_on: "2097-11-21", amount_clp: -30_000, description: "Matriz Giro en Cajero Automático" }, deposits, 41);
+    const split = splitOne({ occurred_on: "2097-11-21", amount_clp: -30_000, description: "Principal Giro en Cajero Automático" }, deposits, 41);
     expect(split.internalClp).toBe(0);
     expect(split.gastosClp).toBe(30_000);
     expect(split.investmentDeposit).toBeNull();
@@ -725,11 +725,11 @@ describe("flowsCheckingGastos", () => {
         movement_id: null,
       },
     ];
-    const splitNov27 = splitOne({ occurred_on: "2097-11-27", amount_clp: -300_000, description: "Matriz Transf. Internet a otro Bancos" }, deposits, corrienteId);
+    const splitNov27 = splitOne({ occurred_on: "2097-11-27", amount_clp: -300_000, description: "Principal Transf. Internet a otro Bancos" }, deposits, corrienteId);
     expect(splitNov27.internalClp).toBe(0);
     expect(splitNov27.gastosClp).toBe(300_000);
 
-    const splitNov30 = splitOne({ occurred_on: "2097-11-30", amount_clp: -300_000, description: "Matriz Transf. Internet a otro Bancos" }, deposits, corrienteId);
+    const splitNov30 = splitOne({ occurred_on: "2097-11-30", amount_clp: -300_000, description: "Principal Transf. Internet a otro Bancos" }, deposits, corrienteId);
     expect(splitNov30.internalClp).toBe(0);
     expect(splitNov30.gastosClp).toBe(300_000);
   });
@@ -1138,7 +1138,7 @@ describe("flowsCheckingGastos", () => {
     expect(checkingWithdrawalMayAutoMatchDeposit("Transf a PEREZ SOTO")).toBe(
       false
     );
-    expect(checkingWithdrawalMayAutoMatchDeposit("Matriz Transf. Internet a otro Bancos")).toBe(
+    expect(checkingWithdrawalMayAutoMatchDeposit("Principal Transf. Internet a otro Bancos")).toBe(
       true
     );
   });
@@ -1303,10 +1303,10 @@ describe("internal transfers between the two checking accounts", () => {
 
   it("reads the bank's own traspaso wording on both sides", () => {
     expect(isCheckingOwnTraspasoInflow("Traspaso Internet desde Cta.Ct")).toBe(true);
-    expect(isCheckingOwnTraspasoInflow("Matriz Traspaso Internet de Cuenta Vista")).toBe(true);
+    expect(isCheckingOwnTraspasoInflow("Principal Traspaso Internet de Cuenta Vista")).toBe(true);
     // Income leaves both out by their text alone: no withdrawal is searched for them.
     expect(isExcludedCheckingInflow("Traspaso Internet desde Cta.Ct")).toBe(true);
-    expect(isExcludedCheckingInflow("Matriz Traspaso Internet de Cuenta Vista")).toBe(true);
+    expect(isExcludedCheckingInflow("Principal Traspaso Internet de Cuenta Vista")).toBe(true);
     expect(isCheckingOwnTraspasoInflow("0012345678 Transf. Ana P")).toBe(false);
     expect(isCheckingOwnTraspasoInflow("Traspaso con la Cuenta N° 001000000000")).toBe(false);
     expect(isCheckingOwnTraspasoOutflow("Traspaso Internet a Cta. Cte.")).toBe(true);

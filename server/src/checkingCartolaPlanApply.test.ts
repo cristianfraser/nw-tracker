@@ -59,7 +59,7 @@ function cartola(movements: ParsedCheckingMovement[]): ParsedCheckingCartola {
 const mv = (occurred_on: string, amount_clp: number, description: string, document_no = ""): ParsedCheckingMovement => ({
   occurred_on,
   amount_clp,
-  branch: "Matriz",
+  branch: "Principal",
   description,
   document_no,
 });

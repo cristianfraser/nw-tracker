@@ -78,7 +78,7 @@ function cartola(bank: number, month: string, lines: Line[], force = false): num
     period_to: `${month}-${last}`,
     saldo_inicial_clp: opening,
     saldo_final_clp: opening + total,
-    movements: lines.map((l) => ({ occurred_on: l.day, amount_clp: l.amount, branch: "Matriz", description: textOf(l), document_no: "" })),
+    movements: lines.map((l) => ({ occurred_on: l.day, amount_clp: l.amount, branch: "Principal", description: textOf(l), document_no: "" })),
     skipped: [],
     notes: [],
   };
@@ -376,7 +376,7 @@ describe("every way a bank row comes in", () => {
           opening_balance: 900_000,
           closing_balance: 980_000,
           month_closing_balances: null,
-          movements: [{ date: FIRST().day, description: textOf(FIRST()), amount: FIRST().amount, branch: "Matriz", document_no: "" }],
+          movements: [{ date: FIRST().day, description: textOf(FIRST()), amount: FIRST().amount, branch: "Principal", document_no: "" }],
           skipped_rows: [],
           notes: [],
         },

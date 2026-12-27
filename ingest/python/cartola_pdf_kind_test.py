@@ -28,7 +28,7 @@ CHECKING_WITH_VISTA_TRANSFER = """
 0323-M-C-00 10 31/10/2017 30/11/2017
 0-000-00-01234-5
 DETALLE DE MOVIMIENTOS
-02/11 Matriz Traspaso Internet de Cuenta Vista 500.000
+02/11 Principal Traspaso Internet de Cuenta Vista 500.000
 """
 
 
@@ -75,7 +75,7 @@ NEW_CHECKING_NO_HEADER = """
                                                                                      CUENTA CORRIENTE ML
                                                                                      0-000-00-01234-5 009 00000000
                               DETALLE DE MOVIMIENTOS
-01/09 Matriz Traspaso a Cuenta de Otro Banco                     12.345                    987.654
+01/09 Principal Traspaso a Cuenta de Otro Banco                     12.345                    987.654
 """
 
 

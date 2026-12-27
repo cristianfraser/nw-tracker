@@ -25,7 +25,7 @@ beforeAll(() => {
     stateMovementDescription(Number(ins.run(accountId, amount, day, note).lastInsertRowid), description, db);
   mailRow(-60000, "2036-07-06", "import:santander-mail|2036-07-06 20:49|Transf a PERSONA", "Transf a PERSONA");
   mailRow(18000, "2036-07-08", "import:santander-mail|2036-07-08 10:59|Transf. de PERSONA", "Transf. de PERSONA");
-  ins.run(accountId, -5000, "2036-07-09", "import:cartola|2036-07|Matriz|COMPRA|on:2036-07-09|amt:-5000|idx:0");
+  ins.run(accountId, -5000, "2036-07-09", "import:cartola|2036-07|Principal|COMPRA|on:2036-07-09|amt:-5000|idx:0");
   ins.run(accountId, -9999, "2036-07-10", "Ajuste hecho a mano");
   stateListingFactsOfFixtures();
 });

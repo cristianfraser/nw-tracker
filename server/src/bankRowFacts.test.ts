@@ -32,7 +32,7 @@ function cartola(): ParsedCheckingCartola {
     period_to: "1803-07-31",
     saldo_inicial_clp: 1_000_000,
     saldo_final_clp: 1_000_000 - 120_000,
-    movements: [{ occurred_on: "1803-07-10", amount_clp: -120_000, branch: "Matriz", description: "Pago Tarjeta Credito", document_no: "" }],
+    movements: [{ occurred_on: "1803-07-10", amount_clp: -120_000, branch: "Principal", description: "Pago Tarjeta Credito", document_no: "" }],
     skipped: [],
     notes: [],
   };

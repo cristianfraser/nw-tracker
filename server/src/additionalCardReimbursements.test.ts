@@ -186,7 +186,7 @@ describe("matchCardReimbursements", () => {
 
 function insertCartolaCredit(occurredOn: string, amountClp: number, idx: number): number {
   const note =
-    `import:cartola|${occurredOn.slice(0, 7)}|Matriz|0000000000 Transf. Reembolso Test|` +
+    `import:cartola|${occurredOn.slice(0, 7)}|Principal|0000000000 Transf. Reembolso Test|` +
     `on:${occurredOn}|amt:${amountClp}|idx:${idx}`;
   const ins = db
     .prepare(

@@ -49,7 +49,7 @@ const byCartola = (lines: Line[]) => {
     period_to: "2097-03-31",
     saldo_inicial_clp: 10_000_000,
     saldo_final_clp: 10_000_000 + lines.reduce((s, l) => s + l.amount, 0),
-    movements: lines.map((l) => ({ occurred_on: l.day, amount_clp: l.amount, branch: "Matriz", description: l.description, document_no: "" })),
+    movements: lines.map((l) => ({ occurred_on: l.day, amount_clp: l.amount, branch: "Principal", description: l.description, document_no: "" })),
     skipped: [],
     notes: [],
   });

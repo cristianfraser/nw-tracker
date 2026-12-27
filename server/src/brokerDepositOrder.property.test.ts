@@ -102,7 +102,7 @@ function sendCartola(lines: readonly Line[]): void {
     period_to: "2097-03-31",
     saldo_inicial_clp: 10_000_000,
     saldo_final_clp: 10_000_000 + lines.reduce((s, l) => s + printed(l).amount_clp, 0),
-    movements: [...lines].sort((a, b) => a.day - b.day).map((l) => ({ ...printed(l), branch: "Matriz" })),
+    movements: [...lines].sort((a, b) => a.day - b.day).map((l) => ({ ...printed(l), branch: "Principal" })),
     skipped: [],
     notes: [],
   });

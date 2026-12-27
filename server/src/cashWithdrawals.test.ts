@@ -39,7 +39,7 @@ const world = (fn: (w: World) => void) => () => {
 };
 const withdrawal = (w: World, day = "2024-05-31") => insertSavingsRow({ accountId: w.savings, amount: -OUT, currency: "clp", occurredOn: day, note: "vitest cash withdrawal" }, "withdrawal");
 function deposit(w: World, amount: number, day = "2024-05-15", text = "Depósito en Efectivo"): number {
-  const id = insertMovement({ accountId: w.bank, amount, currency: "clp", occurredOn: day, note: `import:cartola|${day.slice(0, 7)}|Matriz|${text}|on:${day}|amt:${amount}|idx:${++seq}` });
+  const id = insertMovement({ accountId: w.bank, amount, currency: "clp", occurredOn: day, note: `import:cartola|${day.slice(0, 7)}|Principal|${text}|on:${day}|amt:${amount}|idx:${++seq}` });
   stateListingFactsOfFixtures();
   return id;
 }

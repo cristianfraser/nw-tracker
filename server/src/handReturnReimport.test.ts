@@ -62,7 +62,7 @@ const cartola = (lines: [day: string, amount: number, description: string][], fi
   period_to: "2024-05-31",
   saldo_inicial_clp: 1_000_000,
   saldo_final_clp: 1_000_000 + lines.reduce((s, l) => s + l[1], 0),
-  movements: lines.map(([occurred_on, amount_clp, description]) => ({ occurred_on, amount_clp, description, branch: "Matriz", document_no: "" })),
+  movements: lines.map(([occurred_on, amount_clp, description]) => ({ occurred_on, amount_clp, description, branch: "Principal", document_no: "" })),
   skipped: [],
   notes: [],
 });
@@ -184,7 +184,7 @@ describe("an answer the app takes back", () => {
       opening_balance: 1_000_000,
       closing_balance: 1_000_000 + DEPOSIT + 10_000,
       month_closing_balances: null,
-      movements: [DEPOSIT, 10_000].map((amount) => ({ date: DAY, branch: "Matriz", description: text, document_no: "", amount })),
+      movements: [DEPOSIT, 10_000].map((amount) => ({ date: DAY, branch: "Principal", description: text, document_no: "", amount })),
       skipped_rows: [],
       notes: [],
     });

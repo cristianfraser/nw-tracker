@@ -63,7 +63,7 @@ const world = (fn: (w: World) => void) => () => {
   }
 };
 
-const line = (day: string, amount: number, description: string, document_no = ""): ParsedCheckingMovement => ({ occurred_on: day, amount_clp: amount, branch: "Matriz", description, document_no });
+const line = (day: string, amount: number, description: string, document_no = ""): ParsedCheckingMovement => ({ occurred_on: day, amount_clp: amount, branch: "Principal", description, document_no });
 const charge = (number = NUMBER, day = OPENED, amount = PRINCIPAL) => line(day, -amount, DESK, number.slice(-7));
 const credit = (number = NUMBER, day = ENDED, amount = PAYOUT) => line(day, amount, `DAP ${number} ABONADO`, number.slice(-7));
 function cartola(accountId: number, month: string, movements: ParsedCheckingMovement[], opening = 9_000_000, opts: { again?: true; settle?: false } = {}): void {

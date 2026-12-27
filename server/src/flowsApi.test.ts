@@ -130,7 +130,7 @@ describe("net-worth flows without spending (exclude_spending)", () => {
             accountId,
             amount,
             day,
-            `import:cartola|${month}|Matriz|${description}|on:${day}|amt:${amount}|idx:${idx}`
+            `import:cartola|${month}|Principal|${description}|on:${day}|amt:${amount}|idx:${idx}`
           ).lastInsertRowid
       );
     const debitId = insert(-48_317, "PAGO VITEST SPENDING SHOP", 1);

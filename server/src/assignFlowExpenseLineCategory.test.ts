@@ -19,7 +19,7 @@ describe("assignFlowExpenseLineCategory", () => {
     cleanups.push(fixtureMovement(SHARED_ID, -4321, "2021-11-22"), fixtureCardLine(SHARED_ID));
     // A cartola row (its listing facts stated), so the checking reader takes it as a withdrawal.
     db.prepare(`UPDATE movements SET note = ? WHERE id = ?`).run(
-      "import:cartola|2021-11|Matriz|COMPRA VITEST FIXTURE|on:2021-11-22|amt:-4321|idx:0",
+      "import:cartola|2021-11|Principal|COMPRA VITEST FIXTURE|on:2021-11-22|amt:-4321|idx:0",
       SHARED_ID
     );
     stateListingFactsOfFixtures();
@@ -112,7 +112,7 @@ describe("the deposit-link sync of a category change", () => {
   beforeAll(() => {
     cleanups.push(fixtureMovement(MOVEMENT_ID, -7654, "2021-11-23"), fixtureCardLine(LINE_ID), fixtureCardLine(LINKED_LINE_ID));
     db.prepare(`UPDATE movements SET note = ? WHERE id = ?`).run(
-      "import:cartola|2021-11|Matriz|COMPRA VITEST LINK SYNC|on:2021-11-23|amt:-7654|idx:0",
+      "import:cartola|2021-11|Principal|COMPRA VITEST LINK SYNC|on:2021-11-23|amt:-7654|idx:0",
       MOVEMENT_ID
     );
     db.prepare(`UPDATE cc_statement_lines SET merchant = 'VITEST LINK SYNC SHOP' WHERE id = ?`).run(LINE_ID);

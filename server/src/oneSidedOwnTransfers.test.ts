@@ -39,7 +39,7 @@ const world = (fn: (w: World) => void) => () => {
   }
 };
 function line(accountId: number, day: string, amount: number, text: string): number {
-  const id = insertMovement({ accountId, amount, currency: "clp", occurredOn: day, note: `import:cartola|${day.slice(0, 7)}|Matriz|${text}|on:${day}|amt:${amount}|idx:${++seq}` });
+  const id = insertMovement({ accountId, amount, currency: "clp", occurredOn: day, note: `import:cartola|${day.slice(0, 7)}|Principal|${text}|on:${day}|amt:${amount}|idx:${++seq}` });
   stateListingFactsOfFixtures();
   return id;
 }

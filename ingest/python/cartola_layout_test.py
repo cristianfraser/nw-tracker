@@ -114,7 +114,7 @@ class CartolaLayoutTest(unittest.TestCase):
     def test_single_digit_amount_followed_by_the_saldo(self) -> None:
         bounds = mod.AmountColumnBounds(cargo_abono_split=99, saldo_min=146)
         line = (
-            "23/10 Matriz 0000000001 Transf. EMPRESA EJEMPLO  1234567"
+            "23/10 Principal 0000000001 Transf. EMPRESA EJEMPLO  1234567"
             + " " * (bounds.cargo_abono_split + 10 - 59)
             + "1"
             + " " * (bounds.saldo_min - bounds.cargo_abono_split - 8)
