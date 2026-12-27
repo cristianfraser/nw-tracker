@@ -14,7 +14,8 @@
  * may be the one just written.
  *
  * A facturación whose card is not on file yet waits, staged, and holds back no other card's
- * (`statementsWaiting.ts`); any other refusal stops the import.
+ * (`statementsWaiting.ts`); an old one is sent again only when an account was created since
+ * (`heldDocuments.ts`). Any other refusal stops the import.
  *
  * The server decides what each side is (a cross-check of a PDF-owned close, a write candidate, a
  * stale echo) and answers with its report. The staging dir only grows — the scraper writes one file
@@ -38,7 +39,8 @@ import {
   type SantanderStatementGroupOutcomes,
 } from "./statementJson.js";
 import { reportStepResult } from "../stepResult.js";
-import { reportWaitingStatements, waitingStatementReport } from "./statementsWaiting.js";
+import { heldDocuments } from "../heldDocuments.js";
+import { isOldStatement, reportWaitingStatements, waitingStatementReport } from "./statementsWaiting.js";
 
 const apply = process.argv.includes("--apply");
 const dirArg = process.argv.find((a) => a.startsWith("--dir="))?.split("=")[1];
@@ -74,8 +76,20 @@ async function main(): Promise<number> {
   const client = ingestClient();
   const outcomes = new Map<string, SantanderStatementGroupOutcomes>();
   const tally = { clean: 0, dirty: 0, pdfOwned: 0, written: 0, unpaired: 0 };
-  const waiting: { account: string; extracto: string; close: string }[] = [];
-  for (const group of groups) {
+  const today = chileDayOf(new Date());
+  type Group = (typeof groups)[number];
+  const closeOf = (group: Group): string | null => statementGroupPayload(group)?.close ?? null;
+  const asWaiting = (group: Group) => ({ account: group.account, extracto: group.extracto, close: closeOf(group)! });
+  // A report asks about every one of them.
+  const { send, held, record } = apply
+    ? await heldDocuments(dir, groups, {
+        name: (g) => g.key,
+        isOld: (g) => closeOf(g) != null && isOldStatement({ close: closeOf(g)! }, today),
+        accountsOnFile: () => client.accountsOnFile(),
+      })
+    : { send: groups, held: [], record: () => {} };
+  const refused: Group[] = [];
+  for (const group of send) {
     const payload = statementGroupPayload(group);
     if (!payload) {
       tally.unpaired += 1;
@@ -96,7 +110,7 @@ async function main(): Promise<number> {
     } catch (err) {
       const notKnown = ingestAccountNotKnown(err);
       if (notKnown != null) {
-        waiting.push({ account: group.account, extracto: group.extracto, close: payload.close });
+        refused.push(group);
         console.log(`\naccount ${group.account} extracto ${group.extracto}: WAITING — ${notKnown}`);
         continue;
       }
@@ -120,11 +134,12 @@ async function main(): Promise<number> {
     outcomes.set(group.key, Object.fromEntries(details.statements.map((s) => [s.currency, s.outcome])));
   }
 
-  const today = chileDayOf(new Date());
+  record(refused);
+  const waiting = [...held, ...refused].map(asWaiting);
   if (waiting.length > 0) console.log(`\n${waitingStatementReport(waiting, today).join("\n")}`);
   if (apply) reportWaitingStatements(waiting, today);
 
-  const { archive, keep } = selectSantanderStatementGroupsToArchive(groups, outcomes);
+  const { archive, keep } = selectSantanderStatementGroupsToArchive(send, outcomes);
   if (archive.length > 0 || keep.length > 0) console.log("");
   for (const group of keep) {
     console.log(

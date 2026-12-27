@@ -71,8 +71,9 @@ paths:
   writes a second one. An ambiguous receipt stays staged. The rest is under «Payments known before the bank lists them».
   - **The account number the receipt prints says which account paid**, since a cuenta vista pays a card too. A number
     that no account declares (`bank_account_numbers`), or a card not on file, makes the receipt wait staged until a
-    statement creates it: a notice after five days while it is recent, a history gap in the log once old, never a
-    failure. Any other refusal, or a conflict, fails only that receipt, which stays staged.
+    statement creates it: a notice after five days while it is recent, never a failure. The old ones are one standing
+    notice, somebody else's receipt among them, and are sent again only when the accounts on file change
+    (`heldDocuments.ts`, whose list is beside the files: moving or renaming one sends it again). Any other refusal, or a conflict, fails only that receipt, which stays staged.
   - **A payment is written from its receipt unless the paying account's bank documents settle every day it can have
     posted on** (the payment day through the next business day; `bankDocumentsSettledThrough`, `lastPostingDayOf`), or
     when the account has none. A cartola settles through its closing day, a listing only through the day before it was
@@ -339,7 +340,7 @@ paths:
   means ingest and server deploy together.
 - **`card.statement`: one facturación, or a batch of canonical statements** (`cardStatementApply.ts`).
   - A JSON names its card by contract number. One whose card is not on file waits staged, a notice only once its mailed
-    statement is late and while that is recent (`statementsWaiting.ts`); it holds back no other card's.
+    statement is late (`statementsWaiting.ts`), the old ones held as the receipts are; it holds back no other card's.
   - The JSON leads and the PDF owns: a close a PDF holds is never rewritten from the JSON, only cross-checked.
   - The JSON is resent every night until the PDF arrives, so an unchanged one must write nothing. A changed one rewrites
     both currencies, since a traspaso links them.
@@ -952,7 +953,7 @@ paths:
   the bank's date as it is, and the server alone decides the stored day (`bank_account.movements`).
 - **The receipt's planted card line is byte-identical to the feed's row**, so the two pair by key; a test holds both
   builders together. A payment a statement on file already bills plants nothing; a statement line holds
-  one payment, so the card's other payments of that money take their lines first (`plantedPaymentHolders`, by the
+  one payment, so the card's other payments of that money take their lines first (`cardPaymentPairing.ts`, by the
   transfers into the card). Any other planted payment is restated by
   currency, amount and day, never by wording (`ccPlantedPayments.ts`), and an ambiguous one pairs nothing.
 - **A payment with no receipt mail** (a branch, or the dollar account before its cartola pairs it) is entered with `npm run cc:manual-payment -w nw-tracker-ingest -- --from=<id> --card=<id> --amount=<n> --currency=clp|usd --date=YYYY-MM-DD [--transfer=<movement id>]`. Running it twice changes nothing.

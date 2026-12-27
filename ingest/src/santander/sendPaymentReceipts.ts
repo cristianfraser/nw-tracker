@@ -5,8 +5,9 @@
  *
  * A receipt that names a card or a paying account not on file yet arrived before the statement that
  * creates it: it waits staged and fails nothing. Whether that account ever comes, or is somebody
- * else's, no receipt says, so a recent one is a notice ({@link receiptsWithoutAccountNotices}) and an
- * old one is a gap in the history, said in the log.
+ * else's, no receipt says, so a recent one is a notice of its month and the old ones are a gap in the
+ * history: one standing notice lists them ({@link receiptsWithoutAccountNotices}), and they are sent again
+ * only when the accounts on file change (`heldDocuments.ts`).
  *
  * A receipt waiting for the bank's document that lists its debit (`waiting_for_bank_document`) stays
  * staged and is sent on every run. It is no failure: a hole in the mailed history may never be filled,
@@ -18,6 +19,7 @@ import { lateIsRecent, type CardPaymentReceiptApplyDetails, type CardPaymentRece
 import { describeIngestFailure } from "../serverApi.js";
 import { sendStaged } from "../stagedFiles.js";
 import { reportKeyedNotices } from "../stepResult.js";
+import { gapNotice, type KeyedNotice } from "../gapNotice.js";
 
 /** How long a receipt waits unremarked: a bank posts within two business days, five days with a long weekend. */
 export const RECEIPT_WAIT_NOTICE_DAYS = 5;
@@ -55,7 +57,12 @@ export async function sendPaymentReceipts<D extends { file: string }>(
   return { exitCode: problems.length > 0 ? 1 : exitCode, problems, waiting, withoutAccount, answeredAll: answered === docs.length };
 }
 
-type WaitingReceipt = { file: string; payload: Pick<CardPaymentReceiptPayload, "paid_on" | "account_number" | "card_last4"> };
+type WaitingReceipt = { file: string; payload: Pick<CardPaymentReceiptPayload, "paid_on" | "account_number" | "card_last4" | "amount_clp"> };
+
+/** The subject of the standing notice of the old receipts of a card or account not on file. */
+const OLD_WITHOUT_ACCOUNT_SUBJECT = "old-without-account";
+
+export const isOldReceipt = (r: { payload: Pick<CardPaymentReceiptPayload, "paid_on"> }, todayYmd: string): boolean => !lateIsRecent(r.payload.paid_on, todayYmd);
 
 /** The receipts waiting longer than {@link RECEIPT_WAIT_NOTICE_DAYS} by payment month, newest first. */
 function overdueByMonth(waiting: readonly WaitingReceipt[], todayYmd: string): [string, WaitingReceipt[]][] {
@@ -80,10 +87,11 @@ export function waitingReceiptNotices(waiting: readonly WaitingReceipt[], todayY
     }));
 }
 
-/** One notice per payment month of the recent receipts whose card or paying account is still not on file. */
-export function receiptsWithoutAccountNotices(withoutAccount: readonly WaitingReceipt[], todayYmd: string): { subject: string; text: string }[] {
-  const recent = withoutAccount.filter((w) => lateIsRecent(w.payload.paid_on, todayYmd));
-  return overdueByMonth(recent, todayYmd).map(([month, receipts]) => ({
+/** The receipts whose card or paying account is not on file: one notice per payment month of the recent ones, and one of all the old. */
+export function receiptsWithoutAccountNotices(withoutAccount: readonly WaitingReceipt[], todayYmd: string): KeyedNotice[] {
+  const old = withoutAccount.filter((w) => isOldReceipt(w, todayYmd));
+  const recent = withoutAccount.filter((w) => !isOldReceipt(w, todayYmd));
+  const months = overdueByMonth(recent, todayYmd).map(([month, receipts]) => ({
     subject: `${month}-account`,
     text:
       `${receipts.length} card payment receipt(s) of ${month} name a card or a paying account that is not on file; nothing was written for them: ` +
@@ -92,15 +100,25 @@ export function receiptsWithoutAccountNotices(withoutAccount: readonly WaitingRe
         .join(", ") +
       `. They are sent again on every run and settle once the statement that creates it is imported. If it is not yours, move the file to «imported» beside it.`,
   }));
+  return [
+    ...months,
+    ...gapNotice(
+      OLD_WITHOUT_ACCOUNT_SUBJECT,
+      `${old.length} old card payment receipt(s) name a card or a paying account with no document on file, so the payments are in no balance. ` +
+        `Nothing was written for them. They are applied by themselves if that card or account is ever created from its statement. ` +
+        `If they are somebody else's, or that history will not come, close this notice: it comes back only if another joins them.`,
+      old.map((r) => `${r.payload.paid_on} ${r.payload.amount_clp} clp from account ·${r.payload.account_number.slice(-4)} to card ·${r.payload.card_last4 ?? "?"}`)
+    ),
+  ];
 }
 
-/** What the run log says of the receipts whose card or account is not on file: the old ones are a gap in the history, which asks for nothing. */
+/** What the run log says of the receipts whose card or account is not on file. */
 export function receiptsWithoutAccountReport(withoutAccount: readonly WaitingReceipt[], todayYmd: string): string[] {
-  const old = withoutAccount.filter((w) => !lateIsRecent(w.payload.paid_on, todayYmd));
+  const old = withoutAccount.filter((w) => isOldReceipt(w, todayYmd));
   const waits = withoutAccount.length - old.length;
   return [
     ...(waits > 0 ? [`${waits} receipt(s) waiting for a card or account not on file yet: nothing written, sent again on the next run`] : []),
-    ...(old.length > 0 ? [`history gap: ${old.length} old receipt(s) name a card or account with no document on file: nothing written, sent again on the next run`] : []),
+    ...(old.length > 0 ? [`history gap: ${old.length} old receipt(s) name a card or account with no document on file: nothing written, listed in a notice, sent again when an account is created`] : []),
   ];
 }
 

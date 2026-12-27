@@ -155,12 +155,14 @@ describe("sendPaymentReceipts", () => {
 
 describe("the notice of waiting receipts", () => {
   const TODAY = "2026-09-20";
-  const receipt = (paid_on: string, name: string) => ({ file: `/staged/${name}.json`, payload: { paid_on, account_number: "0079990011", card_last4: "7093" } });
+  const receipt = (paid_on: string, name: string) => ({ file: `/staged/${name}.json`, payload: { paid_on, account_number: "0079990011", card_last4: "7093", amount_clp: 11_000 } });
 
-  it("of a receipt whose card is not on file: none in its first days, one while it is recent, then a gap said in the log", () => {
+  it("of a receipt whose card is not on file: none in its first days, one while it is recent, then a gap one standing notice lists", () => {
     const waits = [receipt("2026-09-18", "new"), receipt("2026-08-07", "late"), receipt("2025-02-07", "old")];
     const notices = receiptsWithoutAccountNotices(waits, TODAY);
-    expect(notices.map((n) => n.subject)).toEqual(["2026-08-account"]);
+    expect(notices.map((n) => n.subject)).toEqual(["2026-08-account", "old-without-account"]);
+    expect(notices[1]!.facts).toEqual(["2025-02-07 11000 clp from account ·0011 to card ·7093"]);
+    expect(notices[1]!.text).toContain(notices[1]!.facts![0]);
     expect(notices[0]!.text).toContain("2026-08-07 from account ·0011 to card ·7093 (late.json)");
     expect(receiptsWithoutAccountReport(waits, TODAY)).toEqual([expect.stringMatching(/^2 receipt\(s\) waiting/), expect.stringMatching(/^history gap: 1 old/)]);
     expect(receiptsWithoutAccountReport([], TODAY)).toEqual([]);
