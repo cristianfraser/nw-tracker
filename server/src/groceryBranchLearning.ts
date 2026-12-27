@@ -10,10 +10,10 @@
  * written to) — no line written, nothing guessed, and the import step does not fail — and the
  * first line the bank itself writes on that card for the same day and the same pesos, from the
  * paste textarea, the nightly feed or the statement PDF, IS that purchase. The pairing runs
- * inside the listing merge and the statement import (`mergeListingStatements`, `importStatementDocuments`) and again at each
- * receipt import: it stores (chain, branch) → the line's merchant (statement convention, the
- * trailing « (T)» stripped) and marks the receipt `matched`, so the next receipt at that store
- * carries its own line through the normal path.
+ * inside the listing merge and the statement import (`mergeListingStatements`, `importStatementDocuments`) and in the
+ * pass that settles the card's receipts (`groceryReceiptCardLines.ts`), which also asks it of the receipts of closed
+ * months: it stores (chain, branch) → the line's merchant (statement convention, the
+ * trailing « (T)» stripped), so every other receipt at that store carries its own line.
  *
  * Refusals are explicit, never guesses: two same-day-same-amount lines, or two pending
  * receipts claiming the same day and amount, leave the receipt pending and are reported as
@@ -59,6 +59,9 @@ const selectPending = db.prepare(
    FROM grocery_receipts
    WHERE card_line_account_id = ? AND card_line_status = 'pending_branch'
    ORDER BY purchased_at, id`
+);
+const selectTwin = db.prepare(
+  `SELECT 1 FROM grocery_receipts WHERE store_chain = ? AND substr(purchased_at, 1, 10) = ? AND card_paid_clp = ? AND id <> ? LIMIT 1`
 );
 const selectLearnedLineIds = db.prepare(
   `SELECT learned_statement_line_id AS id FROM grocery_branch_merchants WHERE learned_statement_line_id IS NOT NULL`
@@ -133,11 +136,13 @@ function lineYmd(row: CandidateLine): string | null {
 }
 
 /**
- * Pair one pending receipt with the bank's line for its day and pesos on its card. Exactly one
- * candidate learns the branch and marks the receipt matched; zero or several leave it pending.
+ * Pair one receipt with the bank's line for its day and pesos on its card. Exactly one candidate
+ * learns the branch and marks the receipt matched; zero or several leave it as it is, and so does another
+ * receipt of the chain for that day and amount (one line cannot say which store it was).
  */
 export function learnBranchForPendingReceipt(receipt: PendingBranchReceipt): BranchLearnOutcome {
   if (!(receipt.card_paid_clp > 0)) return { status: "no_candidate" };
+  if (selectTwin.get(receipt.store_chain, receipt.purchase_ymd, receipt.card_paid_clp, receipt.receipt_id) != null) return { status: "ambiguous", candidate_line_ids: [] };
   const ownPrefix = `${receiptCardLineRawLinePrefix(receipt.store_chain)}|`;
   const learnedLineIds = new Set((selectLearnedLineIds.all() as { id: number }[]).map((r) => r.id));
   const rows: CandidateLine[] = findLines({
@@ -180,22 +185,12 @@ export type GroceryBranchLearningResult = {
 /**
  * The card-write hook: every pending receipt on this card master gets one pairing attempt
  * against the lines now in the ledger. Two pending receipts sharing a day and amount are both
- * left pending (one line cannot say which store it was).
+ * left pending.
  */
 export function learnGroceryBranchesFromCardLines(accountId: number): GroceryBranchLearningResult {
   const result: GroceryBranchLearningResult = { learned: [], ambiguous: [] };
   const pending = listPendingBranchReceipts(accountId);
-  if (pending.length === 0) return result;
-  const twins = new Map<string, number>();
   for (const r of pending) {
-    const k = `${r.purchase_ymd}|${r.card_paid_clp}`;
-    twins.set(k, (twins.get(k) ?? 0) + 1);
-  }
-  for (const r of pending) {
-    if ((twins.get(`${r.purchase_ymd}|${r.card_paid_clp}`) ?? 0) > 1) {
-      result.ambiguous.push({ receipt_id: r.receipt_id, branch: r.branch, candidate_line_ids: [] });
-      continue;
-    }
     const outcome = learnBranchForPendingReceipt(r);
     if (outcome.status === "learned") {
       result.learned.push({

@@ -156,7 +156,7 @@ describe("groceryBranchLearning", () => {
     );
     // A line one receipt learned from is not offered to another.
     const twin = insertPendingReceipt("VITEST SUC #2-B", "2037-01-06", 64170);
-    expect(learnBranchForPendingReceipt(twin)).toEqual({ status: "no_candidate" });
+    expect(learnBranchForPendingReceipt(twin)).toEqual({ status: "ambiguous", candidate_line_ids: [] });
   });
 
   it("two same-day-same-amount lines are ambiguous: the receipt stays pending", () => {

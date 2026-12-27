@@ -50,6 +50,7 @@ import { listingLinePlanReport, planOnLineFlow, plantedSamePurchasesOfPlan, type
 import { applyWebPasteInstallmentFirstDueNudges, type CcInstallmentFirstDueNudge } from "../ccWebPasteInstallmentNudge.js";
 import type { RecurringPendingResult } from "../ccRecurringPendingLines.js";
 import { createImportBatch, type ImportBatchKind } from "../importBatches.js";
+import { settleWaitingReceiptCardLines } from "../groceryReceiptCardLines.js";
 import type { GroceryBranchLearningResult } from "../groceryBranchLearning.js";
 import { isPlantingBatchKind, recordPlantedPaymentLine, type PlantedPaymentMatchResult } from "../ccPlantedPayments.js";
 import { isPlantedChargeSource, type PlantedSamePurchase } from "../ccPlantedCharges.js";
@@ -85,6 +86,8 @@ export const CARD_LINE_WRITE_FRAME: CardLineWriteFrame = {
     // records (a match just made, a charge or plan just changed or gone).
     syncCardToCardPaymentTransfers();
     if (followUps.depositLinks) requestExpenseLinkSync();
+    // A statement or a listing just landed may cover a receipt, or name the store another one waits for.
+    settleWaitingReceiptCardLines(accountId, insertLines);
   },
 };
 registerCardLineWriteFrame(CARD_LINE_WRITE_FRAME);

@@ -22,10 +22,10 @@
  *     unclassified — re-matching an old rule against new text would be silent misclassification).
  *
  *  3. Card line, per chain. A chain with a card rule (`CHAIN_CARD_RULES`: Lider, whose co-branded
- *     BCI card has no other feed — the CSV scrape retired 2026-08-07) gets its card line WRITTEN,
- *     only when BOTH hold: the receipt was paid with that card's payment leg (cash/TBK/other-card
- *     receipts store items only), AND the purchase date is inside the account's open facturación
- *     (closed months are statement-covered). The line goes through the web-paste path on the
+ *     BCI card has no other feed — the CSV scrape retired 2026-08-07) gets its card line WRITTEN
+ *     (`groceryReceiptCardLines.ts`), only when BOTH hold: the receipt was paid with that card's payment
+ *     leg (cash/TBK/other-card receipts store items only), AND the purchase date is inside the account's
+ *     open facturación (closed months are statement-covered). The line goes through the web-paste path on the
  *     registry-resolved master with the bank's exact merchant string for the branch
  *     (`boleta_sucursal_merchants` — the paper and e-mail renderings of one branch print different
  *     strings, so each rendering is its own registry key — plus the LEARNED map in
@@ -33,8 +33,8 @@
  *     same-day+amount guard covers a differently-named twin. A branch neither map names is never
  *     guessed: the receipt is FLAGGED (`card_line_status = 'pending_branch'`, no line written) and
  *     the bank's own line for the same day and pesos — paste, feed or statement PDF — pairs with it
- *     and teaches the mapping (`groceryBranchLearning.ts`, hooked into the shared card-write
- *     funnel). A chain with a match rule (`CHAIN_MATCH_RULES`: Jumbo, paid on a card whose feed
+ *     and teaches the mapping (`groceryBranchLearning.ts`), as the statement line of any older receipt of
+ *     that branch does; the receipts waiting for it then get their lines. A chain with a match rule (`CHAIN_MATCH_RULES`: Jumbo, paid on a card whose feed
  *     already carries the purchase) is LINKED to its existing card line; any other chain is
  *     items-only.
  *
@@ -46,24 +46,15 @@ import { addDaysIso } from "nw-tracker-contracts";
 import type { StoreReceiptApplyDetails, StoreReceiptDocumentKind, StoreReceiptPayload } from "nw-tracker-contracts";
 
 import { groceryReceiptKey } from "./expenseKeys.js";
-import {
-  learnBranchForPendingReceipt,
-  markReceiptCardLine,
-  receiptCardLineRawLinePrefix,
-  receiptCardLineStatus,
-  type PendingBranchReceipt,
-} from "./groceryBranchLearning.js";
-import { closeEvidenceForBillingMonth, lastPdfBillingMonthForAccount } from "./cards/facturacion.js";
+import { markReceiptCardLine } from "./groceryBranchLearning.js";
+import { CHAIN_CARD_RULES, settleReceiptCardLine, type ChainCardRule } from "./groceryReceiptCardLines.js";
 import { importCcListingLines } from "./accountImports.js";
-import type { CcListingLine } from "./ccWebPasteParse.js";
-import type { ImportBatchKind } from "./importBatches.js";
-import { classifyLiderLines, liderMasterAccountId } from "./liderCardLines.js";
 import { statementLineDateIso } from "./ccInstallmentPayBy.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { db } from "./db.js";
 import { findLines } from "./cards/purchases.js";
 import { ensureGroceriesNavPage } from "./seedNavTree.js";
-import { chainBranchMerchant, GROCERY_CHAIN_LIDER } from "./groceryReceiptCardCharges.js";
+import { GROCERY_CHAIN_LIDER } from "./groceryReceiptCardCharges.js";
 
 export { GROCERY_CHAIN_LIDER };
 
@@ -179,26 +170,6 @@ export function resolveReceiptOwnership(staged: ResolvedReceipt): {
 // ---------------------------------------------------------------------------------------------
 // Per-chain card-movement rules
 // ---------------------------------------------------------------------------------------------
-
-type ChainCardRule = {
-  /** The parsed payment method that is the chain's co-branded card — the only leg that becomes a card line. */
-  payment_method: string;
-  batch_kind: ImportBatchKind;
-  /** The card's account on the purchase day; null while it has none (no statement of it imported yet), or nothing says which. */
-  master_account_id: (dayIso: string) => number | null;
-  classify: (accountId: number, lines: readonly CcListingLine[]) => { importable: CcListingLine[] };
-  raw_line_prefix: string;
-};
-
-const CHAIN_CARD_RULES: Readonly<Record<string, ChainCardRule>> = {
-  [GROCERY_CHAIN_LIDER]: {
-    payment_method: "tarjeta_lider_bci",
-    batch_kind: "cc_lider_boleta",
-    master_account_id: liderMasterAccountId,
-    classify: classifyLiderLines,
-    raw_line_prefix: receiptCardLineRawLinePrefix(GROCERY_CHAIN_LIDER),
-  },
-};
 
 function cardPaidClp(parsed: ParsedReceipt, rule: ChainCardRule | undefined): number {
   if (!rule) return 0;
@@ -502,13 +473,6 @@ const writeReceipt = db.transaction(
   }
 );
 
-/** Inclusive ISO end of the last fully-closed facturación; null when no statement exists. */
-export function lastClosedPeriodEndIso(accountId: number): string | null {
-  const bm = lastPdfBillingMonthForAccount(accountId);
-  if (!bm) return null;
-  return closeEvidenceForBillingMonth(accountId, bm).close_iso;
-}
-
 // ---------------------------------------------------------------------------------------------
 // Apply
 // ---------------------------------------------------------------------------------------------
@@ -539,7 +503,6 @@ export function applyStoreReceipt(payload: StoreReceiptPayload): StoreReceiptApp
     ({ receiptId, classified } = writeReceipt(receipt, receiptKey, resolution, rule));
   }
 
-  const cardAccountId = rule && resolution.action !== "skip" && paid > 0 ? rule.master_account_id(purchaseIso) : null;
   let movement: StoreReceiptApplyDetails["movement"];
   if (resolution.action === "skip") {
     movement = { status: "not_attempted" };
@@ -559,61 +522,10 @@ export function applyStoreReceipt(payload: StoreReceiptPayload): StoreReceiptApp
     }
   } else if (paid <= 0) {
     movement = { status: "not_card_paid" };
-  } else if (cardAccountId == null) {
-    // The card's first statement creates its account; the receipt and its items are kept meanwhile.
-    movement = withoutCardLineYet(facts.date_source, purchaseIso);
   } else {
-    const accountId = cardAccountId;
-    const closedThrough = lastClosedPeriodEndIso(accountId);
-    const branch = receipt.parsed.sucursal;
-    const stored = receiptId < 0 ? null : receiptCardLineStatus(receiptId);
-    const pending: PendingBranchReceipt = {
-      receipt_id: receiptId,
-      store_chain: receipt.chain,
-      branch,
-      card_line_account_id: accountId,
-      purchase_ymd: purchaseIso,
-      card_paid_clp: paid,
-    };
-    if (stored === "matched") {
-      // Paired with the bank's own line by an earlier card write or an earlier import.
-      movement = { status: "matched", branch, merchant: chainBranchMerchant(receipt.chain, branch) };
-    } else if (closedThrough != null && purchaseIso <= closedThrough) {
-      // Statement-covered. A receipt still pending at the close now has the statement's own
-      // line to pair with, so it gets one more attempt before settling.
-      if (stored === "pending_branch") {
-        const learned = learnBranchForPendingReceipt(pending);
-        movement = learned.status === "learned" ? { status: "matched", branch, merchant: learned.merchant } : { status: "closed_month" };
-      } else {
-        movement = { status: "closed_month" };
-      }
-    } else {
-      const merchant = chainBranchMerchant(receipt.chain, branch);
-      if (!merchant) {
-        // Flag, don't fail: the bank's own line for this day and amount — whichever source
-        // writes it — pairs the receipt and teaches the branch's merchant string. The line
-        // may already be there (a paste that beat the receipt), so try at once.
-        markReceiptCardLine(receiptId, "pending_branch", accountId);
-        const learned = learnBranchForPendingReceipt(pending);
-        movement = learned.status === "learned" ? { status: "matched", branch, merchant: learned.merchant } : { status: "pending_branch", branch };
-      } else {
-        const line: CcListingLine = {
-          transaction_date: purchaseIso,
-          merchant,
-          currency: "clp",
-          amount: paid,
-          raw_line: `${rule.raw_line_prefix}|${receipt.parsed.boleta_number}|${purchaseIso}|${paid}`,
-        };
-        const { importable } = rule.classify(accountId, [line]);
-        if (importable.length === 0) {
-          movement = { status: "same_day_amount" };
-        } else {
-          const res = importCcListingLines(accountId, { lines: importable, errors: [] }, rule.batch_kind);
-          movement = { status: res.inserted > 0 ? "created" : "duplicate" };
-        }
-        markReceiptCardLine(receiptId, movement.status === "created" ? "created" : "covered", accountId);
-      }
-    }
+    const settled = settleReceiptCardLine(receiptId, importCcListingLines);
+    // The card's first statement creates its account, and settles the receipt, kept with its items meanwhile.
+    movement = settled.status === "no_card_account" ? withoutCardLineYet(facts.date_source, purchaseIso) : settled;
   }
 
   return {
