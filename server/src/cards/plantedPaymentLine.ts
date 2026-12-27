@@ -6,7 +6,7 @@ import { ddMmYyyyFromIso, type CardListingLine } from "nw-tracker-contracts";
 import { isHomeCurrency } from "nw-tracker-contracts/dto/apiConstants";
 import { cardPrimaryStatementCurrency } from "./cardCurrencies.js";
 
-/** "3204518" → "3.204.518"; "412.35" with 2 decimals → "412,35" — the feed's `Importe` conventions. */
+/** The amount as the feed writes an `Importe`: dots between thousands, a comma before the decimals, no symbol. */
 function santanderImporteToken(amount: number, decimals: 0 | 2): string {
   const fixed = amount.toFixed(decimals);
   const [intPart, fraction] = fixed.split(".");
