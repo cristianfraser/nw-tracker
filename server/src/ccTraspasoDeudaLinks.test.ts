@@ -134,9 +134,21 @@ describe("ccTraspasoDeudaLinks", () => {
     expect(postCloseLiveBalanceAdjustmentFrame(id, "2026-07-26", "2026-07-31")).toBe(0);
   });
 
-  it("throws on a lone leg (missing statement currency for the facturación)", () => {
+  it("leaves a lone leg unlinked while the other currency's statement is not on file, and links it when it comes", () => {
     const id = masterId();
     if (id == null) return;
+    const usdStmt = newStatement(id, "20/08/2026", "usd");
+    const usdLineId = addLine(usdStmt, "2026-08-09", "TRASPASO DE DEUDA INTERNACIO", { usd: -181.3 });
+    expect(relinkCcTraspasoDeudaLinksForAccount(id)).toEqual({ links: 0 });
+
+    const clpLineId = addLine(newStatement(id, "20/08/2026", "clp"), "2026-08-09", "TRASPASO A DEUDA NACIONAL", { clp: 202_472 });
+    expect(computeCcTraspasoDeudaPairsForAccount(id)).toMatchObject([{ to_line_id: clpLineId, from_line_id: usdLineId }]);
+  });
+
+  it("throws on a lone leg when both statements are on file", () => {
+    const id = masterId();
+    if (id == null) return;
+    newStatement(id, "20/08/2026", "clp");
     const usdStmt = newStatement(id, "20/08/2026", "usd");
     addLine(usdStmt, "2026-08-09", "TRASPASO DE DEUDA INTERNACIO", { usd: -181.3 });
 

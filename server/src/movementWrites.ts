@@ -274,6 +274,17 @@ export function repointMovementReferences(fromId: number, toId: number, dbHandle
   dbHandle.prepare(`UPDATE OR IGNORE movement_mirror_pair_rejections SET in_movement_id = ? WHERE in_movement_id = ?`).run(toId, fromId);
 }
 
+/** Every movement of account `fromId` is `toId`'s: two accounts that are one card (`cards/joinCardAccounts.ts`). A transfer between the two throws. */
+export function repointMovementAccount(fromId: number, toId: number, dbHandle: Database = db): void {
+  const between = dbHandle
+    .prepare(`SELECT id FROM movements WHERE (from_account_id = ? AND to_account_id = ?) OR (from_account_id = ? AND to_account_id = ?) LIMIT 1`)
+    .get(fromId, toId, toId, fromId) as { id: number } | undefined;
+  if (between) throw new Error(`movement ${between.id} is a transfer between accounts ${fromId} and ${toId}: they cannot be one`);
+  for (const column of ["account_id", "from_account_id", "to_account_id"]) {
+    dbHandle.prepare(`UPDATE movements SET ${column} = ? WHERE ${column} = ?`).run(toId, fromId);
+  }
+}
+
 /**
  * A tax settlement that names a row the import folds away or removes, refused: it can only move to
  * a row that moves the same pesos on its account (and, for the 1040, one no other settlement names).

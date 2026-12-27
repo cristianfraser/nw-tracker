@@ -343,11 +343,31 @@ paths:
 
 - **The links between plastics are read only from the statements sent**, so a canonical `card.statement` send carries
   the whole corpus: from a part of it, a replacement plastic becomes a second card.
-- **No account is made for a plastic with no statement in its issuer's primary currency.**
+- **With the linking statement missing, two printed facts prove two plastics are one card:** the old one's movements
+  printed on a statement of the new one, or two purchases in cuotas that go on from one to the next (one alone can be
+  split evenly between two cards). Without either they stay two accounts, never joined by a guess, and a `card-account-split` notice asks a person until the older one
+  is known to owe nothing (`cardIdleSettled`: a card that only stopped billing is not).
+- **A join is irreversible and moves whole accounts, so the import does one only when nothing is in doubt**
+  (`cardsWithSeveralAccounts`): not when all that links them is that both billed nothing, nor when an account holds
+  another card's plastic. Two accounts that billed at once are never joined, not even by a person.
+- **A contract number is no such proof:** the bank has listed a plastic under another card's dormant contract.
+- **While two accounts may be one card, or are proved one and not joined, what the older one owes after its last bill is not known**
+  (`cards/cardReplacements.ts`, `card_replacements`): every reader of owed or of plans to come answers null, not 0, so no
+  total counts it. A new reader asks `cardOwedUnknownOn` or `openReplacement`. The import's own question «does it still
+  owe?» reads the figures on file (`cardOwesNothingToday`), or a pair would open and close at every run. A person's «two
+  cards» is stored there too, and beats any later proof. The owner's two choices are constants there: whether the import
+  joins on proof unasked, and whether a proven pair's debt is unknown.
+- **Closing the `card-account-split` notice by hand settles nothing**: it states a fact, so it stays listed with its
+  question, and the debt stays unknown until an answer or a join.
+- **Accounts proved one, or that a person says are one, are joined into the older plastic's** (`joinCardAccounts.ts`),
+  and the next import must leave the ledger a full import writes. A new column that names an account moves by itself if
+  it has a foreign key; without one it goes in `ACCOUNT_COLUMNS_WITHOUT_KEY`. A condition key that names a
+  card account by its id goes in `dropDerived`: the join ends it, and the next check raises what still holds.
+- **No account is made for a plastic with no statement in its issuer's primary currency**, one that was refused included.
 - **A later plastic is not the account's `card_last4`** (that stays the first one's): resolve a statement's last4 with
   `resolveMasterAccountIdForImportCardLast4`.
-- **Grocery receipts need exactly one BCI card account** (`liderMasterAccountId`), so a Lider plastic that did not link
-  to its line breaks them.
+- **A Lider receipt prints no plastic**, so `liderMasterAccountId` takes the account billing on the purchase day. With
+  none, or two alike, the receipt is stored: a recent one waits for its card line, an old one stops.
 
 ## Open-month CC bucket — cut and pending renderings
 

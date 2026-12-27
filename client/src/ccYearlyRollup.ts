@@ -47,7 +47,8 @@ function groupByYearAsc<T>(rows: readonly T[], ymOf: (row: T) => string): Map<st
  * open/projected months reports null facturado and carries the full-year estimate in
  * `cuota_a_pagar_next_mes` (closed facturado + each unclosed month's cuota-a-pagar —
  * the same substitution the monthly rows render as `≈`). `projected` only when the
- * whole year is plan-only, so the default page still lands on the current year.
+ * whole year is plan-only, so the default page still lands on the current year. A month whose
+ * statement is not on file (`facturado_incomplete`) adds the part known and marks its year.
  */
 export function rollupCcBillingDetailYearly(
   rows: readonly CcBillingDetailMonthDto[]
@@ -56,7 +57,7 @@ export function rollupCcBillingDetailYearly(
   return [...byYear.entries()].map(([year, months]) => {
     const latest = months[months.length - 1]!;
     const closedFacturado = sumOrNull(months.map((m) => m.total_facturado));
-    const unclosed = months.filter((m) => m.total_facturado == null);
+    const unclosed = months.filter((m) => m.total_facturado == null && !m.facturado_incomplete);
     const estimatedFacturado =
       (closedFacturado ?? 0) + unclosed.reduce((s, m) => s + m.cuota_a_pagar_next_mes, 0);
     return {
@@ -72,6 +73,7 @@ export function rollupCcBillingDetailYearly(
       cupo_statement: latest.cupo_statement,
       balance_statement: latest.balance_statement,
       projected: months.every((m) => m.projected === true),
+      ...(months.some((m) => m.facturado_incomplete) ? { facturado_incomplete: true as const } : {}),
     } satisfies CcBillingDetailMonthDto;
   });
 }
@@ -107,6 +109,7 @@ export function rollupCcHistorialChartYearly(
     other_streams_total: sumOrNull(months.map((m) => m.other_streams_total)),
     other_streams: sumStreamAmounts(months.map((m) => m.other_streams)),
     facturado_total: sumOrNull(months.map((m) => m.facturado_total)),
+    ...(months.some((m) => m.facturado_incomplete) ? { facturado_incomplete: true as const } : {}),
     cupo_en_cuotas: lastFinite(months.map((m) => m.cupo_en_cuotas)),
     balance_total: lastFinite(months.map((m) => m.balance_total)),
   }));

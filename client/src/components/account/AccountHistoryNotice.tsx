@@ -10,19 +10,27 @@ import { invalidateResources, resources } from "../../queries/resources";
 import { Tooltip } from "../ui/Tooltip";
 import styles from "./AccountHistoryNotice.module.css";
 
-/** What the server states of an account whose history is not all on file (`positionOpeningView.ts`, `equityPriceHistory.ts`, `unemploymentFundStatements.ts`). */
+/** What the server states of an account whose history is not all on file (`positionOpeningView.ts`, `equityPriceHistory.ts`, `unemploymentFundStatements.ts`, `cards/cardReplacements.ts`). */
 export type AccountHistoryMarks = {
   history_missing_before?: string;
   price_history_missing_from?: string;
   valued_from_statements_on?: string;
+  owed_unknown?: { after: string; newer_last4: string };
 };
 
 /**
  * The mark beside an account's name in a table row: «history missing», «price history incomplete» or
- * «from statements», with the day in its hover. Nothing for an account whose row states none.
+ * «from statements», or «debt unknown» for a card, with the day in its hover. Nothing for an account whose row states none.
  */
 export function AccountHistoryMark({ row }: { row: AccountHistoryMarks | null | undefined }) {
   const { t } = useTranslation();
+  if (row?.owed_unknown != null) {
+    return (
+      <Tooltip content={t("accountDetail.owedUnknown.hint", { day: row.owed_unknown.after, newer: row.owed_unknown.newer_last4 })}>
+        <span className={styles.mark}>{t("accountDetail.owedUnknown.rowMark")}</span>
+      </Tooltip>
+    );
+  }
   if (row?.history_missing_before != null) {
     return (
       <Tooltip content={t("accountDetail.historyMissing.before", { day: row.history_missing_before })}>
@@ -45,6 +53,17 @@ export function AccountHistoryMark({ row }: { row: AccountHistoryMarks | null | 
     );
   }
   return null;
+}
+
+/** A card page's notice that what it owes is not known, because another card may have replaced it. */
+export function CardOwedUnknownNotice({ unknown }: { unknown: NonNullable<AccountHistoryMarks["owed_unknown"]> }) {
+  const { t } = useTranslation();
+  return (
+    <section className={styles.notice}>
+      <h2>{t("accountDetail.owedUnknown.title", { day: unknown.after })}</h2>
+      <p className="muted">{t("accountDetail.owedUnknown.hint", { day: unknown.after, newer: unknown.newer_last4 })}</p>
+    </section>
+  );
 }
 
 /**

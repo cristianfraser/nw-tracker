@@ -136,6 +136,7 @@ const FACTURACION_ROW_FIELDS = new Set<string>([
   "pay_by_source",
   "streams",
   "facturado_total",
+  "facturado_incomplete",
   "cuota_a_pagar",
   "deuda_en_cuotas",
   "is_open_month",
@@ -164,6 +165,7 @@ function mergeFacturacionRow(prev: CcFacturacionServedRow, row: CcFacturacionSer
     pay_by_source: prev.pay_by != null ? prev.pay_by_source : row.pay_by_source,
     streams: mergeStreams(prev.streams, row.streams),
     facturado_total: sumNullable(prev.facturado_total, row.facturado_total),
+    ...(prev.facturado_incomplete || row.facturado_incomplete ? { facturado_incomplete: true as const } : {}),
     cuota_a_pagar: sumNullable(prev.cuota_a_pagar, row.cuota_a_pagar),
     deuda_en_cuotas: sumNullable(prev.deuda_en_cuotas, row.deuda_en_cuotas),
     is_open_month: prev.is_open_month || row.is_open_month,
@@ -210,10 +212,9 @@ function mergedTotalFacturado(
   b: CcBillingDetailStatementRow
 ): number | null {
   if (a.total_facturado == null && b.total_facturado == null) return null;
-  return (
-    (a.total_facturado ?? a.cuota_a_pagar_next_mes) +
-    (b.total_facturado ?? b.cuota_a_pagar_next_mes)
-  );
+  // A card with nothing known of its bill adds nothing (its cuotas would read as its bill): the row says it is incomplete.
+  const part = (r: CcBillingDetailStatementRow) => r.total_facturado ?? (r.facturado_incomplete ? 0 : r.cuota_a_pagar_next_mes);
+  return part(a) + part(b);
 }
 
 /** A member's row without its own month frame: the merged row takes the group's (`mergeCreditCardLedgers`). */
@@ -258,6 +259,7 @@ function mergeBillingDetail(ledgers: CcLedgerResponse[]): CcBillingDetailStateme
         balance_statement: prev.balance_statement + row.balance_statement,
         ...(prev.projected === true && row.projected === true ? { projected: true } : {}),
         ...(prev.provisional === true || row.provisional === true ? { provisional: true } : {}),
+        ...(prev.facturado_incomplete || row.facturado_incomplete ? { facturado_incomplete: true as const } : {}),
       });
     }
   }
@@ -296,7 +298,7 @@ function mergeInstallmentHistory(ledgers: CcLedgerResponse[]) {
 
 function mergeTotals(ledgers: CcLedgerResponse[]): CcInstallmentsTotals {
   const total_remaining_principal = ledgers.reduce(
-    (sum, l) => sum + l.totals.total_remaining_principal,
+    (sum, l) => sum + (l.totals.total_remaining_principal ?? 0),
     0
   );
   const byMonth = new Map<string, number>();
@@ -459,6 +461,7 @@ function groupBarParts(row: CcFacturacionServedRow, unit: string): CcFacturacion
   return {
     billing_month: row.billing_month,
     facturado_total: row.facturado_total,
+    incomplete: row.facturado_incomplete === true,
     streams_total: sumInCurrency(row.streams.map((st) => st.billing_amount ?? 0), unit),
     frame_facturado: own?.facturado ?? null,
     frame_cuotas: own?.cuota_a_pagar ?? null,
@@ -592,7 +595,7 @@ export function memberLedgerInUnit(ledger: CcLedgerResponse, unit: string, today
     months: [],
     by_currency: [],
     totals: {
-      total_remaining_principal: c.amount(ledger.totals.total_remaining_principal, today),
+      total_remaining_principal: c.nullable(ledger.totals.total_remaining_principal, today),
       next_calendar_month: ledger.totals.next_calendar_month,
       next_calendar_month_total: c.nullable(ledger.totals.next_calendar_month_total, today),
     },
@@ -771,6 +774,7 @@ function memberFacturacionInUnit(
     ...segments,
     other_streams: otherAmounts.length > 0 ? otherAmounts : null,
     facturado_total: present.length > 0 ? sumInCurrency(present, unit) : null,
+    ...(f.facturado_incomplete ? { facturado_incomplete: true as const } : {}),
   };
   if (facturado_total != null && (bar.facturado_total ?? 0) !== facturado_total) {
     throw new Error(`${ctx}: its bar adds up to ${bar.facturado_total} in ${unit}, its row bills ${facturado_total}`);
@@ -816,7 +820,7 @@ function roundedToUnit(merged: CcLedgerResponse, unit: string): CcLedgerResponse
     ...merged,
     totals: {
       ...merged.totals,
-      total_remaining_principal: r(merged.totals.total_remaining_principal),
+      total_remaining_principal: rn(merged.totals.total_remaining_principal),
       next_calendar_month_total: rn(merged.totals.next_calendar_month_total),
     },
     facturaciones: merged.facturaciones?.map((f) => ({

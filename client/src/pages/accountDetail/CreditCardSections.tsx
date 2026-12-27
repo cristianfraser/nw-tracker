@@ -6,7 +6,8 @@ import type {
   CcInstallmentMonthBreakdown,
   CcInstallmentPurchaseComputed,
 } from "../../types";
-import { formatCardBilling } from "../../formatNative";
+import { formatOrDash } from "../../format";
+import { cardBillingFormatter, formatCardBilling } from "../../formatNative";
 import { cn } from "../../cn";
 import { Trans, useTranslation } from "../../i18n";
 import { formatYearMonthLabel } from "../../formatDateLabel";
@@ -165,7 +166,7 @@ function CreditCardInstallmentsSection({
           <div className="cards" data-summary="">
             <div className="card">
               <div className="label">{t("account.creditCard.totalRemainingLabel")}</div>
-              <div className="value mono">{formatCardBilling(ledger.totals.total_remaining_principal, ledger.billing_currency)}</div>
+              <div className="value mono">{formatOrDash(ledger.totals.total_remaining_principal, cardBillingFormatter(ledger.billing_currency))}</div>
             </div>
             <div className="card">
               <div className="label">{t("account.creditCard.nextMonthWithCharges")}</div>

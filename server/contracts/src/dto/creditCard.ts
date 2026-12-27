@@ -28,6 +28,8 @@ export interface CcBillingDetailMonthDto {
   projected?: boolean;
   /** Closed at the bank, statement not imported yet (server `isProvisionallyClosedBillingMonth`). */
   provisional?: boolean;
+  /** Closed, and its statement in the card's billing currency is not on file: `total_facturado` is the part known. */
+  facturado_incomplete?: true;
 }
 
 /** Where a facturación's close date comes from (server `ccBillingCloses.ts`). */
@@ -48,6 +50,8 @@ export type CcUpcomingPaymentRowDto = {
   owed: Record<string, number>;
   /** The facturación's total in the card's billing frame (its non-frame parts at the facturación's rate). */
   billed: Money;
+  /** Its statement in the billing frame is not on file: `amount`, `owed` and `billed` are the part known. */
+  incomplete?: true;
   /** Its pay-by has passed with something still owed. */
   overdue: boolean;
   is_open_month: boolean;
@@ -311,6 +315,8 @@ export interface CcFacturacionDto {
   streams: CcFacturacionStreamDto[];
   /** Every stream's facturado in the frame (Σ `streams[].billing_amount`). */
   facturado_total: number | null;
+  /** Closed, and its statement in the frame (a group: a member's) is not on file: the figures are the part known. */
+  facturado_incomplete?: true;
   /** Every stream's billed cuotas in the frame. */
   cuota_a_pagar: number | null;
   /**
@@ -496,6 +502,8 @@ export type CcFacturadoBarSegments = {
   /** …and each stream's amount in its currency, for the tooltip (null: nothing billed in another stream). */
   other_streams: { currency: string; amount: number }[] | null;
   facturado_total: number | null;
+  /** A statement of the month is not on file: the figures are the part known. */
+  facturado_incomplete?: true;
 };
 
 /**
@@ -556,7 +564,8 @@ export interface AccountCcInstallmentsResponse {
    */
   by_currency: { currency: string; months: CcInstallmentMonthRow[] }[];
   totals: {
-    total_remaining_principal: number;
+    /** Null while the card's debt is not known (`DashboardAccountRow.owed_unknown`). */
+    total_remaining_principal: number | null;
     next_calendar_month_total: number | null;
     next_calendar_month: string | null;
   };
@@ -638,6 +647,8 @@ export type CcGlanceDto = {
     billing_month: string;
     /** In the billing currency. */
     total: number;
+    /** Its statement in the billing currency is not on file: `total` and `owed` are the part known, and `paid` is about that part. */
+    incomplete?: true;
     paid: boolean;
     /** What it still owes per currency (owed currencies only, billing first); empty when paid. */
     owed: CcGlanceAmountDto[];
@@ -770,6 +781,8 @@ export type CcGroupLanesResponse = {
   /** Cards by their next payment's date (idle cards last). */
   cards: CcGroupLaneCardDto[];
   upcoming_months: CcGroupUpcomingMonthDto[];
+  /** Cards whose debt is not known (`DashboardAccountRow.owed_unknown`), in no sum. Absent when there is none. */
+  owed_unknown?: { account_id: number; name: string; after: string; newer_last4: string }[];
 };
 
 /** A card's cupo in one currency (`currency`: a `currencies` code); null when none is configured. */

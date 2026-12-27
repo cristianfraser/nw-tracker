@@ -24,7 +24,7 @@ export type CcBilledCuotasMonth = {
   cuota_a_pagar: number;
   /** Cuotas of nota-cancelled plans billed that month: printed, but out of the schedule by design. */
   cancelled: number;
-  /** billed − cuota a pagar − cancelled; 0 when the ledger carries every plan the statement bills. */
+  /** billed − cuota a pagar − cancelled; 0 when the ledger carries every plan the statement bills, or no statement of the stream is on file to compare. */
   unexplained: number;
 };
 
@@ -84,7 +84,7 @@ function streamIdentity(accountId: number, currency: string): Omit<CcBilledCuota
         billed,
         cuota_a_pagar: cuotaAPagar,
         cancelled,
-        unexplained: roundToCurrency(billed - cuotaAPagar - cancelled, currency),
+        unexplained: billedByMonth.has(f.billing_month) ? roundToCurrency(billed - cuotaAPagar - cancelled, currency) : 0,
       };
     })
     .sort((a, b) => a.billing_month.localeCompare(b.billing_month));

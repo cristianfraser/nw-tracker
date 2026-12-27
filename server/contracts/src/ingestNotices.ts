@@ -38,6 +38,11 @@ export const INGEST_NOTICE_FAMILIES = [
   "inbox-pdf-unplaced",
   // A card statement on file no check verified and the owner did not accept (the parsed statements import), by card, currency and billing month.
   "card-statement-unverified",
+  // A card statement on file the server left out: refused, or waiting for another one of its card (the parsed
+  // statements import), by card, currency and close.
+  "card-statement-held",
+  // Two card accounts that are, or may be, one card whose plastic was replaced (the parsed statements import), by both plastics.
+  "card-account-split",
   // A cartola filed and not imported yet: refused, unreadable or not sent (the cartola imports), by account and document.
   "cartola-pending",
   // Past months' cartolas the bank's site did not serve when asked (the Santander session), by step and account.
@@ -98,7 +103,7 @@ export function unverifiedStatementNoticeSubject(accountId: number, statement: {
 }
 
 /** The subject of a keyed notice's key, or null when the key is not one. */
-function ingestNoticeSubjectOfKey(key: string): string | null {
+export function ingestNoticeSubjectOfKey(key: string): string | null {
   return KEY_PATTERN.exec(key)?.[2] ?? null;
 }
 
@@ -124,6 +129,8 @@ const INGEST_NOTICE_FAMILY_TITLES: Record<IngestNoticeFamily, string> = {
   "payment-receipt-waiting": "card payment waiting for its bank statement",
   "inbox-pdf-unplaced": "inbox PDF no rule places",
   "card-statement-unverified": "card statement not verified",
+  "card-statement-held": "card statement not imported",
+  "card-account-split": "two accounts for one card",
   "cartola-pending": "cartola not imported",
   "cartola-month-unserved": "past cartolas not obtained",
   "deposit-certificate-pending": "deposit certificate not imported",

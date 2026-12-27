@@ -68,6 +68,24 @@ describe("backfillMissingInstallmentPaymentsForPlans", () => {
     expect(rows(p)[0]).toMatchObject({ cuota_total: 6, source_pdf: "synthetic-gap-fill" });
   });
 
+  it("counts an inferred cuota's billing month from the printed one beside it, so the plan's schedule starts there", () => {
+    const p = plan("2087-01-01", 60_000, 6);
+    // Cuotas 3 and 5, billed by the statements of March and May: their pay-bys fall a month later.
+    for (const [k, close, month] of [[3, "22/03/2087", "2087-03"], [5, "22/05/2087", "2087-05"]] as const) {
+      const payBy = `${month.slice(0, 5)}0${Number(month.slice(5)) + 1}-08`;
+      payment(p, payBy, 10_000, k, 6);
+      db.prepare(`UPDATE cc_installment_payments SET statement_date = ?, statement_period_month = ? WHERE purchase_id = ? AND cuota_current = ?`).run(close, month, p, k);
+    }
+    expect(backfillMissingInstallmentPaymentsForPlans([p])).toEqual({ inserted: 3 });
+    expect(
+      db.prepare(`SELECT cuota_current AS k, statement_period_month AS month, statement_date AS close FROM cc_installment_payments WHERE purchase_id = ? AND parser_row_id LIKE 'synthetic:%' ORDER BY 1`).all(p)
+    ).toEqual([
+      { k: 1, month: "2087-01", close: null },
+      { k: 2, month: "2087-02", close: null },
+      { k: 4, month: "2087-04", close: null },
+    ]);
+  });
+
   it("interpolates a gap between printed cuotas at their median amount, and moves off a day already taken", () => {
     const p = plan("2087-01-01", 40_000, 4);
     payment(p, "2087-01-10", 9_000, 1, 4);

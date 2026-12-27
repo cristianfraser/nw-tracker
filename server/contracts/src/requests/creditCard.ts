@@ -39,6 +39,11 @@ export const webPasteSchema = z.object({
 });
 export type WebPaste = z.input<typeof webPasteSchema>;
 
+const cardLast4 = z.string().regex(/^\d{4}$/, "a card is named by its last four digits");
+/** `POST /api/credit-cards/join`, `…/two-cards`: the two cards of an open «two accounts for one card» condition are one, or are two. */
+export const cardAccountsJoinSchema = z.object({ older_last4: cardLast4, newer_last4: cardLast4 }).strict();
+export type CardAccountsJoin = z.input<typeof cardAccountsJoinSchema>;
+
 /**
  * `PUT /api/accounts/:id/cc-statements/:statementId/acceptance`: the owner takes an unverified statement
  * as it stands. `basis` is the one the statement was shown with (`CardUnverifiedStatementDto`).

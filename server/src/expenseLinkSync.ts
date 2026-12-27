@@ -43,6 +43,16 @@ export function requestExpenseLinkSync(): void {
   runSync();
 }
 
+/**
+ * Runs now a sync that was asked for and waits for its scope's end: for a write inside a savepoint that
+ * must know whether the expense lines build with it, while it can still be taken back.
+ */
+export function runPendingExpenseLinkSync(): void {
+  if (!pending) return;
+  pending = false;
+  runSync();
+}
+
 /** Runs `body` with the syncs it asks for folded into one, run when the outermost scope ends. */
 export function withExpenseLinkSyncDeferred<T>(body: () => T): T {
   deferDepth += 1;

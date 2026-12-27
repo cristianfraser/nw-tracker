@@ -1,3 +1,4 @@
+import { openReplacement } from "./cards/cardReplacements.js";
 import { cardBillingCurrency } from "./cards/cardCurrencies.js";
 import { markJsonResponseCacheable } from "./jsonResponse.js";
 import { cacheKeyCcLedgerAccount } from "./cacheFamilies.js";
@@ -50,7 +51,7 @@ import {
 
 
 export type CcInstallmentsTotals = {
-  total_remaining_principal: number;
+  total_remaining_principal: number | null;
   /** Sum of all cuotas due in the earliest month that still has a payment (any purchase). */
   next_calendar_month_total: number | null;
   next_calendar_month: string | null;
@@ -103,7 +104,8 @@ function ccCupoSnapshotForAccount(
   openBillingMonth: string | null
 ): CcCupoSnapshot {
   const cupo = getCreditCardAccountConfig(accountId).cupo.find((c) => c.currency === frame)?.value ?? null;
-  return ccCupoSnapshot(cupo, rows, openBillingMonth);
+  // What the card uses of its line is not known while another card may have replaced it.
+  return openReplacement(accountId) == null ? ccCupoSnapshot(cupo, rows, openBillingMonth) : ccCupoSnapshot(cupo, [], null);
 }
 
 export type CcInstallmentsMeta = {

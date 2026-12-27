@@ -85,6 +85,36 @@ describe("checking import dedup against manual internal transfer legs", () => {
     ).toBeNull();
   });
 
+  it("a leg one cartola lists is not the next cartola's equal line of the next bank day", () => {
+    const [FRIDAY, MONDAY] = ["2026-07-03", "2026-07-06"];
+    const find = (day: string) => findMatchingTransferLegId(checkingId, "clp", day, -4_444_444, new Set());
+    const transfer = Number(
+      db
+        .prepare(
+          `INSERT INTO movements (account_id, from_account_id, to_account_id, amount_minor, currency, occurred_on, note)
+           VALUES (NULL, ?, ?, 4444444, 'clp', ?, ?)`
+        )
+        .run(checkingId, brokerageId, FRIDAY, NOTE).lastInsertRowid
+    );
+    // The row the merge folded: a listing of the last days names no cartola, and may be on another day than it.
+    db.prepare(
+      `INSERT INTO movement_mirror_merges (transfer_movement_id, out_movement_id, out_occurred_on, out_amount_minor, out_currency, in_movement_id, in_occurred_on, in_amount_minor, in_currency, out_listed_on)
+       VALUES (?, 999999901, ?, -4444444, 'clp', 999999902, ?, 4444444, 'clp', ?)`
+    ).run(transfer, FRIDAY, FRIDAY, FRIDAY);
+    expect(find(MONDAY)).toBe(transfer);
+    db.prepare(`UPDATE movement_mirror_merges SET out_listed_period = '2026-07' WHERE transfer_movement_id = ?`).run(transfer);
+    expect(find(MONDAY)).toBeNull();
+    expect(find(FRIDAY)).toBe(transfer);
+    // A row that became the transfer itself says it on its own evidence.
+    db.prepare(`DELETE FROM movement_mirror_merges WHERE transfer_movement_id = ?`).run(transfer);
+    expect(find(MONDAY)).toBe(transfer);
+    db.prepare(`UPDATE flow_evidence SET source_kind = 'cartola', stated_on = ?, stated_amount_minor = -4444444 WHERE source_table = 'movements' AND source_row_id = ?`).run(FRIDAY, transfer);
+    expect(find(MONDAY)).toBeNull();
+    expect(find(FRIDAY)).toBe(transfer);
+    // It says nothing of the other account's side.
+    expect(findMatchingTransferLegId(brokerageId, "clp", MONDAY, 4_444_444, new Set())).toBe(transfer);
+  });
+
   it("web-paste import skips the two matching bank rows and inserts the rest", () => {
     if (!checkingId) return;
     const res = importCheckingPartialMovements(checkingId, [

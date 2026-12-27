@@ -2,6 +2,7 @@ import { describe, expect, afterEach, it } from "vitest";
 import { rolledBack } from "./ingestReceiver.js";
 import { storeReceiptKind, type StoreReceiptPayload } from "nw-tracker-contracts";
 import { clearAggregationCache } from "./cacheRegistry.js";
+import { chileCalendarTodayYmd } from "./chileDate.js";
 import { db } from "./db.js";
 import { cachedSidebarNavPayload } from "./sidebarNavChartBuckets.js";
 import { groceryReceiptKey } from "./expenseKeys.js";
@@ -10,6 +11,7 @@ import {
   applyStoreReceipt,
   incomingReceiptFromPayload,
   movementIsTerminal,
+  receiptCardScope,
   resolveAliasProductId,
   resolveReceiptFacts,
 } from "./storeReceiptApply.js";
@@ -191,6 +193,22 @@ describe("store.receipt apply", () => {
     expect(applyStoreReceipt(receiptPayload("vitest-shot-1", { document: "photo", number })).receipt_status).toBe("updated");
     expect(applyStoreReceipt(receiptPayload("vitest-shot-2", { document: "photo", number })).receipt_status).toBe("skipped_duplicate");
     expect(receiptRow(a.receipt_id).source_key).toBe("vitest-photo-vitest-shot-1");
+  });
+
+  it("a receipt paid with the chain's card is kept while no such card exists: a recent one waits, an old one stops", () => {
+    db.exec("BEGIN");
+    try {
+      db.prepare(`UPDATE credit_card_account_config SET issuer = 'santander' WHERE issuer = 'bci'`).run();
+      const payments = [{ method: "tarjeta_lider_bci", amount: 2500 }];
+      const recent = applyStoreReceipt(receiptPayload("vitest-71", { payments, purchasedAt: `${chileCalendarTodayYmd()} 10:00:00` }));
+      expect(recent).toMatchObject({ receipt_status: "inserted", items: 1, movement: { status: "awaiting_card_line" }, final: false });
+      const old = applyStoreReceipt(receiptPayload("vitest-72", { payments, purchasedAt: "2020-01-04 10:00:00" }));
+      expect(old).toMatchObject({ receipt_status: "inserted", items: 1, movement: { status: "no_card_line" }, final: true });
+      expect(receiptCardScope("lider", "2020-01-04")).toBeNull();
+    } finally {
+      db.exec("ROLLBACK");
+      clearAggregationCache();
+    }
   });
 
   it("a chain without a card rule stores items only, whatever card paid", () => {

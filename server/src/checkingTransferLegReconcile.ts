@@ -39,6 +39,25 @@ import { signedNativeDeltaForAccountMovement, type MovementTransferRow } from ".
 
 type TransferLegRow = MovementTransferRow & { id: number };
 
+/** Transfers `m` with `leg.account_id`, the account read (bound once), and their posting row on it. */
+const LEG_FROM_SQL = `movements m JOIN (SELECT ? AS account_id) leg ON leg.account_id IN (m.from_account_id, m.to_account_id)
+       LEFT JOIN movement_bank_postings bp ON bp.movement_id = m.id AND bp.account_id = leg.account_id`;
+
+/**
+ * The day the bank is known to have posted transfer `m` on `leg.account_id`: its posting row, else the day of the
+ * cartola that listed the leg, which stores no posting row when it is the movement's own day. Without
+ * it a leg one cartola lists passed for the next cartola's equal line of the next bank day when that cartola was
+ * read later. The cartola's day is on the merge that folded the leg's row, or on the row's own evidence when
+ * the row itself became the transfer (its stated amount says which leg it was).
+ */
+const KNOWN_POSTING_SQL = `COALESCE(bp.posted_on,
+  (SELECT CASE WHEN leg.account_id = m.from_account_id THEN IIF(g.out_listed_period IS NULL, NULL, g.out_listed_on)
+               ELSE IIF(g.in_listed_period IS NULL, NULL, g.in_listed_on) END
+     FROM movement_mirror_merges g WHERE g.transfer_movement_id = m.id),
+  (SELECT e.stated_on FROM flow_evidence e
+     WHERE e.source_table = 'movements' AND e.source_row_id = m.id AND e.source_kind = 'cartola'
+       AND leg.account_id = IIF(e.stated_amount_minor < 0, m.from_account_id, m.to_account_id)))`;
+
 /**
  * Id of an existing internal transfer leg touching `accountId` (a cash account held in `currency`)
  * whose signed delta in that currency on it (`signedNativeDeltaForAccountMovement` — a transfer's
@@ -46,7 +65,7 @@ type TransferLegRow = MovementTransferRow & { id: number };
  * from the account) equals `amountSigned` to the currency's coin and that the bank row dated
  * `bankDateYmd` describes, not yet claimed — else null. A leg with no leg in `currency` moves
  * nothing on the account and never matches. A leg whose bank posting on this account is already
- * known (`movement_bank_postings`) matches only that exact day, so the monthly cartola finds the
+ * known ({@link KNOWN_POSTING_SQL}) matches only that exact day, so the monthly cartola finds the
  * leg the daily xlsx confirmed however far its real date sits; a leg with no known posting matches
  * inside the bank-day window ending at the bank date (`[priorChileBankDay(bankDate),
  * bankDate]`), across a month boundary too. Candidates closest to the bank date are preferred
@@ -70,17 +89,15 @@ export function findMatchingTransferLegId(
   const rows = dbHandle
     .prepare(
       `SELECT m.id, m.account_id, m.from_account_id, m.to_account_id, ${MOVEMENT_AMOUNT_COLUMNS_SQL},
-              m.occurred_on, m.note, m.units_delta, m.flow_kind, bp.posted_on, ${STATED_DAY_SQL} AS stated_day
-       FROM movements m ${BANK_POSTING_JOIN_SQL}
+              m.occurred_on, m.note, m.units_delta, m.flow_kind, ${KNOWN_POSTING_SQL} AS posted_on, ${STATED_DAY_SQL} AS stated_day
+       FROM ${LEG_FROM_SQL}
        WHERE m.account_id IS NULL
-         AND (m.from_account_id = ? OR m.to_account_id = ?)
          AND (
-           bp.posted_on = ?
-           OR (bp.posted_on IS NULL AND m.occurred_on >= ? AND m.occurred_on <= ?)
-         )
-       ORDER BY (bp.posted_on IS NOT NULL) DESC, m.occurred_on DESC, m.id DESC`
+           ${KNOWN_POSTING_SQL} = ?
+           OR (${KNOWN_POSTING_SQL} IS NULL AND m.occurred_on >= ? AND m.occurred_on <= ?)
+         )`
     )
-    .all(accountId, accountId, accountId, bankDateYmd, statedDayWindowStart, bankDateYmd) as (TransferLegRow & { posted_on: string | null; stated_day: number })[];
+    .all(accountId, bankDateYmd, statedDayWindowStart, bankDateYmd) as (TransferLegRow & { posted_on: string | null; stated_day: number })[];
   const legs = rows.map((r) => ({
     id: r.id,
     posted_on: r.posted_on,
@@ -106,7 +123,7 @@ export function legBroker(
 /** A transfer leg touching the account, as {@link pickTransferLegForBankRow} reads it. */
 export type TransferLegCandidate = {
   id: number;
-  /** The leg's known bank posting on the account (`movement_bank_postings`), else null. */
+  /** The leg's known bank posting on the account ({@link KNOWN_POSTING_SQL}), else null. */
   posted_on: string | null;
   occurred_on: string;
   /** Its signed delta on the account, in the currency's coin. */
@@ -122,11 +139,11 @@ export function loadTransferLegs(accountId: number, dbHandle: Database = db): Tr
   const rows = dbHandle
     .prepare(
       `SELECT m.id, m.account_id, m.from_account_id, m.to_account_id, ${MOVEMENT_AMOUNT_COLUMNS_SQL},
-              m.occurred_on, m.note, m.units_delta, m.flow_kind, bp.posted_on, ${STATED_DAY_SQL} AS stated_day
-       FROM movements m ${BANK_POSTING_JOIN_SQL}
-       WHERE m.account_id IS NULL AND (m.from_account_id = ? OR m.to_account_id = ?)`
+              m.occurred_on, m.note, m.units_delta, m.flow_kind, ${KNOWN_POSTING_SQL} AS posted_on, ${STATED_DAY_SQL} AS stated_day
+       FROM ${LEG_FROM_SQL}
+       WHERE m.account_id IS NULL`
     )
-    .all(accountId, accountId, accountId) as (TransferLegRow & { posted_on: string | null; stated_day: number })[];
+    .all(accountId) as (TransferLegRow & { posted_on: string | null; stated_day: number })[];
   const brokers = brokerByAccount();
   const coins = 10 ** currencyMinorDigits(HOME_CURRENCY);
   return rows.map((r) => ({

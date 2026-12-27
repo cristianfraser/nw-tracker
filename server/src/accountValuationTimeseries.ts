@@ -1,3 +1,4 @@
+import { cardOwedUnknownOn } from "./cards/cardReplacements.js";
 import { isHomeCurrency } from "./displayUnits.js";
 import { storedValuationInUnit, valuationsAreAppraisals } from "./valuationValue.js";
 import { accountProfileOptional, CUOTA_LEDGER_KINDS } from "./accountProfile.js";
@@ -1006,6 +1007,11 @@ export function buildPointsForAccounts(top: AccountLine[], extraIds: number[], u
       }
       let raw: number | null = byDate.get(d)?.get(aid) ?? null;
       if (aidKind === "credit_card") {
+        // From the day its debt is not known it has no value, not its last one.
+        if (cardOwedUnknownOn(aid, useLiveAfpOnDate ? todayYmd : d)) {
+          row[t.dataKey] = null;
+          continue;
+        }
         // Owed on that date (`latestCreditCardValuationRowAsOf`: the owed walk for a past date,
         // the displayed balance from today) — what the group Total and the daily series sum, so
         // the card's line and the Total cannot drift. The stored `valuations` rows are a cache of

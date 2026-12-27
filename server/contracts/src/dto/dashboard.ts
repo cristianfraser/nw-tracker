@@ -63,6 +63,11 @@ export interface DashboardAccountRow {
   price_history_missing_from?: string;
   /** An account whose value is the balance its last mailed statement printed: that balance's day (`unemploymentFundStatements.ts`). Absent otherwise. */
   valued_from_statements_on?: string;
+  /**
+   * A card another one may have replaced, while nothing says whether it did (`cards/cardReplacements.ts`): what it owes after
+   * the day `after`, its last bill's, is not known, so its value is null and no total counts it. Absent otherwise.
+   */
+  owed_unknown?: { after: string; newer_last4: string };
   /** True when any linked global sync source is currently stale. */
   sync_stale?: boolean;
   /** Set when today's value is an off-hours trade's price (the off-hours setting); absent otherwise. */

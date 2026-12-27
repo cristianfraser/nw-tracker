@@ -312,7 +312,12 @@ export function CreditCardGroupLanes({
   const unit = data.unit;
   const n = data.cards.length;
   const frames = new Set(data.cards.map((c) => c.billing_currency));
-  if (n === 0 && !loading) return <p className="muted">{t("groupPage.creditCardLanes.noCards")}</p>;
+  const unknown = data.owed_unknown?.map((card) => (
+    <p key={card.account_id} className="muted">
+      <Link to={`/account/${card.account_id}`}>{card.name}</Link>: {t("accountDetail.owedUnknown.hint", { day: card.after, newer: card.newer_last4 })}
+    </p>
+  ));
+  if (n === 0 && !loading) return unknown ?? <p className="muted">{t("groupPage.creditCardLanes.noCards")}</p>;
   return (
     <div data-select-list="" className={styles.frame}>
       {/* A CSS-grid of subgrid rows with a drawn lane column: a real <table> would fight the layout. */}
@@ -400,6 +405,7 @@ export function CreditCardGroupLanes({
               </div>
             ))}
       </div>
+      {unknown}
     </div>
   );
 }

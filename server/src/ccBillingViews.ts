@@ -1,3 +1,4 @@
+import { openReplacement } from "./cards/cardReplacements.js";
 import {
   addToCcOwed,
   debtFrameFxDateIso,
@@ -43,6 +44,7 @@ import { ymCompare } from "./calendarMonth.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { derivedPayByIso, resolveInstallmentPayByIso } from "./ccInstallmentPayBy.js";
 import { ccDerivedPayByRuleForAccount } from "./ccIssuerForAccount.js";
+import { isStatementSourceKind } from "./ccStatementSourceKind.js";
 import type { CcStatementRow } from "./ccStatementsDb.js";
 import type { CcInstallmentMonthRow } from "./cards/planTypes.js";
 import { ddMmYyyyFromIso, parseDdMmYyToIso, addCalendarMonths } from "nw-tracker-contracts";
@@ -83,6 +85,8 @@ export type CcBillingDetailStatementRow = {
    * estimate. Statement-framed like a closed month so the next month's roll starts from it.
    */
   provisional?: boolean;
+  /** Closed with no statement in the card's frame on file ({@link frameStatementMissing}): `total_facturado` is the part known. */
+  facturado_incomplete?: true;
 };
 
 /**
@@ -120,6 +124,8 @@ export type CcFacturacionRow = {
    */
   facturado_other_streams: CcFacturadoOtherStream[];
   facturado_total: number | null;
+  /** Closed with no statement in the frame on file ({@link frameStatementMissing}): the row's figures are the part known. */
+  facturado_incomplete?: true;
   cuota_a_pagar: number | null;
   /**
    * «Deuda en cuotas» in the statement frame: the plan cuotas not yet billed after this
@@ -435,6 +441,8 @@ export type CcFacturacionServedRow = Omit<CcFacturacionRow, "facturado" | "factu
 export type CcFacturacionBarParts = {
   billing_month: string;
   facturado_total: number | null;
+  /** The row's `facturado_incomplete`: the bar is the part known. */
+  incomplete?: boolean;
   /** Σ of every stream's `billing_amount` (nulls as 0): the total of a row that states none. */
   streams_total: number;
   frame_facturado: number | null;
@@ -492,6 +500,7 @@ export function facturacionBarPartsOf(accountId: number, frame: string, row: CcF
   const parts: CcFacturacionBarParts = {
     billing_month: row.billing_month,
     facturado_total: row.facturado_total,
+    incomplete: row.facturado_incomplete === true,
     streams_total: streamsTotal,
     frame_facturado: row.facturado,
     frame_cuotas: rc.frameCuota > 0 ? rc.frameCuota : null,
@@ -1322,6 +1331,8 @@ function buildBillingDetailByMonthInner(
       facturadoNative = nativeOf(open.net);
     }
 
+    const incomplete = hasPdfClose && slot != null && frameStatementMissing(frame, slot);
+
     // The open month is `manual` with or without its bucket or snapshot row; without either it is
     // as of today, the day the snapshot writer would stamp it.
     const kind: "statement" | "manual" = provisional
@@ -1355,6 +1366,7 @@ function buildBillingDetailByMonthInner(
       cuota_a_pagar_next_mes: cuotaNext,
       balance_statement: balanceTotal,
       ...(provisional ? { provisional: true } : {}),
+      ...(incomplete ? { facturado_incomplete: true as const } : {}),
     });
   }
 
@@ -1457,7 +1469,7 @@ function appendProjectedBillingDetailRows(
   /** Filled with each projected month's balance per stream when the card has more than its frame stream. */
   nativeOut: Map<string, CcOwedNative>
 ): CcBillingDetailStatementRow[] {
-  if (planCount(accountId) === 0 || existing.length === 0) {
+  if (planCount(accountId) === 0 || existing.length === 0 || openReplacement(accountId) != null) {
     return existing;
   }
 
@@ -1549,6 +1561,15 @@ function appendProjectedBillingDetailRows(
   }
 
   return projected.length > 0 ? [...existing, ...projected] : existing;
+}
+
+/**
+ * Whether a closed month's statement in the card's frame, which every facturación prints, is not on
+ * file. Read from the statements, never from a null total: a statement on file may state none.
+ */
+function frameStatementMissing(frame: string, slot: CcStatementSlotByCurrency): boolean {
+  const inFrame = slot.get(frame);
+  return inFrame == null || !isStatementSourceKind(inFrame.source_kind);
 }
 
 /**
@@ -1778,6 +1799,7 @@ function buildFacturacionesInner(
       facturado,
       facturado_other_streams: facturadoOtherStreamEntries(accountId, billedOtherStreams),
       facturado_total: facturadoTotal,
+      ...(frameStatementMissing(frame, slot) ? { facturado_incomplete: true as const } : {}),
       cuota_a_pagar: cuotaAPagar,
       deuda_en_cuotas: deudaEnCuotas(billingMonth),
       is_open_month: false,

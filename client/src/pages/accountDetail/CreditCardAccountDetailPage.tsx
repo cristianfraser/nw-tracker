@@ -12,6 +12,7 @@ import { memoWithDisplayPreferences } from "../../components/ui/memoWithDisplayP
 import { AccountDetailSharedLayout } from "./AccountDetailSharedLayout";
 import { PageGridTile } from "../../components/layout/PageGridTile";
 import { AccountActions } from "../../components/account/AccountActions";
+import { CardOwedUnknownNotice } from "../../components/account/AccountHistoryNotice";
 import { CreditCardConfigSection as PlainCreditCardConfigSection } from "../../components/account/CreditCardConfigSection";
 import { CreditCardDetailSections as PlainCreditCardDetailSections } from "./CreditCardSections";
 import type { AccountDetailPageData } from "./useAccountDetailPageData";
@@ -49,6 +50,11 @@ export function CreditCardAccountDetailPage({ data }: Props) {
       toolbar={<AccountActions accountId={summary.account_id} movementForm={null} />}
       loading={data.contentLoading}
     >
+      {data.owedUnknown != null ? (
+        <PageGridTile id="cc-owed-unknown">
+          <CardOwedUnknownNotice unknown={data.owedUnknown} />
+        </PageGridTile>
+      ) : null}
       <CreditCardHistorialSurface ccLedger={ccLedger} scope={ccScope} loading={data.contentLoading} />
 
       <CreditCardDetalleSurface ccLedger={ccLedger} scope={ccScope} loading={data.contentLoading} />

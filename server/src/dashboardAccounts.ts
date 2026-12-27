@@ -71,6 +71,7 @@ import { bucketOfAccount, isNwBucketSlug } from "./navTreeModel.js";
 import { mortgageSheetPaymentEventsThroughDate } from "./deptoDividendosLedger.js";
 import { deptoLedgerForAccount } from "./deptoLedgerFromMovements.js";
 import { db, dbInTransaction } from "./db.js";
+import { openReplacement } from "./cards/cardReplacements.js";
 import { statementsValuedThrough } from "./unemploymentFundStatements.js";
 
 /**
@@ -444,6 +445,7 @@ function buildDashboardAccountRowFor(
   const historyMissingBefore = historyMissingBeforeDay(a.id);
   const priceHistoryMissingFrom = equityPriceHistoryMissingFrom(a.id);
   const valuedFromStatementsOn = statementsValuedThrough(a.id);
+  const replacement = isCcRow ? openReplacement(a.id) : null;
   // The card's deposits and P/L (month, year, lifetime) are read from the same monthly
   // rows the group tables consolidate — one series, one picker, one sum — so the card and
   // the «Detalle por mes / año» table of the same scope agree by construction, in every
@@ -597,6 +599,7 @@ function buildDashboardAccountRowFor(
     ...(historyMissingBefore != null ? { history_missing_before: historyMissingBefore } : {}),
     ...(priceHistoryMissingFrom != null ? { price_history_missing_from: priceHistoryMissingFrom } : {}),
     ...(valuedFromStatementsOn != null ? { valued_from_statements_on: valuedFromStatementsOn } : {}),
+    ...(replacement != null ? { owed_unknown: { after: replacement.known_through, newer_last4: replacement.newer_last4 } } : {}),
     ...(v?.price_session != null && v.price_traded_at != null
       ? { price_session: v.price_session, price_traded_at: v.price_traded_at }
       : {}),

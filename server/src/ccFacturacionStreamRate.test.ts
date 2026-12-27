@@ -3,7 +3,7 @@ import { db } from "./db.js";
 import { toMinorIn } from "./displayUnits.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { buildBillingDetailByMonth, buildFacturaciones } from "./ccBillingViews.js";
-import { facturacionStreamRates, streamDebtPaymentsForAccount, type StreamDebtPayment } from "./ccFacturacionStreamRate.js";
+import { facturacionStreamRates, streamDebtPaymentsForAccount, streamPaymentLineFrameResolver, type StreamDebtPayment } from "./ccFacturacionStreamRate.js";
 import { relinkCcTraspasoDeudaLinksForAccount } from "./ccTraspasoDeudaLinks.js";
 import { buildCcExpenseLines } from "./flowsExpenses.js";
 import { storedPairRate } from "./rates.js";
@@ -471,8 +471,28 @@ describe("dollar payment lines show the pesos actually paid for them", () => {
     expect(augustCharges).toBe(byMonth.get("2026-08")!.facturado_total);
   });
 
-  it("throws on a payment line dated before the card's first close", () => {
-    insertLine("23/07/2026 usd", "10/07/2026", "ABONO DE DIVISAS", { usd: -10 });
-    expect(() => buildCcExpenseLines([accountId])).toThrow(/precedes every facturación close/);
+  it("a payment of a facturación that is not on file keeps its own day's rate, and says so", () => {
+    const early = insertLine("23/07/2026 usd", "10/07/2026", "ABONO DE DIVISAS", { usd: -10 });
+    const line = linesById().get(early)!;
+    expect(line.clp_rate_source).toBe("day");
+    expect(line.amount_clp).toBe(Math.round(-10 * storedPairRate("usd", "clp", "2026-07-10")!.mid));
+  });
+
+  it("a payment made after a missing month's close does not borrow the rate of the facturación before it", () => {
+    const facturaciones = [
+      { billing_month: "2026-05", close_date_iso: "2026-05-23", pay_by_iso: "2026-06-10" },
+      { billing_month: "2026-07", close_date_iso: "2026-07-23", pay_by_iso: "2026-08-10" },
+    ];
+    const resolve = streamPaymentLineFrameResolver(accountId, "usd", facturaciones, () => 1_000);
+    // June's close is not on file: before it, May was being paid; after it, June.
+    expect(resolve({ statement_line_id: -1, date_iso: "2026-06-05", amount: -10 })).toEqual({ value: -10_000, rate_source: "paid" });
+    expect(resolve({ statement_line_id: -1, date_iso: "2026-07-05", amount: -10 }).rate_source).toBe("day");
+    expect(resolve({ statement_line_id: -1, date_iso: "2026-08-05", amount: -10 })).toEqual({ value: -10_000, rate_source: "paid" });
+    // Nor does it give that one its paid rate.
+    const paidOn = (date_iso: string) => ({ date_iso, amount: 10, paid: { amount: 9_000, currency: "clp" } });
+    const rateOfMay = (date: string) =>
+      facturacionStreamRates(facturaciones, [paidOn(date)], { frame: "clp", todayYmd: "2026-12-01", payByRate: () => 1_000, liveRate: () => 1_100 }).get("2026-05");
+    expect(rateOfMay("2026-07-05")).toMatchObject({ source: "pay_by" });
+    expect(rateOfMay("2026-06-05")).toMatchObject({ source: "paid", frame_per_unit: 900 });
   });
 });

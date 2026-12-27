@@ -30,7 +30,7 @@ import {
   type BrokerPositionRegistration,
 } from "./brokerInstruments.js";
 import { applyCardStatement } from "./cardStatementApply.js";
-import { applyCanonicalCardStatements } from "./ccParsedStatementsApply.js";
+import { importCardStatements } from "./ccParsedStatementsApply.js";
 import { applyMerchantPurchaseDocument } from "./merchantPurchaseDocumentApply.js";
 import { applyPensionAccountBalance, applyPensionAccountCertificates, fetchPensionPrices } from "./pensionAccountCertificatesApply.js";
 import { applyUnemploymentFundBalance } from "./unemploymentFundBalanceApply.js";
@@ -179,7 +179,7 @@ const HANDLERS: IngestHandlerMap = {
     apply: ({ payload }) => ({
       details:
         payload.format === "canonical"
-          ? applyCanonicalCardStatements(payload.statements, { dryRun: false })
+          ? importCardStatements(payload.statements)
           : applyCardStatement(payload),
     }),
   },

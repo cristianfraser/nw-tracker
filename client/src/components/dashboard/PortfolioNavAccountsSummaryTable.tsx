@@ -145,8 +145,8 @@ export function PortfolioNavAccountsSummaryTable({
           <AccountHistoryMark row={row} />
         </>
       ),
-      // Pesos: a row without a value reads 0 (the ledger unit is always present).
-      value: finiteOrNull(row?.current_value) ?? (isHomeCurrency(unit) ? 0 : null),
+      // Pesos: a row without a value reads 0 (the ledger unit is always present), but a debt that is not known.
+      value: finiteOrNull(row?.current_value) ?? (isHomeCurrency(unit) && row?.owed_unknown == null ? 0 : null),
       metricsByPeriod: cardMetricsByPeriodForAccountRow(row, unit),
       pct: (slice) => accountRowPct(row, slice),
       pctOnDeposits: () => finiteOrNull(row?.pct_total_on_deposits),

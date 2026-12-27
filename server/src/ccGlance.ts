@@ -106,6 +106,8 @@ export type CcGlance = {
     billing_month: string;
     /** Its total in the billing currency (the paid line shows it). */
     total: number;
+    /** Its statement in the billing currency is not on file: `total` and `owed` are the part known, and `paid` is about that part. */
+    incomplete?: true;
     /** Nothing left to pay. */
     paid: boolean;
     /** What it still owes per currency, billing currency first, owed currencies only; empty when paid. */
@@ -283,6 +285,7 @@ export function ccGlanceFromInputs(inp: CcGlanceInputs): CcGlance | null {
     previous = {
       billing_month: latestClosed.billing_month,
       total: latestClosed.facturado_total ?? 0,
+      ...(latestClosed.facturado_incomplete ? { incomplete: true as const } : {}),
       paid: owed.length === 0,
       owed,
       pay_by_iso: latestClosed.pay_by_iso,

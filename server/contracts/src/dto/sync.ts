@@ -1,4 +1,5 @@
 import type { IngestRunStage } from "../runs.js";
+import type { CardAccountsJoin } from "../requests/creditCard.js";
 import type { BrokerFundNameQuestionDto } from "./brokerFundNames.js";
 import type { CardUnverifiedStatementDto } from "./creditCard.js";
 import type { ConditionFindingDto, ConditionTriageState } from "./conditionFindings.js";
@@ -602,6 +603,8 @@ export interface AppMessageOpenCondition {
   triage: ConditionTriageState;
   /** What the condition asks, when it asks which ticker a broker's company name is (absent otherwise). */
   fund_name_question?: BrokerFundNameQuestionDto;
+  /** The two cards the condition asks about, when it asks whether their two accounts are one card (absent otherwise). */
+  card_split_question?: CardAccountSplitQuestionDto;
   /** The card statements an unverified-statement notice is about, accepted ones included (absent otherwise). */
   unverified_statements?: CardUnverifiedStatementDto[];
 }
@@ -613,7 +616,12 @@ export interface AppMessageAcknowledgedCondition {
   /** When it was closed (UTC, `YYYY-MM-DD HH:MM:SS`). */
   acknowledged_at: string;
   facts: string[];
+  /** As in {@link AppMessageOpenCondition}: closed by hand, the question still waits for its answer. */
+  card_split_question?: CardAccountSplitQuestionDto;
 }
+
+/** Is card `newer_last4` the one that replaced `older_last4`? (`POST /api/credit-cards/join` says yes.) */
+export type CardAccountSplitQuestionDto = CardAccountsJoin;
 
 /**
  * `GET /api/messages/attention`: what needs the user's attention, newest first in each block.

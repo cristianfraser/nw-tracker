@@ -214,14 +214,12 @@ describe("buildCcHistorialChartSeries", () => {
     expect(bar(rows[0])).toEqual({ cuotas: 30_000, rest: 0, usd_clp: null, usd: null, total: 30_000 });
   });
 
-  it("throws on cuotas billed without a frame facturado to hold them", () => {
-    expect(() =>
-      buildCcHistorialChartSeries(
-        [],
-        [makeDetalle("2025-07")],
-        [makeFacturacion("2025-07", { facturado_other_streams: usdOtherStream(10, 9_000), cuota_a_pagar: 50_000 })]
-      )
-    ).toThrow(/no facturado in the card's billing frame/);
+  it("draws the part known of a month whose frame statement is not on file, marked; with it on file its cuotas must fit", () => {
+    const month = makeFacturacion("2025-07", { facturado_other_streams: usdOtherStream(10, 9_000), cuota_a_pagar: 50_000 });
+    const series = (incomplete: boolean) => buildCcHistorialChartSeries([], [makeDetalle("2025-07")], [{ ...month, cuotas: null, incomplete }]);
+    expect(series(true)[0]!.facturado_incomplete).toBe(true);
+    expect(bar(series(true)[0])).toEqual({ cuotas: null, rest: null, usd_clp: 9_000, usd: 10, total: 9_000 });
+    expect(() => series(false)).toThrow(/no facturado in the card's billing frame/);
   });
 
   it("splits a dollar-frame facturación into its cuotas, its dollar rest and its euros in dollars", () => {

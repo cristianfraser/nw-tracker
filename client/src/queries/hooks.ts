@@ -22,6 +22,7 @@ import { buildGroupPageShellFromNav } from "../placeholders/groupPageShellFromNa
 import type { DailySeriesResponse, ExpensesSpentParams, NavTreeNodeDto } from "../types";
 import { setCurrencyRegistry } from "../format";
 import type { DashboardBundle, DashboardNavContext, PortfolioGroupBundle } from "./fetchers";
+import type { CardAccountsJoin } from "nw-tracker-contracts/requests/creditCard";
 import type { DashboardClocksPut } from "nw-tracker-contracts/requests/dashboardClocks";
 import { clocksRefetchDelayMs } from "../dashboardClocks";
 
@@ -826,6 +827,18 @@ export function useBrokerFundNameAnswerMutation() {
     mutationFn: api.answerBrokerFundName,
     onSuccess: () => {
       void invalidateResources(queryClient, resources.brokerFundNames());
+    },
+  });
+}
+
+/** A person's answer about two card accounts: one card (they are joined) or two. Every figure of both may change. */
+export function useCardSplitAnswerMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ oneCard, ...cards }: CardAccountsJoin & { oneCard: boolean }): Promise<unknown> =>
+      oneCard ? api.joinCardAccounts(cards) : api.keepCardsApart(cards),
+    onSuccess: () => {
+      void invalidateResources(queryClient, resources.everything());
     },
   });
 }

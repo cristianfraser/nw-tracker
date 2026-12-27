@@ -28,6 +28,7 @@
  * «Upcoming» converts). A card whose frame is the unit is never converted, so with every frame
  * the unit the sums are the raw frame sums.
  */
+import { openReplacement } from "./cards/cardReplacements.js";
 import { addDaysIso, daysBetweenIso } from "nw-tracker-contracts";
 import type {
   CcGlanceAmountDto,
@@ -357,7 +358,14 @@ function buildCcGroupLanes(portfolioGroupSlug: string, unit: CurrencyCode): CcGr
   const ids = resolveCcMasterAccountIds(portfolioGroupSlug);
   const names = new Map(listLiabilitiesTabAccountRows("credit_card").map((r) => [r.account_id, r.name]));
   const inputs: CcGroupLaneCardInput[] = [];
+  const owed_unknown: NonNullable<CcGroupLanesResponse["owed_unknown"]> = [];
   for (const accountId of ids) {
+    const replacement = openReplacement(accountId);
+    if (replacement != null) {
+      const name = names.get(accountId);
+      if (name == null) throw new Error(`Account ${accountId}: not a credit-card liability account`);
+      owed_unknown.push({ account_id: accountId, name, after: replacement.known_through, newer_last4: replacement.newer_last4 });
+    }
     // The rule the nav states on each card leaf (`has_cc_lane`), which frames the pending rows.
     if (!cardHasGroupLane(accountId)) continue;
     const ledger = creditCardInstallmentsResponse(accountId);
@@ -387,7 +395,7 @@ function buildCcGroupLanes(portfolioGroupSlug: string, unit: CurrencyCode): CcGr
       cuotaMonths: ledger.months,
     });
   }
-  return ccGroupLanesFromInputs(
+  const lanes = ccGroupLanesFromInputs(
     inputs,
     {
       unit,
@@ -400,4 +408,5 @@ function buildCcGroupLanes(portfolioGroupSlug: string, unit: CurrencyCode): CcGr
     },
     today
   );
+  return owed_unknown.length > 0 ? { ...lanes, owed_unknown } : lanes;
 }

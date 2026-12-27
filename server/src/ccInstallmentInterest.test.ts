@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "./db.js";
 import { toMinorIn } from "./displayUnits.js";
 import { ccInstallmentInterestBillingEvents, ccInstallmentInterestForAccount, printedInstallmentRatePct } from "./ccInstallmentInterest.js";
+import { backfillMissingInstallmentPaymentsForPlans } from "./ccInstallmentPaymentBackfill.js";
 import { listSchedulePurchaseEvents } from "./ccInstallmentLedgerDb.js";
 import { ccFinancingCostClpByDate } from "./ccFinancingCostDaily.js";
 import { getVitestSantanderCcMasterAccountId } from "./test/vitestDbSeed.js";
@@ -64,6 +65,10 @@ describe("installment interest", () => {
     insertCuotaLine(free, "free", "22/12/2036", 1, 124_067, 36_318, "0,00% (T)");
     // No statement yet (hand-entered or from the feed): no interest known.
     insertPlan("unprinted", "2036-11-10", 500_000, 3);
+    // Cuota 1's statement is not on file: the gap fill infers its row, with no close.
+    const gap = insertPlan("gap", "2036-11-11", 330_000, 3);
+    insertCuotaLine(gap, "gap", "24/01/2037", 2, 300_000, 110_000, "3,09 %");
+    backfillMissingInstallmentPaymentsForPlans([gap]);
   });
 
   afterAll(cleanup);
@@ -77,7 +82,7 @@ describe("installment interest", () => {
 
   it("is total − printed principal, only for a plan printed with a positive rate", () => {
     if (!accountId) return;
-    const mine = ccInstallmentInterestForAccount(accountId).filter((p) => Object.values(planIds).includes(p.purchase_id));
+    const mine = ccInstallmentInterestForAccount(accountId).filter((p) => Object.values(planIds).includes(p.purchase_id) && p.purchase_id !== planIds.gap);
     expect(mine).toEqual([
       {
         purchase_id: planIds.rated,
@@ -97,12 +102,18 @@ describe("installment interest", () => {
     expect(purchases).toContainEqual({ iso: "2036-11-08", amount: 385_861 });
     expect(purchases).not.toContainEqual({ iso: "2036-11-08", amount: 414_418 });
     // 2x.xxx over 3 cuotas: 9.519 + 9.519 + 9.519; cuotas 1 and 2 at their printed closes.
-    const interest = ccInstallmentInterestBillingEvents(accountId, "clp").filter(mine);
+    const interest = ccInstallmentInterestBillingEvents(accountId, "clp", new Set([planIds.rated!])).filter(mine);
     expect(interest.slice(0, 2)).toEqual([
       { iso: "2036-12-22", amount: 9_519 },
       { iso: "2037-01-24", amount: 9_519 },
     ]);
     expect(interest.reduce((t, e) => t + e.amount, 0)).toBe(28_557);
+  });
+
+  it("bills the interest of a cuota whose statement is not on file at its month's close, not at an error", () => {
+    if (!accountId) return;
+    const events = ccInstallmentInterestBillingEvents(accountId, "clp", new Set([planIds.gap!]));
+    expect(events.map((e) => [e.iso.slice(0, 7), e.amount])).toEqual([["2036-12", 10_000], ["2037-01", 10_000], ["2037-02", 10_000]]);
   });
 
   it("is the card's financing cost on the purchase date", () => {

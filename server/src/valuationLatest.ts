@@ -4,6 +4,7 @@ import { planCount } from "./cards/purchases.js";
 import { cardBillingCurrency } from "./cards/cardCurrencies.js";
 import { isHomeCurrency } from "./displayUnits.js";
 import { deptoLedgerForAccount } from "./deptoLedgerFromMovements.js";
+import { cardOwedUnknownOn } from "./cards/cardReplacements.js";
 import { creditCardBillingBalanceTotalClpAsOf } from "./ccCreditCardValuations.js";
 import { ccHasNativeOwedAnchors, ccOwedClpAtYmd, ccOwedWalkClpAtYmd } from "./ccOwedWalk.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
@@ -94,6 +95,7 @@ export function latestCreditCardDisplayedBalance(
   asOfYmd: string = chileCalendarTodayYmd()
 ): LatestValuationRow | undefined {
   if (!Number.isFinite(accountId) || accountId <= 0) return undefined;
+  if (cardOwedUnknownOn(accountId, asOfYmd)) return undefined;
   const today = chileCalendarTodayYmd();
   // A plan-less card with per-currency anchors (a dollar card with no cuotas) walks like any
   // other: its stored row is a peso value, and only a walk keeps each currency on its own.

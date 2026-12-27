@@ -297,6 +297,12 @@ export const CURRENT_MARK_INPUT_SPECS: readonly TriggerSpec[] = [
     watch: ["account_id", "currency", "amount_minor"],
   },
   {
+    // While a pair is open the older card's days after its last bill have no value.
+    table: "card_replacements",
+    targets: (r) => [{ account: `${r}.older_account_id`, date: FULL_HISTORY }],
+    watch: ["older_account_id", "newer_account_id", "newer_last4", "state"],
+  },
+  {
     // A feed close's SALDO INICIAL per currency re-frames its billing month.
     table: "cc_feed_billing_close_amounts",
     targets: (r) => [
@@ -453,7 +459,7 @@ export const WRITE_LOGGED_TABLES: readonly string[] = [
   "accounts", "app_settings", "art107_instruments", "asset_groups",
   "bank_account_numbers",
   "bank_transfer_notices", "benchmarks", "broker_dj1929_files", "broker_dj1929_rows", "broker_read_coverage", "broker_withdrawal_requests", "buda_wallet_movement_kinds", "categories",
-  "cc_expense_big_groups",
+  "card_replacements", "cc_expense_big_groups",
   "cc_expense_categories", "cc_expense_generic_unique_merchants", "cc_expense_line_categories",
   "cc_facturado_financing_links", "cc_feed_billing_closes", "cc_feed_installment_plans",
   "cc_header_payment_legs", "cc_installment_payments", "cc_installment_purchases", "cc_manual_payments",

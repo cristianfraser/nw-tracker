@@ -3,6 +3,8 @@ import { minorAmountSql } from "./moneySql.js";
 import { requireCardCurrency } from "./cards/cardCurrencies.js";
 import { roundToCurrency, toMinorIn } from "./displayUnits.js";
 import { db } from "./db.js";
+import { addCalendarMonths } from "nw-tracker-contracts";
+import { paymentStatementMonthYm } from "./cards/statementMonth.js";
 
 const SYNTH_PARSER_PREFIX = "synthetic:cuota-";
 
@@ -17,6 +19,8 @@ type PurchaseRow = {
 
 type PaymentRow = {
   pay_by_date: string;
+  statement_date: string | null;
+  statement_period_month: string | null;
   amount: number;
   cuota_current: number | null;
   cuota_total: number | null;
@@ -57,7 +61,10 @@ function medianPositive(nums: number[], currency: string): number {
  * For each given plan: remove its prior synthetic gap rows, then insert inferred payments for the
  * missing cuota indices 1..M where M = max(non-null cuota_current) ≤ cuotas_totales, so the
  * ledger reflects every installment up to the last one a statement printed (e.g. only 3/3 present
- * → backfill 1 and 2). Runs for the plans a write created or changed (the merge's plans, a count
+ * → backfill 1 and 2). An inferred cuota's billing month is counted from the nearest printed one (a
+ * plan bills one cuota a facturación), so the plan's schedule starts in its real month; it has no
+ * close, since the statement that billed it is not on file, and its pay-by is only a day in between.
+ * Runs for the plans a write created or changed (the merge's plans, a count
  * edit), never as an account-wide pass.
  */
 export function backfillMissingInstallmentPaymentsForPlans(planIds: readonly number[]): { inserted: number } {
@@ -77,27 +84,27 @@ export function backfillMissingInstallmentPaymentsForPlans(planIds: readonly num
   }
 
   const selPay = db.prepare(
-    `SELECT pay_by_date, ${minorAmountSql("amount_minor", "currency")} AS amount, cuota_current, cuota_total, parser_row_id
+    `SELECT pay_by_date, statement_date, statement_period_month, ${minorAmountSql("amount_minor", "currency")} AS amount, cuota_current, cuota_total, parser_row_id
      FROM cc_installment_payments WHERE purchase_id = ? ORDER BY pay_by_date, id`
   );
 
   const ins = db.prepare(
     `INSERT INTO cc_installment_payments (
-       purchase_id, pay_by_date, statement_date, source_pdf, amount_minor, currency, cuota_current, cuota_total, parser_row_id
-     ) VALUES (@purchase_id, @pay_by_date, @statement_date, @source_pdf, @amount, @currency, @cuota_current, @cuota_total, @parser_row_id)`
+       purchase_id, pay_by_date, statement_date, statement_period_month, source_pdf, amount_minor, currency, cuota_current, cuota_total, parser_row_id
+     ) VALUES (@purchase_id, @pay_by_date, @statement_date, @statement_period_month, @source_pdf, @amount, @currency, @cuota_current, @cuota_total, @parser_row_id)`
   );
 
   let inserted = 0;
 
   for (const pr of purchases) {
     const rows = selPay.all(pr.id) as PaymentRow[];
-    const byCuota = new Map<number, { pay_by_date: string; amount: number }>();
+    const byCuota = new Map<number, { pay_by_date: string; amount: number; billing_month: string | null }>();
     for (const r of rows) {
       const c = r.cuota_current;
       if (c == null || c <= 0) continue;
       const cur = byCuota.get(c);
       if (!cur || r.pay_by_date < cur.pay_by_date) {
-        byCuota.set(c, { pay_by_date: r.pay_by_date, amount: r.amount });
+        byCuota.set(c, { pay_by_date: r.pay_by_date, amount: r.amount, billing_month: paymentStatementMonthYm(r) });
       }
     }
     if (byCuota.size === 0) continue;
@@ -163,11 +170,15 @@ export function backfillMissingInstallmentPaymentsForPlans(planIds: readonly num
       }
 
       payBy = allocatePayBy(payBy);
+      const printedK = prevK > 0 ? prevK : nextK;
+      const printedMonth = byCuota.get(printedK)?.billing_month;
+      if (!printedMonth) throw new Error(`installment gap fill: plan ${pr.id} cuota ${printedK} has no billing month to count cuota ${k} from`);
 
       ins.run({
         purchase_id: pr.id,
         pay_by_date: payBy,
         statement_date: null,
+        statement_period_month: addCalendarMonths(printedMonth, k - printedK),
         source_pdf: "synthetic-gap-fill",
         amount: toMinorIn(amt, pr.currency),
         currency: pr.currency,

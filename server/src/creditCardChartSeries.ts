@@ -28,6 +28,8 @@ export type CcFacturadoBarSegments = {
   other_streams: CcStreamBarAmount[] | null;
   /** Σ of the three frame segments — the tooltip's total. */
   facturado_total: number | null;
+  /** A statement of the month is not on file: the figures are the part known. */
+  facturado_incomplete?: true;
 };
 
 export type CcHistorialChartPoint = CcFacturadoBarSegments & {
@@ -93,12 +95,15 @@ function withTotal(s: Omit<CcFacturadoBarSegments, "facturado_total">): CcFactur
 }
 
 function sumBars(a: CcFacturadoBarSegments | undefined, b: CcFacturadoBarSegments): CcFacturadoBarSegments {
-  return withTotal({
-    facturado_cuotas: sumNullable(a?.facturado_cuotas ?? null, b.facturado_cuotas),
-    facturado_rest: sumNullable(a?.facturado_rest ?? null, b.facturado_rest),
-    other_streams_total: sumNullable(a?.other_streams_total ?? null, b.other_streams_total),
-    other_streams: sumStreamAmounts(a?.other_streams ?? null, b.other_streams),
-  });
+  return {
+    ...withTotal({
+      facturado_cuotas: sumNullable(a?.facturado_cuotas ?? null, b.facturado_cuotas),
+      facturado_rest: sumNullable(a?.facturado_rest ?? null, b.facturado_rest),
+      other_streams_total: sumNullable(a?.other_streams_total ?? null, b.other_streams_total),
+      other_streams: sumStreamAmounts(a?.other_streams ?? null, b.other_streams),
+    }),
+    ...(a?.facturado_incomplete || b.facturado_incomplete ? { facturado_incomplete: true as const } : {}),
+  };
 }
 
 type HistMonthPoint = {
@@ -168,14 +173,17 @@ function barForMonth(
   hist: HistMonthPoint | undefined
 ): CcFacturadoBarSegments {
   if (fact) {
-    if (fact.frame_cuotas != null && fact.frame_facturado == null) {
+    if (fact.frame_cuotas != null && fact.frame_facturado == null && !fact.incomplete) {
       throw new Error(`Historial ${month}: ${fact.frame_cuotas} of cuotas billed with no facturado in the card's billing frame to hold them`);
     }
-    return withTotal({
-      facturado_cuotas: fact.cuotas,
-      facturado_rest: fact.frame_facturado != null ? fact.frame_facturado - (fact.frame_cuotas ?? 0) : null,
-      ...otherStreamBarFields(fact),
-    });
+    return {
+      ...withTotal({
+        facturado_cuotas: fact.cuotas,
+        facturado_rest: fact.frame_facturado != null ? fact.frame_facturado - (fact.frame_cuotas ?? 0) : null,
+        ...otherStreamBarFields(fact),
+      }),
+      ...(fact.incomplete ? { facturado_incomplete: true as const } : {}),
+    };
   }
   if (detalle?.total_facturado != null) {
     // Billing detail knows the month but facturaciones do not: an open month no line has landed
@@ -207,6 +215,7 @@ function barOf(p: CcFacturadoBarSegments): CcFacturadoBarSegments {
     other_streams_total: p.other_streams_total,
     other_streams: p.other_streams,
     facturado_total: p.facturado_total,
+    ...(p.facturado_incomplete ? { facturado_incomplete: true as const } : {}),
   };
 }
 
@@ -267,7 +276,7 @@ export function buildCcHistorialChartSeries(
     memberBarByMonth = new Map();
     for (const series of opts.memberSeries) {
       for (const p of series) {
-        if (p.facturado_total == null) continue;
+        if (p.facturado_total == null && !p.facturado_incomplete) continue;
         memberBarByMonth.set(p.month, sumBars(memberBarByMonth.get(p.month), p));
       }
     }
@@ -336,7 +345,7 @@ export function overlayBillingDetailMonthLines(
  * that billed that month — ·3333 closes ~the 24th and ·6666 ~the 26th, and two thin stacks two
  * days apart read as two facturaciones. A card with no bar in a month lends neither pesos nor a
  * date, so a card the plan only projects there cannot move a billed month's stack onto its
- * estimated close. The same per-card monthly series feeds the monthly bars, so a facturación
+ * estimated close; one with nothing known of its bill only marks the others' stack incomplete. The same per-card monthly series feeds the monthly bars, so a facturación
  * reads the same numbers in both grains; a card alone keeps its own closes.
  */
 export function facturacionBarsOnMonthCloseDates(
@@ -355,6 +364,12 @@ export function facturacionBarsOnMonthCloseDates(
         close: prev && prev.close > close ? prev.close : close,
         bar: prev ? sumBars(prev.bar, p) : barOf(p),
       });
+    }
+  }
+  for (const card of cards) {
+    for (const p of card.points) {
+      const month = byMonth.get(p.month);
+      if (p.facturado_incomplete && month) month.bar = { ...month.bar, facturado_incomplete: true };
     }
   }
   // Two months on one day would be one row to the client's day index; keep them summed.

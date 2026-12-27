@@ -389,7 +389,7 @@ describe("creditCardGroupLedgerResponse", () => {
     );
     expect(closed.length).toBeGreaterThan(0);
     for (const f of closed) expect(f.facturado_total).toBe(sumOf((x) => x.facturado_total, f.billing_month));
-    expect(clp.totals.total_remaining_principal).toBe(members.reduce((a, m) => a + m.totals.total_remaining_principal, 0));
+    expect(clp.totals.total_remaining_principal).toBe(members.reduce((a, m) => a + m.totals.total_remaining_principal!, 0));
 
     for (const unit of ["usd", "eur"] as const) {
       const g = creditCardGroupLedgerResponse(slug, unit);
@@ -412,7 +412,7 @@ describe("creditCardGroupLedgerResponse", () => {
       }
       // What is ahead: today's mid.
       expect(g.totals.total_remaining_principal).toBeCloseTo(
-        members.reduce((a, m) => a + at(m.totals.total_remaining_principal, today), 0),
+        members.reduce((a, m) => a + at(m.totals.total_remaining_principal!, today), 0),
         6
       );
       // The same months as in pesos; the bars the Σ of the members' bars in the unit.

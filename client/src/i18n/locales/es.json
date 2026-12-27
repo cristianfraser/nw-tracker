@@ -2042,6 +2042,8 @@
       "associatedCardsTitle": "Tarjetas asociadas",
       "closeDateEstimatedHint": "Estimada desde el último cierre conocido de la tarjeta: el banco aún no publica este cierre.",
       "closeDateAnnouncedHint": "Anunciada como próximo período de facturación en el estado de cuenta anterior.",
+      "facturadoIncomplete": "incompleto",
+      "facturadoIncompleteHint": "Falta un estado de cuenta que cerró en este período: esta cifra puede dejar fuera lo que cobró.",
       "provisionalCloseHint": "Cerrada en el banco, estado de cuenta aún sin importar. El facturado es el total que cobró el banco (SALDO INICIAL del feed de la tarjeta) si el feed vio el cierre; si no, la estimación de la app.",
       "provisionalEstimateHint": "La app había estimado {{amount}} para esta facturación.",
       "glance": {
@@ -2282,6 +2284,11 @@
       "rowMark": "según cartolas",
       "title": "Saldo de la cartola al {{day}}",
       "hint": "Valorada con las cartolas que la AFC envía por correo: el saldo no cambia entre una y otra, la última al {{day}}, y lo que entró o salió entremedio lleva la fecha de la cartola que lo muestra. Iniciar sesión en la AFC desde la configuración trae cada cotización y el valor exacto de cada día."
+    },
+    "owedUnknown": {
+      "rowMark": "deuda desconocida",
+      "title": "No se sabe cuánto se debe en esta tarjeta después del {{day}}",
+      "hint": "La tarjeta ·{{newer}} puede haber reemplazado a esta y haberse llevado su última facturación y sus cuotas, y cada una tiene todavía su propia cuenta. Mientras no digas en la página Actividad si son una sola tarjeta, lo que esta tarjeta debe después del {{day}} no cuenta en ningún total."
     },
     "historyMissing": {
       "rowMark": "historia incompleta",
@@ -4828,6 +4835,16 @@
     "emptyNetsToZero": "Nada que mostrar: lo que hay aquí y lo que se debe se cancelan exactamente.",
     "linkedCards": "Tarjetas de crédito",
     "ariaLabel": "Mapa de valor. El tamaño es el valor actual y el color el retorno."
+  },
+  "cardSplit": {
+    "question": "¿La tarjeta ·{{newer}} reemplazó a la ·{{older}}?",
+    "why": "Cada una tiene su propia cuenta, y la nueva puede haber seguido con la deuda de la antigua. No se sabe cuánto se debe en la antigua después de su última facturación: no cuenta en ningún total hasta que respondas.",
+    "yes": "Sí, ·{{older}} y ·{{newer}} son una sola tarjeta",
+    "no": "No, son dos tarjetas",
+    "confirm": "Unir las dos cuentas",
+    "confirmHint": "Todo lo de la cuenta nueva pasa a la antigua, y la nueva desaparece. Esto no se puede deshacer.",
+    "pending": "Uniendo…",
+    "cancel": "Cancelar"
   },
   "unverifiedStatements": {
     "title": "Estados de cuenta que ninguna revisión verificó",

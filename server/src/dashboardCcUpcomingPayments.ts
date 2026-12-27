@@ -36,6 +36,8 @@ export type CcUpcomingPaymentRow = {
   owed: Record<string, number>;
   /** The facturación's total in the card's frame (its other streams at their rate), as its facturaciones row shows it. */
   billed: number;
+  /** Its statement in the frame is not on file: `amount`, `owed` and `billed` are the part known. */
+  incomplete?: true;
   /** Its pay-by has passed with something still owed. */
   overdue: boolean;
   /** The open facturación: its amount still grows until the close. */
@@ -180,6 +182,7 @@ export function upcomingPaymentRows(
       amount: roundToCurrency(amount, frame),
       owed,
       billed: roundToCurrency(f.facturado_total ?? 0, frame),
+      ...(f.facturado_incomplete ? { incomplete: true as const } : {}),
       overdue: f.pay_by_iso < todayYmd,
       is_open_month: f.is_open_month,
       is_provisional_close: f.is_provisional_close,
