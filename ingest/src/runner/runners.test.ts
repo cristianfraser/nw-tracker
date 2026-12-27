@@ -609,6 +609,24 @@ describe("manual runs skip the preventive guards", () => {
     }
   });
 
+  it("the daily poll sends Racional's mails again after its list when some waited", async () => {
+    for (const [mails_waiting, sends] of [[1, 2], [0, 1]] as const) {
+      const { x, calls } = fakeRunner({ "import:racional-emails": { read_brokers: ["racional"], mails_waiting } });
+      await runSourcesPoll(x, NIGHTLY);
+      expect(calls.filter((c) => c === "import:racional-emails --apply")).toHaveLength(sends);
+      if (mails_waiting > 0) expect(calls.lastIndexOf("import:racional-emails --apply")).toBeGreaterThan(calls.indexOf("import:racional-movements --apply"));
+    }
+  });
+
+  it("the daily poll sends a Racional list with a held row again without a crawl", async () => {
+    for (const [racional_lists_staged, sends] of [[1, 1], [0, 0]] as const) {
+      const { x, calls } = fakeRunner({ "import:racional-emails": { read_brokers: [], racional_lists_staged } });
+      await runSourcesPoll(x, NIGHTLY);
+      expect(calls.filter((c) => c === "import:racional-movements --apply")).toHaveLength(sends);
+      expect(calls.some((c) => c.startsWith("fetch:racional"))).toBe(false);
+    }
+  });
+
   it("a manual hourly MetLife read lifts the fetcher's gap", async () => {
     for (const manual of [false, true]) {
       const { x, calls } = fakeRunner();

@@ -270,7 +270,19 @@ describe("brokerEmail", () => {
         subject: "Invertiste $3.000.000 en tu Portafolio IPSA 😎",
         date: "2026-07-04T01:32:34Z",
       })
-    ).toMatchObject({ kind: "portfolio_buy", amount: 3000000, currency: "clp" });
+    ).toMatchObject({ kind: "portfolio_buy", amount: 3000000, currency: "clp", portfolio: null });
+    const listed = (caja: string) =>
+      classifyBrokerEmail({
+        message_id: "<portfolio@test>",
+        sender: RACIONAL,
+        subject: "Invertiste $3.000.000 en tu Portafolio IPSA 😎",
+        snippet: `***** El detalle de la inversión en tu Portafolio IPSA ***** ZZFUND $2.955.000 Caja $${caja} *Total* *$3.000.000* Recuerda que el 1,5% de tu depósito queda en caja`,
+        date: "2026-07-03T21:00:00.000Z",
+      });
+    const portfolio = { positions: [{ ticker: "ZZFUND", amount: 2955000 }], cash: 45000 };
+    expect(listed("45.000").portfolio).toEqual(portfolio);
+    expect(toBrokerNotification(listed("45.000")).portfolio).toEqual(portfolio);
+    expect(listed("44.000").portfolio).toBeNull();
 
     // Until 2026-09 the dividend mail named the instrument only: a nudge for the crawl.
     expect(

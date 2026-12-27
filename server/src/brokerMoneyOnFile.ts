@@ -28,7 +28,7 @@ import { claimLedgerRows } from "./matching/ledgerClaims.js";
 import { groupsThatFit } from "./matching/groupsThatFit.js";
 import { minorAmountSql } from "./moneySql.js";
 import { listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts.js";
-import { portfolioCajaClpAccountId } from "./racionalMovementsImport.js";
+import { portfolioCajaClpAccountId } from "./racionalPortfolio.js";
 
 const AMOUNT_TOLERANCE = 0.005;
 const UNITS_TOLERANCE = 0.000001;

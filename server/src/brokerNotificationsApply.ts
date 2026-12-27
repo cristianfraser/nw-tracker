@@ -24,6 +24,7 @@ import {
   withdrawalRequestFromNotification,
 } from "./incomingWires.js";
 import { applyFintualPendingArrivals, notifyLatePendingArrivals } from "./pendingArrivals.js";
+import { ensurePortfolioCaja } from "./racionalPortfolio.js";
 import { racionalComisionCrawlDue } from "./racionalMovementsImport.js";
 import { recordMovementEventTime } from "./movementEventTimes.js";
 import { applyBrokerSplitNotifications } from "./brokerSplitNotifications.js";
@@ -155,7 +156,15 @@ function applyFintualNotifications(payload: BrokerNotificationsPayload): BrokerN
 function applyRacionalNotifications(payload: BrokerNotificationsPayload): BrokerNotificationsApplyDetails {
   const { broker, notifications } = payload;
   const accountsCreated = ensureBrokerCashAccountsStated(broker, notifications);
-  const planned = settleAndPlanRacionalMails(notifications);
+  let planned = settleAndPlanRacionalMails(notifications);
+  // A portfolio's purchase not on file whose caja is not either: the mail states it.
+  if (planned.some((p) => p.kind === "portfolio_cash" && p.to_account_id == null)) {
+    const caja = ensurePortfolioCaja();
+    if (caja != null) {
+      accountsCreated.push(caja);
+      planned = settleAndPlanRacionalMails(notifications);
+    }
+  }
   const written = applyRacionalEmailMovements(planned).inserted;
   // A split notice records the split itself (`brokerSplitNotifications.ts`), not a movement.
   const splits = applyBrokerSplitNotifications(brokerAdapter(broker), notifications, true);
@@ -168,7 +177,13 @@ function applyRacionalNotifications(payload: BrokerNotificationsPayload): Broker
     fetch: racionalFetchDecision(
       notifications,
       brokerCleanThrough("racional"),
-      racionalComisionCrawlDue()
+      racionalComisionCrawlDue(),
+      // A month after a portfolio's sale nothing else may ask for the list, and only its read shows that nothing followed.
+      planned.flatMap((p) =>
+        p.list_read_needed_from != null && p.list_read_needed_from <= chileCalendarTodayYmd()
+          ? [`the portfolio bought on ${p.occurred_on} was sold: a read of the list from ${p.list_read_needed_from} on proves its shares`]
+          : []
+      )
     ),
     overdue_synthetic_retiros: [],
     usd_withdrawals: null,

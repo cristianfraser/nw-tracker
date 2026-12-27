@@ -36,6 +36,7 @@ import { applyPensionAccountBalance, applyPensionAccountCertificates, fetchPensi
 import { applyUnemploymentFundBalance } from "./unemploymentFundBalanceApply.js";
 import { applyFintualWalletRead } from "./fintualWalletInterestApply.js";
 import { applyRacionalRead } from "./racionalMovementsImport.js";
+import { registerListedInstruments, type ListedInstrumentRegistration } from "./racionalPortfolio.js";
 import { applyCardPaymentReceipt } from "./santanderCcPaymentReceipts.js";
 import { applyStoreReceipt } from "./storeReceiptApply.js";
 import { applyStoreReceiptBacklog } from "./storeReceiptBacklog.js";
@@ -203,11 +204,13 @@ const HANDLERS: IngestHandlerMap = {
     },
   },
   "broker.movements": {
-    apply({ payload, envelope }) {
+    // A listed instrument no account holds and the registry does not know: registered before the plan creates its position.
+    prepare: (payload, { dryRun }) => registerListedInstruments(payload, { dryRun }),
+    apply({ payload, envelope, prepared }) {
       const details =
         payload.broker === "fintual"
           ? applyFintualWalletRead(payload)
-          : applyRacionalRead(payload, envelope.source.ref);
+          : applyRacionalRead(payload, envelope.source.ref, prepared as ListedInstrumentRegistration);
       // The broker's own list may hold the purchase a position's mails lacked (`positionOpeningHoldings.ts`).
       settleBrokerPositionOpenings(payload.broker);
       // And the funding a cash account's mails lacked (`cashOpeningBalances.ts`).

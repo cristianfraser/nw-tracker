@@ -7,6 +7,7 @@ import {
   type BrokerNotification,
   type UnclassifiedBrokerMail,
   type GoalAllocation,
+  type PortfolioPurchase,
   UNCLASSIFIED_SNIPPET_MAX,
 } from "nw-tracker-contracts";
 
@@ -146,6 +147,8 @@ export type BrokerEmailEvent = {
   /** The day the mail says it happened, and the minute when it prints one. */
   executed_on: string | null;
   executed_at: string | null;
+  /** What a portfolio's purchase put in each fund and in its caja. */
+  portfolio: PortfolioPurchase | null;
   occurred_at: string;
   subject: string;
   /** IMAP Message-ID of the source mail (null for hand-built inputs). */
@@ -230,6 +233,26 @@ export function parseFintualDollars(raw: string): number {
   const m = /^(\d{1,3}(?:[.,]\d{3})+|\d+),(\d{2})$/.exec(String(raw ?? "").trim());
   if (!m) throw new Error(`Unparseable Fintual dollar amount "${raw}"`);
   return Number(`${m[1]!.replace(/[.,]/g, "")}.${m[2]}`);
+}
+
+/**
+ * What Racional's portfolio purchase bought, from the body: «El detalle de la inversión en tu Portafolio <name>
+ * … <TICKER> $<pesos> … Caja $<pesos> *Total* *$<pesos>*». It prints no share count. Null when the staged text lacks
+ * the list or the list does not add up to the purchase: the server then asks for the purchase by hand, and the
+ * other mails are imported.
+ */
+function portfolioPurchaseLines(snippet: string, total: number): PortfolioPurchase | null {
+  const list = /El detalle de la inversi[óo]n en tu Portafolio(.*?)\*?Total\*?\s*\*?\s*\$\s*([\d.]+)/is.exec(snippet);
+  if (!list) return null;
+  const positions: PortfolioPurchase["positions"] = [];
+  let cash = 0;
+  for (const m of list[1]!.matchAll(/(?<![\p{L}\d])([A-Z][A-Z0-9.]{0,9}|Caja)\s+\$\s*([\d.]+)/gu)) {
+    const amount = parseChileanNumber(m[2]!);
+    if (m[1] === "Caja") cash += amount;
+    else positions.push({ ticker: m[1]!, amount });
+  }
+  const sum = positions.reduce((s, p) => s + p.amount, cash);
+  return positions.length > 0 && sum === total && parseChileanNumber(list[2]!) === total ? { positions, cash } : null;
 }
 
 /** The first day on or after `fromYmd` whose day of the month is `day` («Se pagará el jueves 08»). */
@@ -823,7 +846,10 @@ const RACIONAL_MATCHERS: Matcher[] = [
     kind: "portfolio_buy",
     is_transaction: true,
     re: /^Invertiste \$\s*([\d.,]+) en tu Portafolio/i,
-    read: (m) => ({ amount: parseChileanNumber(m[1]!), currency: "clp" }),
+    read: (m, snippet) => {
+      const amount = parseChileanNumber(m[1]!);
+      return { amount, currency: "clp", portfolio: portfolioPurchaseLines(snippet, amount) };
+    },
   },
   {
     // "SOXX tuvo una división de acciones, y varió tu cantidad de Stocks 🤖" (2026-11-05, sent
@@ -930,6 +956,7 @@ export function classifyBrokerEmail(input: BrokerEmailInput): BrokerEmailEvent {
     funded_from: null,
     executed_on: null,
     executed_at: null,
+    portfolio: null,
     occurred_at: input.date,
     subject,
     message_id: input.message_id ?? null,
@@ -982,6 +1009,7 @@ function eventRichness(e: BrokerEmailEvent): number {
     (e.order_number != null ? 1 : 0) +
     (e.goal_name != null ? 1 : 0) +
     (e.allocations != null ? 1 : 0) +
+    (e.portfolio != null ? 1 : 0) +
     (e.executed_at != null ? 1 : 0)
   );
 }
@@ -1074,6 +1102,7 @@ export function toBrokerNotification(e: BrokerEmailEvent): BrokerNotification {
     ...((kind === "withdrawal_paid" || kind === "cash_returned") && e.destination_account != null ? { destination_account: e.destination_account } : {}),
     ...(kind === "stock_split" ? { units_after: e.units_after } : {}),
     ...(kind === "goal_investment" ? { allocations: e.allocations, funded_from: e.funded_from, executed_at: e.executed_at } : {}),
+    ...(kind === "portfolio_buy" ? { portfolio: e.portfolio } : {}),
     ...(kind === "goal_transfer" ? { to_goal_name: e.to_goal_name } : {}),
     ...(e.executed_on != null ? { executed_on: e.executed_on } : {}),
     ...(e.goal_apv_regime != null ? { goal_apv_regime: e.goal_apv_regime } : {}),

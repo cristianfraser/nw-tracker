@@ -59,6 +59,8 @@ export function brokerCashStatedBy(broker: BrokerSlug, n: BrokerNotification): B
       return n.paid_to === "broker_balance" ? ["clp"] : [];
     case "cash_returned":
       return n.goal_name == null ? ["clp"] : []; // convention-ok: Fintual's «saldo disponible» is pesos
+    case "portfolio_buy":
+      return broker === "racional" ? ["clp"] : []; // convention-ok: Racional's portfolios are bought with its peso balance
     case "goal_transfer":
       return ["clp"]; // convention-ok: Fintual moves pesos between goals
     case "goal_investment":
@@ -72,14 +74,19 @@ export type BrokerAccountCreated = { name: string; import_key: string; account_i
 
 /** Create the broker cash accounts the batch's bookable notifications state and no account holds yet. */
 export function ensureBrokerCashAccountsStated(broker: BrokerSlug, notifications: readonly BrokerNotification[]): BrokerAccountCreated[] {
-  const adapter = brokerAdapter(broker);
   const stated = new Set<BrokerCurrency>();
   for (const n of notifications) {
     if (!brokerNotificationIsBookable(n)) continue;
     for (const currency of brokerCashStatedBy(broker, n)) stated.add(currency);
   }
+  return ensureBrokerCashAccounts(broker, stated);
+}
+
+/** Create `broker`'s cash account in each of these currencies that no account holds yet. */
+export function ensureBrokerCashAccounts(broker: BrokerSlug, currencies: Iterable<BrokerCurrency>): BrokerAccountCreated[] {
+  const adapter = brokerAdapter(broker);
   const created: BrokerAccountCreated[] = [];
-  for (const currency of [...stated].sort()) {
+  for (const currency of [...new Set(currencies)].sort()) {
     if (accountOrNull(() => adapter.cashAccountId(currency)) != null) continue;
     const identity = BROKER_CASH_IDENTITY[broker][currency];
     // An account of that name without the role (a panel account filed under another key) is most

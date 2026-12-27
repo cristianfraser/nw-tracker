@@ -179,7 +179,7 @@ describe("racional portafolio comisión (cash_fee)", () => {
     const clp = ensureCashAccount("import:panel|kind=clp|key=clp", "vitest Racional CLP");
     try {
       const planned = planRacionalMovement(feeMovement());
-      expect(planned.requires_manual ?? "").toContain("caja");
+      expect(planned.held ?? "").toContain("caja");
       expect(planned.flow_kind).toBe("cash_fee");
     } finally {
       clp.cleanup();
@@ -754,7 +754,7 @@ describe("racional portfolio liquidation («Retiro» with sold amounts)", () => 
     const second = createCaja("_2"); // two cajas: which one returned the money?
     try {
       const planned = planRacionalMovement(cajaOut);
-      expect(planned.requires_manual).toMatch(/no single portafolio caja/);
+      expect(planned.held).toMatch(/no single portafolio caja/);
       expect(planned.from_account_id).toBeNull();
     } finally {
       second.cleanup();

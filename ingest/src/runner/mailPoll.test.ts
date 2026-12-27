@@ -51,6 +51,16 @@ describe("runMailPoll", () => {
     expect(racional.calls).toEqual(["import:racional-emails --apply"]);
   });
 
+  it("sends Racional's mails again after its list when some waited", async () => {
+    for (const [mails_waiting, sends] of [[1, 2], [0, 1]] as const) {
+      const { x, calls } = fakeRunner({ "fetch:emails": { staged: 1 }, "import:racional-emails": { read_brokers: ["racional"], mails_waiting } });
+      await runMailPoll(x, mailOptions({ due: dueOf("broker-fetch") }).options);
+      const racional = calls.filter((c) => c.includes("racional"));
+      expect(racional.filter((c) => c === "import:racional-emails --apply")).toHaveLength(sends);
+      expect(racional.at(-1)).toBe(mails_waiting > 0 ? "import:racional-emails --apply" : "import:racional-movements --apply");
+    }
+  });
+
   it("runs only the due commands, each with its reason, and settles what it stored", async () => {
     const { x, calls, notes } = fakeRunner({ "import:transfer-mails": { inserted: 1 } });
     const { options, recorded } = mailOptions({ due: dueOf("transfer-mails") });

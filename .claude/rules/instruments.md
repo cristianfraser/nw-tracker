@@ -44,7 +44,8 @@ paths:
 **Watchlist and index symbols** (`watchlist.ts`, `priceProviders/yahooSymbol.ts`)
 
 - **A manual symbol is described by Yahoo before it is added.** Symbol search and describe are the only Yahoo calls on
-  a request path, each a person's own action; display reads are DB-only.
+  a request path, each a person's own action or an ingest handler's `prepare` (an unregistered instrument a broker's
+  document names: a failed lookup holds that row); display reads are DB-only.
 - **An index has no quote currency** (NULL in the registry, the bars and the live quote): it is shown unconverted, and
   `equityQuoteCurrency` throws on it.
 

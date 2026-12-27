@@ -2,7 +2,7 @@
  * Racional movements from its notifications (`broker.notifications`, read from Racional's
  * e-mails by ingest) — the incremental path that needs no browser.
  *
- * Four mail kinds become ledger rows (all others report only):
+ * Five mail kinds become ledger rows (all others report only):
  * - «Tu depósito de CLP $X está listo para invertir» → checking → Racional CLP transfer. The
  *   mail is Racional confirming the money ARRIVED, so unlike an inbound wire there is no
  *   promised-but-missing risk; the bank's own listing of the debit is absorbed later by the
@@ -20,6 +20,8 @@
  *   `units_delta` and `stock_sell`, on the trade day. Racional pays the dollars a day later (T+1)
  *   and the mail names no settlement day; the ledger has no receivable, so the proceeds count as
  *   Racional USD from the trade. Only a position the ledger already holds is sold from.
+ * - «Invertiste $X en tu Portafolio …» → the managed portfolio's purchase, in pesos: Racional CLP → its caja and
+ *   → its fund (`racionalPortfolioPurchase.ts`).
  * Dividends are deliberately NOT booked from mail. «Recibiste USD $X en dividendos de TICKER»
  * (template since 2026-09-18) states the GROSS dividend, while Racional credits the net after
  * the 15% US withholding and the body carries no amount — booking the subject figure left
@@ -37,7 +39,6 @@
 import { minorAmountSql } from "./moneySql.js";
 import { marketSymbol } from "./marketSymbols.js";
 import { accountsWithEquityTicker } from "./accountEquityTicker.js";
-import { createPanelAccount } from "./createPanelAccount.js";
 import { db } from "./db.js";
 import { insertMovement } from "./movementWrites.js";
 import { claimLedgerRows, type LedgerCandidate } from "./matching/ledgerClaims.js";
@@ -50,8 +51,9 @@ import {
 } from "./brokerAdapter.js";
 import type { BrokerNotification } from "nw-tracker-contracts";
 import type { BrokerPlanRefusalCode } from "./brokerAccountsFromMail.js";
-import { newStockBucketSlug } from "./brokerInstruments.js";
 import { notificationChileYmd } from "./brokerNotifications.js";
+import { ensureRacionalPosition, portfolioCajaClpAccountId, racionalNewPositionBucket } from "./racionalPortfolio.js";
+import { portfolioPurchaseOnFile, portfolioSharesNeverProven, provenPurchaseShares } from "./racionalPortfolioPurchase.js";
 import { matchConversionsOnFile, matchDepositsOnFile, matchPartsOnFile, onFileAmbiguousReason, type OnFileVerdict } from "./brokerMoneyOnFile.js";
 import { resettleOpenBankHistoryGaps } from "./bankHistoryGaps.js";
 import { planUntilNothingReleased } from "./brokerLineRelease.js";
@@ -66,7 +68,8 @@ const AMOUNT_TOLERANCE = 0.005;
 
 export type RacionalEmailPlannedMovement = {
   source: BrokerNotification;
-  kind: "deposit" | "conversion" | "buy" | "sell";
+  /** A portfolio's purchase is one row per line of its mail, or one row whole (`portfolio_buy`) when it is on file or states no lines. */
+  kind: "deposit" | "conversion" | "buy" | "sell" | "portfolio_buy" | "portfolio_fund" | "portfolio_cash";
   occurred_on: string;
   amount: number;
   currency: "clp" | "usd"; // convention-ok: Racional holds broker cash in pesos and dollars only
@@ -89,6 +92,8 @@ export type RacionalEmailPlannedMovement = {
   requires_manual: string | null;
   /** The typed refusal of a row left for later (`BrokerNotificationPlanRow.code`). */
   code?: BrokerPlanRefusalCode;
+  /** A portfolio's fund whose sale is on file: the day from which a read of Racional's list proves its shares. */
+  list_read_needed_from?: string;
   /** A deposit: the last day a plain checking line dated after the mail may be it (`brokerDepositCheckingLines.ts`). */
   checking_line_window_end?: string;
   /** A deposit's mail day, when it takes its line's day. */
@@ -120,32 +125,6 @@ function sameDayCandidates(p: RacionalEmailPlannedMovement): LedgerCandidate[] {
   return rows
     .filter((r) => Math.abs(Number(r.amount) - p.amount) <= AMOUNT_TOLERANCE)
     .map((r) => ({ id: r.id, distance: 0 }));
-}
-
-/**
- * Bucket for an auto-created position: the one bucket every equity account bought through
- * Racional USD lives in. Zero or several distinct buckets → refuse (never guess placement).
- */
-function racionalEquityBucketSlug(racionalUsdId: number): string | null {
-  const rows = db
-    .prepare(
-      `SELECT DISTINCT pg.slug AS slug
-       FROM movements m
-       JOIN accounts a ON a.id = m.to_account_id
-       JOIN portfolio_groups pg ON pg.id = a.primary_portfolio_group_id
-       WHERE m.from_account_id = ? AND m.units_delta IS NOT NULL`
-    )
-    .all(racionalUsdId) as { slug: string }[];
-  return rows.length === 1 ? rows[0]!.slug : null;
-}
-
-function racionalHoldsNoPosition(racionalUsdId: number): boolean {
-  return db.prepare(`SELECT 1 FROM movements WHERE from_account_id = ? AND units_delta IS NOT NULL LIMIT 1`).get(racionalUsdId) === undefined;
-}
-
-/** Where a new Racional position is filed: Brokerage › Acciones for the first one, else beside its siblings. */
-function racionalNewPositionBucket(racionalUsdId: number): string | null {
-  return racionalHoldsNoPosition(racionalUsdId) ? newStockBucketSlug() : racionalEquityBucketSlug(racionalUsdId);
 }
 
 function planDeposit(event: BrokerNotification): { row: RacionalEmailPlannedMovement; candidates: LedgerCandidate[] } {
@@ -346,6 +325,85 @@ function planSell(event: BrokerNotification): RacionalEmailPlannedMovement {
   return base;
 }
 
+/** The rows of a portfolio's purchase mail. `taken`: movements another purchase mail of the batch stands for. */
+function planPortfolioBuy(event: BrokerNotification, taken: Set<number>): RacionalEmailPlannedMovement[] {
+  const occurredOn = mailChileYmd(event);
+  const row = (kind: RacionalEmailPlannedMovement["kind"], amount: number, what: string): RacionalEmailPlannedMovement => ({
+    source: event,
+    kind,
+    occurred_on: occurredOn,
+    amount,
+    currency: "clp",
+    counter_amount: null,
+    counter_currency: null,
+    from_account_id: null,
+    to_account_id: null,
+    units_delta: null,
+    flow_kind: null,
+    note: `Racional e-mail: ${what} (${occurredOn})`,
+    create_account: null,
+    duplicate_of: null,
+    requires_manual: null,
+  });
+  if (event.amount == null || !(event.amount > 0)) return [{ ...row("portfolio_buy", 0, "inversión en portafolio"), requires_manual: "portfolio mail carries no amount" }];
+  const whole = row("portfolio_buy", event.amount, "inversión en portafolio");
+  const racionalClp = tryRacionalCashAccountId("clp");
+  if (racionalClp == null) return [{ ...whole, requires_manual: "Racional CLP account not found" }];
+  const caja = portfolioCajaClpAccountId();
+  const onFile = portfolioPurchaseOnFile(racionalClp, caja, occurredOn, event.amount, taken);
+  if (onFile != null) {
+    for (const id of onFile) taken.add(id);
+    return [{ ...whole, from_account_id: racionalClp, duplicate_of: onFile[0]!, ...(onFile.length > 1 ? { duplicate_parts: onFile } : {}) }];
+  }
+  if (event.portfolio == null) return [{ ...whole, requires_manual: "the mail's body gives no list of funds and caja that adds up to it — enter the purchase by hand" }];
+  const rows = event.portfolio.positions.map((p): RacionalEmailPlannedMovement => {
+    const bought = { ...row("portfolio_fund", p.amount, `compra ${p.ticker} del portafolio`), from_account_id: racionalClp, flow_kind: "stock_buy" };
+    try {
+      return { ...bought, to_account_id: accountOrNull(() => racionalEquityAccountId(p.ticker)) };
+    } catch (e) {
+      return { ...bought, requires_manual: `cannot tell which position holds ${p.ticker}: ${(e as Error).message}` };
+    }
+  });
+  if (event.portfolio.cash > 0) {
+    rows.push({
+      ...row("portfolio_cash", event.portfolio.cash, "caja del portafolio"),
+      from_account_id: racionalClp,
+      to_account_id: caja,
+      ...(caja == null ? { requires_manual: "no single portafolio caja account to put the money in" } : {}),
+    });
+  }
+  return rows;
+}
+
+/** The fund rows of the batch's portfolio purchases, with the shares the documents prove or waiting for them. */
+function withPortfolioShares(rows: readonly RacionalEmailPlannedMovement[]): RacionalEmailPlannedMovement[] {
+  const purchases = [...new Set(rows.filter((r) => r.source.kind === "portfolio_buy").map((r) => r.source))];
+  return rows.map((r) => {
+    if (r.kind !== "portfolio_fund" || r.duplicate_of != null || r.requires_manual != null) return r;
+    const cash = rows.find((c) => c.kind === "portfolio_cash" && c.source === r.source && c.requires_manual == null);
+    const proof =
+      r.to_account_id == null || r.from_account_id == null || cash?.to_account_id == null
+        ? null
+        : provenPurchaseShares({
+            purchases,
+            day: r.occurred_on,
+            positionId: r.to_account_id,
+            racionalClpId: r.from_account_id,
+            cajaId: cash.to_account_id,
+            cajaRowId: cash.duplicate_of,
+          });
+    if (proof != null && "shares" in proof) return { ...r, units_delta: proof.shares, note: `${r.note}: ${proof.shares} acciones, las que vendió su liquidación` };
+    return {
+      ...r,
+      ...(proof != null ? { list_read_needed_from: proof.list_read_needed_from } : {}),
+      code: "portfolio_shares_unstated" as const,
+      requires_manual: portfolioSharesNeverProven(purchases)
+        ? "the mail states the pesos and not the shares, and with several purchases or funds no sale proves which bought how many: enter the purchase by hand"
+        : "the mail states the pesos and not the shares: it books by itself about a month after the whole portfolio is sold, or enter the purchase by hand",
+    };
+  });
+}
+
 /** The row as what the ledger holds of its money makes it: that row's duplicate, or a person's. */
 function withOnFile(row: RacionalEmailPlannedMovement, verdict: OnFileVerdict | null | undefined): RacionalEmailPlannedMovement {
   if (verdict == null) return row;
@@ -362,7 +420,7 @@ function markOnFileByAnyRoute(rows: readonly RacionalEmailPlannedMovement[]): Ra
   const isDeposit = (r: RacionalEmailPlannedMovement) => r.kind === "deposit";
   const parts = matchPartsOnFile(
     rows.map((r) =>
-      open(r) && !isDeposit(r)
+      open(r) && !isDeposit(r) && r.source.kind !== "portfolio_buy"
         ? {
             occurred_on: r.occurred_on,
             from_account_id: r.from_account_id!,
@@ -422,6 +480,7 @@ export function settleAndPlanRacionalMails(events: readonly BrokerNotification[]
 function planRacionalMails(events: readonly BrokerNotification[]): { planned: RacionalEmailPlannedMovement[]; open_deposits: DepositMailQuery[] } {
   const rows: RacionalEmailPlannedMovement[] = [];
   const candidates: LedgerCandidate[][] = [];
+  const portfolioRowsOnFile = new Set<number>();
   const sorted = [...events].sort((a, b) => a.occurred_at.localeCompare(b.occurred_at));
   for (const e of sorted) {
     if (e.kind === "deposit") {
@@ -437,12 +496,19 @@ function planRacionalMails(events: readonly BrokerNotification[]): { planned: Ra
       candidates.push(onFile);
       continue;
     }
+    if (e.kind === "portfolio_buy") {
+      for (const line of planPortfolioBuy(e, portfolioRowsOnFile)) {
+        rows.push(line);
+        candidates.push(line.duplicate_of == null ? sameDayCandidates(line) : []);
+      }
+      continue;
+    }
     let row: RacionalEmailPlannedMovement;
     if (e.kind === "wallet_funded") row = planConversion(e);
     else if (e.kind === "buy") row = planBuy(e);
     else if (e.kind === "sell") row = planSell(e);
     // A dividend mail is a nudge for the browser crawl (its subject amount is gross — see the
-    // module comment); portfolio_buy (CLP portafolio) is unmapped here.
+    // module comment).
     else continue;
     rows.push(row);
     candidates.push(sameDayCandidates(row));
@@ -454,10 +520,11 @@ function planRacionalMails(events: readonly BrokerNotification[]): { planned: Ra
       return id == null ? row : { ...row, duplicate_of: id, requires_manual: null, code: undefined };
     })
   );
+  const withShares = withPortfolioShares(settled);
   // A deposit no transfer stands for, held to the plain lines checking lists.
-  const queries = settled.map(depositQuery);
+  const queries = withShares.map(depositQuery);
   const lines = matchDepositCheckingLines(queries);
-  const planned = settled.map((row, i) => {
+  const planned = withShares.map((row, i) => {
     const verdict = lines[i];
     if (verdict == null) return row;
     if ("duplicate_of" in verdict) return { ...row, duplicate_of: verdict.duplicate_of };
@@ -494,28 +561,8 @@ export function applyRacionalEmailMovements(
     let fromAccountId = p.from_account_id;
     if (p.create_account) {
       // Re-check inside the apply: an earlier planned row in this same batch may have created it.
-      const holders = accountsWithEquityTicker(p.create_account.ticker);
-      let position: number;
-      if (holders.length === 1) {
-        position = holders[0]!;
-      } else if (holders.length === 0) {
-        const created = createPanelAccount({
-          account: {
-            account_type: "equity",
-            name: p.create_account.name,
-            bucket_slug: p.create_account.bucket_slug,
-            ticker: p.create_account.ticker,
-            exclude_from_group_totals: false,
-          },
-        });
-        position = created.account_id;
-        result.accounts_created.push({
-          ticker: p.create_account.ticker,
-          account_id: created.account_id,
-        });
-      } else {
-        throw new Error(`ticker ${p.create_account.ticker} became ambiguous during apply`);
-      }
+      const { account_id: position, created } = ensureRacionalPosition(p.create_account.ticker, p.create_account.name, p.create_account.bucket_slug);
+      if (created) result.accounts_created.push({ ticker: p.create_account.ticker, account_id: position });
       if (p.create_account.leg === "from") fromAccountId = position;
       else toAccountId = position;
     }

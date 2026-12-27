@@ -45,3 +45,9 @@ export function yahooDisplaySymbol(symbol: string): string {
   const suffix = upper.slice(dot);
   return suffix in YAHOO_EXCHANGE_SUFFIXES ? upper.slice(0, dot) : upper;
 }
+
+/** Yahoo's symbol for a Bolsa de Santiago listing printed bare: `CFIETFIPSA` → `CFIETFIPSA.SN`. */
+export function yahooSantiagoSymbol(symbol: string): string {
+  const upper = symbol.trim().toUpperCase();
+  return upper.endsWith(".SN") ? upper : `${upper}.SN`;
+}

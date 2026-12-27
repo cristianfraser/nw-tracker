@@ -10,6 +10,9 @@
  * nothing left to fix moves, with the crawl's other files, to `imported/`. Anything else stays
  * staged and is sent again next run — one read never blocks the ones after it.
  *
+ * A row whose account is not on file and could not be created is held by the server, which writes the others:
+ * the read stays staged, the step passes, and `ingest-notice:racional-held:racional` stands until it books.
+ *
  * Then the newest staged cash and shares read (`holdings-<stamp>.json`, `holdingsRead.ts`) is sent as
  * `broker.balances` and `broker.holdings` broker `racional`, after the movements so the ledger is as
  * current as the mails and the crawl make it; the server holds the cash to Racional USD and each
@@ -47,7 +50,8 @@ import {
   type StagedRacionalHoldings,
 } from "./stagedReads.js";
 import type { RacionalHoldingsRead } from "./holdingsRead.js";
-import { reportStepResult } from "../stepResult.js";
+import { heldRowsNotices } from "./heldRows.js";
+import { reportKeyedNotices, reportStepResult } from "../stepResult.js";
 import {
   archiveRacionalCatalog,
   decodeStagedRacionalCatalog,
@@ -183,6 +187,7 @@ async function sendMovementReads(reads: ReturnType<typeof listStagedRacionalRead
   let failed = 0;
   let cleanThrough: string | null = null;
   let inserted = 0;
+  const held: NonNullable<BrokerMovementsApplyDetails["held"]> = [];
   for (const read of reads) {
     const name = path.basename(read.movements_file);
     let decoded;
@@ -215,7 +220,9 @@ async function sendMovementReads(reads: ReturnType<typeof listStagedRacionalRead
     if (details.movements_blocked) console.log("  → the list was NOT imported: nothing from it is written and the cursor does not move past it");
     if (apply) inserted += details.inserted;
     if (apply) console.log(`  → ${details.inserted} inserted, ${details.duplicates} already present, ${details.breakdowns_written} dividend breakdown(s) written`);
+    for (const a of details.accounts_created ?? []) console.log(`  ${apply ? "created" : "would create"} the account «${a.name}»: the list states it and none was on file`);
     for (const p of details.problems) console.log(`  PROBLEM: ${p}`);
+    held.push(...(details.held ?? []));
     if (details.problems.length > 0) failed += 1;
     cleanThrough = details.clean_through;
 
@@ -225,9 +232,13 @@ async function sendMovementReads(reads: ReturnType<typeof listStagedRacionalRead
         console.log(`  → crawl cursor: ${decoded.first_row_key}`);
       }
     }
-    if (details.problems.length === 0) console.log(`  → archived ${archiveRacionalRead(read).length} file(s) to imported/`);
+    if (details.clean) console.log(`  → archived ${archiveRacionalRead(read).length} file(s) to imported/`);
   }
-  if (apply) reportStepResult({ inserted });
+  if (apply) {
+    reportStepResult({ inserted });
+    // Only a run that read every staged list judged them all.
+    if (failed === 0) reportKeyedNotices("racional-held", heldRowsNotices(held));
+  }
   console.log(
     `\n${apply ? "" : "Report only — nothing written. "}Notifications sent before ${cleanThrough ?? "(no clean read yet)"} are answered by a read.`
   );

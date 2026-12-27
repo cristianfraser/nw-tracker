@@ -21,6 +21,16 @@ export const goalAllocationSchema = z
 
 export type GoalAllocation = z.infer<typeof goalAllocationSchema>;
 
+/** What a managed portfolio's purchase put in each fund and left in its caja, as the notification lists it (no shares). */
+export const portfolioPurchaseSchema = z
+  .object({
+    positions: z.array(z.object({ ticker: z.string().regex(/^[A-Z][A-Z0-9.]{0,9}$/), amount: z.number().positive() }).strict()).min(1),
+    cash: z.number().nonnegative(),
+  })
+  .strict();
+
+export type PortfolioPurchase = z.infer<typeof portfolioPurchaseSchema>;
+
 /**
  * One broker notification about money that moved, as the notification states it. Each field
  * is filled only when the notification prints it; the server decides whether what is stated
@@ -114,6 +124,8 @@ export const brokerNotificationSchema = z
     goal_apv_regime: z.enum(["a", "b"]).nullable().optional(),
     /** The goal a `goal_transfer`'s pesos went to. */
     to_goal_name: z.string().min(1).max(200).nullable().optional(),
+    /** What a `portfolio_buy` bought, when the notification lists it; it adds up to `amount`. */
+    portfolio: portfolioPurchaseSchema.nullable().optional(),
   })
   .strict();
 
@@ -250,10 +262,11 @@ export type BrokerNotificationPlanRow = {
    * person says whose it is. `checking_line_ambiguous`: a deposit that checking lists, where amount and day
    * cannot say which of several lines (or of several mails) is which. `fund_name_unanswered`: a trade of a company
    * name no ticker is on file for, asked in the app. `fund_name_contradicted`: the broker prints that name beside another
-   * ticker than the one on file. The first two wait for the install
+   * ticker than the one on file. `portfolio_shares_unstated`: a managed portfolio's purchase, whose mail states a fund's
+   * pesos and not its shares, until the portfolio's liquidation proves them: it has a notice of its own. The first two wait for the install
    * ({@link BROKER_PLAN_WAITING_CODES}); the others, and a `manual` row with no code, need a person.
    */
-  code?: "position_history_missing" | "undeclared_account" | "goal_name_ambiguous" | "goal_name_unconfirmed" | "checking_line_ambiguous" | "fund_name_unanswered" | "fund_name_contradicted";
+  code?: "position_history_missing" | "undeclared_account" | "goal_name_ambiguous" | "goal_name_unconfirmed" | "checking_line_ambiguous" | "fund_name_unanswered" | "fund_name_contradicted" | "portfolio_shares_unstated";
   /** A buy or sale whose fund name no ticker is known for. `lookup_due`: the feeder looks the name up and sends again. */
   unknown_fund?: { name: string; price: number | null; lookup_due?: boolean } | null;
 };

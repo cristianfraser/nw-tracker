@@ -502,7 +502,7 @@ export async function runSourcesPoll(x: StepRunner, o: SourcesPollOptions): Prom
         await runAtom(y, A.fintualPositions, "dry");
         await runAtom(y, A.fintualEmails, "dry");
         await runAtom(y, A.racionalEmails, "dry");
-        return false;
+        return { racionalRead: false, racionalMailsWait: false, racionalListStaged: false };
       }
       await runAtom(y, A.brokerCheck, "run");
       await runAtom(y, A.fintualPositions, "apply");
@@ -511,19 +511,27 @@ export async function runSourcesPoll(x: StepRunner, o: SourcesPollOptions): Prom
       await runAtom(y, A.dj1929Waiting, "apply");
       await runAtom(y, A.fintualWallet, "apply");
       const racionalMail = await runAtom(y, A.racionalEmails, "apply");
-      return racionalMail.result.read_brokers?.includes("racional") ?? false;
-    }, false);
+      return {
+        racionalRead: racionalMail.result.read_brokers?.includes("racional") ?? false,
+        racionalMailsWait: (racionalMail.result.mails_waiting ?? 0) > 0,
+        racionalListStaged: (racionalMail.result.racional_lists_staged ?? 0) > 0,
+      };
+    }, { racionalRead: false, racionalMailsWait: false, racionalListStaged: false });
 
     // Racional, only when the broker mail asked for it.
     const racional = unit("racional", [brokerImports], async (y) => {
       if (dry) {
         await runAtom(y, A.racionalMovements, "dry");
-      } else if (o.solo === "racional" || (await brokerImports.done)) {
+      } else if (o.solo === "racional" || (await brokerImports.done).racionalRead) {
         y.note(o.solo === "racional" ? "run by hand — fetching" : "e-mail reported new Racional activity — fetching");
         await runAtom(y, A.racionalFetch, "run", ...gap);
         await runAtom(y, A.racionalMovements, "apply");
+        // A mail that waited may have what it lacked in the list just read (a portfolio's liquidation).
+        if ((await brokerImports.done).racionalMailsWait) await runAtom(y, A.racionalEmails, "apply");
       } else {
         skipAtom(y, A.racionalFetch, "run", "no e-mail said anything moved");
+        // A list with a held row books it once its account is on file: sent again without another crawl.
+        if ((await brokerImports.done).racionalListStaged) await runAtom(y, A.racionalMovements, "apply");
       }
     });
 
