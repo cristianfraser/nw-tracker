@@ -8,6 +8,7 @@ import { Pill } from "../ui/Pill";
 import { formatCurrencyFine, formatGroupedDecimal, formatPct } from "../../format";
 import { formatF22Pesos, formatTaxDocumentDollars } from "../../formatNative";
 import type { TaxReturnResponse } from "../../types";
+import { MissingDividendsSection, missingDividendFacts } from "./MissingDividends";
 import { TaxCodeList, type TaxCodeRow } from "./TaxCodeList";
 import { TaxFacts, TaxFigures, type TaxFact, type TaxFigure } from "./TaxHeader";
 import { TaxDetailList, TaxPairs, TaxSection } from "./TaxSection";
@@ -98,7 +99,7 @@ function f22Facts(t: TFunction, data: TaxReturnResponse) {
   if (data.salary.incomplete_months.length > 0) {
     facts.push({ key: "salaryIncomplete", tone: "bad", value: t("taxReturn.salaryIncomplete", { months: data.salary.incomplete_months.join(", ") }) });
   }
-  return facts;
+  return [...facts, ...missingDividendFacts(t, data.missing_dividends)];
 }
 
 /**
@@ -929,6 +930,7 @@ export function F22ReturnSections({ data, loading, controls }: { data: TaxReturn
           <PayrollWithholdingSection data={data} />
           <CryptoSection data={data} />
           <DividendsSection data={data} />
+          <MissingDividendsSection dividends={data.missing_dividends} />
           <ForeignSharesSection data={data} />
           <RentalsSection data={data} />
           <ForeignIncomeSection data={data} />

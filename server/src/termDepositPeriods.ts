@@ -12,6 +12,7 @@ import type { DateWindow } from "./dateWindow.js";
 import {
   RENEWAL_LENGTH_SLACK_DAYS,
   dayNumber,
+  statedPeriodsOf,
   termDepositPlan,
   type HandDepositRow,
   type PlannedDeposit,
@@ -31,13 +32,7 @@ export type TermDepositPeriods = { paid: PaidDepositPeriod[]; unknown: UnknownDe
 /** The periods the documents state of one booked deposit, and the stretches they do not. */
 export function statedPeriods(d: PlannedDeposit, today: string): TermDepositPeriods {
   const { closed, opened_on } = d.schedule;
-  const stated: TermDepositPeriod[] = (d.periods ?? []).map(({ start_on, end_on, principal, payout }) => ({ start_on, end_on, principal, payout }));
-  for (const r of [d.opened, d.collected]) {
-    if (!r) continue;
-    const start_on = bankDayFrom(r.start_on);
-    if (!stated.some((p) => p.start_on === start_on)) stated.push({ start_on, end_on: bankDayFrom(r.end_on), principal: r.principal, payout: r.payout });
-  }
-  stated.sort((a, b) => a.start_on.localeCompare(b.start_on));
+  const stated = statedPeriodsOf(d);
   const out: TermDepositPeriods = { paid: [], unknown: [] };
   const unknown = (reason: UnknownDepositInterest["reason"], from: string, to: string | null) => out.unknown.push({ reason, deposit_number: d.number, from, to });
   let reached = bankDayFrom(opened_on);

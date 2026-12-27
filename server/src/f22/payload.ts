@@ -8,6 +8,7 @@ import { chileWallClockNow } from "../chileDate.js";
 import { buildPayslipChecks, payrollWithholdingMonths, payrollWithholdingYear } from "../payslipChecks.js";
 import { f22Settlement } from "../f22Settlements.js";
 import { db } from "../db.js";
+import { missingDividends } from "../taxFacts/missingDividends.js";
 import { portfolioStartYmd } from "../portfolioStart.js";
 import { ART107_INR_FROM } from "./art107.js";
 import { buildF22Draft } from "./draft.js";
@@ -432,6 +433,7 @@ export function buildF22Payload(taxYear: number) {
     dividends: dividendRows,
     dividends_gross_clp: dividendRows.reduce((a, x) => a + (x.gross_clp ?? 0), 0),
     dividends_pending: dividendRows.filter((x) => x.gross_usd == null).length,
+    missing_dividends: d.residency.residentWindow == null ? [] : missingDividends(d.residency.residentWindow),
     funds_not_estimated: fundGoalsNotEstimated(d.incomeYear).map((g) => ({ account_id: g.accountId, name: g.accountName, first_day: g.firstDay })),
     bank_interest_not_estimated: bankInterestNotEstimated(d.taxYear, d.incomeYear, d.residency.residentWindow, todayYmd),
     loss_offset: {

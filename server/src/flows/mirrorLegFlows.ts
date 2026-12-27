@@ -74,14 +74,16 @@ export function mirrorLegFlowsConflict(legFlowIds: readonly number[], dbHandle: 
       return { code: "refund_marked", detail: `flow ${f} is marked as a refund of spending, not a transfer leg` };
     }
   }
+  // Also of one leg alone: a renewal's difference has no row for its other leg yet.
+  const legs = JSON.stringify(legFlowIds);
+  const elsewhere = dbHandle
+    .prepare(`SELECT flow_id FROM flow_links WHERE ${HAND_DEPOSIT_LINK_SQL} AND flow_id IN (SELECT value FROM json_each(?)) AND counterpart_flow_id NOT IN (SELECT value FROM json_each(?))`)
+    .pluck()
+    .get(legs, legs);
+  if (elsewhere != null) return { code: "linked_to_other_deposit", detail: `flow ${String(elsewhere)} is linked by hand to another deposit` };
   if (legFlowIds.length < 2) return null;
   const [a, b] = legFlowIds as [number, number];
   if (a === b) return null;
-  const elsewhere = dbHandle
-    .prepare(`SELECT flow_id FROM flow_links WHERE ${HAND_DEPOSIT_LINK_SQL} AND flow_id IN (?, ?) AND counterpart_flow_id NOT IN (?, ?)`)
-    .pluck()
-    .get(a, b, a, b);
-  if (elsewhere != null) return { code: "linked_to_other_deposit", detail: `flow ${String(elsewhere)} is linked by hand to another deposit` };
   for (const { table, value, code } of KEYED_VALUE_TABLES) {
     const clash = dbHandle
       .prepare(

@@ -8,6 +8,7 @@ import { useMarkMessageReadMutation, useMarkMessagesReadMutation, useResolveMess
 import { formatWhen } from "../../storedInstant";
 import { activityJobHref } from "../activity/activityTarget";
 import { UnverifiedStatementQuestion } from "../credit-card/UnverifiedStatement";
+import { AcknowledgedConditions } from "./AcknowledgedConditions";
 import { FundNameQuestion } from "./FundNameQuestion";
 import { MessageList } from "./MessageList";
 import { TriageBlock, TriageStatusWord } from "./TriageBlock";
@@ -20,6 +21,7 @@ import styles from "./AttentionPanel.module.css";
  * one-shot finding can be marked read on its own. «Mark all read» shows
  * while the server says anything listed is unread; the open conditions stay. A message a listed job
  * caused opens that job in the page's drawer. With nothing listed it says all is clear.
+ * What was closed by hand and is still true is listed below, apart.
  */
 export function AttentionPanel({
   attention,
@@ -110,6 +112,7 @@ export function AttentionPanel({
       {markRead.error ? <p className="error">{markRead.error.message}</p> : null}
       {markOneRead.error ? <p className="error">{markOneRead.error.message}</p> : null}
       {resolve.error ? <p className="error">{resolve.error.message}</p> : null}
+      <AcknowledgedConditions conditions={attention?.acknowledged ?? []} />
     </>
   );
 }

@@ -56,6 +56,7 @@ const ROW_ID_REFERENCES: Record<string, string> = {
   unemployment_fund_provisional_fees: "a commission row booked from the stated balance, until the cartola states it (structured state of that row, migration 469)",
   unemployment_fund_statement_movements: "a row written from the fund's mailed statements, derived again on every send (structured state of that row, migration 502)",
   term_deposit_movements: "the rows a term deposit's receipts and certificates derive (structured state of those rows, migration 472)",
+  term_deposit_differences: "the row a renewal's difference was taken off, which an undo gives it back to (structured state of the transfer, migration 588)",
   santander_synthetic_cc_payment_transfers: "the transfer a payment receipt wrote",
   transfer_notice_movements: "the movement a transfer mail wrote",
   pension_manager_transfer_matches: "the two sides of a pension transfer the matcher made, to judge it again (structured state of that row, migration 550)",

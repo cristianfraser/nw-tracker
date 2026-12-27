@@ -501,8 +501,13 @@ paths:
 
 - **`broker.dividend_statement`: Fintual's «Acciones» documents** (`brokerDividendStatementApply.ts`) add the gross and
   the withholding to dividends already in the ledger, and never create a movement. With no Fintual dollar wallet account
-  it is a 422 (`undeclared_account`) and stays staged: the mail import creates the wallet. A printed dividend with no ledger
-  row, or several, is a conflict. An unknown line in a parsed section throws.
+  a recent dividend is a 422 (`undeclared_account`) and stays staged: the mail import creates the wallet. A ledger row that
+  disagrees with a printed dividend, several that match, or the same net booked under another account (a ticker spelled
+  otherwise) is a conflict at any age. **No ledger row at all** is a conflict only while the dividend
+  is recent (`LATE_DOCUMENT_RECENT_DAYS`); older, it is a history gap: nothing is booked, the step passes, and the broker's
+  one notice (`ingest-notice:broker-dividend-gap:<broker>`) lists it until a run finds its row, and the tax pages name it
+  (`broker_dividend_gaps`), also once the notice is closed by hand. A document with a gap is never recorded as done, or
+  the late mail would not be seen. An unknown line in a parsed section throws.
 - **`broker.dj1929_file`: a broker's own DJ 1929 file** (`brokerDj1929FileApply.ts`), stored and compared with the app's
   (tax.md «The DJ 1929»).
   - **It writes no issuer address, interest payer or movement**: those facts are the owner's. A missing one is offered
@@ -596,6 +601,17 @@ paths:
     judged again after the deposit's documents and after every statement. **Only the deposit's number pairs them**, never
     pesos and day: the same desk charges money orders. Read the account's rows through `depositMovements`, since a
     transfer is dated on the paying side's day.
+  - **A renewal has rows of its own only where the documents state both its sides**: one period's end and the next one's
+    start. The opening mail alone states the first end, which is no proof of a renewal: until a document splits them, the
+    interest of several months is one row.
+  - **A renewal with money added or taken out has one bank line, of the difference**, which names either deposit
+    (`termDepositDifferences.ts`). The row it came off keeps its id and the rest. The pair is made only when payout, opening and line add up exactly;
+    a line that does not is offered in the mirrors panel. With no line the rows stand as stated and are listed
+    (`open_differences`); a certificate that brings one is a conflict only while the cartola may still arrive. Never throw
+    on it in the settle or the plan: a line that goes later would break every poll and the tax page.
+  - **A charge that names a deposit on file is no other account's money**, even one that is only a difference still waiting:
+    neither a broker's mail nor the expenses' matcher may take it by its pesos. Only a person's link does: the line is then
+    that deposit's, and no evidence of the term deposit's.
   - Rows the account already had win: a deposit from their days is reported as covered, never booked beside them.
   - The first run reads five years of mail, because a deposit open today may be old. Do not shorten it to the usual weeks.
 - **`term_deposit.certificate`: the bank's yearly certificate** (DJ 1890), the second source of the same deposits, by their

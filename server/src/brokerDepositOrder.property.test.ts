@@ -49,13 +49,15 @@ type Line = { what: "line"; day: number; double: boolean; named: boolean; credit
 type Announcement = { what: "announcement"; day: number; double: boolean };
 /** A retiro paid from one of the goals, and a bank credit (`Line` with `credit`). */
 type Retiro = { what: "retiro"; goal: 0 | 1; day: number; double: boolean };
-/** The month's cartola: every line of the example at once, listed one by one before it or not. */
-type Cartola = { what: "cartola" };
+/** The month's cartola: every line of the example at once, listed one by one before it or not. `lines`: these, which nothing else lists. */
+type Cartola = { what: "cartola"; lines?: readonly Line[] };
 /** The bank's mails of two of the lines' transfers: one names the broker, the other somebody else. */
 type Notices = { what: "notices"; broker_day: number; other_day: number };
 /** The bank's mail of the term deposit that a line printed as one opened. */
 type TermDeposit = { what: "term_deposit"; day: number };
-type Doc = Announcement | Deposit | Retiro | Line | Cartola | Notices | TermDeposit;
+/** One of the two receipts of a term deposit renewed with `AMOUNT` added or taken out: the line of it is the `term_deposit` one. */
+type Renewal = { what: "renewal"; receipt: "ended" | "began"; money: "added" | "taken out"; day: number };
+type Doc = Announcement | Deposit | Retiro | Line | Cartola | Notices | TermDeposit | Renewal;
 
 const ymd = (day: number) => `2097-03-${String(10 + day).padStart(2, "0")}`;
 const pesos = (d: { double: boolean }) => (d.double ? 2 : 1) * AMOUNT;
@@ -121,6 +123,22 @@ function sendTermDeposit(d: TermDeposit): void {
   applyTermDepositReceipt(payload, "<vitest-order-term-deposit@test>", NOW.slice(0, 10));
 }
 
+const [ENDED_NUMBER, REACHED] = ["099900000002", 5_003_000];
+function sendRenewal(d: Renewal): void {
+  const principal = REACHED + (d.money === "added" ? AMOUNT : -AMOUNT);
+  const payload =
+    d.receipt === "ended"
+      ? { deposit_number: ENDED_NUMBER, principal: REACHED - 3_000, payout: REACHED, start_on: "2097-02-08", end_on: ymd(d.day), renewable: false }
+      : { deposit_number: TERM_DEPOSIT_NUMBER, principal, payout: principal + 4_000, start_on: ymd(d.day), end_on: "2097-04-15", renewable: true };
+  applyTermDepositReceipt({ bank: "santander", event: "opened", currency: "clp", ...payload }, `<vitest-order-renewal-${d.receipt}@test>`, NOW.slice(0, 10));
+}
+
+/** The links between two movements of the month, and the transfers that are a renewal's difference with the pesos left on their row. */
+const joined = () => ({
+  links: db.prepare(`SELECT l.link_source, a.amount_minor AS a, b.amount_minor AS b FROM flow_links l JOIN movements a ON a.flow_id = l.flow_id JOIN movements b ON b.flow_id = l.counterpart_flow_id WHERE a.occurred_on LIKE '2097-03-%' ORDER BY 1, 2, 3`).all(),
+  differences: db.prepare(`SELECT t.amount_minor AS pesos, r.amount_minor AS rest FROM term_deposit_differences d JOIN movements t ON t.id = d.transfer_movement_id JOIN movements r ON r.id = d.row_movement_id WHERE t.occurred_on LIKE '2097-03-%'`).all(),
+});
+
 /** Every movement of the month on checking and on the broker's accounts, without its id. */
 const ledger = () =>
   db
@@ -172,7 +190,8 @@ function after(docs: readonly { doc: Doc; n: number }[], then?: (poll: () => voi
       else if (doc.what === "line") lines.push(doc);
       else if (doc.what === "notices") sendNotices(doc);
       else if (doc.what === "term_deposit") sendTermDeposit(doc);
-      else sendCartola(docs.flatMap(({ doc: d }) => (d.what === "line" && !d.other ? [d] : [])));
+      else if (doc.what === "renewal") sendRenewal(doc);
+      else sendCartola(doc.lines ?? docs.flatMap(({ doc: d }) => (d.what === "line" && !d.other ? [d] : [])));
       poll();
     };
     for (const { doc, n } of docs) arrives(doc, n);
@@ -181,9 +200,16 @@ function after(docs: readonly { doc: Doc; n: number }[], then?: (poll: () => voi
       then(poll, arrives);
       poll();
     }
-    const left = { ledger: ledger(), waiting: waiting() };
+    // The links only where a document names the deposit: the desk's charge of a deposit nothing on file names is still
+    // linked by the expenses, or not, by which came first.
+    const renewed = docs.some(({ doc }) => doc.what === "renewal");
+    // The expenses are read once more: the last settle may have joined what they had linked by its pesos.
+    if (renewed) syncExpenseLinksNow();
+    const state = () => ({ ledger: ledger(), waiting: waiting(), ...(renewed ? { joined: joined() } : {}) });
+    const left = state();
     poll();
-    expect({ ledger: ledger(), waiting: waiting() }, "a poll with nothing new").toEqual(left);
+    if (renewed) syncExpenseLinksNow();
+    expect(state(), "a poll with nothing new").toEqual(left);
     return left;
   });
 }
@@ -327,6 +353,44 @@ describe("deposits to a broker and the bank's lines", () => {
     const beside = expectOneLedger([retiro, payout, { what: "line", day: 1, double: false, named: false, credit: true }]);
     // The retiro written from its mail, then the one with its credit: the payout is a row of its own in both.
     for (const left of [alone, beside]) expect([arrivals(left), plain(left)]).toEqual([1, 1]);
+  });
+
+  describe.each([
+    ["added", { what: "deposit", shape: "goal", day: 1, double: false }],
+    ["taken out", { what: "retiro", goal: 0, day: 1, double: false }],
+  ] as const)("the line of what a renewal %s, beside a broker's money of the same pesos and day", (money, broker) => {
+    const credit = money === "taken out";
+    const line: Line = { what: "line", day: 1, double: false, named: false, credit };
+    const difference: Line = { ...line, prints: "term_deposit" };
+    const [ended, began] = (["ended", "began"] as const).map((receipt): Doc => ({ what: "renewal", receipt, money, day: 1 })) as [Doc, Doc];
+    const rest = credit ? -(REACHED - AMOUNT) : REACHED;
+    type Row = { alone: number | null; f: number | null; t: number | null; pesos: number; };
+    const onChecking = (left: { ledger: unknown[] }) => (left.ledger as Row[]).filter((m) => [m.alone, m.f, m.t].includes(checkingAccountId()));
+
+    it("is the term deposit's in every order, and the broker's finds none", { timeout: 240_000 }, () => {
+      // With a cartola on file first, a retiro none of its credits is, is never written.
+      const left = expectOneLedger([broker, { what: "cartola", lines: [difference] }, ended, began], (order) => !credit || order.indexOf(0) < order.indexOf(1));
+      expect(left.joined).toEqual({ links: [], differences: [{ pesos: AMOUNT, rest }] });
+      // A retiro is written from its mail alone; a deposit waits on its goal.
+      expect(onChecking(left)).toHaveLength(credit ? 2 : 1);
+      expect(left.waiting).not.toContainEqual(expect.objectContaining({ family: "deposit-line-tie:" }));
+    });
+
+    it("leaves the broker's own line to it in every order", { timeout: 240_000 }, () => {
+      const left = expectOneLedger([broker, { what: "cartola", lines: [difference, line] }, ended, began]);
+      // Listed one by one first, and settled by the cartola at the end.
+      expect(expectOneLedger([broker, difference, line, ended, began, { what: "cartola" }], (order) => order[5] === 5)).toEqual(left);
+      expect(left.joined).toEqual({ links: [], differences: [{ pesos: AMOUNT, rest }] });
+      expect(onChecking(left).filter((m) => m.alone != null)).toEqual([]);
+      expect(onChecking(left)).toHaveLength(2);
+      expect(left.waiting).not.toContainEqual(expect.objectContaining({ family: "deposit-line-tie:" }));
+    });
+
+    it("is no broker's while nothing says what the renewal was", { timeout: 240_000 }, () => {
+      const left = expectOneLedger([broker, difference, began]);
+      expect(left.joined).toEqual({ links: [], differences: [] });
+      expect(onChecking(left).filter((m) => m.alone != null)).toHaveLength(1);
+    });
   });
 
   it("a tie of old history raises nothing, and one raised in time stays until it is settled", () => {

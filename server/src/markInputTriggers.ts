@@ -440,7 +440,9 @@ export const UNLOGGED_TABLES: readonly string[] = [
   "bank_row_counterparts", "broker_bank_identities", "unemployment_fund_bank_identities",
   // A person's acceptance of an unverified card statement: read by the import's report and by payloads built on each request.
   "cc_statement_acceptances",
-  "app_messages", "bank_account_balance_checks", "bank_difference_notices", "bank_listing_reads", "card_payment_receipt_claims", "source_switches", "rate_row_sources", "broker_list_compares", "broker_mail_unclassified", "condition_answers", "condition_findings", "condition_fix_facts", "condition_fix_movements", "condition_fix_reviews", "condition_triage_attempts", "triage_fix_patterns", "bank_account_balance_snapshots", "broker_balance_reads", "broker_catalog_assets", "broker_holding_reads", "issuer_situs_overrides", "sec_issuers", "sec_tickers",
+  // Old dividends the ledger lacks: named by the tax pages, built on each request.
+  "broker_dividend_gaps",
+  "app_messages", "condition_facts", "bank_account_balance_checks", "bank_difference_notices", "bank_listing_reads", "card_payment_receipt_claims", "source_switches", "rate_row_sources", "broker_list_compares", "broker_mail_unclassified", "condition_answers", "condition_findings", "condition_fix_facts", "condition_fix_movements", "condition_fix_reviews", "condition_triage_attempts", "triage_fix_patterns", "bank_account_balance_snapshots", "broker_balance_reads", "broker_catalog_assets", "broker_holding_reads", "issuer_situs_overrides", "sec_issuers", "sec_tickers",
   "cc_bank_cupo_captures", "cc_bank_cupo_checks", "cc_statement_verifications", "merchant_receipt_coverage", "cc_bank_cupo_snapshots", "app_notifications", "display_settings", "flow_contribuciones_marks", "fintual_goal_reads", "fintual_goal_sightings", "fx_daily_yahoo_rejected", "identity_check_streaks", "ingest_documents", "ingest_runs",
   "dashboard_clocks", "jobs", "late_document_notifications", "reminders", "store_receipt_backlog_findings", "runtime_error_signatures", "mortgage_lender_balance_reads", "pension_fund_unit_official", "latest_movement_order_snapshot_rows", "latest_movement_order_snapshots", "live_market_quotes", "mark_input_changes", "market_symbol_fetch_errors", "scheduled_job_last_runs",
   "schema_migrations", "sqlite_sequence", "sync_log_entries", "sync_source_failure_streaks", "track17_printed_carriers", "unemployment_fund_verdicts", "usage_endpoint_hourly", "usage_page_views",
@@ -472,7 +474,7 @@ export const WRITE_LOGGED_TABLES: readonly string[] = [
   "pension_account_reads", "pension_contribution_periods", "pension_open_transfers", "pension_opening_movements",
   "portfolio_group_items", "portfolio_groups", "recurring_payment_patterns", "recurring_payments",
   "santander_synthetic_cc_payment_transfers", "sii_f22_filed", "sii_informed_dj",
-  "term_deposit_certificates", "term_deposit_movements", "term_deposit_periods", "term_deposit_receipts", "transfer_counterparty_accounts", "transfer_notice_movements", "uf_daily", "unemployment_fund_provisional_fees", "unemployment_fund_reads",
+  "term_deposit_certificates", "term_deposit_differences", "term_deposit_movements", "term_deposit_periods", "term_deposit_receipts", "transfer_counterparty_accounts", "transfer_notice_movements", "uf_daily", "unemployment_fund_provisional_fees", "unemployment_fund_reads",
   "utility_bills", "utility_service_accounts", "utm_daily", "valuations", "vendor_catalog",
   "watchlist_composite_holdings", "watchlist_composite_meta", "watchlist_composite_position_holdings",
   "watchlist_composite_positions", "account_roles", "owner_identity", "outside_parties", "flows",

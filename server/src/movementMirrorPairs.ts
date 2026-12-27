@@ -22,6 +22,7 @@
  * (`ownTraspasoEvidence.ts`): a traspaso it prints on both sides is a pair whatever else has its amount
  * nearby; two rows it does not print as one are never "high". A line that names someone else
  * (`mirrorCounterparts.ts`) is no pair of the account it does not name, unless a person linked the two.
+ * A line of fewer pesos than a term deposit's row may be what its renewal added or took out ({@link differencePairs}).
  * Which candidates convert by themselves, `automaticMirrorSettle.ts` says.
  *
  * Scope (2026-07, user-decided; any currency since 2026-11-12): plain pairs in one currency, corriente↔vista pairs, and fund↔checking
@@ -62,7 +63,7 @@ import { handReturnLinks } from "./handReturnLinks.js";
 import { HOME_CURRENCY } from "./displayUnits.js";
 import { HOUSING_SAVINGS_KIND } from "./monthPrecisionAccountKinds.js";
 import { CLASSIFIED_AS_INCOME_SQL } from "./outsideDeposits.js";
-import { termDepositFitReader, type TermDepositFitReader } from "./termDepositLines.js";
+import { termDepositFitReader, type LegTransfer, type TermDepositFit, type TermDepositFitReader } from "./termDepositLines.js";
 import { unemploymentFundBankRowIds } from "./unemploymentFundBankRows.js";
 
 export type MirrorLegDto = {
@@ -124,6 +125,11 @@ export type MirrorPairCandidate = {
   in_alternatives: MirrorPairAlternative[];
   confidence: "high" | "ambiguous";
   /**
+   * The whole row the deposit's leg is a part of, when the line is only what a term deposit's renewal added or took out
+   * (`termDepositDifferences.ts`): the leg states the line's pesos, and the rest stays in the account.
+   */
+  renewed_amount: number | null;
+  /**
    * Set when the legs' flows cannot become one transfer's (`mirrorLegFlowsConflict`): the panel
    * shows the pair apart and the conversion refuses it until the user removes one of the two.
    */
@@ -163,7 +169,7 @@ export type EligibleLegRow = {
   /** What the row states it is, on an account whose peso rows state it ({@link accountStatesLegKinds}). */
   stated_kind?: "deposit" | "withdrawal" | null;
   /** The automatic transfer this leg already is, when a settle judges it again: the row itself is gone. */
-  transfer?: { movement_id: number; printed: string | null; document_no: string | null };
+  transfer?: LegTransfer;
 };
 
 /** Buda wallet and coin rows (`buda_wallet_movement_kinds`, `crypto_movement_kinds`), never a transfer leg. */
@@ -451,7 +457,7 @@ export type PairingContext = {
   /** What the legs' bank lines and mails say of each other. */
   counterparts: () => CounterpartReader;
   /** How the deposit account's rows and the checking lines among the legs fit (`termDepositLines.ts`). */
-  termDeposits: () => TermDepositFitReader;
+  termDeposits: () => TermDepositFitReader<EligibleLegRow>;
 };
 
 export function loadPairingContext(): PairingContext {
@@ -478,7 +484,7 @@ export function loadPairingContext(): PairingContext {
   const handLinked = new Set(handLinksOfDebits().map((l) => l.debit_movement_id));
   const free = outs.filter((o) => !spent.has(o.id) && !handLinked.has(o.id));
   let counterparts: CounterpartReader | null = null;
-  let termDeposits: TermDepositFitReader | null = null;
+  let termDeposits: TermDepositFitReader<EligibleLegRow> | null = null;
   return {
     outs: free,
     handLinkedOuts: outs.filter((o) => !spent.has(o.id) && handLinked.has(o.id)),
@@ -572,6 +578,24 @@ export function closeness(out: { occurred_on: string }, inn: { occurred_on: stri
   return monthPrecision && monthKey(out.occurred_on) !== monthKey(inn.occurred_on) ? gap + OUTSIDE_STAMPED_MONTH : gap;
 }
 
+/**
+ * The lines that may be what a term deposit's renewal added or took out, each with the row that holds its pesos. A row
+ * a line of its own whole pesos fits is no such row: the money moved whole.
+ */
+export function differencePairs(ctx: PairingContext, whole: ReadonlySet<EligibleLegRow>): { out: EligibleLegRow; in: EligibleLegRow; fit: TermDepositFit; other: EligibleLegRow | null }[] {
+  const isDeposit = (l: EligibleLegRow) => ctx.kindSlugFor(l.account_id) === TERM_DEPOSIT_KIND;
+  const pairs = (outs: EligibleLegRow[], ins: EligibleLegRow[]) =>
+    outs.flatMap((out) =>
+      ins.flatMap((inn) => {
+        if (out.currency !== inn.currency || [out, inn].some((l) => whole.has(l)) || ctx.rejected.has(`${out.id}|${inn.id}`)) return [];
+        const found = ctx.termDeposits().difference(out, inn);
+        return found == null || (found.other != null && whole.has(found.other)) ? [] : [{ out, in: inn, ...found }];
+      })
+    );
+  const onChecking = (l: EligibleLegRow) => ctx.checkingIds.has(l.account_id);
+  return [...pairs(ctx.outs.filter(onChecking), ctx.ins.filter(isDeposit)), ...pairs(ctx.outs.filter(isDeposit), ctx.ins.filter(onChecking))];
+}
+
 /** Window flags of a pair: the cartola re-import window, and whether it crosses a month. */
 function pairFlags(out: EligibleLegRow, inn: EligibleLegRow): { withinWindow: boolean; monthStraddle: boolean } {
   return {
@@ -597,8 +621,8 @@ function alternative(
 }
 
 /** Why two legs cannot be converted as they stand (`mirrorLegFlowsConflict`), else null. */
-function pairBlockedReason(outId: number, inId: number): MirrorPairBlockedReason | null {
-  return mirrorLegFlowsConflict([movementFlowId(outId), movementFlowId(inId)])?.code ?? null;
+function pairBlockedReason(...ids: number[]): MirrorPairBlockedReason | null {
+  return mirrorLegFlowsConflict(ids.map((id) => movementFlowId(id)))?.code ?? null;
 }
 
 /**
@@ -611,22 +635,31 @@ function pairBlockedReason(outId: number, inId: number): MirrorPairBlockedReason
 export function listMirrorPairCandidates(): MirrorPairCandidate[] {
   const ctx = loadPairingContext();
 
-  type RawPair = { out: EligibleLegRow; in: EligibleLegRow; gap: number; monthPrecision: boolean };
+  /** `renewedRow`: the leg whose row holds the line's pesos and others, of a renewal's difference. */
+  type RawPair = { out: EligibleLegRow; in: EligibleLegRow; gap: number; monthPrecision: boolean; renewedRow?: "out" | "in" };
   const pairs: RawPair[] = [];
+  const add = (p: RawPair) => {
+    pairs.push(p);
+    insByOut.set(p.out.id, [...(insByOut.get(p.out.id) ?? []), p.in]);
+    outsByIn.set(p.in.id, [...(outsByIn.get(p.in.id) ?? []), p.out]);
+  };
   const insByOut = new Map<number, EligibleLegRow[]>();
   const outsByIn = new Map<number, EligibleLegRow[]>();
   for (const out of ctx.outs) {
     for (const inn of ctx.ins) {
       const w = pairingWindow(ctx, out, inn);
-      if (!w) continue;
-      pairs.push({ out, in: inn, gap: w.gap, monthPrecision: w.monthPrecision });
-      insByOut.set(out.id, [...(insByOut.get(out.id) ?? []), inn]);
-      outsByIn.set(inn.id, [...(outsByIn.get(inn.id) ?? []), out]);
+      if (w) add({ out, in: inn, gap: w.gap, monthPrecision: w.monthPrecision });
     }
+  }
+  const provenWhole = new Set(pairs.filter((p) => ctx.termDeposits().fit(p.out, p.in) === "proven").flatMap((p) => [p.out, p.in]));
+  for (const d of differencePairs(ctx, provenWhole)) {
+    const renewedRow = ctx.checkingIds.has(d.out.account_id) ? "in" : "out";
+    add({ out: d.out, in: d.in, gap: Math.abs(daysBetweenIso(d.out.occurred_on, d.in.occurred_on)), monthPrecision: false, renewedRow });
   }
 
   pairs.sort(
     (a, b) =>
+      Number(a.renewedRow != null) - Number(b.renewedRow != null) ||
       closeness(a.out, a.in, a.monthPrecision) - closeness(b.out, b.in, b.monthPrecision) ||
       Math.abs(b.out.amount) - Math.abs(a.out.amount) ||
       a.out.id - b.out.id ||
@@ -676,6 +709,7 @@ export function listMirrorPairCandidates(): MirrorPairCandidate[] {
       linked_by_hand: byHand,
       own_traspaso: false,
       bank_prints_apart: false,
+      renewed_amount: null,
       blocked_reason: pairBlockedReason(lp.out.id, lp.in.id),
       hand_linked_deposits: [],
     });
@@ -708,11 +742,16 @@ export function listMirrorPairCandidates(): MirrorPairCandidate[] {
       outAlternatives.length === 0 &&
       !printsApart &&
       !flags.monthStraddle &&
+      p.renewedRow == null &&
       (p.monthPrecision || flags.withinWindow);
+    const line = p.renewedRow === "in" ? p.out : p.in;
+    const renewed = p.renewedRow == null ? null : p[p.renewedRow];
+    /** Of a renewal's difference, the row's leg is only the line's pesos. */
+    const legDto = (l: EligibleLegRow) => toLegDto(l === renewed ? { ...l, amount: -line.amount } : l, ctx.kindSlugFor(l.account_id));
 
     result.push({
-      out: toLegDto(p.out, ctx.kindSlugFor(p.out.account_id)),
-      in: toLegDto(p.in, ctx.kindSlugFor(p.in.account_id)),
+      out: legDto(p.out),
+      in: legDto(p.in),
       gap_days: p.gap,
       within_business_day_window: flags.withinWindow,
       month_precision: p.monthPrecision,
@@ -726,18 +765,23 @@ export function listMirrorPairCandidates(): MirrorPairCandidate[] {
       linked_by_hand: false,
       own_traspaso: ownTraspaso,
       bank_prints_apart: printsApart,
-      blocked_reason: pairBlockedReason(p.out.id, p.in.id),
+      renewed_amount: renewed == null ? null : Math.abs(renewed.amount),
+      blocked_reason: renewed == null ? pairBlockedReason(p.out.id, p.in.id) : pairBlockedReason(line.id),
       hand_linked_deposits: [],
     });
   }
   return [...result, ...pairsOfHandLinkedDebits(ctx, usedOut, usedIn)];
 }
 
-/** The inflows left with no pair that a debit linked by hand to another deposit fits: which of the two it paid is a person's to say. */
+/**
+ * The inflows left with no pair that a debit linked by hand to another deposit fits, whole or as what a renewal added:
+ * which of the two it paid is a person's to say.
+ */
 function pairsOfHandLinkedDebits(ctx: PairingContext, usedOut: ReadonlySet<number>, usedIn: ReadonlySet<number>): MirrorPairCandidate[] {
   const depositsOf = new Map<number, number[]>();
   for (const l of handDepositLinks()) depositsOf.set(l.debit_movement_id, [...(depositsOf.get(l.debit_movement_id) ?? []), l.deposit_movement_id]);
   const taken = new Set(usedIn);
+  const paired = new Set([...ctx.outs.filter((o) => usedOut.has(o.id)), ...ctx.ins.filter((i) => usedIn.has(i.id))]);
   return ctx.handLinkedOuts.flatMap((out): MirrorPairCandidate[] => {
     const deposits = depositsOf.get(out.id);
     if (deposits == null || usedOut.has(out.id)) return [];
@@ -748,17 +792,18 @@ function pairsOfHandLinkedDebits(ctx: PairingContext, usedOut: ReadonlySet<numbe
         return w == null ? [] : [{ i, w, days: closeness(out, i, w.monthPrecision) }];
       })
       .sort((a, b) => a.days - b.days || a.i.id - b.i.id);
-    if (nearest == null) return [];
-    const { i: inn, w } = nearest;
+    const added = nearest != null ? [] : differencePairs({ ...ctx, outs: [out] }, paired).filter((d) => d.out === out && !taken.has(d.in.id));
+    const inn = nearest?.i ?? (added.length === 1 ? added[0]!.in : null);
+    if (inn == null) return [];
     taken.add(inn.id);
     const flags = pairFlags(out, inn);
     return [
       {
         out: toLegDto(out, ctx.kindSlugFor(out.account_id)),
-        in: toLegDto(inn, ctx.kindSlugFor(inn.account_id)),
-        gap_days: w.gap,
+        in: toLegDto({ ...inn, amount: -out.amount }, ctx.kindSlugFor(inn.account_id)),
+        gap_days: Math.abs(daysBetweenIso(out.occurred_on, inn.occurred_on)),
         within_business_day_window: flags.withinWindow,
-        month_precision: w.monthPrecision,
+        month_precision: nearest?.w.monthPrecision ?? false,
         month_straddle: flags.monthStraddle,
         out_candidate_count: 1,
         in_candidate_count: 1,
@@ -769,7 +814,8 @@ function pairsOfHandLinkedDebits(ctx: PairingContext, usedOut: ReadonlySet<numbe
         linked_by_hand: false,
         own_traspaso: false,
         bank_prints_apart: false,
-        blocked_reason: pairBlockedReason(out.id, inn.id),
+        renewed_amount: nearest != null ? null : inn.amount,
+        blocked_reason: pairBlockedReason(...(nearest != null ? [out.id, inn.id] : [out.id])),
         hand_linked_deposits: deposits.map((id) => singleLegDto(id, ctx.kindSlugFor)),
       },
     ];

@@ -137,6 +137,9 @@ export function appliedNotices(year: number, a: TermDepositCertificateApplied): 
     (d) =>
       `deposit ${d.deposit_number}: its periods from ${d.from} to ${d.to} were added, ${d.paid_on ? `paid by the checking debit of ${d.paid_on}` : "with no checking debit on file (opening balance)"}`
   );
+  for (const d of a.open_differences) {
+    notices.push(`deposit ${d.deposit_number}: renewed on ${d.on} for ${d.principal}, not for the ${d.payout} it had reached, and no checking line of the difference is on file: booked as stated`);
+  }
   if (a.interest_check?.status === "differs") notices.push(`${year}: the bank interest does not agree — ${a.interest_check.differences.join("; ")}`);
   const missing = a.interest_check ? a.interest_check.informants - a.interest_check.payers : 0;
   if (missing > 0) notices.push(`${year}: the SII counts ${missing} more informant(s) of bank interest than the app has`);

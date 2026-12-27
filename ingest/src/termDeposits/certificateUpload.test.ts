@@ -63,6 +63,7 @@ describe("a deposit certificate uploaded in the app", () => {
     details: {
       rows_changed: 4,
       added_before: [],
+      open_differences: [{ deposit_number: "099900000008", on: "2024-04-08", payout: 1_003_000, principal: 1_203_000 }],
       only_in_receipts: ["099900000009"],
       interest_check: null,
     },
@@ -86,7 +87,7 @@ describe("a deposit certificate uploaded in the app", () => {
       year: 2023,
       periods: 2,
       rows_changed: 4,
-      notices: ["the certificate of 2023 does not list deposit(s) 099900000009, which the bank's mails say ended that year"],
+      notices: ["deposit 099900000008: renewed on 2024-04-08 for 1203000, not for the 1003000 it had reached, and no checking line of the difference is on file: booked as stated", "the certificate of 2023 does not list deposit(s) 099900000009, which the bank's mails say ended that year"],
     });
     expect(send).toHaveBeenCalledWith(
       expect.objectContaining({ kind: "term_deposit.certificate" }),

@@ -51,4 +51,9 @@ export type TermDepositSettlement = {
    * `paid_on`: the checking debit that paid the first one, or null when none is on file.
    */
   added_before: { deposit_number: string; from: string; to: string; paid_on: string | null }[];
+  /**
+   * Renewals stated for other pesos (`principal`) than the deposit had reached (`payout`), with no checking line of the
+   * difference on file: booked as stated, and both rows wait for the line.
+   */
+  open_differences: { deposit_number: string; on: string; payout: number; principal: number }[];
 };

@@ -33,14 +33,14 @@ describe("reportStepResult", () => {
     dirs.push(dir);
     const env = { [STEP_RESULT_ENV]: path.join(dir, "1.json") };
     reportKeyedNotices("santander-card-listing", [{ subject: "1234-clp", text: "short" }, { subject: "1234-clp", text: "short again" }], env);
-    reportKeyedNotices("santander-card-listing", [{ subject: "1234-clp", text: "short" }, { subject: "5678-usd", text: "short too" }], env);
+    reportKeyedNotices("santander-card-listing", [{ subject: "1234-clp", text: "short" }, { subject: "5678-usd", text: "short too", facts: ["a", "b"] }], env);
     reportKeyedNotices("santander-checking-usd", [], env);
     expect(readStepResult(env[STEP_RESULT_ENV]!)).toEqual({
       keyed_notices: {
         families: ["santander-card-listing", "santander-checking-usd"],
         notices: [
           { key: "ingest-notice:santander-card-listing:1234-clp", text: "short" },
-          { key: "ingest-notice:santander-card-listing:5678-usd", text: "short too" },
+          { key: "ingest-notice:santander-card-listing:5678-usd", text: "short too", facts: ["a", "b"] },
         ],
       },
     });

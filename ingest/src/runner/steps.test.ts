@@ -68,11 +68,11 @@ describe("runStepRecord", () => {
 describe("what a step says on its way to the server", () => {
   it("holds no address with the person's data, in any of its texts", () => {
     const text = "Timeout at https://bank.example.test/v2/11111111-1/files?rut=11111111-1#t";
-    const said = { problems: [text], notices: [text], keyed_notices: { families: ["lider-card-listing" as const], notices: [{ key: "k", text }] } };
+    const said = { problems: [text], notices: [text], keyed_notices: { families: ["lider-card-listing" as const], notices: [{ key: "k", text, facts: [text] }] } };
     const failed = runStepRecord("fetch", false, 1, said);
     const passed = runStepRecord("fetch", true, 1, { ...said, nothing_to_do: text });
     const redacted = "Timeout at https://bank.example.test/v2/«id»/files";
-    expect(failed).toMatchObject({ problems: [redacted], notices: [redacted], keyed_notices: { notices: [{ key: "k", text: redacted }] } });
+    expect(failed).toMatchObject({ problems: [redacted], notices: [redacted], keyed_notices: { notices: [{ key: "k", text: redacted, facts: [redacted] }] } });
     expect(passed).toMatchObject({ nothing: redacted, notices: [redacted] });
   });
 });
@@ -220,10 +220,11 @@ describe("a step's count", () => {
 
 describe("a step's keyed notices", () => {
   it("rides on the report as judged, passed or failed, and is left out when the step judged none", () => {
-    const keyed = { families: ["racional-detail" as const], notices: [{ key: "ingest-notice:racional-detail:racional", text: "x".repeat(1200) }] };
+    const keyed = { families: ["racional-detail" as const], notices: [{ key: "ingest-notice:racional-detail:racional", text: "x".repeat(1200), facts: ["a", "b"] }] };
     const record = runStepRecord("Racional crawl", true, 1, { keyed_notices: keyed });
     expect(ingestRunStepSchema.safeParse(record).success).toBe(true);
     expect(record.keyed_notices?.notices[0]?.text).toHaveLength(1000);
+    expect(record.keyed_notices?.notices[0]?.facts).toEqual(["a", "b"]);
     expect(record).not.toHaveProperty("notices");
     expect(runStepRecord("Racional crawl", false, 1, { keyed_notices: { families: ["racional-detail"], notices: [] } }).keyed_notices).toEqual({ families: ["racional-detail"], notices: [] });
     expect(runStepRecord("Racional crawl", true, 1, {})).not.toHaveProperty("keyed_notices");
