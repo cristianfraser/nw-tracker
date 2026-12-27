@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { settleAutomaticMirrorPairs } from "./automaticMirrorSettle.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { db } from "./db.js";
 import { syncExpenseLinksNow } from "./expenseAssignmentWrites.js";
@@ -7,6 +8,7 @@ import { claimDebit } from "./flows/debitClaims.js";
 import { movementFlowId } from "./flows/flowIdentity.js";
 import { cardPaymentDebitConflict } from "./flows/mirrorLegFlows.js";
 import { loadFinalizedCheckingGastosLinesReadOnly } from "./flowsExpenses.js";
+import { classifyDepositsReconciliation } from "./flowsDepositsReconciliation.js";
 import { unlinkHandDeposit } from "./handDepositLinks.js";
 import { rolledBack } from "./ingestReceiver.js";
 import { convertMirrorPairs, MirrorPairConflictError } from "./movementMirrorConvert.js";
@@ -56,19 +58,21 @@ const linksOf = (out: number) =>
     .prepare(`SELECT m.id AS deposit, l.payment_clp AS pesos, l.link_source AS source FROM flow_links l JOIN movements m ON m.flow_id = l.counterpart_flow_id WHERE l.kind = 'funded_deposit' AND l.flow_id = ? ORDER BY m.id`)
     .all(movementFlowId(out));
 
-/** A credit a person linked to two debits, and a later credit of one debit's pesos. */
+/** A credit a person linked to two debits, a third debit filed as a deposit and linked to none, and a later credit of one debit's pesos. */
 const twoFundOne = (w: World) => {
-  const [first, second] = [debit(w.bank, "2098-09-29", X), debit(w.bank, "2098-11-01", X)];
+  const [first, second, spare] = [debit(w.bank, "2098-09-29", X), debit(w.bank, "2098-11-01", X), debit(w.bank, "2098-10-02", X)];
+  db.prepare(`INSERT INTO flow_categories (flow_id, portion, piece_seq, account_id, category_id) VALUES (?, 'gastos', -1, ?, ?)`).run(movementFlowId(spare), w.bank, getCcExpenseCategoryBySlug("deposits")!.id);
   const [both, later] = [deposit(w.savings, "2098-10-31", 2 * X), deposit(w.savings, "2098-11-30", X)];
   link(first, both, X);
   link(second, both, X);
-  return { first, second, both, later };
+  return { first, second, spare, both, later };
 };
 
 describe("a debit a person linked", () => {
   it("funds no other deposit of its pesos", world((w) => {
-    const { first, second, both } = twoFundOne(w);
+    const { first, second, spare, both } = twoFundOne(w);
     syncExpenseLinksNow();
+    expect(linksOf(spare)).toEqual([]);
     expect(linksOf(first)).toEqual([{ deposit: both, pesos: X, source: "manual" }]);
     expect(linksOf(second)).toEqual([{ deposit: both, pesos: X, source: "manual" }]);
   }));
@@ -148,6 +152,10 @@ describe("the mirrors panel", () => {
     syncExpenseLinksNow();
     const offer = listMirrorPairCandidates().find((c) => c.in.movement_id === later);
     expect([offer?.out.movement_id, offer?.blocked_reason, offer?.hand_linked_deposits.map((d) => d.movement_id)]).toEqual([second, "linked_to_other_deposit", [both]]);
+    const row = classifyDepositsReconciliation().rows.find((d) => d.movement_id === later);
+    expect(row?.status).toBe("unlinked_for_person");
+    settleAutomaticMirrorPairs();
+    expect(linksOf(second)).toEqual([{ deposit: both, pesos: X, source: "manual" }]);
     expect(() => convertMirrorPairs([{ out_movement_id: second, in_movement_id: later }])).toThrow(MirrorPairConflictError);
 
     expect(() => unlinkHandDeposit({ debit_movement_id: second, deposit_movement_id: later })).toThrow(/not linked by hand/);
