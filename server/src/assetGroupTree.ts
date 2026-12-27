@@ -149,8 +149,27 @@ const LIST_BY_BUCKET_IDS = `
   FROM accounts a
   INNER JOIN asset_groups g ON g.id = a.asset_group_id
   WHERE a.asset_group_id IN (__IDS__)
-  ORDER BY g.sort_order, g.id, a.name
+  ORDER BY g.sort_order, g.slug, a.name, a.import_key
 `;
+
+/**
+ * Where a new bucket goes among its siblings: by slug (its ticker), making room, so that the documents that create the
+ * accounts leave one order whichever came first. Siblings in any other order are as somebody or an older version left
+ * them: they stay, and the new one goes last.
+ */
+function placeForNewChild(parentId: number, slug: string): number {
+  const siblings = db.prepare(`SELECT id, slug, sort_order FROM asset_groups WHERE parent_id = ? ORDER BY sort_order, id`).all(parentId) as {
+    id: number;
+    slug: string;
+    sort_order: number;
+  }[];
+  const last = siblings.at(-1)?.sort_order ?? 0;
+  const slugs = siblings.map((g) => g.slug);
+  const next = slugs.join() === [...slugs].sort().join() ? siblings.find((g) => g.slug > slug) : undefined;
+  if (next == null) return last + 1;
+  db.prepare(`UPDATE asset_groups SET sort_order = sort_order + 1 WHERE parent_id = ? AND sort_order >= ?`).run(parentId, next.sort_order);
+  return next.sort_order;
+}
 
 /** Create or resolve a leaf bucket under a parent (e.g. ticker slug under brokerage_acciones). */
 export function ensureChildAssetGroupId(
@@ -165,14 +184,11 @@ export function ensureChildAssetGroupId(
     .prepare(`SELECT id FROM asset_groups WHERE slug = ?`)
     .get(leafSlug) as { id: number } | undefined;
   if (existing) return { id: existing.id, created: false };
-  const maxSort = db
-    .prepare(`SELECT COALESCE(MAX(sort_order), 0) AS m FROM asset_groups WHERE parent_id = ?`)
-    .get(parent.id) as { m: number };
   const r = db
     .prepare(
       `INSERT INTO asset_groups (slug, label, sort_order, parent_id) VALUES (?, ?, ?, ?)`
     )
-    .run(leafSlug, childLabel, maxSort.m + 1, parent.id);
+    .run(leafSlug, childLabel, placeForNewChild(parent.id, leafSlug), parent.id);
   return { id: Number(r.lastInsertRowid), created: true };
 }
 export function listAccountsForBucketIds(bucketIds: number[]): BucketAccountRow[] {
@@ -190,7 +206,7 @@ const LIST_BY_ACCOUNT_IDS = `
   FROM accounts a
   INNER JOIN asset_groups g ON g.id = a.asset_group_id
   WHERE a.id IN (__IDS__)
-  ORDER BY g.sort_order, g.id, a.name
+  ORDER BY g.sort_order, g.slug, a.name, a.import_key
 `;
 
 export function listAccountsForBucketSlug(bucketSlug: string): BucketAccountRow[] {

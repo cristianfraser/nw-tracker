@@ -934,7 +934,7 @@ function listAccountsForPortfolioGroupSlug(portfolioGroupSlug: string): GroupTab
        FROM accounts a
        INNER JOIN asset_groups g ON g.id = a.asset_group_id
        WHERE a.id IN (${ph})
-       ORDER BY g.sort_order, g.id, a.name`
+       ORDER BY g.sort_order, g.slug, a.name, a.import_key`
     )
     .all(...ids) as GroupTabAccountRow[];
 
