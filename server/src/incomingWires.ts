@@ -18,7 +18,8 @@
  * the day it was requested to a week past its pay day. The pair books a transfer broker cash →
  * destination account for the net, on the wire's value date, plus the broker's fee as a `cash_fee`
  * on the broker cash account (gross − net). A credit the account's statement already wrote becomes that
- * transfer in place, never a second one. Every apply re-pairs everything stored; a booking is
+ * transfer in place, never a second one. A notice read after its wire was booked joins that booking
+ * ({@link linkLateNotices}), so it is never left for a later request. Every apply re-pairs everything stored; a booking is
  * recorded per request and never repeated, even after its movements are deleted.
  */
 import { minorAmountSql } from "./moneySql.js";
@@ -35,8 +36,9 @@ import type {
 
 import { chileCalendarTodayYmd, chileWallClockAt } from "./chileDate.js";
 import { db } from "./db.js";
-import { redateMovementKeepingBankDay } from "./movementBankPostings.js";
-import { insertMovement, promoteSingleLegToTransfer } from "./movementWrites.js";
+import { pairOneToOne } from "./matching/pairing.js";
+import { bankPostedOn, redateMovementKeepingBankDay } from "./movementBankPostings.js";
+import { insertMovement, promoteSingleLegToTransfer, restateMovementDay } from "./movementWrites.js";
 import { supersedeForeignStatementRows } from "./foreignAccountRows.js";
 import { MATCH_WINDOWS } from "./matching/windows.js";
 import { storeOnce } from "./ingestReceiver.js";
@@ -231,7 +233,7 @@ type StatementCredit = { movement_id: number; account_id: number; currency: stri
 const listStatementCredits = db.prepare(
   `SELECT m.id AS movement_id, m.account_id, r.currency, ${minorAmountSql("r.amount_minor", "r.currency")} AS amount, r.posted_on, r.wire_reference AS reference
    FROM foreign_account_statement_rows r JOIN movements m ON m.id = r.movement_id
-   WHERE r.amount_minor > 0 AND r.wire_reference IS NOT NULL AND m.account_id IS NOT NULL ORDER BY r.posted_on, m.id`
+   WHERE r.amount_minor > 0 AND r.wire_reference IS NOT NULL AND m.account_id IS NOT NULL ORDER BY r.posted_on, r.wire_reference`
 );
 
 /** Ties each statement credit to the wire its notices already describe, or makes it a wire of its own. */
@@ -262,7 +264,8 @@ export function groupWireNotices(notices: readonly IncomingWireNotice[], account
     (a, b) =>
       a.value_date.localeCompare(b.value_date) ||
       (a.reported_by === b.reported_by ? 0 : a.reported_by === "sending_bank" ? -1 : 1) ||
-      a.sent_at_chile.localeCompare(b.sent_at_chile)
+      a.sent_at_chile.localeCompare(b.sent_at_chile) ||
+      a.message_id.localeCompare(b.message_id)
   );
   const wires: Wire[] = [];
   for (const n of ordered) {
@@ -290,6 +293,99 @@ function orderedBy(wire: Wire, broker: string): boolean {
   return wire.notices.every((n) => n.ordering.name == null || n.ordering.name.toLowerCase().includes(broker));
 }
 
+type BookedWire = {
+  request_message_id: string;
+  broker: string;
+  account_id: number;
+  currency: string;
+  amount_cents: number;
+  requested_at: string;
+  value_date: string;
+  transfer_movement_id: number | null;
+  fee_movement_id: number | null;
+  /** The order numbers the account's statement prints for it. */
+  statement_references: string[];
+  notices: IncomingWireNotice[];
+};
+
+/** Every booking with what it was booked from. */
+function bookedWires(notices: readonly IncomingWireNotice[]): BookedWire[] {
+  const byId = new Map(notices.map((n) => [n.message_id, n]));
+  const linked = db.prepare(`SELECT notice_message_id AS id FROM incoming_wire_booking_notices WHERE request_message_id = ?`);
+  const references = db.prepare(`SELECT wire_reference AS r FROM foreign_account_statement_rows WHERE movement_id = ? AND wire_reference IS NOT NULL`);
+  const rows = db
+    .prepare(
+      `SELECT b.request_message_id, b.value_date, b.transfer_movement_id, b.fee_movement_id, q.broker, q.requested_at, q.currency, q.net_amount, q.destination_account
+       FROM incoming_wire_bookings b JOIN broker_withdrawal_requests q ON q.message_id = b.request_message_id ORDER BY q.requested_at, q.message_id`
+    )
+    .all() as (Omit<BookedWire, "account_id" | "amount_cents" | "statement_references" | "notices"> & { net_amount: number; destination_account: string })[];
+  return rows.flatMap(({ net_amount, destination_account, ...b }) => {
+    const account_id = accountForNumber(destination_account, b.currency, null);
+    if (account_id == null) return [];
+    return {
+      ...b,
+      account_id,
+      amount_cents: cents(net_amount),
+      statement_references: (references.all(b.transfer_movement_id) as { r: string }[]).map((x) => x.r),
+      notices: (linked.all(b.request_message_id) as { id: string }[]).map(({ id }) => {
+        const n = byId.get(id);
+        if (!n) throw new Error(`booking ${b.request_message_id}: its notice ${id} is not on file`);
+        return n;
+      }),
+    };
+  });
+}
+
+/**
+ * Joins each notice no booking holds to the booking of its wire, one of each bank's side per booking, as if it had
+ * come before the booking did: the sending bank's value date, else the receiving bank's day, dates the transfer.
+ */
+function linkLateNotices(notices: readonly IncomingWireNotice[]): void {
+  const link = db.prepare(`INSERT INTO incoming_wire_booking_notices (notice_message_id, request_message_id) VALUES (?, ?)`);
+  // The sending bank's first: its date is the wire's, and the other side's is held to it.
+  for (const side of ["sending_bank", "receiving_bank"] as const) {
+    const booked = bookedWires(notices);
+    const held = new Set(booked.flatMap((b) => b.notices.map((n) => n.message_id)));
+    const { pairs } = pairOneToOne(
+      notices.filter((n) => n.reported_by === side && !held.has(n.message_id)).sort((a, b) => a.sent_at_chile.localeCompare(b.sent_at_chile) || a.message_id.localeCompare(b.message_id)),
+      booked.filter((b) => !b.notices.some((n) => n.reported_by === side)),
+      {
+        strategy: "nearest_global",
+        accepts: (n, b) =>
+          noticeAccountId(n) === b.account_id &&
+          n.currency === b.currency &&
+          cents(n.amount) === b.amount_cents &&
+          n.value_date >= chileWallClockAt(new Date(b.requested_at)).ymd &&
+          Math.abs(daysBetweenIso(n.value_date, b.value_date)) <= NOTICES_OF_ONE_WIRE_DAYS &&
+          (n.ordering.name == null || n.ordering.name.toLowerCase().includes(b.broker)) &&
+          // Its order number is the statement's: another number is another wire.
+          (side === "sending_bank" || n.reference == null || b.statement_references.length === 0 || b.statement_references.includes(n.reference)),
+        distance: (n, b) => Math.abs(daysBetweenIso(n.value_date, b.value_date)),
+      }
+    );
+    for (const { left: n, right: b } of pairs) {
+      link.run(n.message_id, b.request_message_id);
+      const sent = b.notices.some((x) => x.reported_by === "sending_bank");
+      if (side === "sending_bank" || !sent) restateBookingDay(b, n.value_date);
+    }
+  }
+}
+
+/** Dates a booking, and the movements that are on its day, on the day a late notice states. */
+function restateBookingDay(b: BookedWire, valueDate: string): void {
+  if (b.value_date === valueDate) return;
+  const onItsDay = db.prepare(`SELECT 1 FROM movements WHERE id = ? AND occurred_on = ?`);
+  if (b.transfer_movement_id != null && onItsDay.get(b.transfer_movement_id, b.value_date) !== undefined) {
+    if (b.statement_references.length === 0) restateMovementDay(b.transfer_movement_id, valueDate);
+    else {
+      const posted = bankPostedOn(b.transfer_movement_id, b.account_id);
+      redateMovementKeepingBankDay({ movementId: b.transfer_movement_id, accountId: b.account_id, occurredOn: valueDate, bankPostedOn: posted });
+    }
+  }
+  if (b.fee_movement_id != null && onItsDay.get(b.fee_movement_id, b.value_date) !== undefined) restateMovementDay(b.fee_movement_id, valueDate);
+  db.prepare(`UPDATE incoming_wire_bookings SET value_date = ? WHERE request_message_id = ?`).run(valueDate, b.request_message_id);
+}
+
 type Booking = IncomingWireBookingReport["booked"][number];
 
 const findExistingFee = db.prepare(
@@ -310,7 +406,7 @@ const findExistingTransfer = db.prepare(
  */
 export function bookIncomingWires(today: string = chileCalendarTodayYmd()): IncomingWireBookingReport {
   const requests = (db.prepare(`SELECT ${REQUEST_COLUMNS.join(", ")} FROM broker_withdrawal_requests`).all() as WithdrawalRequest[]).sort(
-    (a, b) => a.requested_at.localeCompare(b.requested_at)
+    (a, b) => a.requested_at.localeCompare(b.requested_at) || a.message_id.localeCompare(b.message_id)
   );
   const notices = (db.prepare(`SELECT * FROM incoming_wire_notices`).all() as Record<string, unknown>[]).map(rowNotice);
   const bookedRequests = new Set(
@@ -318,6 +414,7 @@ export function bookIncomingWires(today: string = chileCalendarTodayYmd()): Inco
       (r) => r.request_message_id
     )
   );
+  linkLateNotices(notices);
   const claimedNotices = new Set(
     (db.prepare(`SELECT notice_message_id FROM incoming_wire_booking_notices`).all() as { notice_message_id: string }[]).map(
       (r) => r.notice_message_id
