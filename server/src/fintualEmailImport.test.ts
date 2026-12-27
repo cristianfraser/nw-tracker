@@ -230,15 +230,15 @@ describe("fintualEmailImport", () => {
 
     db.prepare(
       `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note)
-       VALUES (?, 1300000, 'clp', '2026-08-10', 'vitest-retiro-credit')`
+       VALUES (?, 1500000, 'clp', '2026-08-10', 'vitest-retiro-credit')`
     ).run(checkingId);
     const creditId = (db.prepare(`SELECT last_insert_rowid() AS id`).get() as { id: number }).id;
     created.push(creditId);
 
     const email = retiroPaid({
       goal: "vitest Reserva",
-      amount_clp: 1300000,
-      units: "962.3128",
+      amount_clp: 1500000,
+      units: "1000.5",
       at: "2026-08-07T19:00:00Z",
     });
 
@@ -246,7 +246,7 @@ describe("fintualEmailImport", () => {
     expect(planned[0]).toMatchObject({
       promote_movement_id: creditId,
       from_account_id: goalId,
-      units_delta: "962.3128",
+      units_delta: "1000.5",
       // The e-mail's payment date (Friday), not the bank's next-workday posting date (Monday
       // the 10th): the wire beat the 14:00 cutoff, and Friday is still inside the cartola
       // re-import dedupe window for a Monday bank row.
@@ -267,7 +267,7 @@ describe("fintualEmailImport", () => {
     };
     expect(row.from_account_id).toBe(goalId);
     expect(row.to_account_id).toBe(checkingId);
-    expect(row.units_delta).toBeCloseTo(962.3128, 4);
+    expect(row.units_delta).toBeCloseTo(1000.5, 4);
     expect(row.occurred_on).toBe("2026-08-07");
   });
 
