@@ -17,15 +17,17 @@ export function AcknowledgedConditions({ conditions, canWrite }: { conditions: A
       <OpenRows leadInline>
         {conditions.map((c) => {
           const when = formatWhen(c.acknowledged_at);
-          const items = c.facts.length === 1 ? t("activity.attention.acknowledgedItemsOne") : t("activity.attention.acknowledgedItems", { count: c.facts.length });
+          const asked = c.card_split_question;
+          const count = c.facts.length === 1 ? t("activity.attention.acknowledgedItemsOne") : t("activity.attention.acknowledgedItems", { count: c.facts.length });
+          const first = asked ? t("cardSplit.question", { older: asked.older_last4, newer: asked.newer_last4 }) : count;
           return (
-            <OpenRow key={c.condition_key} lead={when} title={c.title} first={items} copy={[when, c.title, items]}>
+            <OpenRow key={c.condition_key} lead={when} title={c.title} first={first} copy={[when, c.title, first]}>
               <ul>
                 {c.facts.map((fact) => (
                   <li key={fact}>{fact}</li>
                 ))}
               </ul>
-              {c.card_split_question ? <CardSplitQuestion question={c.card_split_question} canWrite={canWrite} /> : null}
+              {asked ? <CardSplitQuestion question={asked} canWrite={canWrite} /> : null}
             </OpenRow>
           );
         })}
