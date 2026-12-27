@@ -279,16 +279,17 @@ function claimHandLinkedDeposits(
 /**
  * {@link splitCheckingWithdrawalAgainstDeposits} for a debit a person linked: `allocations` is their answer, and `byHand`
  * says its deposits need no bank text to stand. Links that cover the debit make it all a deposit, on the portion they are
- * filed on, where its category and notes are: only cash deposits have the deposit portion. Links of part of it leave one
- * line as it is filed, except a splittable deposit's, whose part is a line of its own as the matcher makes it.
+ * filed on: only cash deposits have the deposit portion. One a person filed as spending (`filedAsSpending`) stays on the
+ * gastos portion, where that category is. Links of part of it leave one line as it is filed, except a splittable
+ * deposit's, whose part is a line of its own as the matcher makes it.
  */
-function splitOfHandLinkedDebit(amountClp: number, allocations: readonly HandLinkAllocation[]): CheckingWithdrawalDepositSplit {
+function splitOfHandLinkedDebit(amountClp: number, allocations: readonly HandLinkAllocation[], filedAsSpending: boolean): CheckingWithdrawalDepositSplit {
   const whole = Math.round(Math.abs(amountClp));
   const asFiled = { internalClp: 0, internalMatchedDeposits: [], investmentDeposit: null, investmentMatchClp: 0, gastosClp: whole };
   const known = allocations.flatMap((a) => (a.deposit != null ? [{ deposit: a.deposit, amount_clp: a.amount_clp }] : []));
   const pesosOf = (links: readonly { amount_clp: number }[]) => links.reduce((sum, l) => sum + l.amount_clp, 0);
   if (pesosOf(allocations) === whole) {
-    const onDepositPortion = allocations.every((a) => a.portion === "deposit" && a.deposit?.group_slug === CHECKING_GASTOS_CASH_GROUP);
+    const onDepositPortion = !filedAsSpending && allocations.every((a) => a.portion === "deposit" && a.deposit?.group_slug === CHECKING_GASTOS_CASH_GROUP);
     if (onDepositPortion) return { ...asFiled, internalClp: whole, internalMatchedDeposits: known, gastosClp: 0, byHand: true };
     const only = allocations.length === 1 ? allocations[0]!.deposit : null;
     if (only != null && depositIsInvestmentTarget(only)) return { ...asFiled, investmentDeposit: only, investmentMatchClp: whole, byHand: true };
@@ -1078,7 +1079,10 @@ function createCheckingGastosLineBuilder(opts?: CheckingGastosLineBuilderOptions
   const handLinked = claimHandLinkedDeposits(deposits, splittablePool, usedDepositKeys);
   const splitAgainstDeposits = (row: (typeof rows)[number]): CheckingWithdrawalDepositSplit => {
     const answer = handLinked.get(row.id);
-    if (answer != null) return splitOfHandLinkedDebit(row.amount_clp, answer);
+    if (answer != null) {
+      const filed = uniquePurchases.get(`${accountId}|${checkingGastosMovementPurchaseKey(row.id)}`);
+      return splitOfHandLinkedDebit(row.amount_clp, answer, filed != null && !isCcExpenseTotalsExcludedSlug(filed));
+    }
     return splitCheckingWithdrawalAgainstDeposits(
       { occurred_on: row.occurred_on, amount_clp: row.amount_clp, description: row.description },
       deposits,

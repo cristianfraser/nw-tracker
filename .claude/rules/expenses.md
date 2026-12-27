@@ -203,8 +203,8 @@ paths:
   `debitCanFund` first. A link a person made takes its debit and its deposit out of every search, and the app's link gives
   way to it. Look a debit's links up by flow, never by purchase key: the two portions have different keys.
 - **A debit a person linked whole is a deposit by its link, never by its text** (`splitOfHandLinkedDebit`), and that is
-  never stored as its category, or it would outlive the link. The line stays on the portion the link is filed on, where
-  its own category and notes are; a spending category filed there wins. Linked for part, it stays one line as filed,
+  never stored as its category, or it would outlive the link. The line stays on the portion the link is filed on, with
+  its notes, and a spending category a person filed on the debit wins. Linked for part, it stays one line as filed,
   except beside a splittable deposit.
 - **A checking credit counts as an internal arrival only when both sides print the client's own traspaso**: any other
   credit was funded by nobody here.

@@ -7,7 +7,7 @@ import { getCcExpenseCategoryBySlug } from "./ccExpenseCategories.js";
 import { claimDebit } from "./flows/debitClaims.js";
 import { ensureFlowForKey, movementFlowId } from "./flows/flowIdentity.js";
 import { cardPaymentDebitConflict } from "./flows/mirrorLegFlows.js";
-import { checkingWithdrawalMayAutoMatchDeposit } from "./checkingDescriptionPredicates.js";
+import { checkingWithdrawalFundsInvestmentCapital, checkingWithdrawalMayAutoMatchDeposit, isExcludedCheckingWithdrawal } from "./checkingDescriptionPredicates.js";
 import { checkingGastosMovementPurchaseKey } from "./flowsCheckingGastos.js";
 import { gastosShareOfLine } from "./flowsExpensesGastos.js";
 import { buildFlowsExpenseLines, loadFinalizedCheckingGastosLinesReadOnly } from "./flowsExpenses.js";
@@ -130,7 +130,7 @@ describe("the expense line of a debit a person linked, whose text the matcher pa
       .filter((l) => l.source === "checking" && l.statement_line_id === out)
       .map((l) => {
         const share = gastosShareOfLine(l, "split", "clp");
-        return [l.amount_clp, l.category_slug, l.checking_purchase_portion ?? "gastos", share.kind === "spend" ? share.gastos : null, (l.expense_deposit_links ?? []).map((d) => d.payment_clp)];
+        return [l.amount_clp, l.category_slug, l.purchase_key === checkingGastosMovementPurchaseKey(out, "deposit") ? "deposit" : "gastos", share.kind === "spend" ? share.gastos : null, (l.expense_deposit_links ?? []).map((d) => d.payment_clp)];
       });
   };
   const named = (w: World) => debit(w.bank, "2098-11-03", X, NAMED);
@@ -157,10 +157,21 @@ describe("the expense line of a debit a person linked, whose text the matcher pa
     expect(linesOf(out)).toEqual([[X, "deposits", "gastos", 0, [X]]]);
   }));
 
-  it("keeps the spending category a person filed on the line itself", world((w) => {
+  it("keeps the spending category a person filed on the debit, whichever portion the link is filed on", world((w) => {
     const { out } = partOfBigger(w, "gastos");
     fileUnder(out, "bills");
     expect(linesOf(out)).toEqual([[X, "bills", "gastos", X, [X]]]);
+    db.prepare(`UPDATE flow_links SET portion = 'deposit' WHERE flow_id = ?`).run(movementFlowId(out));
+    expect(linesOf(out)).toEqual([[X, "bills", "gastos", X, []]]);
+  }));
+
+  it("is listed as a deposit too when its text is one the expenses leave out as investment funding", world((w) => {
+    const text = "Transf a Fintual Administradora";
+    expect([isExcludedCheckingWithdrawal(text), checkingWithdrawalFundsInvestmentCapital(text)]).toEqual([true, true]);
+    const [out, bigger] = [debit(w.bank, "2098-11-03", X, text), deposit(w.savings, "2098-11-30", 2 * X)];
+    link(out, bigger, X, "manual", "gastos");
+    syncExpenseLinksNow();
+    expect(linesOf(out)).toEqual([[X, "deposits", "gastos", 0, [X]]]);
   }));
 
   it("is one deposit line for two linked deposits", world((w) => {
