@@ -241,7 +241,8 @@ const stmtDividendPayouts = db.prepare(
  * `dividend_payout` row: holder → broker dollars, the net to the cent, on the printed day or
  * within the adapter's window of it (the same day first). Exactly one match is the movement;
  * none or several is a conflict — a dividend the broker paid that the ledger lacks, or two rows
- * claiming it, must fail the step.
+ * claiming it. `no_row` says the ledger has no dividend at all in the window (rather than one that
+ * disagrees), which is what a missing document looks like.
  */
 export function pairDividendPayout(
   adapter: BrokerAdapter,
@@ -256,7 +257,7 @@ export function pairDividendPayout(
     /** How the conflict names the printed figure («the document prints net», «Racional credited»). */
     printedAs: string;
   }
-): { movement_id: number; conflict: null } | { movement_id: null; conflict: string } {
+): { movement_id: number; conflict: null } | { movement_id: null; conflict: string; no_row: boolean } {
   const window = adapter.dividendPairingWindowDays;
   const rows = stmtDividendPayouts.all(
     p.holderId,
@@ -271,6 +272,7 @@ export function pairDividendPayout(
   if (candidates.length === 0) {
     return {
       movement_id: null,
+      no_row: rows.length === 0,
       conflict:
         rows.length === 0
           ? `no dividend_payout of ${p.symbol} → ${adapter.label} USD in the ledger within ±${window} days of ${p.ymd}`
@@ -282,6 +284,7 @@ export function pairDividendPayout(
   if (candidates.length > 1) {
     return {
       movement_id: null,
+      no_row: false,
       conflict: `several ledger dividends of ${p.symbol} match ${p.net} near ${p.ymd} (movements ${candidates.map((r) => r.id).join(", ")})`,
     };
   }

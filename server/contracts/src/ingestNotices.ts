@@ -47,6 +47,9 @@ export const INGEST_NOTICE_FAMILIES = [
   // A broker's mails that were not booked: those a person must settle, those that wait, those no template reads
   // (the broker mail imports), by broker.
   "broker-mail-review",
+  // Old dividends a broker's statement prints and the ledger has no record of (the Fintual Acciones
+  // breakdowns step), by broker.
+  "broker-dividend-gap",
   // Old mails the first read of an inbox could not read and set aside (every mail step), by step.
   "mail-first-read-skipped",
   // The SEC's issuer records left unread: no contact e-mail to name to it (the SEC issuers step).
@@ -116,6 +119,7 @@ const INGEST_NOTICE_FAMILY_TITLES: Record<IngestNoticeFamily, string> = {
   "deposit-certificate-missing": "deposit certificate not obtained",
   "metlife-receipt-undecoded": "MetLife receipt not read",
   "broker-mail-review": "broker mail not booked",
+  "broker-dividend-gap": "old dividends missing from history",
   "mail-first-read-skipped": "old mail not read",
   "sec-contact-missing": "SEC contact e-mail not set",
   "backup-db-mail-size": "database backup mail size",

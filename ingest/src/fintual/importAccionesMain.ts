@@ -13,15 +13,19 @@
  * already recorded whole (same file, same reading, no conflict: `accionesRecorded.ts`) is not sent
  * again; `--force` sends it anyway.
  *
- * Exit status: non-zero when a printed dividend has no ledger row or several — the broker paid
- * something the ledger does not describe, which must reach the nightly notification — or when
- * the server refuses a document or is not reachable.
+ * Exit status: non-zero when the server answers a conflict (a recent dividend with no ledger row, a
+ * row that disagrees, or several: the broker paid something the ledger does not describe, which must
+ * reach the nightly notification), or when the server refuses a document or is not reachable. An old
+ * dividend with no ledger row is a history gap: listed, in one standing notice (`dividendGaps.ts`),
+ * and the step passes.
  */
 import fs from "node:fs";
 import path from "node:path";
-import { brokerDividendStatementKind, type BrokerDividendStatementApplyDetails } from "nw-tracker-contracts";
+import { brokerDividendStatementKind, type BrokerDividendStatementApplyDetails, type StatementDividend } from "nw-tracker-contracts";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
+import { reportKeyedNotices } from "../stepResult.js";
 import { dividendStatementPayloadForFile, listFintualAccionesFiles, resolveFintualAccionesDir } from "./acciones.js";
+import { DIVIDEND_GAP_SUBJECT, dividendGapNotices } from "./dividendGaps.js";
 import { answerIsClean, isRecorded, payloadSha256, readRecordedAcciones, recordAcciones, recordedAccionesFile, sha256Hex } from "./accionesRecorded.js";
 
 const apply = process.argv.includes("--apply");
@@ -36,6 +40,7 @@ async function main(): Promise<number> {
   }
   let written = 0;
   const conflicts: string[] = [];
+  const gaps: StatementDividend[] = [];
   const recordedFile = recordedAccionesFile(resolveFintualAccionesDir());
   const recorded = readRecordedAcciones(recordedFile);
   const skipped: string[] = [];
@@ -75,10 +80,13 @@ async function main(): Promise<number> {
           .join(" ");
         const state = row.conflict
           ? `  [CONFLICT: ${row.conflict}]`
-          : row.already_recorded
+          : row.history_gap
+            ? "  [history gap: no ledger row, not booked]"
+            : row.already_recorded
             ? `  [recorded on movement ${row.movement_id}]`
             : `  [→ movement ${row.movement_id}]`;
         if (row.conflict) conflicts.push(`${payload.document.name}: ${p.date} ${p.symbol} ${amounts} — ${row.conflict}`);
+        if (row.history_gap) gaps.push(p);
         console.log(`  ${p.date}  ${p.symbol.padEnd(8)} ${amounts}${extras ? `  (${extras})` : ""}${state}`);
       }
       for (const i of payload.interest) console.log(`  ${i.date}  interest ${i.amount.toFixed(2)} usd  (${i.description}) — reported only`);
@@ -94,6 +102,7 @@ async function main(): Promise<number> {
     }
   }
   if (skipped.length > 0) console.log(`\n${skipped.length} document(s) already recorded and unchanged, not sent (--force sends them): ${skipped.join(", ")}`);
+  if (apply) reportKeyedNotices("broker-dividend-gap", dividendGapNotices(gaps), process.env, { subjectPrefixes: [DIVIDEND_GAP_SUBJECT] });
   console.log(apply ? `\n${written} dividend breakdown(s) written.` : "\nReport only — nothing written. Re-run with --apply.");
   if (conflicts.length > 0) {
     console.log(`\n${conflicts.length} CONFLICT(S) — the documents and the ledger disagree; reconcile by hand:`);
