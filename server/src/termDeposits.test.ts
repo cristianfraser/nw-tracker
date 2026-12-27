@@ -262,7 +262,8 @@ describe("term deposit documents", () => {
     expect(rows(id)).toHaveLength(1);
     expect(applyTermDepositCertificate(cert, "2024-12-31")).toMatchObject({ confirmed: [NUMBER], only_in_certificate: [], only_in_receipts: [], awaiting_payout: [] });
     const both = rows(id);
-    expect(both).toHaveLength(3);
+    // The renewal on 2024-04-08 has rows of its own.
+    expect(both.map((r) => [r.occurred_on, r.amount]).sort()).toEqual([["2024-03-04", 1_000_000], ["2024-04-08", -1_003_000], ["2024-04-08", 1_003_000], ["2024-04-08", 3_000], ["2024-05-13", -1_006_000], ["2024-05-13", 3_000]]);
     expect(both.at(-1)).toMatchObject({ occurred_on: "2024-05-13", amount: -1_006_000 });
 
     db.prepare(`DELETE FROM term_deposit_receipts WHERE deposit_number = ?`).run(NUMBER);

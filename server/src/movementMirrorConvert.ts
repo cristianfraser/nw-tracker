@@ -43,6 +43,7 @@ import { checkingMovementPurchaseKey } from "./expenseKeys.js";
 import { cartolaRowPurchaseKey } from "./bankRowFacts.js";
 import { movementFlowId } from "./flows/flowIdentity.js";
 import { brokerMailSide } from "./interchangeableRows.js";
+import { differenceRows, giveDifferenceBack, recordDifference, takeDifferenceOff } from "./termDepositDifferences.js";
 import { foldMirrorLegFlowsIntoTransfer, mirrorLegFlowsConflict, restoreMirrorLegFlows } from "./flows/mirrorLegFlows.js";
 
 function mirrorMergeHumanNote(outYmd: string, inYmd: string): string {
@@ -163,9 +164,21 @@ export function convertMirrorPairs(pairs: MirrorPairRef[], opts: { automatic?: A
     for (const ref of requested) {
       const cand = resolveMirrorPairRef(candidates, ref);
       if (!cand) throw new MirrorConvertStaleError(ref, "not a current candidate or alternative");
-      const out = legStmt.get(ref.out_movement_id) as LegRow | undefined;
-      const inn = legStmt.get(ref.in_movement_id) as LegRow | undefined;
-      if (!out || !inn) throw new MirrorConvertStaleError(ref, "leg no longer exists");
+      const legOf = (id: number): LegRow => {
+        const leg = legStmt.get(id) as LegRow | undefined;
+        if (!leg) throw new MirrorConvertStaleError(ref, "leg no longer exists");
+        return leg;
+      };
+      let [out, inn] = [legOf(ref.out_movement_id), legOf(ref.in_movement_id)];
+      // Only a renewal's difference is offered with other pesos: the row that holds it keeps the rest.
+      let renewedRowId: number | null = null;
+      if (Math.abs(out.amount) > Math.abs(inn.amount)) {
+        renewedRowId = out.id;
+        out = legOf(takeDifferenceOff(out.id, Math.abs(inn.amount)));
+      } else if (Math.abs(inn.amount) > Math.abs(out.amount)) {
+        renewedRowId = inn.id;
+        inn = legOf(takeDifferenceOff(inn.id, Math.abs(out.amount)));
+      }
       // Both legs are in one currency by construction — throw, don't guess.
       const outAmount = signedMirrorLegAmount(out, "out");
       const innAmount = signedMirrorLegAmount(inn, "in");
@@ -175,7 +188,8 @@ export function convertMirrorPairs(pairs: MirrorPairRef[], opts: { automatic?: A
       const inFlow = movementFlowId(inn.id);
       const conflict = mirrorLegFlowsConflict([outFlow, inFlow]);
       if (conflict) {
-        refused.push({ out_movement_id: out.id, in_movement_id: inn.id, reason: conflict.code });
+        if (renewedRowId != null) giveDifferenceBack(renewedRowId, renewedRowId === ref.out_movement_id ? out.id : inn.id);
+        refused.push({ ...ref, reason: conflict.code });
         refusedDetails.push(conflict.detail);
         continue;
       }
@@ -223,6 +237,7 @@ export function convertMirrorPairs(pairs: MirrorPairRef[], opts: { automatic?: A
         opts.automatic != null ? 1 : 0
       );
       if (opts.automatic != null) insRule.run(transferId, opts.automatic);
+      if (renewedRowId != null) recordDifference(transferId, renewedRowId);
       // Each deleted leg was its account's own listing of the money: its bank day (its own
       // posting row, else its date — a post-cutoff daily row is stored on an earlier day) stays
       // as the transfer's posting day there (a bank cartola files it under that day).
@@ -247,8 +262,8 @@ export function convertMirrorPairs(pairs: MirrorPairRef[], opts: { automatic?: A
       deleteMovements([out.id, inn.id]);
       converted.push({
         transfer_movement_id: transferId,
-        out_movement_id: out.id,
-        in_movement_id: inn.id,
+        out_movement_id: ref.out_movement_id,
+        in_movement_id: ref.in_movement_id,
         from_account_id: out.account_id,
         to_account_id: inn.account_id,
         occurred_on: transferDate,
@@ -318,7 +333,8 @@ function restoredLegKey(movementId: number, accountId: number): () => string {
 
 /**
  * Deletes a mirror-merge transfer and re-inserts the two original single-leg rows exactly as
- * they were (dates, amounts, units, notes, the listing facts a bank leg stated — new ids). Rejections/links that referenced the old
+ * they were (dates, amounts, units, notes, the listing facts a bank leg stated — new ids; the pesos of a renewal's
+ * difference go back to the row they came off, which kept its id). Rejections/links that referenced the old
  * ids already cascaded at conversion time and do not come back. The restored legs take the
  * transfer's flow identity back (`restoreMirrorLegFlows`): its arrival and event time on both, its
  * assignments on the outflow leg except the category and note rows filed under the inflow leg's
@@ -402,6 +418,7 @@ export function undoMirrorConversion(transferMovementId: number): {
   }
   const fromId = row.from_account_id;
   const toId = row.to_account_id;
+  const renewedRowId = differenceRows().get(transferMovementId);
 
   const run = db.transaction(() => {
     const outId = insertMovement({
@@ -441,7 +458,10 @@ export function undoMirrorConversion(transferMovementId: number): {
     ).run(movementFlowId(outId), movementFlowId(inId), transferMovementId);
     deleteMovements([transferMovementId]);
     flows.finish();
-    return { restored_out_id: outId, restored_in_id: inId };
+    if (renewedRowId == null) return { restored_out_id: outId, restored_in_id: inId };
+    const { account_id } = db.prepare(`SELECT account_id FROM movements WHERE id = ?`).get(renewedRowId) as { account_id: number };
+    giveDifferenceBack(renewedRowId, account_id === fromId ? outId : inId);
+    return account_id === fromId ? { restored_out_id: renewedRowId, restored_in_id: inId } : { restored_out_id: outId, restored_in_id: renewedRowId };
   });
   return run();
 }

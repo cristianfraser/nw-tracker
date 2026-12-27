@@ -283,23 +283,31 @@ export function loadMovementBalanceCashCredits(accountIds = listMovementBalanceC
   return out;
 }
 
-/**
- * The checking credits that may say a term deposit was paid out: every credit, and those that are one transfer with
- * the deposit's payout now, as the bank listed them.
- */
-export function loadTermDepositReturnCredits(): CheckingCredit[] {
+/** The checking lines that are one transfer with a term deposit's row now, as the bank listed them; `amount_clp` signed. */
+function pairedTermDepositLines(side: "out" | "in"): CheckingCredit[] {
+  const deposit = side === "in" ? "from_account_id" : "to_account_id";
   const paired = db
     .prepare(
-      `SELECT m.from_account_id, g.in_occurred_on AS occurred_on, ${minorAmountSql("g.in_amount_minor", "g.in_currency")} AS amount_clp,
-              g.in_listed_description AS description, g.in_listed_document_no AS document_no, g.in_listed_branch AS branch
+      `SELECT m.${deposit} AS deposit_account_id, g.${side}_occurred_on AS occurred_on, ${minorAmountSql(`g.${side}_amount_minor`, `g.${side}_currency`)} AS amount_clp,
+              g.${side}_listed_description AS description, g.${side}_listed_document_no AS document_no, g.${side}_listed_branch AS branch
        FROM movement_mirror_merges g JOIN movements m ON m.id = g.transfer_movement_id
-       WHERE g.in_listed_description IS NOT NULL ORDER BY g.in_occurred_on, g.transfer_movement_id`
+       WHERE g.${side}_listed_description IS NOT NULL ORDER BY g.${side}_occurred_on, g.transfer_movement_id`
     )
-    .all() as (CheckingCredit & { from_account_id: number })[];
-  return [
-    ...loadMovementBalanceCashCredits(),
-    ...paired.filter((r) => accountKindSlugForAccountId(r.from_account_id) === TERM_DEPOSIT_KIND).map(({ from_account_id: _from, ...credit }) => credit),
-  ];
+    .all() as (CheckingCredit & { deposit_account_id: number })[];
+  return paired.filter((r) => accountKindSlugForAccountId(r.deposit_account_id) === TERM_DEPOSIT_KIND).map(({ deposit_account_id: _deposit, ...line }) => line);
+}
+
+/**
+ * The checking credits that may say a term deposit was paid out: every credit, and those that are one transfer with
+ * the deposit's payout now.
+ */
+export function loadTermDepositReturnCredits(): CheckingCredit[] {
+  return [...loadMovementBalanceCashCredits(), ...pairedTermDepositLines("in")];
+}
+
+/** The same for the charges that may have paid into one. */
+export function loadTermDepositCharges(): CheckingWithdrawal[] {
+  return [...loadAllCheckingWithdrawals().map(({ account_id: _account, ...line }) => line), ...pairedTermDepositLines("out")];
 }
 
 export function loadCheckingWithdrawals(accountId: number): CheckingWithdrawal[] {

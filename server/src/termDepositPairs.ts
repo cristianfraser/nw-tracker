@@ -9,6 +9,10 @@
  * Which pair themselves ({@link judgeTermDepositPairs}): the line names one deposit on file
  * (`termDepositLines.ts`) and the row is that deposit's, the only one it could be: a row entered by hand states no
  * number, so none that the documents give two deposits for. Amount and day alone never do.
+ * A line of fewer pesos than the row pairs too, when it is exactly what a renewal of that day added or took out and it
+ * names the deposit that ended or the one that began ({@link differencePairs}): the rest of the row equals the other
+ * row, and is a renewal. Not when either row has a line of its own for all its pesos.
+ *
  * All is judged again each time, the transfers this rule made included, so the result is the same whichever of
  * the mail, the certificate and the cartola came first.
  */
@@ -17,10 +21,11 @@ import { bankDocumentsSettleDay } from "./bankDataCoverage.js";
 import { movementFlowId } from "./flows/flowIdentity.js";
 import { mirrorLegFlowsConflict } from "./flows/mirrorLegFlows.js";
 import { holdsAssignment, recordsLost } from "./interchangeableRows.js";
-import { mergedMirrorLegs } from "./mergedMirrorLegs.js";
+import { mergedMirrorLegs, type MergedMirrorLegs } from "./mergedMirrorLegs.js";
 import { bankPostedOn } from "./movementBankPostings.js";
 import type { MirrorPairRef } from "./movementMirrorConvert.js";
-import { loadPairingContext, pairingWindow, type EligibleLegRow, type PairingContext } from "./movementMirrorPairs.js";
+import { differencePairs, loadPairingContext, pairingWindow, type EligibleLegRow, type PairingContext } from "./movementMirrorPairs.js";
+import { differenceRows } from "./termDepositDifferences.js";
 import { termDepositFitReader } from "./termDepositLines.js";
 
 type Leg = EligibleLegRow;
@@ -34,22 +39,28 @@ export type TermDepositPairVerdict = {
 export function judgeTermDepositPairs(): TermDepositPairVerdict {
   const base = loadPairingContext();
   const isDeposit = (l: Leg) => base.kindSlugFor(l.account_id) === TERM_DEPOSIT_KIND;
-  const made = mergedMirrorLegs(base.kindSlugFor, "term_deposit");
-  const outs = [...base.outs, ...made.map((m) => m.out)];
-  const ins = [...base.ins, ...made.map((m) => m.in)];
+  const { made, rest } = withRowsWhole(mergedMirrorLegs(base.kindSlugFor, "term_deposit"), [...base.outs, ...base.ins], isDeposit);
+  const outs = [...rest.filter((l) => l.amount < 0), ...made.map((m) => m.out)];
+  const ins = [...rest.filter((l) => l.amount > 0), ...made.map((m) => m.in)];
   if (![...outs, ...ins].some(isDeposit)) return { pairs: [], withdrawn: [] };
   const fits = termDepositFitReader([...outs, ...ins], base.kindSlugFor, base.checkingIds);
   const ctx: PairingContext = { ...base, outs, ins, termDeposits: () => fits };
 
-  const proven: { out: Leg; in: Leg }[] = [];
+  const proven: { out: Leg; in: Leg; difference: boolean; other?: Leg }[] = [];
   const times = new Map<Leg, number>();
+  const count = (l: Leg) => times.set(l, (times.get(l) ?? 0) + 1);
   for (const out of outs) {
     for (const inn of ins) {
       if (inn.amount !== -out.amount || isDeposit(out) === isDeposit(inn)) continue;
       if (pairingWindow(ctx, out, inn) == null || fits.fit(out, inn) !== "proven") continue;
-      proven.push({ out, in: inn });
-      for (const l of [out, inn]) times.set(l, (times.get(l) ?? 0) + 1);
+      proven.push({ out, in: inn, difference: false });
+      for (const l of [out, inn]) count(l);
     }
+  }
+  for (const d of differencePairs(ctx, new Set(times.keys()))) {
+    if (d.fit !== "proven" || d.other == null) continue;
+    proven.push({ out: d.out, in: d.in, difference: true, other: d.other });
+    for (const l of [d.out, d.in, d.other]) count(l);
   }
   /** A bank document lists every line of the day, and nothing filed on the row would be lost or answers for it. */
   const free = (l: Leg) =>
@@ -57,17 +68,34 @@ export function judgeTermDepositPairs(): TermDepositPairVerdict {
 
   const pairs: MirrorPairRef[] = [];
   const kept = new Set<number>();
-  for (const { out, in: inn } of proven) {
-    if (times.get(out) !== 1 || times.get(inn) !== 1) continue;
+  for (const { out, in: inn, difference, other } of proven) {
+    if ([out, inn, ...(other == null ? [] : [other])].some((l) => times.get(l) !== 1)) continue;
     if (out.transfer != null || inn.transfer != null) {
       if (out.transfer != null && out.transfer.movement_id === inn.transfer?.movement_id) kept.add(out.transfer.movement_id);
       continue;
     }
-    if (free(out) && free(inn) && mirrorLegFlowsConflict([movementFlowId(out.id), movementFlowId(inn.id)]) == null) {
+    // The row of a difference stays, with all that is filed on it.
+    const joined = difference ? [out, inn].filter((l) => !isDeposit(l)) : [out, inn];
+    if (joined.every(free) && mirrorLegFlowsConflict(joined.map((l) => movementFlowId(l.id))) == null) {
       pairs.push({ out_movement_id: out.id, in_movement_id: inn.id });
     }
   }
   return { pairs, withdrawn: made.filter((m) => !kept.has(m.transfer)).map((m) => ({ transfer: m.transfer, out_day: m.out.occurred_on, in_day: m.in.occurred_on })) };
+}
+
+/** The rows a difference came off, whole again: the leg of its transfer is the row, and what is left of it is no other. */
+function withRowsWhole(merged: MergedMirrorLegs[], legs: Leg[], isDeposit: (l: Leg) => boolean): { made: MergedMirrorLegs[]; rest: Leg[] } {
+  const rowOf = differenceRows();
+  const byId = new Map(legs.map((l) => [l.id, l]));
+  const whole = new Set<number>();
+  const made = merged.map((m): MergedMirrorLegs => {
+    const row = byId.get(rowOf.get(m.transfer) ?? 0);
+    if (row == null) return m;
+    whole.add(row.id);
+    const restored = (l: Leg): Leg => (isDeposit(l) && l.transfer != null ? { ...row, amount: row.amount + l.amount, transfer: { ...l.transfer, difference_of: row.id } } : l);
+    return { ...m, out: restored(m.out), in: restored(m.in) };
+  });
+  return { made, rest: legs.filter((l) => !whole.has(l.id)) };
 }
 
 /**

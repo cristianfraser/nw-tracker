@@ -6,11 +6,13 @@ import { settleAutomaticMirrorPairs, undoAutomaticMirrorPair } from "./automatic
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { finishCartolaImportRun, importCartolaList } from "./checkingCartolaImport.js";
 import type { ParsedCheckingMovement } from "./checkingCartolaParse.js";
+import { undoConfirmedMirrorPair } from "./confirmedMirrorPairs.js";
 import { db } from "./db.js";
 import "./checkingRestatementCarry.js";
 import "./expenseAssignmentWrites.js";
 import { buildFlowsExpenseLines } from "./flowsExpenses.js";
-import { rolledBack } from "./ingestReceiver.js";
+import { buildFlowsCheckingIncomePayload } from "./flowsCheckingInflows.js";
+import { IngestConflict, rolledBack } from "./ingestReceiver.js";
 import { checkOwnTransfers } from "./ledgerIntegrity.js";
 import { convertMirrorPairs, rejectMirrorPairs, undoMirrorConversion } from "./movementMirrorConvert.js";
 import { listMirrorPairCandidates } from "./movementMirrorPairs.js";
@@ -93,7 +95,10 @@ const ledger = (w: World) =>
     .all(w.dap);
 const PAIRED = (w: World) => [
   { day: OPENED, amount: PRINCIPAL, f: w.corriente, t: w.dap, kind: null, rule: "term_deposit", number: NUMBER, part: "principal" },
-  { day: ENDED, amount: 6_000, f: null, t: null, kind: "savings_earnings", rule: null, number: NUMBER, part: "interest" },
+  { day: RENEWED, amount: -1_003_000, f: null, t: null, kind: null, rule: null, number: NUMBER, part: "payout" },
+  { day: RENEWED, amount: 3_000, f: null, t: null, kind: "savings_earnings", rule: null, number: NUMBER, part: "interest" },
+  { day: RENEWED, amount: 1_003_000, f: null, t: null, kind: null, rule: null, number: NUMBER, part: "principal" },
+  { day: ENDED, amount: 3_000, f: null, t: null, kind: "savings_earnings", rule: null, number: NUMBER, part: "interest" },
   { day: ENDED, amount: PAYOUT, f: w.dap, t: w.corriente, kind: null, rule: "term_deposit", number: NUMBER, part: "payout" },
 ];
 const ofWorld = (w: World) => (l: { account_id: number }) => [w.corriente, w.vista, w.dap].includes(l.account_id);
@@ -135,11 +140,13 @@ describe("a term deposit and its checking lines", () => {
     })()
   );
 
-  it("a certificate after the mail and the cartola adds nothing and pairs nothing again", world((w) => {
+  it("a certificate after both mails and the cartola adds nothing and pairs nothing again", world((w) => {
     receipt();
     collected();
     cartola(w.corriente, "2024-03", [charge()]);
     cartola(w.corriente, "2024-05", [credit()]);
+    // One mail ends the day the other's period begins: the renewal is stated already.
+    expect(ledger(w)).toEqual(PAIRED(w));
     const ids = db.prepare(`SELECT id FROM movements ORDER BY id`).pluck().all();
     expect(certificate().rows_changed).toBe(0);
     expect(db.prepare(`SELECT id FROM movements ORDER BY id`).pluck().all()).toEqual(ids);
@@ -242,21 +249,271 @@ describe("the documents read again", () => {
 });
 
 describe("a deposit whose first periods no certificate states yet", () => {
-  it("is opened from its charge, and the earlier year's certificate changes no row", world((w) => {
-    receipt({ start_on: "2023-10-03", end_on: "2023-11-06" });
-    db.prepare(`DELETE FROM movements WHERE account_id = ?`).run(w.dap);
-    hand(w, "2023-12-05", PAYOUT);
-    hand(w, "2024-01-08", -1_009_000);
-    cartola(w.corriente, "2023-10", [charge(NUMBER, "2023-10-03")]);
-    certificate([period({ start_on: "2023-12-05", end_on: "2024-01-08", principal: PAYOUT, payout: 1_009_000 })]);
-    const rows = ledger(w);
-    expect(rows[0]).toMatchObject({ day: "2023-10-03", f: w.corriente, t: w.dap, rule: "term_deposit", part: "principal" });
-    // The renewal in between is not stated: both months' interest is one row, on the last day.
-    expect(rows).toContainEqual(expect.objectContaining({ day: "2023-12-05", amount: 6_000, part: "interest" }));
-    const ids = db.prepare(`SELECT id FROM movements ORDER BY id`).pluck().all();
-    const first = period({ start_on: "2023-10-03", end_on: "2023-11-06" });
-    expect(certificate([first, period({ start_on: "2023-11-06", end_on: "2023-12-05", principal: 1_003_000, payout: PAYOUT })], 2023).rows_changed).toBe(0);
-    expect(db.prepare(`SELECT id FROM movements ORDER BY id`).pluck().all()).toEqual(ids);
+  const [FIRST, SECOND, TYPED, LAST] = ["2023-10-03", "2023-11-06", "2023-12-05", "2024-01-08"];
+  const typed = (w: World) => {
+    hand(w, TYPED, PAYOUT);
+    hand(w, LAST, 3_000, "savings_earnings");
+    hand(w, LAST, -1_009_000);
+  };
+  const mail = () => receipt({ start_on: FIRST, end_on: SECOND });
+  const of2024 = () => certificate([period({ start_on: TYPED, end_on: LAST, principal: PAYOUT, payout: 1_009_000 })]);
+  const of2023 = (second: Partial<Period> = {}) =>
+    certificate([period({ start_on: FIRST, end_on: SECOND }), period({ start_on: SECOND, end_on: TYPED, principal: 1_003_000, payout: PAYOUT, ...second })], 2023);
+  const row = (day: string, amount: number, part: string | null) => ({ day, amount, f: null, t: null, kind: part === "interest" ? "savings_earnings" : null, rule: null, number: part && NUMBER, part });
+  const REAL = (w: World) => [
+    { ...row(FIRST, PRINCIPAL, "principal"), f: w.corriente, t: w.dap, rule: "term_deposit" },
+    row(SECOND, -1_003_000, "payout"),
+    row(SECOND, 3_000, "interest"),
+    row(SECOND, 1_003_000, "principal"),
+    row(TYPED, -PAYOUT, "payout"),
+    row(TYPED, 3_000, "interest"),
+    row(TYPED, PAYOUT, null),
+    row(LAST, -1_009_000, null),
+    { ...row(LAST, 3_000, "interest"), number: null, part: null },
+  ];
+  const documents: Record<string, (w: World) => void> = {
+    mail,
+    charge: (w) => cartola(w.corriente, "2023-10", [charge(NUMBER, FIRST)]),
+    "2023": () => of2023(),
+    "2024": of2024,
+  };
+  it.each(permutations(Object.keys(documents)).map((order) => [order.join(", "), order] as const))("has each month's interest in its month, %s", (_name, order) =>
+    world((w) => {
+      typed(w);
+      for (const d of order) documents[d]!(w);
+      // Every poll that imports a statement ends with this.
+      settleTermDeposits(TODAY);
+      expect(ledger(w)).toEqual(REAL(w));
+      expect(offered(w)).toEqual([]);
+      expect(waiting(w).map((l) => l.occurred_on)).toEqual([LAST]);
+      const before = stored(w);
+      expect(settleTermDeposits(TODAY).rows_changed).toBe(0);
+      expect(of2023().rows_changed + of2024().rows_changed).toBe(0);
+      expect(stored(w)).toEqual(before);
+    })()
+  );
+
+  const marks = (w: World) => db.prepare(`SELECT as_of_date, value FROM valuations WHERE account_id = ? ORDER BY as_of_date`).all(w.dap);
+  const total = (w: World, kind: string | null) => (ledger(w) as { amount: number; kind: string | null; t: number | null }[]).filter((r) => r.kind === kind).reduce((n, r) => n + r.amount, 0);
+
+  it.each(["the rule", "a person", "a refusal"])("the earlier certificate restates only the stretch it states, and what %s said of the opening stays", (who) =>
+    world((w) => {
+      typed(w);
+      mail();
+      of2024();
+      cartola(w.corriente, "2023-10", [who === "a person" ? line(FIRST, -PRINCIPAL, DESK, "7654321") : charge(NUMBER, FIRST)]);
+      settleTermDeposits(TODAY);
+      if (who === "a person") convertMirrorPairs(offered(w).map((c) => ({ out_movement_id: c.out.movement_id, in_movement_id: c.in.movement_id })));
+      const opening = () => db.prepare(`SELECT id FROM movements WHERE @dap IN (account_id, to_account_id) ORDER BY occurred_on, id LIMIT 1`).pluck().get(w) as number;
+      if (who === "a refusal") undoAutomaticMirrorPair(opening());
+      const [id, value, interest, others] = [opening(), marks(w), total(w, "savings_earnings"), total(w, null)];
+      // With the renewal not stated, both months' interest is one row on the last day.
+      expect(ledger(w)).toContainEqual(row(TYPED, 6_000, "interest"));
+      expect(of2023().rows_changed).toBe(4);
+      expect(opening()).toBe(id);
+      expect(ledger(w)[0]).toMatchObject(who === "a refusal" ? { day: FIRST, f: null } : { day: FIRST, f: w.corriente, t: w.dap });
+      expect(ledger(w).slice(1)).toEqual(REAL(w).slice(1));
+      expect([total(w, "savings_earnings"), total(w, null)]).toEqual([interest, others]);
+      const days = (rows: unknown[]) => new Map((rows as { as_of_date: string; value: number }[]).map((m) => [m.as_of_date, m.value]));
+      for (const day of [FIRST, SECOND, TYPED]) expect(days(marks(w)).get(day)).toBe(days(value).get(day));
+      settleAutomaticMirrorPairs();
+      expect(opening()).toBe(id);
+    })()
+  );
+
+  it.each<[string, Partial<Period>]>([
+    ["another capital than the first period reached", { principal: 1_002_000 }],
+    ["another amount than the account's row has", { payout: PAYOUT + 1 }],
+  ])("a certificate that states %s is refused and changes nothing", (_what, second) =>
+    world((w) => {
+      typed(w);
+      mail();
+      of2024();
+      cartola(w.corriente, "2023-10", [charge(NUMBER, FIRST)]);
+      const before = stored(w);
+      expect(() => rolledBack(() => of2023(second))).toThrow(IngestConflict);
+      expect(stored(w)).toEqual(before);
+    })()
+  );
+});
+
+describe("a renewal with money added or taken out", () => {
+  const [ADDED, TAKEN] = [200_000, 203_000];
+  const REACHED = 1_003_000;
+  const x = () => receipt({ end_on: RENEWED, renewable: false });
+  const y = (principal: number) => receipt({ deposit_number: OTHER, principal, payout: principal + 4_000, start_on: RENEWED, end_on: ENDED });
+  const april = (w: World, movements: ParsedCheckingMovement[], again?: true) => cartola(w.corriente, "2024-04", movements, 8_000_000, { again });
+  const march = (w: World) => cartola(w.corriente, "2024-03", [charge()]);
+  const row = (amount: number, number: string | null, part: string | null) => ({ day: RENEWED, amount, f: null, t: null, kind: part === "interest" ? "savings_earnings" : null, rule: null, number, part });
+  const moved = (w: World, amount: number, into: boolean) => ({ ...row(amount, null, null), f: into ? w.corriente : w.dap, t: into ? w.dap : w.corriente, rule: "term_deposit" });
+  const ofRenewal = (w: World) => (ledger(w) as { day: string }[]).filter((r) => r.day === RENEWED);
+  const added = (w: World, [ended, began] = [NUMBER, OTHER]) => [row(-REACHED, ended, "payout"), row(3_000, ended, "interest"), moved(w, ADDED, true), row(REACHED, began, "principal")];
+  const taken = (w: World, [ended, began] = [NUMBER, OTHER]) => [row(-(REACHED - TAKEN), ended, "payout"), row(3_000, ended, "interest"), moved(w, TAKEN, false), row(REACHED - TAKEN, began, "principal")];
+  const income = (w: World) => buildFlowsCheckingIncomePayload().lines.filter((l) => l.account_id === w.corriente);
+  const balances = (w: World) =>
+    db
+      .prepare(
+        `SELECT occurred_on AS day, SUM(CASE WHEN from_account_id IS NOT NULL AND from_account_id = @dap THEN -amount_minor ELSE amount_minor END) AS n FROM movements
+         WHERE @dap IN (account_id, from_account_id, to_account_id) GROUP BY occurred_on ORDER BY 1`
+      )
+      .all(w);
+  const marks = (w: World) => db.prepare(`SELECT as_of_date, value FROM valuations WHERE account_id = ? ORDER BY as_of_date`).all(w.dap);
+
+  const cases = [
+    ["added", "began"], ["added", "ended"], ["taken out", "began"], ["taken out", "ended"],
+  ].flatMap(([what, named]) => permutations(["ended", "began", "charge", "line"]).map((order) => [what!, named!, order.join(", "), order] as const));
+  it.each(cases)("money %s, the line naming the deposit that %s, is one transfer: %s", (what, named, _order, order) =>
+    world((w) => {
+      const number = named === "began" ? OTHER : NUMBER;
+      const into = what === "added";
+      const documents: Record<string, () => void> = {
+        ended: x,
+        began: () => y(into ? REACHED + ADDED : REACHED - TAKEN),
+        charge: () => march(w),
+        line: () => april(w, [into ? charge(number, RENEWED, ADDED) : credit(number, RENEWED, TAKEN)]),
+      };
+      for (const d of order) documents[d]!();
+      expect(ofRenewal(w)).toEqual(into ? added(w) : taken(w));
+      expect(waiting(w)).toEqual([]);
+      expect(offered(w)).toEqual([]);
+      expect(spent(w)).toEqual([]);
+      expect(income(w)).toEqual([]);
+      const before = stored(w);
+      expect(settleTermDeposits(TODAY).rows_changed).toBe(0);
+      expect(settleAutomaticMirrorPairs()).toEqual({ converted: [], withdrawn: 0 });
+      expect(stored(w)).toEqual(before);
+    })()
+  );
+
+  it("moves no balance and no mark, is undone whole, and stays refused", world((w) => {
+    x();
+    y(REACHED + ADDED);
+    march(w);
+    const values = [balances(w), marks(w)];
+    const lines = [charge(OTHER, RENEWED, ADDED)];
+    cartola(w.corriente, "2024-04", lines, 8_000_000, { settle: false });
+    const before = stored(w);
+    settleAutomaticMirrorPairs();
+    expect(ofRenewal(w)).toEqual(added(w));
+    expect([balances(w), marks(w)]).toEqual(values);
+    april(w, lines, true);
+    expect(ofRenewal(w)).toEqual(added(w));
+
+    undoAutomaticMirrorPair(db.prepare(`SELECT transfer_movement_id FROM term_deposit_differences`).pluck().get() as number);
+    expect(stored(w)).toEqual(before);
+    settleAutomaticMirrorPairs();
+    expect(settleTermDeposits(TODAY).rows_changed).toBe(0);
+    april(w, [...lines, line("2024-04-10", 50, "Invented credit")], true);
+    expect(stored(w).filter((r) => (r as { amount_minor: number }).amount_minor !== 50)).toEqual(before);
+    expect(offered(w)).toEqual([]);
+    expect(spent(w).map((l) => l.amount_clp)).toEqual([ADDED]);
+  }));
+
+  const pairOf = (c: ReturnType<typeof offered>[number]) => ({ out_movement_id: c.out.movement_id, in_movement_id: c.in.movement_id });
+
+  it("two lines that fit wait for a person, also when the second comes after the pair", world((w) => {
+    x();
+    y(REACHED + ADDED);
+    march(w);
+    const one = charge(OTHER, RENEWED, ADDED);
+    april(w, [one]);
+    expect(ofRenewal(w)).toEqual(added(w));
+    cartola(w.vista, "2024-04", [charge(NUMBER, RENEWED, ADDED)]);
+    const whole = [row(-REACHED, NUMBER, "payout"), row(3_000, NUMBER, "interest"), row(REACHED + ADDED, OTHER, "principal")];
+    expect(ofRenewal(w)).toEqual(whole);
+    const [c] = offered(w);
+    expect(c).toMatchObject({ confidence: "ambiguous", out: { amount: -ADDED }, in: { amount: ADDED }, renewed_amount: REACHED + ADDED, out_alternatives: [{ leg: { amount: -ADDED } }] });
+    // The other one, in place of the one offered.
+    const before = stored(w);
+    const { converted } = convertMirrorPairs([{ out_movement_id: c!.out_alternatives[0]!.leg.movement_id, in_movement_id: c!.in.movement_id }]);
+    expect(ofRenewal(w)).toMatchObject([{ amount: -REACHED }, { amount: 3_000 }, { amount: ADDED, t: w.dap, rule: null }, { amount: REACHED }]);
+    expect(settleTermDeposits(TODAY).rows_changed).toBe(0);
+    expect(settleAutomaticMirrorPairs()).toEqual({ converted: [], withdrawn: 0 });
+    expect(waiting(w).map((l) => l.amount_clp)).toEqual([-ADDED]);
+    undoConfirmedMirrorPair(converted[0]!.transfer_movement_id, null);
+    expect(stored(w)).toEqual(before);
+  }));
+
+  it("a line that does not close the sum waits for a person, who may still say it is the renewal's", world((w) => {
+    x();
+    y(REACHED + ADDED);
+    march(w);
+    april(w, [charge(OTHER, RENEWED, 150_000)]);
+    expect(ofRenewal(w)).toHaveLength(3);
+    expect(waiting(w).map((l) => l.amount_clp).sort()).toEqual([-REACHED, -150_000, REACHED + ADDED].sort());
+    expect(offered(w)).toMatchObject([{ confidence: "ambiguous", out: { amount: -150_000 }, renewed_amount: REACHED + ADDED }]);
+    convertMirrorPairs(offered(w).map(pairOf));
+    expect(ofRenewal(w)).toMatchObject([{ amount: -REACHED }, { amount: 3_000 }, { amount: 150_000, t: w.dap }, { amount: REACHED + ADDED - 150_000 }]);
+    expect(settleTermDeposits(TODAY).rows_changed).toBe(0);
+    // What the payout did not go to is still open.
+    expect(waiting(w).map((l) => l.amount_clp)).toEqual([-REACHED]);
+  }));
+
+  it("a deposit paid out and another opened, each with its own line, take no third one", world((w) => {
+    x();
+    y(REACHED + ADDED);
+    march(w);
+    april(w, [credit(NUMBER, RENEWED, REACHED), charge(OTHER, RENEWED, REACHED + ADDED), charge(OTHER, RENEWED, ADDED)]);
+    expect(ofRenewal(w)).toMatchObject([{ amount: 3_000 }, { amount: REACHED, f: w.dap }, { amount: REACHED + ADDED, t: w.dap }]);
+    expect(offered(w)).toEqual([]);
+    expect(waiting(w).map((l) => l.amount_clp)).toEqual([-ADDED]);
+  }));
+
+  it.each([["added", REACHED + ADDED], ["taken out", REACHED - TAKEN]] as const)("money %s between rows a person had entered is paired too", (what, principal) =>
+    world((w) => {
+      hand(w, OPENED, PRINCIPAL);
+      hand(w, RENEWED, 3_000, "savings_earnings");
+      hand(w, RENEWED, -REACHED);
+      hand(w, RENEWED, principal);
+      hand(w, ENDED, -principal);
+      x();
+      y(principal);
+      march(w);
+      april(w, [what === "added" ? charge(OTHER, RENEWED, ADDED) : credit(NUMBER, RENEWED, TAKEN)]);
+      expect(ofRenewal(w)).toEqual((what === "added" ? added(w) : taken(w)).map((r) => ({ ...r, number: null, part: null })));
+      expect(settleTermDeposits(TODAY)).toMatchObject({ rows_changed: 0, covered: [NUMBER, OTHER] });
+      const undone = undoAutomaticMirrorPair(db.prepare(`SELECT transfer_movement_id FROM term_deposit_differences`).pluck().get() as number);
+      expect(ofRenewal(w)).toMatchObject([{ amount: -REACHED }, { amount: 3_000 }, { amount: principal }]);
+      expect(undone).toEqual({ out_movement_id: expect.any(Number), in_movement_id: expect.any(Number) });
+    })()
+  );
+
+  it.each([["added", REACHED + ADDED], ["taken out", REACHED - TAKEN]] as const)("money %s under the deposit's own number needs its line, whichever comes first", (what, principal) =>
+    world((w) => {
+      const cert = () => certificate([period(), period({ start_on: RENEWED, end_on: ENDED, principal, payout: principal + 4_000 })]);
+      receipt();
+      march(w);
+      // The certificate waits, and is sent again on every run.
+      expect(() => rolledBack(cert)).toThrow(IngestConflict);
+      april(w, [what === "added" ? charge(NUMBER, RENEWED, ADDED) : credit(NUMBER, RENEWED, TAKEN)]);
+      // No document states the renewal yet: the line is no payout, and is listed.
+      expect(ledger(w)).toHaveLength(1);
+      if (what === "taken out") expect(waiting(w).map((l) => l.amount_clp)).toEqual([TAKEN]);
+      expect(cert().awaiting_payout).toEqual([]);
+      expect(ofRenewal(w)).toEqual(what === "added" ? added(w, [NUMBER, NUMBER]) : taken(w, [NUMBER, NUMBER]));
+      expect((ledger(w) as { day: string; amount: number }[]).filter((r) => r.day === ENDED)).toMatchObject([{ amount: -(principal + 4_000) }, { amount: 4_000 }]);
+      const days = new Map((marks(w) as { as_of_date: string; value: number }[]).map((m) => [m.as_of_date, m.value]));
+      expect([days.get(RENEWED), days.get(ENDED)]).toEqual([principal, 0]);
+      // It grew to what it had reached, not to what it went on with.
+      expect(days.get("2024-04-05")).toBeGreaterThan(1_002_000);
+      expect(days.get("2024-04-05")).toBeLessThan(REACHED);
+      cartola(w.corriente, "2024-05", [credit(NUMBER, ENDED, principal + 4_000)], 8_000_000 + REACHED - principal);
+      expect(waiting(w)).toEqual([]);
+      expect(settleTermDeposits(TODAY).rows_changed).toBe(0);
+    })()
+  );
+
+  it("a person's pair stays theirs when a document restates the row's day", world((w) => {
+    x();
+    certificate([period(), period({ deposit_number: OTHER, start_on: RENEWED, end_on: ENDED, principal: REACHED + ADDED, payout: REACHED + ADDED + 4_000 })]);
+    march(w);
+    april(w, [line(RENEWED, -ADDED, DESK, "7654321")]);
+    convertMirrorPairs(offered(w).map(pairOf));
+    // The receipt states the Saturday before the bank day.
+    expect(receipt({ deposit_number: OTHER, principal: REACHED + ADDED, payout: REACHED + ADDED + 4_000, start_on: "2024-04-06", end_on: ENDED }).rows_changed).toBe(1);
+    expect(ledger(w)).toContainEqual({ day: "2024-04-06", amount: REACHED, f: null, t: null, kind: null, rule: null, number: OTHER, part: "principal" });
+    expect(ledger(w)).toContainEqual(expect.objectContaining({ day: RENEWED, amount: ADDED, f: w.corriente, t: w.dap, rule: null }));
+    expect(waiting(w)).toMatchObject([{ occurred_on: ENDED }]);
   }));
 });
 

@@ -3476,6 +3476,7 @@
     "badgeMonthPrecision": "cuenta de ahorro: fecha solo mes",
     "badgeMonthStraddle": "cruza mes",
     "badgeWideGap": "fuera de ventana bancaria (reimportar la cartola puede duplicar)",
+    "badgeRenewal": "parte de un depósito de {{amount}}, el resto se renovó",
     "badgeMultiCandidate": "{{n}} candidatos del mismo monto",
     "confirmBatchTitle": "Convertir pares seleccionados",
     "confirmBatchMessage": "Se convertirán {{n}} pares en transferencias únicas. Los saldos de fin de mes no cambian.",

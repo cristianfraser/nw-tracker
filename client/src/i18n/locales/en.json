@@ -3476,6 +3476,7 @@
     "badgeMonthPrecision": "savings account: month-only date",
     "badgeMonthStraddle": "straddles months",
     "badgeWideGap": "outside the bank window (re-importing the statement may duplicate)",
+    "badgeRenewal": "part of a {{amount}} deposit, the rest was renewed",
     "badgeMultiCandidate": "{{n}} candidates with the same amount",
     "confirmBatchTitle": "Convert selected pairs",
     "confirmBatchMessage": "{{n}} pairs will be converted into single transfers. Month-end balances do not change.",
