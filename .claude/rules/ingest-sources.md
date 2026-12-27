@@ -601,6 +601,8 @@ paths:
     a line that does not is offered in the mirrors panel. With no line the rows stand as stated and are listed
     (`open_differences`); a certificate that brings one is a conflict only while the cartola may still arrive. Never throw
     on it in the settle or the plan: a line that goes later would break every poll and the tax page.
+  - **A charge that names a deposit on file is no other account's money**, even one that is only a difference still waiting:
+    neither a broker's mail nor the expenses' matcher may take it by its pesos.
   - Rows the account already had win: a deposit from their days is reported as covered, never booked beside them.
   - The first run reads five years of mail, because a deposit open today may be old. Do not shorten it to the usual weeks.
 - **`term_deposit.certificate`: the bank's yearly certificate** (DJ 1890), the second source of the same deposits, by their
