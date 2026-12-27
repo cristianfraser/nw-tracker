@@ -68,11 +68,11 @@ describe("runStepRecord", () => {
 describe("what a step says on its way to the server", () => {
   it("holds no address with the person's data, in any of its texts", () => {
     const text = "Timeout at https://bank.example.test/v2/11111111-1/files?rut=11111111-1#t";
-    const said = { problems: [text], notices: [text], keyed_notices: { families: ["lider-card-listing" as const], notices: [{ key: "k", text }] } };
+    const said = { problems: [text], notices: [text], keyed_notices: { families: ["lider-card-listing" as const], notices: [{ key: "k", text, facts: [text] }] } };
     const failed = runStepRecord("fetch", false, 1, said);
     const passed = runStepRecord("fetch", true, 1, { ...said, nothing_to_do: text });
     const redacted = "Timeout at https://bank.example.test/v2/«id»/files";
-    expect(failed).toMatchObject({ problems: [redacted], notices: [redacted], keyed_notices: { notices: [{ key: "k", text: redacted }] } });
+    expect(failed).toMatchObject({ problems: [redacted], notices: [redacted], keyed_notices: { notices: [{ key: "k", text: redacted, facts: [redacted] }] } });
     expect(passed).toMatchObject({ nothing: redacted, notices: [redacted] });
   });
 });

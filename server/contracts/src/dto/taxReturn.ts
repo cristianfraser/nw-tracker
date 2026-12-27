@@ -58,7 +58,7 @@ export type TaxReturnDividend = {
   withholding_clp: number | null; // convention-ok: an F22 figure is stated in pesos by law
 };
 
-/** A dividend of the year a broker's document prints and the ledger lacks: in no figure of the return. Empty when none is known. */
+/** A dividend of the year a broker's document prints and the ledger lacks, on a day whose dividends the return declares: in none of its figures. Empty when none is known. */
 export type TaxReturnMissingDividend = { date: string; ticker: string; net: number; currency: string };
 
 export type TaxReturnForeignShareSale = {

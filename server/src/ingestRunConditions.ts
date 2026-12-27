@@ -221,7 +221,7 @@ export function settleKeyedNotices(steps: readonly DailyRunStep[], opts: { jobId
       const family = ingestNoticeFamilyOfKey(n.key);
       if (family == null) throw new Error(`step «${s.label}» lists ${n.key}, not an ingest-notice key`);
       const body = `${n.text}\n\nStep: ${s.label}. Open until a run of the step no longer reports it.${n.facts ? " Closed by hand, it comes back only when something is added to it." : ""}`;
-      if (raiseConditionOnce(n.key, ingestNoticeTitle(family), body, { jobId: opts.jobId ?? null, facts: n.facts })) raised.push(n.key);
+      if (raiseConditionOnce(n.key, ingestNoticeTitle(family), body, { jobId: opts.jobId ?? null, facts: n.facts, factsPartial: !s.ok })) raised.push(n.key);
     }
   }
   const judgments = steps.filter((s) => s.ok).flatMap((s) => (s.keyed_notices ? [s.keyed_notices] : []));

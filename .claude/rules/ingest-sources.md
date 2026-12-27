@@ -492,8 +492,9 @@ paths:
   disagrees with a printed dividend, several that match, or the same net booked under another account (a ticker spelled
   otherwise) is a conflict at any age. **No ledger row at all** is a conflict only while the dividend
   is recent (`LATE_DOCUMENT_RECENT_DAYS`); older, it is a history gap: nothing is booked, the step passes, and the broker's
-  one notice (`ingest-notice:broker-dividend-gap:<broker>`) lists it until a run finds its row, and the tax pages name it (`broker_dividend_gaps`), also once the notice is closed by hand. A document with a gap is
-  never recorded as done, or the late mail would not be seen. An unknown line in a parsed section throws.
+  one notice (`ingest-notice:broker-dividend-gap:<broker>`) lists it until a run finds its row, and the tax pages name it
+  (`broker_dividend_gaps`), also once the notice is closed by hand. A document with a gap is never recorded as done, or
+  the late mail would not be seen. An unknown line in a parsed section throws.
 - **`broker.dj1929_file`: a broker's own DJ 1929 file** (`brokerDj1929FileApply.ts`), stored and compared with the app's
   (tax.md «The DJ 1929»).
   - **It writes no issuer address, interest payer or movement**: those facts are the owner's. A missing one is offered

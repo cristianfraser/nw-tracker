@@ -280,8 +280,8 @@ describe("keyed notices", () => {
 
   it("one closed by hand comes back only when a fact is added, or after it ended", () => {
     const notice = (...facts: string[]) => ({ key, text: `${facts.length} missing`, ...(facts.length > 0 ? { facts } : {}) });
-    const run = (notices: { key: string; text: string; facts?: string[] }[]) =>
-      completeIngestRun(requested("nightly"), completion([{ label: "import Santander card movements", ok: true, seconds: 1, keyed_notices: judged(notices) }]));
+    const run = (notices: { key: string; text: string; facts?: string[] }[], stepOk = true) =>
+      completeIngestRun(requested("nightly"), completion([{ label: "import Santander card movements", ok: stepOk, seconds: 1, keyed_notices: judged(notices) }]));
     const raised = () => written().filter((m) => m.condition_key === key).length;
 
     run([notice("a")]);
@@ -289,6 +289,8 @@ describe("keyed notices", () => {
     expect(raised()).toBe(1);
     // Acknowledged as it stood when closed, «b» included.
     resolveAppMessagesByHand(key);
+    // A failed run that listed a part of them forgets none.
+    run([notice("a")], false);
     run([notice("b", "a")]);
     run([notice("b")]);
     expect(raised()).toBe(1);

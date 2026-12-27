@@ -166,7 +166,7 @@ export function raiseConditionOnce(
   conditionKey: string,
   title: string,
   body: string,
-  { facts, ...options }: Omit<InsertAppMessageOptions, "conditionKey"> & { facts?: readonly string[] } = {}
+  { facts, factsPartial = false, ...options }: Omit<InsertAppMessageOptions, "conditionKey"> & { facts?: readonly string[]; factsPartial?: boolean } = {}
 ): boolean {
   if (options.dryRun) return false;
   const open = db
@@ -174,12 +174,12 @@ export function raiseConditionOnce(
     .get(conditionKey) as { id: number; title: string; body: string } | undefined;
   if (open) {
     if (open.title !== title || open.body !== body) db.prepare(`UPDATE app_messages SET title = ?, body = ? WHERE id = ?`).run(title, body, open.id);
-    if (facts) storeConditionFacts(conditionKey, facts);
+    if (facts) storeConditionFacts(conditionKey, facts, factsPartial);
     return false;
   }
   if (facts) {
-    if (conditionFactsAcknowledged(conditionKey, facts)) return false;
-    storeConditionFacts(conditionKey, facts);
+    if (conditionFactsAcknowledged(conditionKey, facts, factsPartial)) return false;
+    storeConditionFacts(conditionKey, facts, factsPartial);
   }
   insertAppMessage("notification", title, body, { ...options, conditionKey });
   return true;
