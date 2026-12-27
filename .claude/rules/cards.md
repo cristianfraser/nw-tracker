@@ -351,14 +351,18 @@ paths:
   (`cardsWithSeveralAccounts`): not when all that links them is that both billed nothing, nor when an account holds
   another card's plastic. Two accounts that billed at once are never joined, not even by a person.
 - **A contract number is no such proof:** the bank has listed a plastic under another card's dormant contract.
-- **While two accounts may be one card and nothing settles it, what the older one owes after its last bill is not known**
+- **While two accounts may be one card, or are proved one and not joined, what the older one owes after its last bill is not known**
   (`cards/cardReplacements.ts`, `card_replacements`): every reader of owed or of plans to come answers null, not 0, so no
   total counts it. A new reader asks `cardOwedUnknownOn` or `openReplacement`. The import's own question «does it still
   owe?» reads the figures on file (`cardOwesNothingToday`), or a pair would open and close at every run. A person's «two
-  cards» is stored there too, and beats any later proof.
+  cards» is stored there too, and beats any later proof. The owner's two choices are constants there: whether the import
+  joins on proof unasked, and whether a proven pair's debt is unknown.
+- **Closing the `card-account-split` notice by hand settles nothing**: it states a fact, so it stays listed with its
+  question, and the debt stays unknown until an answer or a join.
 - **Accounts proved one, or that a person says are one, are joined into the older plastic's** (`joinCardAccounts.ts`),
   and the next import must leave the ledger a full import writes. A new column that names an account moves by itself if
-  it has a foreign key; without one it goes in `ACCOUNT_COLUMNS_WITHOUT_KEY`.
+  it has a foreign key; without one it goes in `ACCOUNT_COLUMNS_WITHOUT_KEY`. A condition key that names a
+  card account by its id goes in `dropDerived`: the join ends it, and the next check raises what still holds.
 - **No account is made for a plastic with no statement in its issuer's primary currency**, one that was refused included.
 - **A later plastic is not the account's `card_last4`** (that stays the first one's): resolve a statement's last4 with
   `resolveMasterAccountIdForImportCardLast4`.

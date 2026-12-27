@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CardCanonicalStatement } from "nw-tracker-contracts";
 import { accountTodayValue } from "../accountTodayValue.js";
-import { raiseConditionOnce } from "../appMessages.js";
+import { appMessagesAttention, hasOpenAppMessage, raiseConditionOnce, resolveAppMessagesByHand } from "../appMessages.js";
 import { clearAggregationCache } from "../cacheRegistry.js";
 import { creditCardInstallmentsResponse } from "../creditCardInstallments.js";
 import { ccGroupLanesResponse } from "../ccGroupLanes.js";
@@ -15,7 +15,7 @@ import { linkedCreditCardClpForCashCardByDates } from "../linkedCreditCards.js";
 import { CREDIT_CARD_GROUP_SLUG } from "../navTreeModel.js";
 import { deleteTempCardMaster } from "../test/tempCardMaster.js";
 import { parsedStatements } from "../test/parsedStatementRecords.js";
-import { confirmOneCard, confirmTwoCards } from "./cardAccountSplit.js";
+import { confirmOneCard, confirmTwoCards, withCardSplitQuestions } from "./cardAccountSplit.js";
 import { openReplacement } from "./cardReplacements.js";
 
 const [OLDER, NEWER] = ["7731", "7732"];
@@ -103,6 +103,37 @@ describe("a card another may have replaced", () => {
     // Nobody is asked again, and nothing joins them.
     expect(importAll([FEBRUARY, MAY]).split_cards).toBeUndefined();
     expect(accountTodayValue(older)!.value_clp).toBe(value);
+  });
+
+  it("stays unknown, listed and asked about when its notice is closed by hand", () => {
+    importAll([FEBRUARY, MAY]);
+    const raise = (fact: string) => raiseConditionOnce(KEY, "Ingest notice: two accounts for one card", "vitest", { facts: [fact] });
+    raise("doubt");
+    expect(resolveAppMessagesByHand(KEY)).toBe(1);
+    expect(importAll([FEBRUARY, MAY]).split_cards).toMatchObject([{ proven: false, debt_unknown: true }]);
+    expect(raise("doubt")).toBe(false);
+    expect(accountTodayValue(idOf(OLDER))).toBeNull();
+    const listed = () => withCardSplitQuestions(appMessagesAttention()).acknowledged.filter((c) => c.condition_key === KEY);
+    expect(listed()).toMatchObject([{ facts: ["doubt"], card_split_question: { older_last4: OLDER, newer_last4: NEWER } }]);
+    // A proof the import could not act on is news.
+    expect(raise("proof")).toBe(true);
+    resolveAppMessagesByHand(KEY);
+    confirmTwoCards(OLDER, NEWER);
+    clearAggregationCache();
+    expect(listed()).toEqual([]);
+    expect(hasOpenAppMessage(KEY)).toBe(false);
+    expect(accountTodayValue(idOf(OLDER))).not.toBeNull();
+  });
+
+  it("owes what is not known too while a proven pair cannot be joined", () => {
+    importAll([FEBRUARY, MAY]);
+    // A statement of the newer account that overlaps the older one's month: the join is refused.
+    db.prepare(`INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, card_last4, currency) VALUES (?, 'A', 'vitest replacement.pdf', '22/02/2025', ?, 'clp')`).run(idOf(NEWER), NEWER);
+    const details = importAll([FEBRUARY, bill(NEWER, "22/02/2025", "22/03/2025", 1, "5000"), MAY]);
+    expect(details.report.join("\n")).toMatch(/both billed at once/);
+    expect(details.split_cards).toMatchObject([{ older_last4: OLDER, newer_last4: NEWER, proven: true, debt_unknown: true }]);
+    expect(accountTodayValue(idOf(OLDER))).toBeNull();
+    expect(accountTodayValue(idOf(NEWER))).not.toBeNull();
   });
 
   it("is no doubt any more once a person says they are one, or the statements stop suggesting it", () => {
