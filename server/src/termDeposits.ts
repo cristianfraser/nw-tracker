@@ -19,8 +19,9 @@
  * - **A renewal has rows of its own** (`StatedRenewal`), the interest, the payout and the new principal, only on a day the
  *   documents state one period ended and the next began. One period's end alone does not say so: interest over renewals
  *   nothing states is one row, on the next day that is stated, until a document splits it.
- * - **Money added or taken out at a renewal** is the one checking line of the difference (`termDepositDifferences.ts`). A
- *   certificate that renews a deposit for other pesos than it had reached is a conflict until that line is on file.
+ * - **Money added or taken out at a renewal** is the one checking line of the difference (`termDepositDifferences.ts`).
+ *   Without it the rows stand as stated and wait for their line, listed (`open_differences`). A certificate that brings
+ *   such a renewal is a conflict only while the line may still arrive: no old one is refused for good.
  * - **When it ends**, by the best evidence on file: the checking credit that names the deposit
  *   («DAP <number> ABONADO») for no less than its capital, the bank's `collected` receipt, its last certified period, or, for a
  *   deposit that does not renew (the bank mails nothing when it ends), its stated maturity on the next
@@ -48,6 +49,7 @@ import { dapReferenceFromDescription, isMercadoCapitalesCargoDescription } from 
 import { loadAllCheckingWithdrawals, loadTermDepositCharges, loadTermDepositReturnCredits, type CheckingCredit } from "./checkingCartolaLoaders.js";
 import { db } from "./db.js";
 import { isHomeCurrency, toMinorIn } from "./displayUnits.js";
+import { documentLateIsRecent } from "./documentLateDays.js";
 import { createImportedAccount } from "./importedAccounts.js";
 import { requireLoadedCurrency } from "./ingestCurrencies.js";
 import { IngestConflict, IngestRefusal, storeOnce } from "./ingestReceiver.js";
@@ -101,8 +103,6 @@ export type TermDepositFacts = {
   periods?: readonly TermDepositPeriod[];
   /** The years whose certificate is on file. */
   certifiedYears?: ReadonlySet<number>;
-  /** Whether a checking line that names the deposit moved those pesos into it (negative: out of it) about that day. */
-  moneyMoved?: (on: string, pesos: number) => boolean;
 };
 
 /** Every period the documents state of a deposit, by bank days, oldest first. */
@@ -116,17 +116,23 @@ export function statedPeriodsOf({ opened, collected, periods = [] }: TermDeposit
   return stated.sort((a, b) => a.start_on.localeCompare(b.start_on));
 }
 
+/** The days the documents state one period ended and the next began, oldest first. */
+function statedRenewals(facts: TermDepositFacts): StatedRenewal[] {
+  const stated = statedPeriodsOf(facts);
+  return stated.flatMap((p, i) => {
+    const before = stated[i - 1];
+    return before?.end_on === p.start_on ? [{ on: p.start_on, payout: before.payout, principal: p.principal }] : [];
+  });
+}
+
 /** Holds the certified periods to each other and to the receipts; returns the one the `collected` receipt states. */
 function assertPeriodsAgree(number: string, facts: TermDepositFacts): TermDepositPeriod | undefined {
-  const { opened, collected, periods = [], certifiedYears, moneyMoved } = facts;
+  const { opened, collected, periods = [], certifiedYears } = facts;
   if (periods.length === 0) return undefined;
   for (const [i, p] of periods.entries()) {
     const before = periods[i - 1];
     if (!before) continue;
     if (p.start_on < before.end_on) conflict(number, `its certified periods from ${before.start_on} and ${p.start_on} overlap`);
-    if (p.start_on === before.end_on && p.principal !== before.payout && !moneyMoved?.(p.start_on, p.principal - before.payout)) {
-      conflict(number, `it renewed on ${p.start_on} for ${p.principal}, not for the ${before.payout} it had reached`);
-    }
   }
   /** The certified period a receipt states: the same days, as bank days, and the same amounts. */
   const certified = (event: string, r: TermDepositStatement): TermDepositPeriod | undefined => {
@@ -161,11 +167,7 @@ export function termDepositSchedule(number: string, facts: TermDepositFacts, tod
   const first = opened ?? (firstPeriod && (!collected || firstPeriod.start_on <= bankDayFrom(collected.start_on)) ? firstPeriod : collected);
   if (!first) throw new Error(`term deposit ${number}: no document states it`);
   const renewable = (opened ?? collected)?.renewable;
-  const stated = statedPeriodsOf(facts);
-  const renewals = stated.flatMap((p, i): StatedRenewal[] => {
-    const before = stated[i - 1];
-    return before?.end_on === p.start_on ? [{ on: p.start_on, payout: before.payout, principal: p.principal }] : [];
-  });
+  const renewals = statedRenewals(facts);
   const tookOut = renewals.some((r) => r.principal < r.payout);
   if (opened && collected && (collected.start_on < opened.start_on || (collected.principal < opened.principal && !tookOut))) {
     conflict(number, `the payout receipt's last period (${collected.start_on}) does not follow the opening one (${opened.start_on})`);
@@ -212,7 +214,12 @@ export function termDepositSchedule(number: string, facts: TermDepositFacts, tod
   ];
   // On a shared day (one period's end, the next one's start) the later receipt wins.
   const byDay = new Map(points.filter((p) => !end || p.on < end.on).map((p) => [p.on, p]));
-  for (const r of before) if (r.principal !== r.payout) byDay.set(r.on, { on: r.on, value: r.principal, reached: r.payout });
+  for (const r of before) {
+    if (r.principal === r.payout) continue;
+    // A mail states the calendar day, and the money moves on the bank day it falls on.
+    for (const day of byDay.keys()) if (day < r.on && bankDayFrom(day) === r.on) byDay.set(day, { on: day, value: r.payout });
+    byDay.set(r.on, { on: r.on, value: r.principal, reached: r.payout });
+  }
   if (end) byDay.set(end.on, { on: end.on, value: end.amount });
   const closed = end && end.on <= today ? end : null;
   return {
@@ -268,7 +275,7 @@ type PeriodRow = TermDepositPeriod & { bank: string; deposit_number: string; cur
 const PERIOD_COLUMNS = `bank, deposit_number, currency, ${minorAmountSql("principal_minor", "currency")} AS principal,
   ${minorAmountSql("payout_minor", "currency")} AS payout, start_on, end_on`;
 
-type StoredDeposit = { number: string; bank: string } & Omit<TermDepositFacts, "credit" | "moneyMoved">;
+type StoredDeposit = { number: string; bank: string } & Omit<TermDepositFacts, "credit">;
 
 /** Everything the bank's documents state of its deposits, by `<bank>|<number>`. */
 function storedDeposits(): Map<string, StoredDeposit> {
@@ -295,7 +302,7 @@ function storedDeposits(): Map<string, StoredDeposit> {
 /** Derives the deposit account from every stored document, through `today`; writes only what changed. */
 export function settleTermDeposits(today: string): TermDepositSettlement {
   const deposits = storedDeposits();
-  if (deposits.size === 0) return { account_id: findTermDepositAccount(), rows_changed: 0, covered: [], awaiting_payout: [], added_before: [] };
+  if (deposits.size === 0) return { account_id: findTermDepositAccount(), rows_changed: 0, covered: [], awaiting_payout: [], added_before: [], open_differences: [] };
   return movementWrite(() =>
     db.transaction(() => {
       const settled = settleStored(deposits, today);
@@ -326,6 +333,8 @@ export type TermDepositPlan = {
   covered: string[];
   booked: PlannedDeposit[];
   leads: PlannedDeposit[];
+  /** The renewals stated for other pesos than the deposit had reached, with no checking line of the difference. */
+  open_differences: TermDepositSettlement["open_differences"];
   /** Every certified period, and the banks any document names. */
   certified: (TermDepositPeriod & { bank: string })[];
   banks: string[];
@@ -335,7 +344,7 @@ export type TermDepositPlan = {
 const rowKey = (deposit: string, part: Part, renewedOn = ""): string => `${deposit}|${part}${renewedOn === "" ? "" : `|${renewedOn}`}`;
 
 /** The periods of `d` before the account's own first row for it (see the header), or null when none is missing. */
-function leadOf(key: string, d: StoredDeposit & Pick<TermDepositFacts, "moneyMoved">, others: readonly HandDepositRow[], taken: Set<number>, today: string): PlannedDeposit | null {
+function leadOf(key: string, d: StoredDeposit, others: readonly HandDepositRow[], taken: Set<number>, today: string): PlannedDeposit | null {
   const periods = d.periods ?? [];
   const last = periods.at(-1);
   const reached = [...periods.map((p) => ({ on: p.start_on, amount: p.principal })), ...(last ? [{ on: last.end_on, amount: last.payout }] : [])];
@@ -350,12 +359,9 @@ function leadOf(key: string, d: StoredDeposit & Pick<TermDepositFacts, "moneyMov
     if (!row) conflict(d.number, `another deposit also reached ${at.amount} on ${at.on}, and the account has one row for both`);
     taken.add(row.id);
     const facts: StoredDeposit = { number: d.number, bank: d.bank, opened: d.opened, periods: before };
-    // It is paid out for what it had reached: with money added or taken out that day, the row has other pesos.
+    // It is paid out for what it had reached: a renewal stated for other pesos that day is the row's.
     const reachedBefore = statedPeriodsOf(facts).find((p) => p.end_on === at.on)?.payout ?? at.amount;
-    if (reachedBefore !== at.amount && !d.moneyMoved?.(at.on, at.amount - reachedBefore)) {
-      conflict(d.number, `it had reached ${reachedBefore} on ${at.on}, and the account has ${at.amount} from that day`);
-    }
-    return { ...facts, key, schedule: termDepositSchedule(d.number, { ...facts, moneyMoved: d.moneyMoved, credit: { occurred_on: at.on, amount: reachedBefore } }, today) };
+    return { ...facts, key, schedule: termDepositSchedule(d.number, { ...facts, credit: { occurred_on: at.on, amount: reachedBefore } }, today) };
   }
   return null;
 }
@@ -413,6 +419,7 @@ function depositMovements(accountId: number): (OwnedRow & { owned_key: string | 
 /** What the checking lines that name deposits say of them (`termDepositLines.ts`). */
 function checkingEvidence(deposits: ReadonlyMap<string, StoredDeposit>): {
   credits: Map<string, TermDepositCredit>;
+  /** Whether a line that names the deposit moved those pesos into it (negative: out of it) about that day. */
   moneyMoved: (number: string, on: string, pesos: number) => boolean;
 } {
   if (deposits.size === 0) return { credits: new Map(), moneyMoved: () => false };
@@ -460,17 +467,21 @@ function planDeposits(deposits: ReadonlyMap<string, StoredDeposit>, accountId: n
     covered: [],
     booked: [],
     leads: [],
+    open_differences: [...deposits.values()].flatMap((d) =>
+      statedRenewals(d)
+        .filter((r) => r.on <= today && r.principal !== r.payout && !moneyMoved(d.number, r.on, r.principal - r.payout))
+        .map((r) => ({ deposit_number: d.number, ...r }))
+    ),
     certified: [...deposits.values()].flatMap((d) => (d.periods ?? []).map((p) => ({ ...p, bank: d.bank }))),
     banks: [...new Set([...deposits.values()].map((d) => d.bank))],
   };
   const taken = new Set<number>();
-  for (const [key, stored] of deposits) {
-    const d = { ...stored, moneyMoved: (on: string, pesos: number) => moneyMoved(stored.number, on, pesos) };
+  for (const [key, d] of deposits) {
     const s = termDepositSchedule(d.number, { ...d, credit: credits.get(d.number) }, today);
     const lead = leadOf(key, d, others, taken, today);
     if (lead) plan.leads.push(lead);
     else if (lastOther != null && s.opened_on <= lastOther && !owned.has(rowKey(key, "principal"))) plan.covered.push(d.number);
-    else plan.booked.push({ ...stored, key, schedule: s });
+    else plan.booked.push({ ...d, key, schedule: s });
   }
   return plan;
 }
@@ -523,7 +534,7 @@ function settleStored(deposits: ReturnType<typeof storedDeposits>, today: string
   const accountId =
     findTermDepositAccount() ??
     createImportedAccount({ assetGroupSlug: "cash_eqs__dap", name: "Depósito a plazo", importKey: TERM_DEPOSIT_ACCOUNT_IMPORT_KEY });
-  const { owned, others, covered, booked, leads } = planDeposits(deposits, accountId, today);
+  const { owned, others, covered, booked, leads, open_differences } = planDeposits(deposits, accountId, today);
 
   const wanted = new Map<string, { bank: string; number: string; part: Part; renewedOn: string; on: string; amount: number; flowKind: string | null }>();
   const want = (d: PlannedDeposit, part: Part, on: string, amount: number, flowKind: string | null, renewedOn = "") =>
@@ -586,6 +597,7 @@ function settleStored(deposits: ReturnType<typeof storedDeposits>, today: string
     covered,
     awaiting_payout: booked.filter((d) => d.schedule.awaiting_payout).map((d) => d.number),
     added_before: addedBefore,
+    open_differences,
   };
 }
 
@@ -727,6 +739,10 @@ export function applyTermDepositCertificate(payload: TermDepositCertificatePaylo
   storeCertificateTotals({ bank, year, certificate_number, totals, other_rows });
 
   const settled = settleTermDeposits(today);
+  // Its line may still come, and proves the pesos: until it is late for good, the certificate waits for it.
+  const states = (o: { deposit_number: string; on: string }) => periods.some((p) => p.deposit_number === o.deposit_number && (p.start_on === o.on || p.end_on === o.on));
+  const unproven = settled.open_differences.find((o) => states(o) && documentLateIsRecent("checking_cartola", o.on.slice(0, 7), today));
+  if (unproven) conflict(unproven.deposit_number, `it renewed on ${unproven.on} for ${unproven.principal}, not for the ${unproven.payout} it had reached, and no checking line of the difference is on file yet`);
   const receipts = (db.prepare(`SELECT ${RECEIPT_COLUMNS} FROM term_deposit_receipts WHERE bank = ?`).all(bank) as ReceiptRow[]);
   const mailed = new Set(receipts.map((r) => r.deposit_number));
   const certified = [...new Set(periods.map((p) => p.deposit_number))];

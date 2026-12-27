@@ -150,7 +150,6 @@ describe("termDepositSchedule with certified periods", () => {
     ["another amount than the receipt", { opened: { ...receipt, payout: 1_003_001 }, periods: [p1] }],
     ["another day than the receipt", { opened: { ...receipt, end_on: "2024-04-03" }, periods: [p1] }],
     ["a renewal the receipt rules out", { opened: { ...receipt, renewable: false }, periods: [p1, p2] }],
-    ["a renewal for another amount than it had reached", { periods: [p1, { ...p2, principal: 1_002_000 }] }],
     ["periods that overlap", { periods: [p1, { ...p2, start_on: "2024-04-05" }] }],
     ["a period after the payout receipt", { collected: receipt, periods: [p1, p2] }],
     ["a period the certificate should list and does not", { opened: receipt, periods: [p2] }],

@@ -8,6 +8,7 @@ import { finishCartolaImportRun, importCartolaList } from "./checkingCartolaImpo
 import type { ParsedCheckingMovement } from "./checkingCartolaParse.js";
 import { undoConfirmedMirrorPair } from "./confirmedMirrorPairs.js";
 import { db } from "./db.js";
+import { movementFlowId } from "./flows/flowIdentity.js";
 import "./checkingRestatementCarry.js";
 import "./expenseAssignmentWrites.js";
 import { buildFlowsExpenseLines } from "./flowsExpenses.js";
@@ -16,7 +17,8 @@ import { IngestConflict, rolledBack } from "./ingestReceiver.js";
 import { checkOwnTransfers } from "./ledgerIntegrity.js";
 import { convertMirrorPairs, rejectMirrorPairs, undoMirrorConversion } from "./movementMirrorConvert.js";
 import { listMirrorPairCandidates } from "./movementMirrorPairs.js";
-import { insertMovement } from "./movementWrites.js";
+import { deleteMovements, insertMovement } from "./movementWrites.js";
+import { termDepositPeriods } from "./termDepositPeriods.js";
 import { oneSidedOwnTransfers } from "./oneSidedOwnTransfers.js";
 import { applyTermDepositCertificate, applyTermDepositReceipt, settleTermDeposits } from "./termDeposits.js";
 
@@ -77,10 +79,10 @@ const receipt = (p: Partial<TermDepositReceiptPayload> = {}) =>
 const collected = () => receipt({ event: "collected", principal: 1_003_000, payout: PAYOUT, start_on: RENEWED, end_on: ENDED });
 type Period = TermDepositCertificatePayload["periods"][number];
 const period = (p: Partial<Period> = {}): Period => ({ deposit_number: NUMBER, currency: "clp", start_on: OPENED, end_on: RENEWED, principal: PRINCIPAL, payout: 1_003_000, real_interest: 1_000, origin: "03", ...p });
-const certificate = (periods: Period[] = [period(), period({ start_on: RENEWED, end_on: ENDED, principal: 1_003_000, payout: PAYOUT })], year = 2024) =>
+const certificate = (periods: Period[] = [period(), period({ start_on: RENEWED, end_on: ENDED, principal: 1_003_000, payout: PAYOUT })], year = 2024, today = TODAY) =>
   applyTermDepositCertificate(
     { bank: "santander", year, certificate_number: `70000${year}`, periods, totals: { currency: "clp", real_positive: 1_000 * periods.length, real_negative: 0, adjusted_positive: 1_000 * periods.length, adjusted_negative: 0 }, other_rows: 0 },
-    TODAY
+    today
   );
 const hand = (w: World, day: string, amount: number, flowKind: string | null = null) => insertMovement({ accountId: w.dap, amount, currency: "clp", occurredOn: day, note: "by hand", flowKind });
 
@@ -257,8 +259,8 @@ describe("a deposit whose first periods no certificate states yet", () => {
   };
   const mail = () => receipt({ start_on: FIRST, end_on: SECOND });
   const of2024 = () => certificate([period({ start_on: TYPED, end_on: LAST, principal: PAYOUT, payout: 1_009_000 })]);
-  const of2023 = (second: Partial<Period> = {}) =>
-    certificate([period({ start_on: FIRST, end_on: SECOND }), period({ start_on: SECOND, end_on: TYPED, principal: 1_003_000, payout: PAYOUT, ...second })], 2023);
+  const of2023 = (second: Partial<Period> = {}, today = TODAY) =>
+    certificate([period({ start_on: FIRST, end_on: SECOND }), period({ start_on: SECOND, end_on: TYPED, principal: 1_003_000, payout: PAYOUT, ...second })], 2023, today);
   const row = (day: string, amount: number, part: string | null) => ({ day, amount, f: null, t: null, kind: part === "interest" ? "savings_earnings" : null, rule: null, number: part && NUMBER, part });
   const REAL = (w: World) => [
     { ...row(FIRST, PRINCIPAL, "principal"), f: w.corriente, t: w.dap, rule: "term_deposit" },
@@ -307,32 +309,39 @@ describe("a deposit whose first periods no certificate states yet", () => {
       const opening = () => db.prepare(`SELECT id FROM movements WHERE @dap IN (account_id, to_account_id) ORDER BY occurred_on, id LIMIT 1`).pluck().get(w) as number;
       if (who === "a refusal") undoAutomaticMirrorPair(opening());
       const [id, value, interest, others] = [opening(), marks(w), total(w, "savings_earnings"), total(w, null)];
+      const ids = db.prepare(`SELECT id FROM movements ORDER BY id`).pluck().all() as number[];
       // With the renewal not stated, both months' interest is one row on the last day.
       expect(ledger(w)).toContainEqual(row(TYPED, 6_000, "interest"));
       expect(of2023().rows_changed).toBe(4);
       expect(opening()).toBe(id);
+      expect(db.prepare(`SELECT id FROM movements ORDER BY id`).pluck().all()).toEqual([...ids, ...[1, 2, 3].map((n) => Math.max(...ids) + n)]);
       expect(ledger(w)[0]).toMatchObject(who === "a refusal" ? { day: FIRST, f: null } : { day: FIRST, f: w.corriente, t: w.dap });
       expect(ledger(w).slice(1)).toEqual(REAL(w).slice(1));
       expect([total(w, "savings_earnings"), total(w, null)]).toEqual([interest, others]);
-      const days = (rows: unknown[]) => new Map((rows as { as_of_date: string; value: number }[]).map((m) => [m.as_of_date, m.value]));
-      for (const day of [FIRST, SECOND, TYPED]) expect(days(marks(w)).get(day)).toBe(days(value).get(day));
+      expect(marks(w)).toEqual(value);
       settleAutomaticMirrorPairs();
       expect(opening()).toBe(id);
     })()
   );
 
-  it.each<[string, Partial<Period>]>([
-    ["another capital than the first period reached", { principal: 1_002_000 }],
-    ["another amount than the account's row has", { payout: PAYOUT + 1 }],
-  ])("a certificate that states %s is refused and changes nothing", (_what, second) =>
+  it.each<[string, Partial<Period>, { deposit_number: string; on: string; payout: number; principal: number }]>([
+    ["another capital than the first period reached", { principal: 1_002_000 }, { deposit_number: NUMBER, on: SECOND, payout: 1_003_000, principal: 1_002_000 }],
+    ["another amount than the account's row has", { payout: PAYOUT + 1 }, { deposit_number: NUMBER, on: TYPED, payout: PAYOUT + 1, principal: PAYOUT }],
+  ])("a certificate that states %s is refused while a cartola may explain it, and listed after", (_what, second, difference) =>
     world((w) => {
       typed(w);
       mail();
       of2024();
       cartola(w.corriente, "2023-10", [charge(NUMBER, FIRST)]);
       const before = stored(w);
-      expect(() => rolledBack(() => of2023(second))).toThrow(IngestConflict);
+      expect(() => rolledBack(() => of2023(second, "2024-01-20"))).toThrow(IngestConflict);
       expect(stored(w)).toEqual(before);
+      expect(of2023(second).open_differences).toEqual([difference]);
+      expect(settleTermDeposits(TODAY)).toMatchObject({ rows_changed: 0, open_differences: [difference] });
+      // Both rows of the day wait for a line, and nothing after the account's own first row moved.
+      const ofDay = waiting(w).filter((l) => l.occurred_on === difference.on).map((l) => l.amount_clp);
+      expect(ofDay.sort()).toEqual([-difference.payout, difference.principal].sort());
+      expect(total(w, null) + total(w, "savings_earnings")).toBe(0);
     })()
   );
 });
@@ -478,13 +487,13 @@ describe("a renewal with money added or taken out", () => {
     })()
   );
 
-  it.each([["added", REACHED + ADDED], ["taken out", REACHED - TAKEN]] as const)("money %s under the deposit's own number needs its line, whichever comes first", (what, principal) =>
+  it.each([["added", REACHED + ADDED], ["taken out", REACHED - TAKEN]] as const)("money %s under the deposit's own number is one transfer whichever comes first, and a certificate waits for a line that may still come", (what, principal) =>
     world((w) => {
-      const cert = () => certificate([period(), period({ start_on: RENEWED, end_on: ENDED, principal, payout: principal + 4_000 })]);
+      const cert = (today?: string) => certificate([period(), period({ start_on: RENEWED, end_on: ENDED, principal, payout: principal + 4_000 })], 2024, today);
       receipt();
       march(w);
       // The certificate waits, and is sent again on every run.
-      expect(() => rolledBack(cert)).toThrow(IngestConflict);
+      expect(() => rolledBack(() => cert("2024-05-20"))).toThrow(IngestConflict);
       april(w, [what === "added" ? charge(NUMBER, RENEWED, ADDED) : credit(NUMBER, RENEWED, TAKEN)]);
       // No document states the renewal yet: the line is no payout, and is listed.
       expect(ledger(w)).toHaveLength(1);
@@ -500,6 +509,68 @@ describe("a renewal with money added or taken out", () => {
       cartola(w.corriente, "2024-05", [credit(NUMBER, ENDED, principal + 4_000)], 8_000_000 + REACHED - principal);
       expect(waiting(w)).toEqual([]);
       expect(settleTermDeposits(TODAY).rows_changed).toBe(0);
+    })()
+  );
+
+  it.each([["added", REACHED + ADDED], ["taken out", REACHED - TAKEN]] as const)("an old renewal with money %s and no line on file stands as stated, until its line comes and after it goes", (what, principal) =>
+    world((w) => {
+      const difference = { deposit_number: NUMBER, on: RENEWED, payout: REACHED, principal };
+      receipt();
+      march(w);
+      expect(certificate([period(), period({ start_on: RENEWED, end_on: ENDED, principal, payout: principal + 4_000 })]).open_differences).toEqual([difference]);
+      const whole = ofRenewal(w);
+      expect((whole as unknown as { amount: number }[]).map((r) => r.amount).sort()).toEqual([-REACHED, 3_000, principal].sort());
+      expect(waiting(w).filter((l) => l.occurred_on === RENEWED).map((l) => l.amount_clp).sort()).toEqual([-REACHED, principal].sort());
+      const [interest, value] = [termDepositPeriods(TODAY), marks(w)];
+      expect(interest.paid.map((p) => p.payout - p.principal)).toEqual([3_000, 4_000]);
+
+      april(w, [what === "added" ? charge(NUMBER, RENEWED, ADDED) : credit(NUMBER, RENEWED, TAKEN)]);
+      expect(ofRenewal(w)).toEqual(what === "added" ? added(w, [NUMBER, NUMBER]) : taken(w, [NUMBER, NUMBER]));
+      expect(settleTermDeposits(TODAY)).toMatchObject({ rows_changed: 0, open_differences: [] });
+
+      const pair = undoMirrorConversion(db.prepare(`SELECT transfer_movement_id FROM term_deposit_differences`).pluck().get() as number);
+      deleteMovements([what === "added" ? pair.restored_out_id : pair.restored_in_id]);
+      expect(settleTermDeposits(TODAY)).toMatchObject({ rows_changed: 0, open_differences: [difference] });
+      expect(ofRenewal(w)).toEqual(whole);
+      expect([termDepositPeriods(TODAY), marks(w)]).toEqual([interest, value]);
+    })()
+  );
+
+  /** What a person can file on a checking line, whatever it lists. */
+  const fileOn = (movementId: number, accountId: number) => {
+    const flow = movementFlowId(movementId);
+    db.prepare(`INSERT INTO cc_expense_big_groups (slug, label) VALUES ('vitest-dap-pair', 'Vitest')`).run();
+    db.prepare(`INSERT INTO flow_big_groups (flow_id, group_slug) VALUES (?, 'vitest-dap-pair')`).run(flow);
+    db.prepare(`INSERT INTO flow_notes (flow_id, account_id, notes) VALUES (?, ?, 'invented')`).run(flow, accountId);
+  };
+  const filedOn = (table: string) => db.prepare(`SELECT m.account_id, m.amount_minor FROM ${table} x JOIN movements m ON m.flow_id = x.flow_id WHERE ${table === "flow_notes" ? "x.notes = 'invented'" : "x.group_slug = 'vitest-dap-pair'"}`).all();
+
+  it.each(["added", "taken out"])("what a person filed on the line goes back to it when the pair is undone, money %s", (what) =>
+    world((w) => {
+      const pesos = what === "added" ? ADDED : -TAKEN;
+      x();
+      y(REACHED + pesos);
+      march(w);
+      cartola(w.corriente, "2024-04", [what === "added" ? charge(OTHER, RENEWED, ADDED) : credit(OTHER, RENEWED, TAKEN)], 8_000_000, { settle: false });
+      const [c] = offered(w).filter((p) => p.renewed_amount != null);
+      fileOn((what === "added" ? c!.out : c!.in).movement_id, w.corriente);
+      const before = stored(w);
+      const { converted } = convertMirrorPairs([pairOf(c!)]);
+      undoConfirmedMirrorPair(converted[0]!.transfer_movement_id, null);
+      expect(stored(w)).toEqual(before);
+      for (const table of ["flow_notes", "flow_big_groups"]) expect(filedOn(table)).toEqual([{ account_id: w.corriente, amount_minor: -pesos }]);
+    })()
+  );
+
+  it.each([["added", REACHED + ADDED], ["taken out", REACHED - TAKEN]] as const)("money %s on a weekend moves the marks on the bank day, and the days before grow to what it had reached", (_what, principal) =>
+    world((w) => {
+      receipt();
+      // Both mails state the Saturday; the bank moves on the Monday.
+      receipt({ event: "collected", principal, payout: principal + 4_000, start_on: "2024-04-06", end_on: ENDED });
+      const days = new Map((marks(w) as { as_of_date: string; value: number }[]).map((m) => [m.as_of_date, m.value]));
+      expect(days.get("2024-04-05")).toBeGreaterThan(1_002_000);
+      expect(days.get("2024-04-05")).toBeLessThan(REACHED);
+      expect(days.get(RENEWED)).toBe(principal);
     })()
   );
 

@@ -339,7 +339,8 @@ function restoredLegKey(movementId: number, accountId: number): () => string {
  * ids already cascaded at conversion time and do not come back. The restored legs take the
  * transfer's flow identity back (`restoreMirrorLegFlows`): its arrival and event time on both, its
  * assignments on the outflow leg except the category and note rows filed under the inflow leg's
- * account, which go to the inflow leg.
+ * account, which go to the inflow leg. Of a renewal's difference the checking leg takes all of it: the other leg goes back
+ * into its row.
  */
 export function undoMirrorConversion(transferMovementId: number): {
   restored_out_id: number;
@@ -420,6 +421,8 @@ export function undoMirrorConversion(transferMovementId: number): {
   const fromId = row.from_account_id;
   const toId = row.to_account_id;
   const renewedRowId = differenceRows().get(transferMovementId);
+  const renewedAccountId =
+    renewedRowId == null ? null : (db.prepare(`SELECT account_id FROM movements WHERE id = ?`).pluck().get(renewedRowId) as number);
 
   const run = db.transaction(() => {
     const outId = insertMovement({
@@ -446,11 +449,10 @@ export function undoMirrorConversion(transferMovementId: number): {
     if (brokerSide != null) carryBrokerMailTime(transferMovementId, brokerSide === fromId ? outId : inId);
     restoreMirrorLegListing(outId, keptListing(merge, "out"), db);
     restoreMirrorLegListing(inId, keptListing(merge, "in"), db);
-    const flows = restoreMirrorLegFlows(
-      transferMovementId,
-      { movementId: outId, accountId: fromId, key: restoredLegKey(outId, fromId) },
-      { movementId: inId, accountId: toId, key: restoredLegKey(inId, toId) }
-    );
+    const outLeg = { movementId: outId, accountId: fromId, key: restoredLegKey(outId, fromId) };
+    const inLeg = { movementId: inId, accountId: toId, key: restoredLegKey(inId, toId) };
+    const [taker, rest] = renewedAccountId === fromId ? [inLeg, outLeg] : [outLeg, inLeg];
+    const flows = restoreMirrorLegFlows(transferMovementId, taker, rest);
     // The link a person had made between the legs, on their flows again.
     db.prepare(
       `INSERT INTO flow_links (flow_id, portion, piece_seq, kind, counterpart_flow_id, account_id, payment_clp, amortization_clp, link_source, created_at)
@@ -460,9 +462,8 @@ export function undoMirrorConversion(transferMovementId: number): {
     deleteMovements([transferMovementId]);
     flows.finish();
     if (renewedRowId == null) return { restored_out_id: outId, restored_in_id: inId };
-    const { account_id } = db.prepare(`SELECT account_id FROM movements WHERE id = ?`).get(renewedRowId) as { account_id: number };
-    giveDifferenceBack(renewedRowId, account_id === fromId ? outId : inId);
-    return account_id === fromId ? { restored_out_id: renewedRowId, restored_in_id: inId } : { restored_out_id: outId, restored_in_id: renewedRowId };
+    giveDifferenceBack(renewedRowId, renewedAccountId === fromId ? outId : inId);
+    return renewedAccountId === fromId ? { restored_out_id: renewedRowId, restored_in_id: inId } : { restored_out_id: outId, restored_in_id: renewedRowId };
   });
   return run();
 }
