@@ -436,7 +436,7 @@ describe("flowsCheckingGastos", () => {
       insertCheckingCartolaWithdrawal(
         corrienteId,
         "2099-11-18",
-        -17_269_545,
+        -12_345_600,
         "Cargo Mercado Capitales",
         { cartolaMonth: "2099-11", branch: "Montenegri", doc: "6721639", idx: 8804 }
       ),
@@ -464,7 +464,7 @@ describe("flowsCheckingGastos", () => {
     expect(mcMerchants("2099-11")).toEqual([
       expect.objectContaining({
         id: movementIds[2],
-        amount: 17_269_545,
+        amount: 12_345_600,
         merchant: "Cargo Mercado Capitales",
       }),
     ]);
@@ -755,15 +755,15 @@ describe("flowsCheckingGastos", () => {
 
   it("never pairs a CMR card payment with a same-day vista traspaso credit, and keeps it out of gastos", () => {
     const vistaId = 99;
-    const split = splitOne({ occurred_on: "2019-07-15", amount_clp: -393_690, description: "PAGO EN LINEA PROM. CMR FALABE" }, [], vistaId);
+    const split = splitOne({ occurred_on: "2019-07-15", amount_clp: -123_400, description: "PAGO EN LINEA PROM. CMR FALABE" }, [], vistaId);
     expect(split.internalClp).toBe(0);
-    expect(split.gastosClp).toBe(393_690);
+    expect(split.gastosClp).toBe(123_400);
 
     const vistaIdReal = requireVistaId();
     const movId = insertCheckingCartolaWithdrawal(
       vistaIdReal,
       "2099-07-15",
-      -393_690,
+      -123_400,
       "PAGO EN LINEA PROM. CMR FALABE",
       { cartolaMonth: "2099-07", branch: "93", doc: "0121638", idx: 8811 }
     );
@@ -773,7 +773,7 @@ describe("flowsCheckingGastos", () => {
       checkingCredits: [
         {
           occurred_on: "2099-07-15",
-          amount_clp: 393_690,
+          amount_clp: 123_400,
           ...rowTextOfFixtureNote("import:cartola|2099-07|401|Traspaso Internet desde Cta.Ct|on:2099-07-15|amt:393690|idx:10"),
         },
       ],
