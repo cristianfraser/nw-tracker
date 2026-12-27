@@ -8,6 +8,7 @@ import { finishCartolaImportRun, importCartolaList } from "./checkingCartolaImpo
 import type { ParsedCheckingMovement } from "./checkingCartolaParse.js";
 import { undoConfirmedMirrorPair } from "./confirmedMirrorPairs.js";
 import { db } from "./db.js";
+import { expectedBankInterest } from "./f22/bankInterest.js";
 import { movementFlowId } from "./flows/flowIdentity.js";
 import "./checkingRestatementCarry.js";
 import "./expenseAssignmentWrites.js";
@@ -344,6 +345,25 @@ describe("a deposit whose first periods no certificate states yet", () => {
       expect(total(w, null) + total(w, "savings_earnings")).toBe(0);
     })()
   );
+});
+
+it("a renewal that crosses a year end pays each year's interest in its year, whichever certificate comes first", () => {
+  const first = period({ start_on: "2023-11-06", end_on: "2023-12-11" });
+  const second = period({ start_on: "2023-12-11", end_on: "2024-01-15", principal: 1_003_000, payout: 1_007_000 });
+  const years: Record<string, () => unknown> = { "2023": () => certificate([first], 2023), "2024": () => certificate([second], 2024), mail: () => receipt({ start_on: "2023-11-06", end_on: "2023-12-11" }) };
+  for (const order of permutations(Object.keys(years))) {
+    world((w) => {
+      for (const day of ["2023-11-06", "2023-12-11", "2024-01-15"]) db.prepare(`INSERT OR IGNORE INTO uf_daily (date, clp_per_uf) VALUES (?, 36000)`).run(day);
+      for (const d of order) years[d]!();
+      const interest = (ledger(w) as { day: string; amount: number; kind: string | null }[]).filter((r) => r.kind === "savings_earnings");
+      expect(interest.map((r) => [r.day, r.amount])).toEqual([["2023-12-11", 3_000], ["2024-01-15", 4_000]]);
+      const paid = (year: number) => {
+        const { deposits, unknown } = expectedBankInterest(year, TODAY);
+        return { paid: deposits.map((d) => [d.paid_on, d.payout - d.principal]), unknown };
+      };
+      expect([paid(2023), paid(2024)]).toEqual([{ paid: [["2023-12-11", 3_000]], unknown: [] }, { paid: [["2024-01-15", 4_000]], unknown: [] }]);
+    })();
+  }
 });
 
 describe("a renewal with money added or taken out", () => {

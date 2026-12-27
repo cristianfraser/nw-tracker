@@ -10,6 +10,7 @@
  * its id all along, so its deposit's mark and a person's refusal stay on it.
  */
 import { db } from "./db.js";
+import { InputError } from "./inputError.js";
 import { holdsAssignment } from "./interchangeableRows.js";
 import { minorAmountSql } from "./moneySql.js";
 import { deleteMovements, insertMovement, restateMovementAmount } from "./movementWrites.js";
@@ -48,7 +49,7 @@ export function recordDifference(transferId: number, rowId: number): void {
 /** Gives the pesos of `partId`, a transfer's leg again, back to the row they came off. */
 export function giveDifferenceBack(rowId: number, partId: number): void {
   // The leg goes, and with it whatever is on its flow: the undo gave all of that to the checking leg.
-  if (holdsAssignment(partId)) throw new Error(`term deposits: the difference of movement ${rowId} still has something filed on it`);
+  if (holdsAssignment(partId)) throw new InputError(`the difference of movement ${rowId} has something filed on it: take that off before undoing the pair`, 409);
   const row = rowOf(rowId);
   const part = rowOf(partId);
   if (part.account_id !== row.account_id) throw new Error(`term deposits: movement ${partId} is not on the account of ${rowId}`);
