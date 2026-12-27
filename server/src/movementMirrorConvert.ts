@@ -24,9 +24,9 @@
  * a conflict between the legs refuses and how an undo splits the transfer's flow back).
  */
 import { minorAmountSql } from "./moneySql.js";
-import { bankPostedOn, recordBankPosting } from "./movementBankPostings.js";
+import { bankPostedOn, recordBankPosting, redateMovementKeepingBankDay } from "./movementBankPostings.js";
 import { db } from "./db.js";
-import { deleteMovements, insertMovement, restateMovementDay } from "./movementWrites.js";
+import { deleteMovements, insertMovement } from "./movementWrites.js";
 import {
   listedFactsOfMovement,
   mirrorLegListingColumns,
@@ -135,7 +135,8 @@ export function convertMirrorPairs(pairs: MirrorPairRef[], opts: { automatic?: A
 export function convertAnsweredPair(ref: MirrorPairRef, occurredOn: string): number {
   const made = convertPairs([ref], () => true, {}).converted[0];
   if (made == null) throw new Error(`mirror pair ${ref.out_movement_id}→${ref.in_movement_id}: neither converted nor refused`);
-  restateMovementDay(made.transfer_movement_id, occurredOn);
+  const movementId = made.transfer_movement_id;
+  redateMovementKeepingBankDay({ movementId, accountId: made.from_account_id, occurredOn, bankPostedOn: bankPostedOn(movementId, made.from_account_id) });
   return made.transfer_movement_id;
 }
 

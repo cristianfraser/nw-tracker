@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BrokerNotification, TransferNotice } from "nw-tracker-contracts";
 import { settleAutomaticMirrorPairs } from "./automaticMirrorSettle.js";
 import { applyBankTransferNotices, settleBankTransferNotices } from "./bankTransferNotices.js";
+import { transferDayOfLine } from "./brokerMailTransfers.js";
 import { applyBrokerNotifications } from "./brokerNotificationsApply.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { checkingAccountId, importCheckingCartola } from "./checkingCartolaImport.js";
@@ -17,6 +18,7 @@ import { undoConfirmedMirrorPair } from "./confirmedMirrorPairs.js";
 import { confirmDepositLine, openDepositLineTies } from "./depositLineTies.js";
 import { declareFintualGoal } from "./fintualGoalDeclare.js";
 import { rolledBack } from "./ingestReceiver.js";
+import { bankPostedOn } from "./movementBankPostings.js";
 import { listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts.js";
 import { checkingGastosMovementPurchaseKey } from "./flowsCheckingGastos.js";
 import { classifyDepositsReconciliation } from "./flowsDepositsReconciliation.js";
@@ -383,6 +385,18 @@ describe("what a person answered stays, whatever arrives later", () => {
       const offered = openDepositLineTies().flatMap((t) => t.lines.map((l) => l.id));
       expect(offered).toHaveLength(3);
       expect(offered).not.toContain(refused);
+    });
+  });
+
+  it("the transfer of an answer takes the day the mail states and keeps the bank's", () => {
+    after(numbered([goalDeposit, { what: "announcement", day: 0, double: false }, plainLine, plainLine]), () => {
+      const [tie] = openDepositLineTies();
+      const line = tie!.lines[0]!;
+      const { transfer_movement_id: transfer } = confirmDepositLine(tie!.movement_id, line.id);
+      const day = db.prepare(`SELECT occurred_on FROM movements WHERE id = ?`).pluck().get(transfer) as string;
+      expect(day).toBe(transferDayOfLine(line.occurred_on, tie!.mail_day));
+      expect(bankPostedOn(transfer, checkingAccountId())).toBe(line.occurred_on);
+      expect(day).not.toBe(line.occurred_on);
     });
   });
 
