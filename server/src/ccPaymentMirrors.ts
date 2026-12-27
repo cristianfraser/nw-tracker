@@ -38,7 +38,7 @@ import { bankPostedOn, occurredOnBasis, recordBankPosting } from "./movementBank
 
 
 import { accountIdsUnderCheckingAccounts } from "./movementBalanceCashAccounts.js";
-import { checkingTextPaysCard } from "./ccPaymentLines.js";
+import { checkingTextPaysCard, paysOverdraftLine } from "./ccPaymentLines.js";
 import {
   ccPaymentEvidenceKey,
   describeCcPaymentPairing,
@@ -345,7 +345,7 @@ export function listCcPaymentMirrorCandidates(): CcPaymentMirrorCandidate[] {
     (m) =>
       checkingIds.has(m.account_id) &&
       m.note != null &&
-      (checkingTextPaysCard(m.note) || KHIPU_TRANSFER_DESC_RE.test(m.note))
+      (checkingTextPaysCard(m.note) || (KHIPU_TRANSFER_DESC_RE.test(m.note) && !paysOverdraftLine(m.note)))
   );
 
   const evidence = unclaimedCcPaymentEvidence();

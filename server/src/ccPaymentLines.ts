@@ -11,12 +11,16 @@ export const CC_PAYMENT_DESC_RE = fixedBankDescriptionPattern("cc_payment");
 
 const OVERDRAFT_LINE_PAYMENT_RE = /TRASPASO(?:\s+\w+)*\s+A\s+L[IÍ]NEA\s+CR[EÉ]DITO/i;
 
+export function paysOverdraftLine(text: string): boolean {
+  return OVERDRAFT_LINE_PAYMENT_RE.test(text);
+}
+
 /**
  * A checking debit's text that says it pays a card. Paying the overdraft line does not, though
  * {@link CC_PAYMENT_DESC_RE} keeps it: for the checking gastos it is an internal transfer all the same.
  */
 export function checkingTextPaysCard(text: string): boolean {
-  return CC_PAYMENT_DESC_RE.test(text) && !OVERDRAFT_LINE_PAYMENT_RE.test(text);
+  return CC_PAYMENT_DESC_RE.test(text) && !paysOverdraftLine(text);
 }
 
 /**
