@@ -3578,6 +3578,18 @@
       "resolvePending": {
         "en": "Resolving…",
         "es": "Resolviendo…"
+      },
+      "acknowledged": {
+        "en": "Closed by hand, still true",
+        "es": "Cerrado a mano, sigue vigente"
+      },
+      "acknowledgedItems": {
+        "en": "{{count}} items",
+        "es": "{{count}} elementos"
+      },
+      "acknowledgedItemsOne": {
+        "en": "1 item",
+        "es": "1 elemento"
       }
     },
     "other": {

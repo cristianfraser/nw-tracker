@@ -1262,7 +1262,10 @@
       "markReadPending": "Marcando…",
       "repeated": "Informado {{count}} veces desde {{since}}.",
       "resolve": "Resolver",
-      "resolvePending": "Resolviendo…"
+      "resolvePending": "Resolviendo…",
+      "acknowledged": "Cerrado a mano, sigue vigente",
+      "acknowledgedItems": "{{count}} elementos",
+      "acknowledgedItemsOne": "1 elemento"
     },
     "other": {
       "title": "Otra actividad",

@@ -1,7 +1,8 @@
 /**
  * The standing notice of the dividends Fintual's documents print that the ledger has no record of
  * and that are too old to expect one (the server's `history_gap`): one per broker, ended by the run
- * of the step that finds none. Closed by hand, it comes back only when another dividend joins the list. Recent ones are conflicts and fail the step instead.
+ * of the step that finds none. Closed by hand, it comes back only when another dividend joins the
+ * list. Recent ones are conflicts and fail the step instead.
  */
 import { INGEST_NOTICE_FACTS_MAX, INGEST_RUN_STEP_LINE_MAX, ingestNoticeSubject, type StatementDividend } from "nw-tracker-contracts";
 

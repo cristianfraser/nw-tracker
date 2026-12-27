@@ -6,20 +6,27 @@
  * so the next occurrence is raised whatever it holds. A run that failed may state a part of them
  * (`partial`): it adds to what is known and takes nothing away.
  *
+ * An acknowledged condition is closed everywhere (the badge, the open list, the triage) and still true:
+ * the Activity page lists it apart with its facts ({@link acknowledgedConditions}). The row keeps the
+ * title for that, since a closed notification is pruned.
+ *
  * A raiser that states no facts has no row here: closed by hand, it comes back on its next occurrence.
  */
 import { z } from "zod";
+import type { AppMessageAcknowledgedCondition } from "nw-tracker-contracts/dto/sync";
 import { parseJsonWith } from "nw-tracker-contracts/formats/json";
 import { db } from "./db.js";
 
 const factsSchema = z.array(z.string());
+
+const parseFacts = (conditionKey: string, json: string): string[] => parseJsonWith(factsSchema, json, `condition_facts ${conditionKey}`);
 
 function knownFacts(conditionKey: string): { facts: Set<string>; acknowledged: boolean } | null {
   const row = db.prepare(`SELECT facts_json, acknowledged_at FROM condition_facts WHERE condition_key = ?`).get(conditionKey) as
     | { facts_json: string; acknowledged_at: string | null }
     | undefined;
   if (row === undefined) return null;
-  return { facts: new Set(parseJsonWith(factsSchema, row.facts_json, `condition_facts ${conditionKey}`)), acknowledged: row.acknowledged_at != null };
+  return { facts: new Set(parseFacts(conditionKey, row.facts_json)), acknowledged: row.acknowledged_at != null };
 }
 
 /** Whether a person closed the condition knowing every one of `facts`. What it no longer holds is forgotten, unless `partial`. */
@@ -32,12 +39,12 @@ export function conditionFactsAcknowledged(conditionKey: string, facts: readonly
 }
 
 /** What the open condition is made of now; with `partial`, beside what it was already made of. */
-export function storeConditionFacts(conditionKey: string, facts: readonly string[], partial: boolean): void {
+export function storeConditionFacts(conditionKey: string, title: string, facts: readonly string[], partial: boolean): void {
   const all = partial ? [...new Set([...(knownFacts(conditionKey)?.facts ?? []), ...facts])] : facts;
   db.prepare(
-    `INSERT INTO condition_facts (condition_key, facts_json) VALUES (?, ?)
-     ON CONFLICT (condition_key) DO UPDATE SET facts_json = excluded.facts_json, acknowledged_at = NULL`
-  ).run(conditionKey, JSON.stringify(all));
+    `INSERT INTO condition_facts (condition_key, title, facts_json) VALUES (?, ?, ?)
+     ON CONFLICT (condition_key) DO UPDATE SET title = excluded.title, facts_json = excluded.facts_json, acknowledged_at = NULL`
+  ).run(conditionKey, title, JSON.stringify(all));
 }
 
 export function acknowledgeConditionFacts(conditionKey: string): void {
@@ -54,4 +61,12 @@ export function acknowledgedConditionKeys(prefix: string): string[] {
     .prepare(`SELECT condition_key FROM condition_facts WHERE acknowledged_at IS NOT NULL AND substr(condition_key, 1, length(?)) = ?`)
     .all(prefix, prefix) as { condition_key: string }[];
   return rows.map((r) => r.condition_key);
+}
+
+/** Every condition a person closed that its raiser still finds true, the last closed first, with what it holds now. */
+export function acknowledgedConditions(): AppMessageAcknowledgedCondition[] {
+  const rows = db
+    .prepare(`SELECT condition_key, title, facts_json, acknowledged_at FROM condition_facts WHERE acknowledged_at IS NOT NULL ORDER BY acknowledged_at DESC, condition_key`)
+    .all() as { condition_key: string; title: string; facts_json: string; acknowledged_at: string }[];
+  return rows.map(({ facts_json, ...row }) => ({ ...row, facts: parseFacts(row.condition_key, facts_json) }));
 }

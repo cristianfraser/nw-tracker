@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { LIDER_HAND_CHECK_COMMAND, SOURCE_IDS, ingestNoticeConditionKey, type IngestRunCompletion, type IngestRunStep, type IngestRunUnit, type SourceId, type SourceSwitches } from "nw-tracker-contracts";
-import { insertAppMessage, resolveAppMessagesByHand } from "./appMessages.js";
+import { appMessagesAttention, insertAppMessage, resolveAppMessagesByHand } from "./appMessages.js";
 import { HOURLY_RUN_CONDITION_KEY, NIGHTLY_RUN_CONDITION_KEY } from "./dailyRunLog.js";
 import { db } from "./db.js";
 import { bankLoginConditionKey, bankLoginPushes, ingestUnitConditionKey } from "./ingestRunConditions.js";
@@ -295,13 +295,22 @@ describe("keyed notices", () => {
     run([notice("b")]);
     expect(raised()).toBe(1);
     expect(isOpen(key)).toBe(false);
-    // «a» left and came back: new again.
+    // Closed everywhere, and still listed apart with what it holds now.
+    const listing = () => {
+      const { open, acknowledged } = appMessagesAttention();
+      return { open: open.filter((c) => c.message.condition_key === key).length, acknowledged: acknowledged.filter((c) => c.condition_key === key).map((c) => c.facts) };
+    };
+    expect(listing()).toEqual({ open: 0, acknowledged: [["b"]] });
+    // «a» left and came back: new again, as one open row.
     run([notice("a", "b")]);
+    run([notice("a", "b", "c")]);
     expect(raised()).toBe(2);
     expect(isOpen(key)).toBe(true);
+    expect(listing()).toEqual({ open: 1, acknowledged: [] });
     // Closed by hand and then over: the next one is raised whatever it holds.
     resolveAppMessagesByHand(key);
     run([]);
+    expect(listing()).toEqual({ open: 0, acknowledged: [] });
     run([notice("a", "b")]);
     expect(raised()).toBe(3);
     // One that states no facts comes back on the next run, as before.

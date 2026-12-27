@@ -1,7 +1,9 @@
 -- What a condition is made of (`conditionFacts.ts`), for one its raiser states item by item: closed by hand, it
--- is raised again only when an item nobody acknowledged is added. The row ends with the condition.
+-- is raised again only when an item nobody acknowledged is added, and until then the Activity page lists it from
+-- here (its messages are pruned). The row ends with the condition.
 CREATE TABLE condition_facts (
   condition_key TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
   facts_json TEXT NOT NULL,
   acknowledged_at TEXT
 );

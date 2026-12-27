@@ -6,7 +6,7 @@ import type {
   AppMessagesJobFilter,
   AppMessagesKindFilter,
 } from "nw-tracker-contracts/dto/sync";
-import { acknowledgeConditionFacts, conditionFactsAcknowledged, forgetConditionFacts, storeConditionFacts } from "./conditionFacts.js";
+import { acknowledgeConditionFacts, acknowledgedConditions, conditionFactsAcknowledged, forgetConditionFacts, storeConditionFacts } from "./conditionFacts.js";
 import { db, dbInTransaction } from "./db.js";
 import { conditionKeyPushes, pushChannel, pushNotificationForCondition } from "./pushNotify.js";
 
@@ -166,13 +166,14 @@ export function resolveAppMessages(conditionKey: string, dryRun = false): number
  * back only when one is added (`conditionFacts.ts`).
  */
 export function resolveAppMessagesByHand(conditionKey: string): number {
-  acknowledgeConditionFacts(conditionKey);
-  return db
+  const resolved = db
     .prepare(
       `UPDATE app_messages SET resolved_at = datetime('now'), resolved_by = 'hand', read_at = COALESCE(read_at, datetime('now'))
        WHERE kind = 'notification' AND condition_key = ? AND resolved_at IS NULL`
     )
     .run(conditionKey).changes;
+  if (resolved > 0) acknowledgeConditionFacts(conditionKey);
+  return resolved;
 }
 
 /** Whether the condition has an open (unresolved) notification. */
@@ -203,12 +204,12 @@ export function raiseConditionOnce(
   const open = openMessageOf(conditionKey);
   if (open) {
     if (open.title !== title || open.body !== body) db.prepare(`UPDATE app_messages SET title = ?, body = ? WHERE id = ?`).run(title, body, open.id);
-    if (facts) storeConditionFacts(conditionKey, facts, factsPartial);
+    if (facts) storeConditionFacts(conditionKey, title, facts, factsPartial);
     return false;
   }
   if (facts) {
     if (conditionFactsAcknowledged(conditionKey, facts, factsPartial)) return false;
-    storeConditionFacts(conditionKey, facts, factsPartial);
+    storeConditionFacts(conditionKey, title, facts, factsPartial);
   }
   insertAppMessage("notification", title, body, { ...options, conditionKey });
   return true;
@@ -282,7 +283,8 @@ export function listAppMessages(kind: AppMessagesKindFilter, limit = 200, job: A
 
 /**
  * What needs the user's attention (`GET /api/messages/attention`), newest first in each block:
- * each condition still open (how often it was raised and since when), read or not; every unread one-shot finding; and whether any of them is unread.
+ * each condition still open (how often it was raised and since when), read or not; every unread one-shot finding; whether any of them is unread;
+ * and, apart, what a person closed and is still true.
  */
 export function appMessagesAttention(): AppMessagesAttentionResponse {
   const openRows = db
@@ -301,7 +303,7 @@ export function appMessagesAttention(): AppMessagesAttentionResponse {
        ORDER BY created_at DESC, id DESC`
     )
     .all() as AppMessageRow[];
-  return { open, unread, has_unread: unreadNotificationCount() > 0 };
+  return { open, unread, has_unread: unreadNotificationCount() > 0, acknowledged: acknowledgedConditions() };
 }
 
 /** The messages of each of `jobIds`, oldest first, in one query. A job without messages maps to []. */
