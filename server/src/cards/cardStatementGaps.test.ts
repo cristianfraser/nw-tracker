@@ -14,6 +14,7 @@ import { db } from "../db.js";
 import { accountDailySeriesResponse, groupDailySeriesResponse, type AccountDailySeriesRow } from "../groupDailySeriesResponse.js";
 import { historyGapsConditionKey, settleHistoryGaps } from "../historyGapCondition.js";
 import { CREDIT_CARD_GROUP_SLUG } from "../navTreeModel.js";
+import { dropHistoryNoticesOfGoneAccounts } from "../test/goneAccountNotices.js";
 import { deleteTempCardMaster } from "../test/tempCardMaster.js";
 import { parsedStatements } from "../test/parsedStatementRecords.js";
 import { cardStatementGaps, cardStatementGapSpans, cardStatementGapsOf, type GapStatement } from "./cardStatementGaps.js";
@@ -54,6 +55,7 @@ const at = (iso: string) => {
 };
 
 beforeEach(() => {
+  dropHistoryNoticesOfGoneAccounts();
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-06-03T15:00:00Z") });
   clearAggregationCache();
 });
@@ -170,7 +172,7 @@ describe("what the card owes in a gap", () => {
 });
 
 describe("who hears of a gap", () => {
-  const unread = () => db.prepare(`SELECT 1 FROM app_messages WHERE condition_key = ? AND read_at IS NULL`).get(key()) !== undefined;
+  const unread = () => db.prepare(`SELECT 1 FROM app_messages WHERE condition_key = ? AND resolved_at IS NULL AND read_at IS NULL`).get(key()) !== undefined;
 
   it("an old one is listed already read, and closed by hand it stays closed until another month is missing", () => {
     importAll([JAN, MAR]);

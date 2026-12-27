@@ -1,5 +1,5 @@
 /** Accounts that moved money before their first document: which one is marked, by what, and until when. Synthetic accounts in 1813 (cards, whose documents print two-digit years, in 2013), each case rolled back. */
-import { afterEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it } from "vitest";
 import { accountEarlyHistory } from "./accountEarlyHistory.js";
 import { settleAccountEarlyHistory } from "./accountEarlyHistorySettle.js";
 import { hasOpenAppMessage } from "./appMessages.js";
@@ -11,9 +11,11 @@ import { historyGapsConditionKey, reportHistoryGapsAfterImport, settleHistoryGap
 import { rolledBack } from "./ingestReceiver.js";
 import { insertMovement } from "./movementWrites.js";
 import { stateListingFactsOfFixtures } from "./test/dailyListingFacts.js";
+import { dropHistoryNoticesOfGoneAccounts } from "./test/goneAccountNotices.js";
 import { createTempCardMaster } from "./test/tempCardMaster.js";
 
 let seq = 0;
+beforeEach(dropHistoryNoticesOfGoneAccounts);
 afterEach(clearAggregationCache);
 
 function account(slug: string): number {
@@ -61,7 +63,7 @@ it("marks the account a line names before its first document, says so read, and 
     expect(accountEarlyHistory(bank)).toBeNull();
     expect(buildDashboardAccountRow(vista, "clp")).toMatchObject({ history_missing_before: "1813-06-01" });
     expect(hasOpenAppMessage(historyGapsConditionKey(vista))).toBe(true);
-    expect(db.prepare(`SELECT read_at IS NOT NULL FROM app_messages WHERE condition_key = ?`).pluck().get(historyGapsConditionKey(vista))).toBe(1);
+    expect(db.prepare(`SELECT read_at IS NOT NULL FROM app_messages WHERE condition_key = ? AND resolved_at IS NULL`).pluck().get(historyGapsConditionKey(vista))).toBe(1);
 
     // An older statement that does not reach the line moves the mark at once; the one of its days ends it.
     cartola(vista, "1813-05");
