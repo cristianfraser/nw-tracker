@@ -9993,8 +9993,8 @@
       "es": "Por corregir antes ({{n}})"
     },
     "blockedHint": {
-      "en": "Both legs carry something one transfer can hold only once. Remove it from one of them, or reject the pair.",
-      "es": "Ambas patas tienen algo que una sola transferencia puede tener una vez. Quítalo de una de ellas, o rechaza el par."
+      "en": "Both legs carry something one transfer can hold only once, or the withdrawal is already linked to another deposit. Remove what is wrong, or reject the pair.",
+      "es": "Ambas patas tienen algo que una sola transferencia puede tener una vez, o el retiro ya está vinculado a otro depósito. Quita lo que esté mal, o rechaza el par."
     },
     "blockedReason": {
       "refund_marked": {
@@ -10025,6 +10025,10 @@
         "en": "both legs fund the same deposit",
         "es": "ambas patas financian el mismo depósito"
       },
+      "linked_to_other_deposit": {
+        "en": "you linked the withdrawal to another deposit",
+        "es": "vinculaste el retiro a otro depósito"
+      },
       "conflicting_financing_link": {
         "en": "both legs finance the same facturado",
         "es": "ambas patas financian el mismo facturado"
@@ -10033,6 +10037,26 @@
         "en": "both legs pay the same facturado",
         "es": "ambas patas pagan el mismo facturado"
       }
+    },
+    "linkedDeposit": {
+      "en": "Linked to",
+      "es": "Vinculado a"
+    },
+    "unlinkDeposit": {
+      "en": "Remove link",
+      "es": "Quitar vínculo"
+    },
+    "unlinkDepositFor": {
+      "en": "Remove the link to {{leg}}: {{pair}}",
+      "es": "Quitar el vínculo a {{leg}}: {{pair}}"
+    },
+    "confirmUnlinkTitle": {
+      "en": "Remove link",
+      "es": "Quitar vínculo"
+    },
+    "confirmUnlinkMessage": {
+      "en": "Remove the link between the withdrawal of {{amount}} on {{date}} and the deposit of {{depositAmount}} on {{depositDate}} in {{to}}? The withdrawal can then be matched with another deposit, and that one is left without its money.",
+      "es": "¿Quitar el vínculo entre el retiro de {{amount}} del {{date}} y el depósito de {{depositAmount}} del {{depositDate}} en {{to}}? El retiro podrá parearse con otro depósito, y ese queda sin ese dinero."
     },
     "refusedSome": {
       "en": "{{n}} pairs were not converted: their legs carry conflicting assignments.",

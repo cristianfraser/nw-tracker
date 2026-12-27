@@ -1317,6 +1317,11 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ transfer_movement_id: transferMovementId, pair_with_movement_id: pairWithMovementId }),
     }),
+  unlinkHandDeposit: (debitMovementId: number, depositMovementId: number) =>
+    j<import("nw-tracker-contracts/requests/mirrors").UnlinkHandDepositRequest>("/api/movement-mirrors/unlink-deposit", {
+      method: "POST",
+      body: JSON.stringify({ debit_movement_id: debitMovementId, deposit_movement_id: depositMovementId }),
+    }),
   unrejectMovementMirrors: (pairs: import("./types").MirrorPairRef[]) =>
     j<{ removed: number }>("/api/movement-mirrors/unreject", {
       method: "POST",

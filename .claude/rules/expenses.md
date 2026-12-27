@@ -198,6 +198,10 @@ paths:
 
 - **A deposit is claimed once across all checking accounts**, outflows taken in date order (the splittable kinds
   take several wires against one lump sum).
+- **The deposits linked to a debit never take more pesos than it has** (`flows/debitClaims.ts`): every writer of a
+  `funded_deposit` link calls `claimDebit`, which throws. The sync runs on reads, so a pass that plans links asks
+  `debitCanFund` first. A link a person made takes its debit and its deposit out of every search, and the app's link gives
+  way to it. Look a debit's links up by flow, never by purchase key: the two portions have different keys.
 - **A checking credit counts as an internal arrival only when both sides print the client's own traspaso**: any other
   credit was funded by nobody here.
 - **Money whose other side is on file is never paired by amount and day** (`matching/capitalReturns.ts`): a transfer
@@ -250,6 +254,8 @@ paths:
   equal rows stand on both sides and nothing tells them apart (`interchangeableRows.ts`): then any choice is the same.
 - **The deposits reconciliation calls a transfer into checking linked only on a bank document** (`transferBankEvidence.ts`):
   one that a mail or a person wrote stays unlinked, with the reason.
+- **A debit a person linked to a deposit is no rival of another debit and converts with no other row.** One that fits an
+  inflow nothing else could be is listed blocked, where the person can take the link back (`handDepositLinks.ts`).
 - **What a person classified is never a leg** (income, a checking debit categorized as spending); the other exclusions
   are in the `movementMirrorPairs.ts` header. Legs in two currencies never pair.
 - **Date each side of a transfer as its valuation evidence moves** (`accountDeposits.ts`): a month-precision leg keeps
