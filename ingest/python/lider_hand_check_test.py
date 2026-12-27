@@ -49,10 +49,18 @@ class FakeLocator:
         self.site, self.selector, self.first = site, selector, self
 
     def wait_for(self, state: str, timeout: float) -> None:
-        return None
+        self.site.form_waits += 1
+        if self.site.form_waits <= self.site.stuck_waits or self.site.form_after_ms is None or timeout < self.site.form_after_ms:
+            if self.site.redirects_while_waiting:
+                self.site.signed_in = True
+                self.site.go(HOME)
+            raise TimeoutError(f"Locator.wait_for: Timeout {timeout}ms exceeded.")
 
     def count(self) -> int:
         return 1
+
+    def nth(self, index: int) -> "FakeLocator":
+        return self
 
     def is_visible(self) -> bool:
         return "/login" in self.site.url
@@ -84,6 +92,13 @@ class FakeSite:
                  solver_passes: bool = True, shows: dict[int, str] | None = None, ends_at: int | None = None) -> None:
         self.solver_passes = solver_passes
         self.typing_fails = False
+        # How long the sign-in form takes to be seen (None: never), and whether its field is in the page.
+        self.form_after_ms: float | None = 0
+        self.form_on_page = True
+        # Waits for the form so far, and how many of the first never end by themselves.
+        self.form_waits, self.stuck_waits = 0, 0
+        self.content_fails = False
+        self.redirects_while_waiting = False
         self.masked: list[list[str]] = []
         # What the movements page shows by itself, and when the site ends the session, in seconds on it.
         self.shows, self.ends_at, self.seconds = shows or {}, ends_at, 0.0
@@ -158,7 +173,10 @@ class FakeSite:
         return self.body
 
     def content(self) -> str:
-        return f'<div role="dialog">{self.body}<script>x</script></div>'
+        if self.content_fails:
+            raise RuntimeError("Execution context was destroyed")
+        field = '<input placeholder="Rut">' if self.url == LOGIN and self.form_on_page else ""
+        return f'<div role="dialog">{self.body}{field}<script>x</script></div>'
 
     def screenshot(self, path: str, full_page: bool, mask: list[FakeLocator], timeout: float | None = None) -> None:
         self.masked.append([locator.selector for locator in mask])
@@ -387,6 +405,63 @@ class FetchTest(unittest.TestCase):
         code, out = self.run_main(FakeSite(), "--retry-turnstile", tty=False)
         self.assertEqual((code, len(self.sessions)), (0, 2), out)
         self.assertFalse(lf.TURNSTILE_LATCH_PATH.exists())
+
+    def test_a_form_a_busy_browser_shows_late_is_still_signed_in_once(self) -> None:
+        self.set_switch(True)
+        site = FakeSite()
+        site.form_after_ms = 80_000
+        code, out = self.run_main(site, tty=False)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(site.clicks.count(lf.SEL_SUBMIT), 1)
+
+    def test_a_wait_stuck_with_the_form_on_the_page_is_followed_by_a_fresh_one(self) -> None:
+        self.set_switch(True)
+        site = FakeSite()
+        site.stuck_waits = 1
+        code, out = self.run_main(site, tty=False)
+        self.assertEqual(code, 0, out)
+        self.assertEqual((site.form_waits, site.clicks.count(lf.SEL_SUBMIT)), (2, 1))
+
+    def test_a_page_that_cannot_answer_after_the_waits_is_still_a_stall(self) -> None:
+        self.set_switch(True)
+        site = FakeSite()
+        site.form_after_ms, site.content_fails = None, True
+        site.frames = [FakeFrame(hc.CHALLENGE_FRAME + "turnstile")]
+        code, out = self.run_main(site, tty=False)
+        self.assertEqual(code, lf.EXIT_LOGIN_STALL, out)
+        self.assertEqual(site.typed, {})
+        self.assertFalse(lf.TURNSTILE_LATCH_PATH.exists())
+
+    def test_a_form_that_never_comes_is_a_stall_that_types_and_latches_nothing(self) -> None:
+        self.set_switch(True)
+        site = FakeSite()
+        site.form_after_ms = None
+        # The check's own widget is part of the sign-in page: beside the field it is no failed check.
+        site.frames = [FakeFrame(hc.CHALLENGE_FRAME + "turnstile")]
+        code, out = self.run_main(site, tty=False)
+        self.assertEqual(code, lf.EXIT_LOGIN_STALL, out)
+        self.assertEqual((site.typed, site.clicks), ({}, []))
+        self.assertFalse(lf.TURNSTILE_LATCH_PATH.exists() or self.latch.exists() or lf.LATCH_PATH.exists())
+        waits = json.loads(out.split("[lider] summary ")[1].splitlines()[0])["sign_in_waits"]
+        self.assertEqual(([w["seen"] for w in waits["form_waits"]], waits["form_in_page"], waits["challenge_frame"]), ([False, False], True, True))
+
+    def test_a_check_in_place_of_the_form_is_a_failed_check(self) -> None:
+        self.set_switch(True)
+        site = FakeSite()
+        site.form_after_ms, site.form_on_page = None, False
+        site.frames = [FakeFrame(hc.CHALLENGE_FRAME + "turnstile")]
+        code, out = self.run_main(site, tty=False)
+        self.assertEqual(code, lf.EXIT_TURNSTILE, out)
+        self.assertTrue(lf.TURNSTILE_LATCH_PATH.exists())
+        self.assertEqual(site.typed, {})
+
+    def test_a_saved_session_that_opens_during_the_wait_needs_no_sign_in(self) -> None:
+        self.set_switch(True)
+        site = FakeSite()
+        site.form_after_ms, site.redirects_while_waiting = None, True
+        code, out = self.run_main(site, tty=False)
+        self.assertEqual(code, 0, out)
+        self.assertEqual((site.typed, len(self.staged())), ({}, 1))
 
     def test_with_the_switch_on_a_hand_check_still_leaves_the_check_to_the_person(self) -> None:
         self.set_switch(True)
