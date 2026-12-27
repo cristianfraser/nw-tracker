@@ -115,6 +115,8 @@ type Row = {
   amount: number;
   flow_kind: string | null;
   linked: number;
+  /** A person linked it to a bill, so the deposit matcher does not offer it either (`depositDebitPairs.ts`). */
+  bill_of_person: number;
   text: string | null;
 };
 /** A row of one account, its pesos signed for it. */
@@ -126,6 +128,7 @@ export function ownMoneyPairing(kindOf: ReadonlyMap<number, string>): OwnMoneyPa
     .prepare(
       `SELECT m.id, m.account_id, m.from_account_id, m.to_account_id, m.occurred_on, m.amount_minor AS amount, m.flow_kind,
               EXISTS (SELECT 1 FROM flow_links l WHERE l.kind = 'funded_deposit' AND m.flow_id IN (l.flow_id, l.counterpart_flow_id)) AS linked,
+              EXISTS (SELECT 1 FROM flow_links l WHERE l.kind = 'bill' AND l.link_source = 'manual' AND l.flow_id = m.flow_id) AS bill_of_person,
               (SELECT e.stated_description FROM flow_evidence e WHERE e.source_table = 'movements' AND e.source_row_id = m.id) AS text
        FROM movements m WHERE m.currency = 'clp' AND m.counter_currency IS NULL AND m.amount_minor <> 0
          AND NOT EXISTS (SELECT 1 FROM flow_income_overrides o WHERE o.flow_id = m.flow_id AND o.is_excluded = 0 AND (o.income_kind IS NOT NULL OR o.force_include = 1))`
@@ -157,7 +160,7 @@ export function ownMoneyPairing(kindOf: ReadonlyMap<number, string>): OwnMoneyPa
     for (const l of lines) map.set(l.amount, [...(map.get(l.amount) ?? []), l]);
     return map;
   };
-  const freeChecking = byAmount(plain.filter((r) => CHECKING.has(kind(r.account_id)) && r.linked === 0));
+  const freeChecking = byAmount(plain.filter((r) => CHECKING.has(kind(r.account_id)) && r.linked === 0 && r.bill_of_person === 0));
   const opposite = (r: Line, among: ReadonlyMap<number, Line[]>): boolean =>
     (among.get(-r.amount) ?? []).some((line) =>
       kind(r.account_id) === HOUSING_SAVINGS
