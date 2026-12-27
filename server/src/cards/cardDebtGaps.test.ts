@@ -68,21 +68,45 @@ it("marks net worth, liabilities, cash and the cards by day and by month, and no
   expect(before.every((s) => s === undefined)).toBe(true);
   importWithGap();
   expect(spans()).toEqual([...Array(8).fill([GAP]), undefined]);
+  // Whichever block the page draws, its buckets included.
+  const drawn = ["liabilities", "cash_eqs", "credit_cards"].flatMap((slug) => {
+    const ts = getGroupValuationTimeseries(slug, "clp", undefined, { groupedBlocks: true });
+    return [ts.liab_grouped_block, ts.nav_grouped_blocks?.grouped, ts.nav_grouped_blocks?.ungrouped].filter((b) => b != null);
+  });
+  expect(drawn.length).toBeGreaterThan(1);
+  for (const block of drawn) expect(block).toMatchObject({ card_debt_gaps: [GAP] });
 });
 
 it("reads no profit or loss where the debt leaves and returns, in every total that counts the card", () => {
-  const edges = [GAP.from, "2026-02-22"];
-  const pl = () =>
-    ["net_worth", "liabilities", "cash_eqs", "credit_cards"].map((slug) => {
-      const points = groupDailySeriesResponse(slug, "clp", 600, false)?.points ?? [];
-      return [slug, edges.map((d) => points.find((p) => p.as_of_date === d)?.pl ?? 0)] as const;
+  const edges = ["2025-12-22", GAP.from, GAP.to, "2026-02-22"];
+  const SLUGS = ["net_worth", "liabilities", "cash_eqs", "credit_cards"];
+  const inDays = (slug: string) => {
+    const points = groupDailySeriesResponse(slug, "clp", 600, false)!.points;
+    return edges.map((d) => {
+      const p = points.find((x) => x.as_of_date === d);
+      if (p?.value == null) throw new Error(`${slug}: no value on ${d}`);
+      return { value: p.value, pl: p.pl };
     });
-  const before = new Map(pl());
+  };
+  const rows = (slug: string) => getGroupConsolidatedMonthlyPage(slug, "clp", "month", 1, 500).rows;
+  const inMonths = (slug: string) =>
+    ["2025-12", "2026-01", "2026-02", "2026-03"].map((m) => {
+      const row = rows(slug).find((r) => r.as_of_date.startsWith(m));
+      if (row == null) throw new Error(`${slug}: no row of ${m}`);
+      return row.nominal_pl;
+    });
+  const read = () => new Map(SLUGS.map((slug) => [slug, { days: inDays(slug), months: inMonths(slug) }] as const));
+  const before = read();
   importWithGap();
-  for (const [slug, days] of pl()) days.forEach((v, i) => expect(Math.abs(v - before.get(slug)![i]!), `${slug} ${edges[i]}`).toBeLessThan(1));
-  const months = (slug: string) => getGroupConsolidatedMonthlyPage(slug, "clp", "month", 1, 500).rows;
+  for (const [slug, now] of read()) {
+    const was = before.get(slug)!;
+    // The card is in the total on both sides of the gap and out of it inside: the edges test something.
+    expect(now.days.map((d, i) => Math.abs(d.value - was.days[i]!.value) > 1), slug).toEqual([true, false, false, true]);
+    now.days.forEach((d, i) => expect(Math.abs((d.pl ?? 0) - (was.days[i]!.pl ?? 0)), `${slug} ${edges[i]}`).toBeLessThan(1));
+    now.months.forEach((v, i) => expect(Math.abs((v ?? 0) - (was.months[i] ?? 0)), `${slug} month ${i}`).toBeLessThan(1));
+  }
   for (const slug of ["net_worth", "liabilities"]) {
-    const marked = months(slug).filter((r) => r.card_debt != null).map((r) => [r.as_of_date, r.card_debt]);
+    const marked = rows(slug).filter((r) => r.card_debt != null).map((r) => [r.as_of_date, r.card_debt]);
     expect(marked, slug).toEqual([["2026-01-31", "partial"], ["2025-12-31", "partial"]]);
   }
 });
