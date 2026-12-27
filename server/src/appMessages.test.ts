@@ -223,34 +223,35 @@ describe("attention", () => {
     expect(ours(appMessagesAttention().open.map((c) => c.message), ids)).toEqual([]);
   });
 
-  it("lists a condition once: its newest open message, how many are open and since when", () => {
-    const at = (id: number, created: string) => db.prepare(`UPDATE app_messages SET created_at = ? WHERE id = ?`).run(created, id);
-    const first = insertAppMessage("notification", "vitest-attention again", "1", { conditionKey: KEY })!;
-    const second = insertAppMessage("notification", "vitest-attention again", "2", { conditionKey: KEY })!;
-    const third = insertAppMessage("notification", "vitest-attention again", "3", { conditionKey: KEY })!;
-    at(first, "2026-11-01 10:00:00");
-    at(second, "2026-11-02 10:00:00");
-    at(third, "2026-11-03 10:00:00");
+  it("a condition raised again while open is the same row: the newest text, unread, how often and since when", () => {
+    const id = insertAppMessage("notification", "vitest-attention again", "1", { conditionKey: KEY })!;
+    db.prepare(`UPDATE app_messages SET created_at = '2026-11-01 10:00:00', read_at = datetime('now') WHERE id = ?`).run(id);
+    expect(insertAppMessage("notification", "vitest-attention again", "2", { conditionKey: KEY })).toBe(id);
+    // The same words again add no log line.
+    expect(insertAppMessage("notification", "vitest-attention again", "2", { conditionKey: KEY })).toBe(id);
     const ours = appMessagesAttention().open.filter((c) => c.message.condition_key === KEY);
     expect(ours).toHaveLength(1);
-    expect(ours[0]!.message.id).toBe(third);
-    expect(ours[0]!.open_count).toBe(3);
-    expect(ours[0]!.since).toBe("2026-11-01 10:00:00");
+    expect(ours[0]).toMatchObject({ message: { id, body: "2", read_at: null }, open_count: 3, since: "2026-11-01 10:00:00" });
+    const logs = db.prepare(`SELECT body, created_at FROM app_messages WHERE kind = 'log' AND title = 'vitest-attention again'`).all();
+    expect(logs).toEqual([{ body: "1", created_at: "2026-11-01 10:00:00" }]);
+
+    // Ended, the next one is a new row.
+    resolveAppMessages(KEY);
+    expect(insertAppMessage("notification", "vitest-attention again", "3", { conditionKey: KEY })).not.toBe(id);
   });
 
-  it("says whether anything listed is unread, an older open message of a condition included", () => {
+  it("says whether anything listed is unread, a condition raised again included", () => {
     // Every notification of the fork read (restored after), so only this test's rows decide.
     const unreadBefore = db.prepare(`SELECT id FROM app_messages WHERE kind = 'notification' AND read_at IS NULL`).all() as { id: number }[];
     try {
       db.prepare(`UPDATE app_messages SET read_at = datetime('now') WHERE kind = 'notification' AND read_at IS NULL`).run();
       expect(appMessagesAttention().has_unread).toBe(false);
-      const older = insertAppMessage("notification", "vitest-attention flag", "1", { conditionKey: KEY })!;
-      const newer = insertAppMessage("notification", "vitest-attention flag", "2", { conditionKey: KEY })!;
-      db.prepare(`UPDATE app_messages SET read_at = datetime('now') WHERE id = ?`).run(newer);
-      // Only the listed condition's older message is unread: the flag still says so, as the badge counts it.
+      const id = insertAppMessage("notification", "vitest-attention flag", "1", { conditionKey: KEY })!;
+      db.prepare(`UPDATE app_messages SET read_at = datetime('now') WHERE id = ?`).run(id);
+      insertAppMessage("notification", "vitest-attention flag", "2", { conditionKey: KEY });
       expect(appMessagesAttention().has_unread).toBe(true);
       expect(unreadNotificationCount()).toBe(1);
-      db.prepare(`UPDATE app_messages SET read_at = datetime('now') WHERE id = ?`).run(older);
+      db.prepare(`UPDATE app_messages SET read_at = datetime('now') WHERE id = ?`).run(id);
       expect(appMessagesAttention().has_unread).toBe(false);
       insertAppMessage("notification", "vitest-attention flag", "finding");
       expect(appMessagesAttention().has_unread).toBe(true);
@@ -360,19 +361,17 @@ describe("POST /api/messages/resolve", () => {
     return { status: res.status, json: (await res.json()) as unknown };
   };
 
-  it("resolves every open notification of the condition and marks them read", async () => {
+  it("resolves the condition's open notification and marks it read, and no other's", async () => {
     const a = insertAppMessage("notification", `${PREFIX}resolve`, "1", { conditionKey: KEY })!;
-    const b = insertAppMessage("notification", `${PREFIX}resolve`, "2", { conditionKey: KEY })!;
     const other = insertAppMessage("notification", `${PREFIX}resolve`, "3", { conditionKey: "vitest-resolve:b" })!;
-    expect(await post({ condition_key: KEY })).toEqual({ status: 200, json: { resolved: 2 } });
-    const rows = db.prepare(`SELECT id, read_at, resolved_at FROM app_messages WHERE id IN (?, ?, ?) ORDER BY id`).all(a, b, other) as {
+    expect(await post({ condition_key: KEY })).toEqual({ status: 200, json: { resolved: 1 } });
+    const rows = db.prepare(`SELECT id, read_at, resolved_at FROM app_messages WHERE id IN (?, ?) ORDER BY id`).all(a, other) as {
       id: number;
       read_at: string | null;
       resolved_at: string | null;
     }[];
     expect(rows.map((r) => [r.id, r.read_at != null, r.resolved_at != null])).toEqual([
       [a, true, true],
-      [b, true, true],
       [other, false, false],
     ]);
     expect(appMessagesAttention().open.some((c) => c.message.condition_key === KEY)).toBe(false);

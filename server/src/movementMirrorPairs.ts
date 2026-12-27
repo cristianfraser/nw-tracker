@@ -672,6 +672,8 @@ export function listMirrorPairCandidates(): MirrorPairCandidate[] {
     if (!mirrorLegDirectionAllowed(inKind, lp.in.note, "in")) continue;
     const byHand = lp.link_source === "manual";
     if (!byHand && ctx.counterparts().verdict(counterpartLeg(lp.out, "out"), counterpartLeg(lp.in, "in")) === "someone_else") continue;
+    // The matcher's guess by pesos gives way to the term deposit the line opened.
+    if (!byHand && inKind !== TERM_DEPOSIT_KIND && ctx.termDeposits().isDepositLine(lp.out)) continue;
     usedOut.add(lp.out.id);
     usedIn.add(lp.in.id);
     const monthStraddle = monthKey(lp.in.occurred_on) !== monthKey(lp.out.occurred_on);

@@ -137,7 +137,7 @@ function withSync(write: () => void): void {
 function fileAsDeposit(d: CapitalDebit): void {
   const deposits = getCcExpenseCategoryBySlug(DEPOSITS_CC_EXPENSE_SLUG);
   if (!deposits) throw new Error(`no «${DEPOSITS_CC_EXPENSE_SLUG}» expense category on file`);
-  putFlowCategory(d.accountId, d.purchaseKey, deposits.id, "replace");
+  putFlowCategory(d.accountId, d.purchaseKey, deposits.id, "replace", "person");
 }
 
 /**

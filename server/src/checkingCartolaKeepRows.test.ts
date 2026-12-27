@@ -293,7 +293,7 @@ describe("a checking cartola over the daily rows, through the cartola apply", ()
   it("a forced re-import refuses to remove a row with filed work it can fold nowhere", inRollback(() => {
     applyBankAccountStatements(payload(statement([mv("1805-04-27", -6_000, "Compra Archivada"), mv("1805-04-28", -2_000, "Compra Otra")])));
     const [filed] = rowsOfMonth();
-    putFlowCategory(checkingAccountId(), checkingGastosMovementPurchaseKey(filed!.id), getCcExpenseCategoryBySlug("hobbies")!.id, "replace");
+    putFlowCategory(checkingAccountId(), checkingGastosMovementPurchaseKey(filed!.id), getCcExpenseCategoryBySlug("hobbies")!.id, "replace", "person");
     const before = rowsOfMonth();
     const r = applyBankAccountStatements(payload(statement([mv("1805-04-28", -2_000, "Compra Otra"), mv("1805-04-29", -6_000, "Compra Movida")]), true));
     expect(r.files.map((f) => f.status)).toEqual(["refused"]);

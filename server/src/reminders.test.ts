@@ -69,8 +69,8 @@ describe("runReminders", () => {
     db.prepare(`UPDATE reminders SET check_state = 'stale' WHERE id = ?`).run(r.id);
     expect(runReminders("2036-03-03").renotified).toContain(r.id);
     const msgs = messagesOf(r.id);
-    expect(msgs).toHaveLength(2);
-    expect(msgs[1]?.title).toBe(`Reminder: ${TITLE} moves (changed)`);
+    expect(msgs).toHaveLength(1);
+    expect(msgs[0]?.title).toBe(`Reminder: ${TITLE} moves (changed)`);
 
     const id = Number(
       db

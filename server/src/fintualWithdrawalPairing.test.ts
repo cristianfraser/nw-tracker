@@ -19,7 +19,7 @@ import {
 
 const PREFIX = "vitest-fintual-pairing";
 
-const creditOf = (account_id: number, amount: number, paid_on: string) => matchRetiroCredits([{ account_id, amount, paid_on, from: "goal" }])[0];
+const creditOf = (account_id: number, amount: number, paid_on: string) => matchRetiroCredits([{ account_id, amount, paid_on, from: "goal", message_id: "" }])[0];
 
 describe("fintualWithdrawalPairing", () => {
   const created: number[] = [];

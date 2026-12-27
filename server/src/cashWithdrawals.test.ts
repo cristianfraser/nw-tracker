@@ -91,6 +91,7 @@ describe("a savings withdrawal taken in cash", () => {
     assignFlowExpenseLineCategory({ source: "checking", lineId: out, categorySlug: slug, unique: false });
     clearAggregationCache();
     expect(spent(out)).toEqual([["2024-05-31", 30_000, slug]]);
+    expect(db.prepare(`SELECT set_by FROM flow_categories WHERE flow_id = ?`).pluck().all(movementFlowId(out))).toEqual(["person"]);
 
     settleAutomaticMirrorPairs();
     expect(stored(w)).toEqual(rows);

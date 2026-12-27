@@ -15,7 +15,7 @@ function inputs(over: Partial<PickInputs>): PickInputs {
 
 function finding(over: Partial<PickFinding> = {}): PickFinding {
   return {
-    basis_message_id: 10,
+    stale: false,
     created_day: "2096-05-09",
     created_at: "2096-05-09 10:00:00",
     expect_by: null,
@@ -32,10 +32,10 @@ describe("pickConditionsToTriage", () => {
   const cases: [string, Partial<PickInputs>, string | null][] = [
     ["an episode with no finding", { open: [C] }, "no_finding"],
     ["a finding with nothing new", { open: [C], findings: new Map([[5, finding()]]) }, null],
-    ["notified again since its finding", { open: [{ ...C, newest_message_id: 11 }], findings: new Map([[5, finding()]]) }, "notified_again"],
+    ["notified again since its finding", { open: [C], findings: new Map([[5, finding({ stale: true })]]) }, "notified_again"],
     [
       "notified again the same Chile day as its finding",
-      { open: [{ ...C, newest_message_id: 11 }], findings: new Map([[5, finding({ created_day: TODAY })]]) },
+      { open: [C], findings: new Map([[5, finding({ stale: true, created_day: TODAY })]]) },
       null,
     ],
     ["answered since its finding", { open: [C], findings: new Map([[5, finding()]]), latestAnswerAt: new Map([[C.key, "2096-05-09 11:00:00"]]) }, "answered"],
@@ -43,12 +43,12 @@ describe("pickConditionsToTriage", () => {
     ["expect_by past but a blocking question waits", { open: [C], findings: new Map([[5, finding({ expect_by: "2096-05-09", blocking_unanswered: true })]]) }, null],
     [
       "a blocking question waits but the condition was notified again",
-      { open: [{ ...C, newest_message_id: 11 }], findings: new Map([[5, finding({ blocking_unanswered: true })]]) },
+      { open: [C], findings: new Map([[5, finding({ stale: true, blocking_unanswered: true })]]) },
       "notified_again",
     ],
     ["an applied fix not confirmed", { open: [C], findings: new Map([[5, finding({ unconfirmed_at: "2096-05-09 12:00:00" })]]) }, "unconfirmed"],
     ["set aside, expect_by past", { open: [C], findings: new Map([[5, finding({ set_aside: true, expect_by: "2096-05-01" })]]) }, null],
-    ["set aside, notified again", { open: [{ ...C, newest_message_id: 11 }], findings: new Map([[5, finding({ set_aside: true })]]) }, "notified_again"],
+    ["set aside, notified again", { open: [C], findings: new Map([[5, finding({ stale: true, set_aside: true })]]) }, "notified_again"],
     ["three failed attempts", { open: [C], failedAttempts: new Map([[5, MAX_FAILED_ATTEMPTS_PER_EPISODE]]) }, null],
     ["a family of tier none", { open: [{ ...C, key: "db-backup", tier: "none" }] }, null],
     ["the triage's own condition, asked by hand", { open: [{ ...C, key: "condition-triage", tier: "none" }], manualKeys: ["condition-triage"] }, null],

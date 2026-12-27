@@ -20,7 +20,7 @@ import { TERM_DEPOSIT_KIND } from "./accountProfile.js";
 import { bankDocumentsSettleDay } from "./bankDataCoverage.js";
 import { movementFlowId } from "./flows/flowIdentity.js";
 import { mirrorLegFlowsConflict } from "./flows/mirrorLegFlows.js";
-import { holdsAssignment, recordsLost } from "./interchangeableRows.js";
+import { holdsAnswer, recordsLost } from "./interchangeableRows.js";
 import { mergedMirrorLegs, type MergedMirrorLegs } from "./mergedMirrorLegs.js";
 import { bankPostedOn } from "./movementBankPostings.js";
 import type { MirrorPairRef } from "./movementMirrorConvert.js";
@@ -62,9 +62,9 @@ export function judgeTermDepositPairs(): TermDepositPairVerdict {
     proven.push({ out: d.out, in: d.in, difference: true, other: d.other });
     for (const l of [d.out, d.in, d.other]) count(l);
   }
-  /** A bank document lists every line of the day, and nothing filed on the row would be lost or answers for it. */
+  /** A bank document lists every line of the day, and nothing a person filed on the row would be lost or answers for it. */
   const free = (l: Leg) =>
-    (isDeposit(l) || bankDocumentsSettleDay(l.account_id, bankPostedOn(l.id, l.account_id))) && !holdsAssignment(l.id) && recordsLost(l.id).length === 0;
+    (isDeposit(l) || bankDocumentsSettleDay(l.account_id, bankPostedOn(l.id, l.account_id))) && !holdsAnswer(l.id) && recordsLost(l.id).length === 0;
 
   const pairs: MirrorPairRef[] = [];
   const kept = new Set<number>();

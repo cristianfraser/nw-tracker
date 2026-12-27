@@ -23,7 +23,8 @@ export const MAX_FAILED_ATTEMPTS_PER_EPISODE = 3;
 export type PickCondition = { key: string; episode_message_id: number; newest_message_id: number; tier: TriageTier };
 
 export type PickFinding = {
-  basis_message_id: number;
+  /** The condition was raised again since. */
+  stale: boolean;
   /** The Chile day the finding was stored. */
   created_day: string;
   created_at: string;
@@ -52,8 +53,8 @@ export type PickReason = "no_finding" | "notified_again" | "answered" | "expect_
 export type Picked = PickCondition & { reason: PickReason };
 
 /** Why a finding is due for another look, or null. */
-function dueAgain(c: PickCondition, f: PickFinding, latestAnswerAt: string | undefined, todayYmd: string): PickReason | null {
-  if (c.newest_message_id > f.basis_message_id && f.created_day < todayYmd) return "notified_again";
+function dueAgain(f: PickFinding, latestAnswerAt: string | undefined, todayYmd: string): PickReason | null {
+  if (f.stale && f.created_day < todayYmd) return "notified_again";
   if (f.set_aside) return null;
   if (latestAnswerAt != null && latestAnswerAt > f.created_at) return "answered";
   if (f.blocking_unanswered) return null;
@@ -91,7 +92,7 @@ export function pickConditionsToTriage(inputs: PickInputs): Picked[] {
     if ((inputs.failedAttempts.get(c.episode_message_id) ?? 0) >= MAX_FAILED_ATTEMPTS_PER_EPISODE) continue;
     if (counted(tier) >= cap(tier)) continue;
     const f = inputs.findings.get(c.episode_message_id);
-    const reason = f == null ? "no_finding" : dueAgain(c, f, inputs.latestAnswerAt.get(c.key), inputs.todayYmd);
+    const reason = f == null ? "no_finding" : dueAgain(f, inputs.latestAnswerAt.get(c.key), inputs.todayYmd);
     if (reason == null) continue;
     bucket(tier).push({ ...c, reason });
     taken.add(c.key);
@@ -111,7 +112,7 @@ export function loadPickInputs(now: Date, manualKeys: readonly string[] = []): P
     const f = latestFindingOfEpisode(c.episode_message_id);
     if (f) {
       findings.set(c.episode_message_id, {
-        basis_message_id: f.basis_message_id,
+        stale: f.stale,
         created_day: chileDayOfSqliteUtc(f.created_at),
         created_at: f.created_at,
         expect_by: f.expect_by,

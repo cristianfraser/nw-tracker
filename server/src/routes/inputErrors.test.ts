@@ -306,6 +306,9 @@ describe("withdrawal answer routes", () => {
     expect((await call("POST", `${cash}/remove`, { withdrawal_movement_id: UNKNOWN_ID })).status).toBe(400);
     expect((await call("GET", `${cash}/search?unit=clp&withdrawal=${UNKNOWN_ID}`)).status).toBe(409);
     expect((await call("GET", `${cash}/search?unit=clp`)).status).toBe(400);
+    const line = "/api/flows/deposits/reconciliation/bank-line";
+    expect((await call("POST", line, { deposit_movement_id: UNKNOWN_ID, line_movement_id: UNKNOWN_ID })).status).toBe(409);
+    expect((await call("POST", line, { deposit_movement_id: UNKNOWN_ID })).status).toBe(400);
   });
 });
 

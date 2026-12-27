@@ -17,6 +17,7 @@ const line = (key: number, day: string, more: Partial<AssignableBankLine> = {}):
 const retiro = (id: number, day: string, goal = 7): OpenMailTransfer => ({
   id,
   broker: "fintual",
+  message_id: `<${id}@test>`,
   mail_day: day,
   first_day: day,
   last_day: "2097-04-30",

@@ -164,7 +164,7 @@ export function applyAdditionalCardNoCuentaForLine(opts: {
     throw new Error("additional_card expense category missing; run migrations first");
   }
 
-  putFlowCategory(opts.accountId, purchaseKey, additionalCard.id, "replace", dbHandle);
+  putFlowCategory(opts.accountId, purchaseKey, additionalCard.id, "replace", "automatic", dbHandle);
 
   return {
     applied: true,
