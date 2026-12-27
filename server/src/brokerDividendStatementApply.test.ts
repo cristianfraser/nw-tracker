@@ -15,6 +15,8 @@ describe("broker.dividend_statement pairing", () => {
 
   afterEach(() => {
     for (const id of created.splice(0)) db.prepare(`DELETE FROM movements WHERE id = ?`).run(id);
+    // The apply keeps an old dividend nothing holds: the tax payloads other files read name it.
+    db.prepare(`DELETE FROM broker_dividend_gaps WHERE symbol = 'VTGAPX'`).run();
   });
 
   function twoAccounts(): { holder: number; cash: number } {
