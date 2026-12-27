@@ -55,18 +55,18 @@ import {
 } from "./checkingDescriptionPredicates.js";
 import {
   checkingGastosAccountCategorySlug,
-  loadCheckingCredits,
   loadCheckingWithdrawals,
   listCheckingMovements,
   listForeignCheckingAccountIds,
   listForeignCheckingMovements,
   loadDepositMatchCandidates,
-  loadMovementBalanceCashCredits,
+  loadTermDepositReturnCredits,
   type CheckingCredit,
   type CheckingMovementRow,
   type CheckingWithdrawal,
   type DepositMatchCandidate,
 } from "./checkingCartolaLoaders.js";
+import { termDepositLineReader, type TermDepositLineReader } from "./termDepositLines.js";
 
 export type { DepositMatchAllocation };
 
@@ -138,12 +138,7 @@ export function checkingGastosMovementBelongs(movementId: number): {
   if (split.gastosClp <= 0 && split.internalClp <= 0) {
     return { ok: false };
   }
-  if (
-    withdrawalIsReversedByDapAbono(
-      row,
-      loadMovementBalanceCashCredits()
-    )
-  ) {
+  if (withdrawalOpensTermDeposit(row, termDepositLineReader()) || withdrawalIsReversedByDapAbono(row, loadTermDepositReturnCredits())) {
     return { ok: false };
   }
   const deposits = loadDepositMatchCandidates();
@@ -273,15 +268,14 @@ export function computeMercadoCapitalesInternalTransferMonths(
   }
 ): Set<string> {
   const withdrawals = opts?.checkingWithdrawals ?? loadCheckingWithdrawals(accountId);
-  const credits = opts?.checkingCredits ?? loadCheckingCredits(accountId);
+  const credits = opts?.checkingCredits ?? loadTermDepositReturnCredits();
 
+  const openedDeposits = termDepositLineReader();
   const mcByMonth = new Map<string, number>();
   for (const row of withdrawals) {
     const desc = row.description;
     if (!isMercadoCapitalesCargoDescription(desc)) continue;
-    if (withdrawalIsReversedByDapAbono(row, credits)) {
-      continue;
-    }
+    if (withdrawalOpensTermDeposit(row, openedDeposits) || withdrawalIsReversedByDapAbono(row, credits)) continue;
     const month = monthKeyFromYmd(row.occurred_on);
     if (!month) continue;
     mcByMonth.set(month, (mcByMonth.get(month) ?? 0) + Math.round(Math.abs(row.amount_clp)));
@@ -301,6 +295,14 @@ export function computeMercadoCapitalesInternalTransferMonths(
     if (mcSum > 0 && cashInByMonth.get(month) === mcSum) out.add(month);
   }
   return out;
+}
+
+/**
+ * True when the line opened a term deposit the bank's documents hold: the money is in the deposit while it runs,
+ * before any credit gives it back. A line that is one transfer with the deposit already is not listed at all.
+ */
+export function withdrawalOpensTermDeposit(withdrawal: { occurred_on: string; amount_clp: number } & BankRowText, reader: TermDepositLineReader): boolean {
+  return reader.openedBy({ ...withdrawal, amount: Math.abs(withdrawal.amount_clp) }) != null;
 }
 
 /**
@@ -972,7 +974,7 @@ function buildPesoCheckingGastosLinesForAccounts(
 ): FlowCcExpenseLineRowDraft[] {
   if (accountIds.length === 0) return [];
   const depositCandidates = opts.depositCandidates ?? loadDepositMatchCandidates();
-  const checkingCredits = opts.checkingCredits ?? loadMovementBalanceCashCredits();
+  const checkingCredits = opts.checkingCredits ?? loadTermDepositReturnCredits();
   const usedDepositKeys = new Set<string>();
   const builders = accountIds.map((accountId) =>
     createCheckingGastosLineBuilder({ ...opts, accountId, depositCandidates, checkingCredits, usedDepositKeys })
@@ -992,7 +994,8 @@ function createCheckingGastosLineBuilder(opts?: CheckingGastosLineBuilderOptions
   const accountId = opts?.accountId ?? cartolaCashAccountId("cuenta_corriente");
   const deposits = opts?.depositCandidates ?? loadDepositMatchCandidates();
   const splittablePool = createSplittableInternalTransferPool(deposits);
-  const checkingCredits = opts?.checkingCredits ?? loadMovementBalanceCashCredits();
+  const checkingCredits = opts?.checkingCredits ?? loadTermDepositReturnCredits();
+  const openedDeposits = termDepositLineReader();
   const withdrawalCategorySlug = checkingGastosAccountCategorySlug(accountId);
   const categoryMaps =
     opts?.merchantRules != null
@@ -1179,11 +1182,7 @@ function createCheckingGastosLineBuilder(opts?: CheckingGastosLineBuilderOptions
       }
       return;
     }
-    if (
-      withdrawalIsReversedByDapAbono(row, checkingCredits)
-    ) {
-      return;
-    }
+    if (withdrawalOpensTermDeposit(row, openedDeposits) || withdrawalIsReversedByDapAbono(row, checkingCredits)) return;
 
     const expenseMonth = monthKeyFromYmd(row.occurred_on);
     if (!expenseMonth) return;

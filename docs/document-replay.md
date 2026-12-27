@@ -14,6 +14,10 @@ The capture is a copy: an installation's own `cfraser/` is refused. The product 
 replay's command lines load `stepPreload.ts`, which puts the captured mails in the mailbox's place and the
 kept fund-name lookups in Yahoo's. A site whose answers were kept (`rawReadings.ts`) is read with its command's own `--stored`.
 
+`own_money_pairing` counts, by family, the owner's moves between two accounts that are one transfer or linked, that a
+free checking row could still be the other side of (`for_a_person`), and that have none. Compare it with the installation's
+own summary: an empty install that pairs less than the live one is a rule a person has been standing in for.
+
 The summary holds counts and kinds only; a name (a file no rule takes, a host reached for) goes to the screen. The work folder holds personal documents and is deleted at the
 end unless `--keep` is given.
 

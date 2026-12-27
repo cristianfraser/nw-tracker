@@ -3038,7 +3038,7 @@
     "sentBackExplain": "Ningún depósito del fondo les corresponde, y la misma cuenta recibió un abono del mismo monto dentro de dos semanas. Ese abono cuenta como ingreso hasta que lo confirmes.",
     "sentBackConfirmedTitle": "Transferencias que dijiste que volvieron",
     "ownTransfersTitle": "Traspasos entre tus cuentas con un solo lado",
-    "ownTransfersExplain": "El banco nombra una de tus cuentas y ningún movimiento registrado es el otro lado. Mientras no lo parees o clasifiques, un abono puede contar como ingreso y un cargo como gasto.",
+    "ownTransfersExplain": "El banco nombra una de tus cuentas y ningún movimiento registrado es el otro lado. Mientras no lo parees o clasifiques, un abono puede contar como ingreso y un cargo como gasto. La apertura o el pago de un depósito a plazo también está aquí mientras no se paree con su movimiento del banco.",
     "sectionNeedsAttention": "Sin vincular (hay cartolas, ningún movimiento calza)",
     "assertedTitle": "Marcados manualmente como Depósitos, sin match",
     "assertedLinkedSummary": "{{count}} egresos marcados manualmente como Depósitos ya quedaron vinculados automáticamente.",

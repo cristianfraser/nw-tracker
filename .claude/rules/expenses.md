@@ -232,7 +232,7 @@ paths:
 - **A savings account's day is its month's end, not a day**: a credit inside the month ranks before a nearer one of the
   next month (`closeness`), and a card payment's pair still has no undo route.
 - **A pair converts by itself (`automaticMirrorSettle.ts`) only when the bank prints both sides as the client's own
-  traspaso, when a person linked the two (a withdrawal linked to its bank credit stays a link, «Deposit matching»), or when a line or its mail names the other account and nothing else fits**,
+  traspaso, when a person linked the two (a withdrawal linked to its bank credit stays a link, «Deposit matching»), when the line names the term deposit (ingest-sources.md «Term deposits»), or when a line or its mail names the other account and nothing else fits**,
   never as a "high" one: amount and day alone also paired rows a person then refused. A line that says nothing still
   competes, since a mail may sit on the wrong line. Across a month end only a fund's or a broker's pair does it, inside
   the matcher's five days; between bank accounts that waits for a person. **The account is named by its number or its
@@ -240,7 +240,7 @@ paths:
   (`bankPrintsTransfer`: a mail may sit on a cash withdrawal), any other row by moving units the money's way, or, on
   a savings account and a broker's peso cash, by stating `deposit` / `withdrawal`. Before widening a class,
   `scripts/benchmark-mirror-pairs.ts` must end with zero wrong.
-- **A pair made because a line names the account is judged again on every settle** and withdrawn, unrefused, when a
+- **A pair made because a line names the account or the deposit is judged again on every settle** and withdrawn, unrefused, when a
   later row fits it too: otherwise the result depends on which document came first.
 - **Undoing an automatic pair rejects it**, and a rejection moves with a row another folds into: lost, the next import
   would make the pair again.

@@ -75,7 +75,7 @@ export class MirrorPairConflictError extends Error {
 }
 
 /** Why a pair converted by itself (`automatic_mirror_rules`). */
-export type AutomaticMirrorRule = "own_traspaso" | "manual_link" | "named_counterpart";
+export type AutomaticMirrorRule = "own_traspaso" | "manual_link" | "named_counterpart" | "term_deposit";
 
 export type ConvertedMirrorPair = {
   transfer_movement_id: number;
@@ -236,10 +236,11 @@ export function convertMirrorPairs(pairs: MirrorPairRef[], opts: { automatic?: A
       foldMirrorLegFlowsIntoTransfer(transferId, checkingMovementPurchaseKey(transferId), [out.id, inn.id]);
       // A foreign account's statement keeps its line, now the transfer's.
       for (const leg of [out.id, inn.id]) db.prepare(`UPDATE foreign_account_statement_rows SET movement_id = ? WHERE movement_id = ?`).run(transferId, leg);
-      // The mail of a leg, and the record of a leg written from one, are the transfer's from now on.
+      // The mail of a leg, the record of a leg written from one and the deposit a leg is a part of are the transfer's from now on.
       for (const leg of [out.id, inn.id]) {
         db.prepare(`UPDATE movement_transfer_notices SET movement_id = ? WHERE movement_id = ?`).run(transferId, leg);
         db.prepare(`UPDATE transfer_notice_movements SET movement_id = ? WHERE movement_id = ?`).run(transferId, leg);
+        db.prepare(`UPDATE term_deposit_movements SET movement_id = ? WHERE movement_id = ?`).run(transferId, leg);
       }
       const brokerLeg = [out, inn].find((leg) => leg.account_id === brokerMailSide(out.account_id, inn.account_id));
       if (brokerLeg != null) carryBrokerMailTime(brokerLeg.id, transferId);
@@ -421,6 +422,8 @@ export function undoMirrorConversion(transferMovementId: number): {
     // post-cutoff daily row is stored before the day the bank filed it).
     carryLegRecords(transferMovementId, outId, fromId);
     carryLegRecords(transferMovementId, inId, toId);
+    // A deposit's principal is the money coming into its account, its payout the money leaving it.
+    db.prepare(`UPDATE term_deposit_movements SET movement_id = CASE part WHEN 'principal' THEN ? ELSE ? END WHERE movement_id = ?`).run(inId, outId, transferMovementId);
     const brokerSide = brokerMailSide(fromId, toId);
     if (brokerSide != null) carryBrokerMailTime(transferMovementId, brokerSide === fromId ? outId : inId);
     restoreMirrorLegListing(outId, keptListing(merge, "out"), db);

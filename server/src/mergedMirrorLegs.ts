@@ -25,12 +25,14 @@ export type MergedMirrorLegs = {
 };
 
 /** Which transfers: the ones the app paired by itself, the ones a person confirmed, or one rule's. */
-export type MergedMirrorSet = "automatic" | "confirmed" | "named_counterpart";
+export type MergedMirrorSet = "automatic" | "confirmed" | "named_counterpart" | "term_deposit";
 
+const byRule = (rule: string) => `EXISTS (SELECT 1 FROM automatic_mirror_rules r WHERE r.transfer_movement_id = g.transfer_movement_id AND r.rule = '${rule}')`;
 const SET_SQL: Record<MergedMirrorSet, string> = {
   automatic: `g.automatic = 1`,
   confirmed: `g.automatic = 0`,
-  named_counterpart: `EXISTS (SELECT 1 FROM automatic_mirror_rules r WHERE r.transfer_movement_id = g.transfer_movement_id AND r.rule = 'named_counterpart')`,
+  named_counterpart: byRule("named_counterpart"),
+  term_deposit: byRule("term_deposit"),
 };
 
 /** The transfers of `set` made from two movements, as the two rows they were. A card payment's has one row, and is not here. */

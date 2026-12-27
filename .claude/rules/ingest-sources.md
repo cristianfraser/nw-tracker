@@ -579,7 +579,10 @@ paths:
   - The bank mails nothing when a deposit renews or when a fixed one ends. **A renewable deposit with no payout mail
     stays open until the account statement that credits it is imported**, so import the statements before trusting the
     account of a new database. So every poll that imports statements runs `term_deposits_settle` after them.
-  - Rows are single-leg: the checking side is the statement's own row. A transfer would count the money twice.
+  - An opening and a payout become one transfer with the checking line that names the deposit (`termDepositPairs.ts`),
+    judged again after the deposit's documents and after every statement. **Only the deposit's number pairs them**, never
+    pesos and day: the same desk charges money orders. Read the account's rows through `depositMovements`, since a
+    transfer is dated on the paying side's day.
   - Rows the account already had win: a deposit from their days is reported as covered, never booked beside them.
   - The first run reads five years of mail, because a deposit open today may be old. Do not shorten it to the usual weeks.
 - **`term_deposit.certificate`: the bank's yearly certificate** (DJ 1890), the second source of the same deposits, by their
