@@ -337,6 +337,9 @@ paths:
 - **The Lider BCI session** (`lider_bci_fetch.py`): the bank blocks the clave after three failures.
   - The form is sent once per run. A stall or a blank page is waited for or reopened in the same session, never answered
     with a second login.
+  - **The RUT field gets one long wait, then one fresh one, never short retries** (`FORM_WAITS_SECONDS`): on a slow
+    machine the driver can need over 30 s to see a field already there, and each new wait starts over. A form not seen
+    is a stall (exit 4), not a failed check.
   - Only a page that states a wrong credential latches logins off, until the Keychain item changes. That wording is still a
     guess: add the real one to `lider_login_failure.py` when it is seen.
   - **The program passes the site's bot check by itself** (owner's decision), and signs in on any run whose session
