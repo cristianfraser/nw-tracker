@@ -11,9 +11,8 @@ import { createTempCardMaster, deleteTempCardMaster } from "../test/tempCardMast
 import { openWebPasteSourcePdf } from "../ccOpenWebPasteRepair.js";
 import { loadCardStatementLinePlanInput } from "./statementLinePlanLoad.js";
 import { compareArrival, planCardStatementLines, type CardStatementLinePlanInput, type PlanFileLine } from "./statementLinePlan.js";
-import { resolveStatementPlanAmbiguity } from "./statementLinePlanApply.js";
+import { replaceStatementLines, resolveStatementPlanAmbiguity } from "./statementLinePlanApply.js";
 import type { FlowArrival } from "../flows/flowFirstSeen.js";
-import { replaceStatementLines } from "./lineWrites.js";
 import { statementKeysOf } from "../ccInstallmentLedgerMerge.js";
 
 const restoreDerivedCardState = snapshotCardDerivedTables();

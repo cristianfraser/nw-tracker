@@ -8,7 +8,7 @@
  * payment of its period). Of all the
  * ways to pair them the one taken holds the most payments; then the most of the card's `settled` ones
  * (a transfer that plants no line of its own); then the most on their exact day, so a document that
- * prints a payment's day decides. Payments of one day are interchangeable.
+ * prints a payment's day decides. Payments of one day are interchangeable: the last of them given is the one left.
  *
  * What is left without a document is a function of what is on file, never of what came first. When
  * other payments could as well be the ones left, the group is a tie: how many payments no document
@@ -87,6 +87,7 @@ function bestPairing<P extends CardPaymentMade & { settled: boolean }>(
 ): Outcome {
   const seen = new Map<string, Outcome>();
   const daysLeft = (o: Outcome): string => o.left.map((i) => ps[i]!.paid_on).join(" ");
+  const lastOfDay = (o: Outcome): number => o.left.reduce((n, i) => n + i, 0);
   const from = (i: number, taken: readonly number[]): Outcome => {
     const p = ps[i];
     if (p == null) return { held: 0, settled: 0, exact: 0, left: [], pairs: [], several: false };
@@ -112,7 +113,7 @@ function bestPairing<P extends CardPaymentMade & { settled: boolean }>(
       const d = b.held - a.held || b.settled - a.settled || b.exact - a.exact;
       if (d !== 0) return d > 0 ? b : a;
       const later = daysLeft(b).localeCompare(daysLeft(a));
-      return { ...(later > 0 ? b : a), several: a.several || b.several || later !== 0 };
+      return { ...(later > 0 || (later === 0 && lastOfDay(b) > lastOfDay(a)) ? b : a), several: a.several || b.several || later !== 0 };
     });
     seen.set(key, best);
     return best;

@@ -80,11 +80,11 @@ function ccPaymentMirrors(o: TaskOptions): TaskOutcome {
  * documents although they cover its posting window, and card payments entered by hand whose card
  * line no bank listing confirmed.
  */
-function syntheticCcPaymentsCheck(): TaskOutcome {
+function syntheticCcPaymentsCheck(o: TaskOptions): TaskOutcome {
   const today = chileCalendarTodayYmd();
   const overdue = listOverdueUnconfirmedSyntheticCcPayments(today);
   const manual = listOverdueUnconfirmedManualCardPayments(today);
-  recheckCardPaymentTies();
+  if (!o.dry_run) recheckCardPaymentTies();
   if (overdue.length === 0 && manual.length === 0) {
     return { ok: true, report: ["No synthesized or hand-entered card payment is overdue."] };
   }

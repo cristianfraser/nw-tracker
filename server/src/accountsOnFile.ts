@@ -5,6 +5,7 @@
  */
 import { createHash } from "node:crypto";
 import type { AccountsOnFileResult } from "nw-tracker-contracts";
+import { ccCardRegistry } from "./ccCardRegistry.js";
 import { db } from "./db.js";
 
 const selNames = db.prepare(
@@ -16,5 +17,5 @@ const selNames = db.prepare(
 );
 
 export function accountsOnFile(): AccountsOnFileResult {
-  return { digest: createHash("sha256").update(JSON.stringify(selNames.raw().all())).digest("hex") };
+  return { digest: createHash("sha256").update(JSON.stringify([selNames.raw().all(), ccCardRegistry().import_redirect_last4])).digest("hex") };
 }

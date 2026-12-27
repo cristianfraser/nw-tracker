@@ -105,6 +105,7 @@ import {
 } from "./lineWriteSession.js";
 import { cardLineStatesRow, storedDocumentLine } from "./lineRowWrites.js";
 import { reportCardPaymentTies } from "./cardPaymentTies.js";
+import { plantReceiptsNotBilled, receiptsWithStatementMissing } from "./plantCardPayment.js";
 import { loadCardStatementLinePlanInput } from "./statementLinePlanLoad.js";
 import {
   assertPlanNamesRowsOnFile,
@@ -522,7 +523,6 @@ function applyInSession(
   relinkCcTraspasoDeudaLinksForAccount(accountId);
   const grocery = learnGroceryBranchesFromCardLines(accountId);
   const bucket = runBucketPasses(accountId);
-  reportCardPaymentTies(accountId);
   note(ledger.earliestNewPurchaseDate);
   if (dated.length > 0) noteCardLineEvidence(accountId, dated.reduce((a, b) => (b < a ? b : a)));
   noteCardLineFinancingLinks(accountId);
@@ -664,10 +664,29 @@ export function importStatementDocuments(
     const input = readOnly.headers_on_file ? readOnly : loadCardStatementLinePlanInput(accountId, statements, opts);
     const { plan, unpaired } = plannedOn(input);
     const closes = jsonStatementsSupersededByPdf(accountId, statements).json_closes_superseded_by_pdf;
+    const waiting = receiptsWithStatementMissing(accountId);
     const applied = applyInSession(accountId, statements, plan, opts);
+    plantReceiptsNotBilled(accountId, waiting);
+    reportCardPaymentTies(accountId);
     // A receipt no statement covered may be covered now: it waits for its charge again.
     settleMerchantReceiptCoverage();
     return importResult(statements, plan, applied, unpaired, closes);
+  });
+}
+
+/**
+ * Canonical statements (PDF, JSON, the parsed corpus, an estimate): they restate the stored copies
+ * of the same statements (`replaceStatementKeys`) and the open bucket they bill — rows on file stay
+ * and take the document's line, only what differs is written; the
+ * plans and the bucket follow. A document already on file as it states writes nothing.
+ */
+export function replaceStatementLines(
+  accountId: number,
+  statements: readonly CardCanonicalStatement[],
+  opts: { replaceStatementKeys: Set<string> }
+): StatementDocumentsImportResult {
+  return importStatementDocuments(accountId, statements, {
+    replaceStatementKeys: opts.replaceStatementKeys,
   });
 }
 

@@ -152,7 +152,8 @@ paths:
   (`cards/cardPaymentPairing.ts`, asked by every writer): a header or a line holds one payment, and one that prints a
   payment's own day is that payment's. A payment that arrives can so take another's document, and the other's line is the
   one planted (`plantCardPayment.ts`). A planted payment no document bills goes on to the open facturación; only a
-  payment whose own statement is missing is dropped (`paymentOnMissingStatement`).
+  receipt whose own statement is missing has no line (`paymentOnMissingStatement`), until that statement comes and bills
+  it nowhere (`plantReceiptsNotBilled`).
   - Equal payments that fit fewer documents with no day to decide: as many planted lines stay as are unbilled, the later
     ones, and `card-payment-tie:<account>` asks a person. The statement is never refused: what is owed is right.
 - **One rule says which facturación a line belongs to:** `facturacionMonthByStatementDate`. The sums, the expense lines'

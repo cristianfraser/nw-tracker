@@ -106,7 +106,7 @@ export function receiptsWithoutAccountNotices(withoutAccount: readonly WaitingRe
       OLD_WITHOUT_ACCOUNT_SUBJECT,
       `${old.length} old card payment receipt(s) name a card or a paying account with no document on file, so the payments are in no balance. ` +
         `Nothing was written for them. They are applied by themselves if that card or account is ever created from its statement. ` +
-        `If they are somebody else's, or that history will not come, close this notice: it comes back only if another joins them.`,
+        `If they are somebody else's, move their files from «santander-payment-receipts» to «imported» inside it, or close this notice: it comes back only if another joins them.`,
       old.map((r) => `${r.payload.paid_on} ${r.payload.amount_clp} clp from account ·${r.payload.account_number.slice(-4)} to card ·${r.payload.card_last4 ?? "?"}`)
     ),
   ];

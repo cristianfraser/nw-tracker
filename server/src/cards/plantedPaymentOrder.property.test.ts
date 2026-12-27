@@ -46,8 +46,7 @@ function statementOf(s: Statement, payments: readonly Payment[]): CardCanonicalS
   const printed = payments
     .map((p) => ({ amount: AMOUNTS[p.amount]!, on: later(dayOf(p), p.after), where: p.where, undated: p.undated, id: payments.indexOf(p) }))
     .filter((p) => p.where !== "none" && p.on >= iso(s.month - 1, 20) && p.on < iso(s.month, 20));
-  // A header of a line's amount is that line's payment, by its own rule.
-  const header = printed.find((p) => p.where !== "line" && !printed.some((q) => q !== p && q.amount === p.amount));
+  const header = printed.find((p) => p.where !== "line");
   return {
     document: `vitest-payment-order 2026-${mm(s.month)}-20.pdf`,
     card_group: "santander",
@@ -240,8 +239,7 @@ describe("a card's payments and statements, in any order", () => {
       // The same hand entry twice is one.
       .filter((ps) => ps.every((a, i) => ps.slice(i + 1).every((b) => !a.hand || a.amount !== b.amount || a.day !== b.day)))
       .chain((payments) => {
-        // One no close prints has its line judged by its own close alone: a later close that came first leaves it with none.
-        const docs: Doc[] = [september, ...(payments.some((p) => p.where === "none") ? [] : [october]), ...payments];
+        const docs: Doc[] = [september, october, ...payments];
         return fc.record({ payments: fc.constant(payments), docs: fc.constant(docs), order: fc.shuffledSubarray(docs, { minLength: docs.length, maxLength: docs.length }) });
       });
     fc.assert(

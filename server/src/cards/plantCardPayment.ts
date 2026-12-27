@@ -11,7 +11,7 @@ import { creditCardMasterMetaForAccount, webPasteLineDedupeKey, webPasteListingD
 import { listingLineFromCardListingLine } from "../cardListingLines.js";
 import { db } from "../db.js";
 import { requireAt } from "../requireAt.js";
-import { pairCardPayments } from "./cardPaymentPairing.js";
+import { pairCardPayments, type CardPaymentEvidence } from "./cardPaymentPairing.js";
 import { cardPaymentEvidence, cardPaymentsOnFile, sameMoney, type CardPaymentOnFile } from "./cardPaymentsOnFile.js";
 import { reportCardPaymentTies } from "./cardPaymentTies.js";
 import { insertLines } from "./lineWrites.js";
@@ -43,25 +43,48 @@ export function plantCardPayment(accountId: number, payment: AnnouncedPayment): 
   const by = now.held.get(own);
 
   const displaced = [...now.left].filter(isAnnounced).find((p) => p !== own && !before.has(p) && p.planted_line_id == null);
-  /** The open-bucket lines that are another payment of the same day: planted for it, or the bank's listing of it. */
-  const linesOfOthers = (p: CardPaymentOnFile): Set<number> =>
-    new Set(
-      payments
-        .filter((o) => o !== p && o.paid_on === p.paid_on)
-        .flatMap((o) => o.planted_line_id ?? now.held.get(o)?.line_id ?? [])
-    );
   let result: PlantedCardPayment;
   // One the bank only listed is planted: that line's own row, or folded into it by the next listing.
-  if (by == null || by.kind === "listing_line") result = plant(accountId, payment, linesOfOthers(own));
+  if (by == null || by.kind === "listing_line") result = plant(accountId, payment, linesOfOtherPayments(own, payments, now.held));
   else {
-    if (displaced) replant(accountId, displaced, linesOfOthers(displaced));
+    if (displaced) replant(accountId, displaced, linesOfOtherPayments(displaced, payments, now.held));
     result = { card_line: "billed", merchant: by.line_id == null ? HEADER_EVIDENCE : (selMerchant.get(by.line_id) as { merchant: string | null }).merchant };
   }
   reportCardPaymentTies(accountId);
   return result;
 }
 
+/**
+ * The receipts whose own statement is missing while a later one is on file: they have no planted line, and
+ * need one once that statement is on file and bills them nowhere. Asked before a statement import, given back
+ * to {@link plantReceiptsNotBilled} after it. One a person deleted the line of is none of these.
+ */
+export function receiptsWithStatementMissing(accountId: number): number[] {
+  return cardPaymentsOnFile(accountId, null).flatMap((p) => (isWaiting(accountId, p) ? [p.movement_id!] : []));
+}
+
+function isWaiting(accountId: number, p: CardPaymentOnFile): boolean {
+  return p.source === "cc_santander_receipt" && p.movement_id != null && p.planted_line_id == null && paymentOnMissingStatement(accountId, p.currency, p.paid_on);
+}
+
+export function plantReceiptsNotBilled(accountId: number, movementIds: readonly number[]): void {
+  if (movementIds.length === 0) return;
+  for (const id of movementIds) {
+    // Read again each time: the line just planted is on file.
+    const payments = cardPaymentsOnFile(accountId, null);
+    const p = payments.find((o) => o.movement_id === id);
+    if (p == null || p.planted_line_id != null || !isAnnounced(p) || isWaiting(accountId, p)) continue;
+    const { left, held } = pairCardPayments(payments, cardPaymentEvidence(accountId));
+    if (left.has(p)) plant(accountId, p, linesOfOtherPayments(p, payments, held));
+  }
+}
+
 const isAnnounced = (p: CardPaymentOnFile): p is CardPaymentOnFile & AnnouncedPayment => p.source === "cc_santander_receipt" || p.source === "cc_manual_payment";
+
+/** The open-bucket lines that are another payment of the same day: planted for it, or the bank's listing of it. */
+function linesOfOtherPayments(p: CardPaymentOnFile, payments: readonly CardPaymentOnFile[], held: ReadonlyMap<CardPaymentOnFile, CardPaymentEvidence>): Set<number> {
+  return new Set(payments.filter((o) => o !== p && o.paid_on === p.paid_on).flatMap((o) => o.planted_line_id ?? held.get(o)?.line_id ?? []));
+}
 
 /** The line of a payment whose document turned out to be another payment's: a hand entry waits for the bank again. */
 function replant(accountId: number, payment: CardPaymentOnFile & AnnouncedPayment, others: ReadonlySet<number>): void {

@@ -43,12 +43,12 @@ export const sameMoney = (a: Pick<CardPaymentMade, "currency" | "amount">, b: Pi
   a.currency === b.currency && sameCoin(a.amount, b.amount, a.currency);
 
 /**
- * The card's payments of the moneys asked for, each planted line on the payment it was planted for. Payments of
- * one day come by what announced them, not by when they were entered: a pairing takes the first of a day.
+ * The card's payments of the moneys asked for (null: every one), each planted line on the payment it was planted for. Payments of
+ * one day are interchangeable: the ones with a planted line come last, since a pairing leaves the last of a day.
  */
-export function cardPaymentsOnFile(accountId: number, moneys: readonly Pick<CardPaymentMade, "currency" | "amount">[]): CardPaymentOnFile[] {
-  if (moneys.length === 0) return [];
-  const asked = (p: CardPaymentMade) => moneys.some((m) => sameMoney(m, p));
+export function cardPaymentsOnFile(accountId: number, moneys: readonly Pick<CardPaymentMade, "currency" | "amount">[] | null): CardPaymentOnFile[] {
+  if (moneys?.length === 0) return [];
+  const asked = (p: CardPaymentMade) => moneys == null || moneys.some((m) => sameMoney(m, p));
   const payments = (selPayments.all(accountId, FLOW_KIND_PAGO_TARJETA) as Omit<CardPaymentOnFile, "planted_line_id" | "settled">[])
     .filter(asked)
     .map((p): CardPaymentOnFile => ({ ...p, planted_line_id: null, settled: p.source == null }));
@@ -58,7 +58,7 @@ export function cardPaymentsOnFile(accountId: number, moneys: readonly Pick<Card
     if (p) Object.assign(p, { source: line.source, planted_line_id: line.line_id, settled: false });
     else payments.push({ currency: line.currency, amount: line.amount, paid_on: line.paid_on, movement_id: null, source: line.source, planted_line_id: line.line_id, settled: false });
   }
-  return payments.sort((a, b) => a.paid_on.localeCompare(b.paid_on) || (a.source ?? "").localeCompare(b.source ?? ""));
+  return payments.sort((a, b) => a.paid_on.localeCompare(b.paid_on) || Number(a.planted_line_id != null) - Number(b.planted_line_id != null) || (a.source ?? "").localeCompare(b.source ?? ""));
 }
 
 const selPaymentLines = db.prepare(

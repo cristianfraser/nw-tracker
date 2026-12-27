@@ -31,10 +31,8 @@ import { syncCardToCardPaymentTransfers } from "../cardToCardPayments.js";
 import { requestExpenseLinkSync } from "../expenseLinkSync.js";
 // Registers the expense-link sync the finish asks for.
 import "../expenseAssignmentWrites.js";
-import type { CardCanonicalStatement } from "nw-tracker-contracts";
 import { mergeListingStatements } from "../ccInstallmentLedgerMerge.js";
 import { ensurePrimaryOpenBucketsBeside } from "../ccOpenWebPasteRepair.js";
-import { importStatementDocuments, type StatementDocumentsImportResult } from "./statementLinePlanApply.js";
 import type { CcImportFlowItem, SkippedCcImportFlowItem } from "../ccStatementsImport.js";
 import {
   creditCardMasterMetaForAccount,
@@ -133,22 +131,6 @@ export function applyLinePlanReportingRefusals(accountId: number, what: string, 
 /** Deletes card lines (the page's delete, a repair): read-before-delete, guarded, re-synced. */
 export function deleteLines(accountId: number, lineIds: readonly number[], opts: { what: string }): number {
   return applyLinePlan(accountId, opts.what, { deleteLineIds: lineIds });
-}
-
-/**
- * Canonical statements (PDF, JSON, the parsed corpus, an estimate): they restate the stored copies
- * of the same statements (`replaceStatementKeys`) and the open bucket they bill — rows on file stay
- * and take the document's line, only what differs is written (`statementLinePlanApply.ts`); the
- * plans and the bucket follow. A document already on file as it states writes nothing.
- */
-export function replaceStatementLines(
-  accountId: number,
-  statements: readonly CardCanonicalStatement[],
-  opts: { replaceStatementKeys: Set<string> }
-): StatementDocumentsImportResult {
-  return importStatementDocuments(accountId, statements, {
-    replaceStatementKeys: opts.replaceStatementKeys,
-  });
 }
 
 function assertCreditCardAccount(accountId: number): void {

@@ -25,7 +25,7 @@ import { recordCardLineFlowFirstSeen } from "./flows/flowFirstSeen.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { listStatementLineIdsForPurchaseKey } from "./ccExpenseCategories.js";
 import { planOneShotLinesSupersededByInstallmentPurchases } from "./ccCrossImportDedupe.js";
-import { replaceStatementLines } from "./cards/lineWrites.js";
+import { replaceStatementLines } from "./cards/statementLinePlanApply.js";
 import { statementKeysOf } from "./ccInstallmentLedgerMerge.js";
 import { parsedStatements, type ParsedRecord } from "./test/parsedStatementRecords.js";
 import { setFlowNote } from "./flows/flowNotes.js";

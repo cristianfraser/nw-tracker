@@ -2,8 +2,7 @@ import { minorAmountSql } from "../moneySql.js";
 import { EMPTY_CARD_STATEMENT_HEADER, parseDdMmYyToIso, type CardCanonicalLine, type CardCanonicalStatement } from "nw-tracker-contracts";
 import { db } from "../db.js";
 import { statementKeysOf } from "../ccInstallmentLedgerMerge.js";
-import { replaceStatementLines } from "../cards/lineWrites.js";
-import type { StatementDocumentsImportResult } from "../cards/statementLinePlanApply.js";
+import { replaceStatementLines, type StatementDocumentsImportResult } from "../cards/statementLinePlanApply.js";
 
 type StatementRow = {
   id: number;
