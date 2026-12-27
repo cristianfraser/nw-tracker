@@ -263,6 +263,8 @@ function loadLedger(accountId: number, withNames = true): Ledger {
       };
       const found = checkingTransferParty({ merchant, transfer_counterparty: counterparty }, nameContext);
       party = found ? { direction: found.direction, label: found.label } : null;
+      // A withdrawal's money by a person's word: named as a transfer names its account, though it stays a row of its own.
+      if (r.linked_account_name != null) party = { direction: amount > 0 ? "in" : "out", label: r.linked_account_name };
     }
     rows.push({
       on: r.occurred_on > today ? today : r.occurred_on,

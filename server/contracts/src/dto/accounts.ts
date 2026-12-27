@@ -664,7 +664,8 @@ export interface CheckingStatementRowDto {
   /**
    * Who a bank movement's money went to or came from (server `checkingTransferParty`: a transfer
    * mail's counterparty, the cartola's printed one, a «Traspaso a X»); null when it names none (a
-   * cash withdrawal, a fee, a known merchant) and on a transfer between own accounts.
+   * cash withdrawal, a fee, a known merchant) and on a transfer between own accounts. Of a movement a
+   * person linked to a withdrawal or its credit, the own account at the other end.
    */
   party: { direction: "in" | "out"; label: string } | null;
   /**

@@ -27,7 +27,7 @@ export type FlowAccountsCell = { left: string | null; arrow: "→" | "←" | nul
  * named: the arrow says whether money left (→) or arrived (←), then the other account when
  * there is one. On a group or the dashboard (`group`) it always reads origin → target: a
  * transfer from → to (shown once when both are on the page), money arriving from outside
- * «→ account», money leaving «account →».
+ * «→ account», money leaving «account →». A movement a person linked to one of another account names it as a transfer does.
  */
 export function flowAccountsCell(
   mode: "account" | "group",
@@ -36,19 +36,20 @@ export function flowAccountsCell(
     from_account_name: string | null;
     to_account_name: string | null;
     counterpart_account_name: string | null;
+    linked_account_name: string | null;
     money_direction: "in" | "out" | null;
   }
 ): FlowAccountsCell {
   if (row.money_direction == null) return { left: mode === "group" ? row.account_name : null, arrow: null, right: null };
   if (mode === "account") {
-    return { left: null, arrow: row.money_direction === "out" ? "→" : "←", right: row.counterpart_account_name };
+    return { left: null, arrow: row.money_direction === "out" ? "→" : "←", right: row.counterpart_account_name ?? row.linked_account_name };
   }
   if (row.from_account_name != null && row.to_account_name != null) {
     return { left: row.from_account_name, arrow: "→", right: row.to_account_name };
   }
   return row.money_direction === "in"
-    ? { left: null, arrow: "→", right: row.account_name }
-    : { left: row.account_name, arrow: "→", right: null };
+    ? { left: row.linked_account_name, arrow: "→", right: row.account_name }
+    : { left: row.account_name, arrow: "→", right: row.linked_account_name };
 }
 
 /**

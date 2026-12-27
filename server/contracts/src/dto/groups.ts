@@ -587,6 +587,8 @@ export type FlowsApiRow = {
   forward_posted: boolean;
   /** A transfer between two accounts of the page, shown once from its origin (group flows). */
   internal: boolean;
+  /** The account at the other end of a link a person made between a withdrawal and its bank credit; null on every other row. */
+  linked_account_name: string | null;
   /** The target's bucket on an internal transfer; null otherwise. */
   counterpart_bucket_slug: string | null;
 };

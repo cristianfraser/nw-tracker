@@ -940,6 +940,11 @@ export function useHeldFlowsDepositsReconciliation(surface: string, unit: Displa
   );
 }
 
+/** Every cash deposit that may be part of a withdrawal, read when the person searches further than the page lists. */
+export function useCashDepositSearch(withdrawalId: number, unit: DisplayUnit, enabled: boolean) {
+  return useQuery({ queryKey: queryKeys.cashDepositSearch(withdrawalId, unit), queryFn: () => api.cashDepositSearch(withdrawalId, unit), enabled });
+}
+
 export function useRealEstateExpenses() {
   return useQuery({
     queryKey: queryKeys.flowsRealEstateExpenses(),

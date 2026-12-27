@@ -143,8 +143,16 @@ export function IncomeSideLists({
   const confirmText = (key: string, tgt: Target | null) =>
     tgt ? t(key, { date: tgt.received_on, description: shownNameText(tgt.name) }) : "";
 
+  // The server refuses to change a credit linked to a withdrawal, and says where that is undone.
+  const refused = incomeRefund.error ?? forceInclude.error ?? restore.error;
+
   return (
     <>
+      {refused ? (
+        <p className="error" role="alert">
+          {refused.message}
+        </p>
+      ) : null}
       <SideSection
         title={t("income.sectionRefunds")}
         hint={t("income.refundsHint")}

@@ -13,7 +13,8 @@
 import { minorAmountSql } from "./moneySql.js";
 import { listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts.js";
 import { listForeignCheckingAccountIds } from "./checkingCartolaLoaders.js";
-import { linkedPesosByCredit } from "./handReturnLinks.js";
+import { restOfLinkedCredits } from "./handReturnLinks.js";
+import { InputError } from "./inputError.js";
 import { getCcExpenseCategoryBySlug } from "./ccExpenseCategories.js";
 import { db } from "./db.js";
 import { foreignCashCurrencyOf } from "./cashCurrency.js";
@@ -64,9 +65,9 @@ export function loadCheckingExpenseRefunds(): CheckingExpenseRefund[] {
     )
     .all() as RefundMovementRow[];
   const foreignAccountIds = new Set(listForeignCheckingAccountIds());
-  // Of a cash deposit partly a withdrawal's money, only the rest is anybody's refund.
-  const linked = linkedPesosByCredit();
-  return rows.map((r) => {
+  // Of a credit that is a withdrawal's money, only the rest is anybody's refund.
+  const rests = restOfLinkedCredits();
+  return rows.filter((r) => rests.get(r.movement_id) !== 0).map((r) => {
     const foreign = foreignCredit(r, foreignAccountIds);
     if (foreign != null) {
       const code = foreign.currency.toUpperCase();
@@ -85,10 +86,7 @@ export function loadCheckingExpenseRefunds(): CheckingExpenseRefund[] {
         category_slug: r.category_slug,
       };
     }
-    const whole = requireMovementClp({ ...r, id: r.movement_id }, "expense refund on a peso checking account");
-    const part = linked.get(r.movement_id) ?? 0;
-    // One linked whole and marked a refund too has two answers: the refund's stands, as on the income page.
-    const clp = part < whole ? whole - part : whole;
+    const clp = rests.get(r.movement_id) ?? requireMovementClp({ ...r, id: r.movement_id }, "expense refund on a peso checking account");
     if (r.account_id == null || !(clp > 0)) {
       throw new Error(`refund movement ${r.movement_id} is not a single-leg checking credit (${clp})`);
     }
@@ -150,6 +148,7 @@ function assertCheckingCredit(movementId: number): void {
 /** Marks a credit as a refund in `categorySlug` (unclassified until the expenses page sets one). */
 export function markCheckingExpenseRefund(movementId: number, categorySlug = "unclassified"): void {
   assertCheckingCredit(movementId);
+  if (restOfLinkedCredits().get(movementId) === 0) throw new InputError(`movement ${movementId} is a withdrawal's money: undo that on the deposits reconciliation page first`, 409);
   db.prepare(
     `INSERT INTO flow_refunds (flow_id, category_id) VALUES (?, ?)
      ON CONFLICT(flow_id) DO UPDATE SET category_id = excluded.category_id`

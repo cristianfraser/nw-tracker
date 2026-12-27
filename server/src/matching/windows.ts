@@ -175,6 +175,15 @@ export const MATCH_WINDOWS = {
     amount: "exact",
     note: "only offered: a person's answer allows the slow wire the automatic window leaves out",
   },
+  person_cash_deposit_search: {
+    anchor: "month of a withdrawal taken in cash",
+    candidate: "month of a cash deposit a person may say is part of it",
+    daysBefore: 1,
+    daysAfter: 12,
+    unit: "months",
+    amount: "none",
+    note: "only when the person asks for more than `person_capital_return` lists; the month before, for a book that dates the withdrawal late",
+  },
   afp_retiro_return: {
     anchor: "AFP retiro ledger row",
     candidate: "checking credit",
