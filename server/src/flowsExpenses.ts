@@ -34,6 +34,7 @@ import {
   listCcExpenseCategories,
 
   loadCcExpenseCategoryMaps,
+  type CcExpenseCategoryMaps,
 
   isGenericTransferMerchantKey,
   normalizeCcExpenseMerchantKey,
@@ -41,7 +42,6 @@ import {
   ADDITIONAL_CARD_CC_EXPENSE_SLUG,
 
 
-  registerGenericUniquePurchaseMode,
 
   resolveCcExpenseCategory,
 
@@ -302,13 +302,9 @@ function* ccExpenseLinesInPhases(
 ): Generator<void, FlowCcExpenseLineRowDraft[], void> {
   const dedupeDisplay = opts?.dedupeDisplay !== false;
 
-  const { lineOverrides, merchantRules, uniquePurchases, uniquePurchaseModeKeys } =
+  const { lineOverrides, merchantRules, uniquePurchases, uniquePurchaseModeKeys, clearedByPersonKeys } =
 
     loadCcExpenseCategoryMaps(accountIds);
-
-
-
-  const userClearedUniqueAtLoad = new Set(uniquePurchaseModeKeys);
 
   yield;
   const dbLines = expenseEvidenceLines(accountIds);
@@ -507,14 +503,6 @@ function* ccExpenseLinesInPhases(
 
     const purchaseKey = resolveCcExpensePurchaseKey(row.statement_line_id);
 
-    registerGenericUniquePurchaseMode(
-      row.account_id,
-      purchaseKey,
-      merchantKey,
-      uniquePurchaseModeKeys,
-      { statementLineId: row.statement_line_id }
-    );
-
     const categoryResolution = resolveCcExpenseCategory({
 
       statementLineId: row.statement_line_id,
@@ -546,7 +534,7 @@ function* ccExpenseLinesInPhases(
     );
 
     const purchaseMapKey = `${row.account_id}|${purchaseKey}`;
-    const userClearedUnique = userClearedUniqueAtLoad.has(purchaseMapKey);
+    const userClearedUnique = clearedByPersonKeys.has(purchaseMapKey);
     const existingUniqueSlug = uniquePurchases.get(purchaseMapKey);
     if (
       !isInstallment &&
@@ -776,7 +764,7 @@ function withPlanLinesInFrame(lines: FlowCcExpenseLineRowDraft[]): FlowCcExpense
  */
 function annulledPurchaseLineDrafts(
   accountIds: readonly number[],
-  maps: Pick<ReturnType<typeof loadCcExpenseCategoryMaps>, "lineOverrides" | "merchantRules" | "uniquePurchases" | "uniquePurchaseModeKeys">
+  maps: CcExpenseCategoryMaps
 ): FlowCcExpenseLineRowDraft[] {
   const out: FlowCcExpenseLineRowDraft[] = [];
   for (const accountId of accountIds) {
@@ -878,13 +866,14 @@ function* checkingGastosLinesForExpenses(): Generator<void, FlowCcExpenseLineRow
   const depositCandidates = loadDepositMatchCandidates();
   yield;
   const checkingCredits = loadTermDepositReturnCredits();
-  const { merchantRules, uniquePurchases, uniquePurchaseModeKeys } =
+  const { merchantRules, uniquePurchases, uniquePurchaseModeKeys, clearedByPersonKeys } =
     loadCcExpenseCategoryMaps(accountIds);
   yield;
   const lines = buildCheckingGastosLinesForAccounts(accountIds, {
     merchantRules,
     uniquePurchases,
     uniquePurchaseModeKeys,
+    clearedByPersonKeys,
     depositCandidates,
     checkingCredits,
   });

@@ -200,15 +200,12 @@ function after(docs: readonly { doc: Doc; n: number }[], then?: (poll: () => voi
       then(poll, arrives);
       poll();
     }
-    // The links only where a document names the deposit: the desk's charge of a deposit nothing on file names is still
-    // linked by the expenses, or not, by which came first.
-    const renewed = docs.some(({ doc }) => doc.what === "renewal");
     // The expenses are read once more: the last settle may have joined what they had linked by its pesos.
-    if (renewed) syncExpenseLinksNow();
-    const state = () => ({ ledger: ledger(), waiting: waiting(), ...(renewed ? { joined: joined() } : {}) });
+    syncExpenseLinksNow();
+    const state = () => ({ ledger: ledger(), waiting: waiting(), joined: joined() });
     const left = state();
     poll();
-    if (renewed) syncExpenseLinksNow();
+    syncExpenseLinksNow();
     expect(state(), "a poll with nothing new").toEqual(left);
     return left;
   });
@@ -483,7 +480,7 @@ describe("what a person answered stays, whatever arrives later", () => {
 
     after(numbered([goalDeposit, plainLine, plainLine]), (poll, arrives) => {
       const before = lineIds();
-      undoConfirmedMirrorPair(confirmDepositLine(goalRow(), before[1]!).transfer_movement_id, null);
+      undoConfirmedMirrorPair(confirmDepositLine(goalRow(), before[1]!).transfer_movement_id!, null);
       expect(transfers()).toEqual([]);
       poll();
       // The other line is the only one left that may be it.
@@ -506,7 +503,7 @@ describe("what a person answered stays, whatever arrives later", () => {
       const { transfer_movement_id: transfer } = confirmDepositLine(tie!.movement_id, line.id);
       const day = db.prepare(`SELECT occurred_on FROM movements WHERE id = ?`).pluck().get(transfer) as string;
       expect(day).toBe(transferDayOfLine(line.occurred_on, tie!.mail_day));
-      expect(bankPostedOn(transfer, checkingAccountId())).toBe(line.occurred_on);
+      expect(bankPostedOn(transfer!, checkingAccountId())).toBe(line.occurred_on);
       expect(day).not.toBe(line.occurred_on);
     });
   });

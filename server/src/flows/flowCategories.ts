@@ -11,8 +11,8 @@ import { keyedRowsSql, keyTarget, TARGET_WHERE, targetParams } from "./flowKeyed
 /** Who filed a category (`flow_categories.set_by`): a person, or the app by itself. A person's is never written over by the app. */
 export type CategorySetBy = "automatic" | "person";
 
-/** The rows as `cc_expense_unique_purchases` held them: `purchase_key`, `account_id`, `category_id`. */
-export const FLOW_CATEGORIES_SQL = keyedRowsSql("flow_categories", ["account_id", "category_id"]);
+/** The rows as `cc_expense_unique_purchases` held them: `purchase_key`, `account_id`, `category_id`, and who filed them. */
+export const FLOW_CATEGORIES_SQL = keyedRowsSql("flow_categories", ["account_id", "category_id", "set_by"]);
 
 /** The «Único» row of the purchase a key names under `accountId` (undefined when none). */
 export function getFlowCategory(

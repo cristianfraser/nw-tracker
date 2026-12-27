@@ -9,6 +9,7 @@ import {
   unrejectMirrorPairs,
 } from "../movementMirrorConvert.js";
 import { ccPaymentMirrorsRequestSchema, mirrorPairsRequestSchema, undoAutomaticMirrorRequestSchema, undoConfirmedMirrorRequestSchema, unlinkHandDepositRequestSchema } from "nw-tracker-contracts/requests/mirrors";
+import { depositsWaitingForDebit } from "../depositDebitPairs.js";
 import { unlinkHandDeposit } from "../handDepositLinks.js";
 import { parseBody } from "./shared.js";
 import { listMirrorPairCandidates, listRejectedMirrorPairs } from "../movementMirrorPairs.js";
@@ -39,9 +40,11 @@ function sendConversion(res: express.Response, convert: () => unknown): void {
 
 export function registerMovementMirrorsRoutes(app: express.Express): void {
   app.get("/api/movement-mirrors/candidates", (_req, res) => {
+    // A deposit another debit may have paid too is no batch approval, also when that one is outside this list's days.
+    const waiting = depositsWaitingForDebit();
     res.json(
       buildMirrorPairsPanel(
-        listMirrorPairCandidates(),
+        listMirrorPairCandidates().map((p) => (waiting.has(p.in.movement_id) ? { ...p, confidence: "ambiguous" as const } : p)),
         listCcPaymentMirrorCandidates(),
         listRejectedMirrorPairs(),
         listAutomaticMirrorPairs(),

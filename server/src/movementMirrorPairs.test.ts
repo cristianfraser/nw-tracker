@@ -384,12 +384,12 @@ describe("listMirrorPairCandidates", () => {
       expect(survivor).toBeDefined();
     });
 
-    it("an auto link with a same-day competitor is ambiguous; a manual link stays high", () => {
+    it("a manual link stays high beside a same-day competitor", () => {
       cleanupEvidence();
       const one = cartola(ids.checking, "2026-06-15", -3_737_371, 0);
       const two = cartola(ids.checking, "2026-06-15", -3_737_371, 1);
       insLeg(ids.checking, -3_737_371, "2026-06-15", null, one.note);
-      const sibling = insLeg(ids.checking, -3_737_371, "2026-06-15", null, two.note);
+      insLeg(ids.checking, -3_737_371, "2026-06-15", null, two.note);
       const dep = insLeg(ids.fund, 3_737_371, "2026-06-15");
       try {
         insertDepositLink({
@@ -398,17 +398,9 @@ describe("listMirrorPairCandidates", () => {
           deposit_movement_id: dep,
           payment_clp: 3737371,
           amortization_clp: 0,
-          link_source: "auto",
+          link_source: "manual",
         });
-        let p = listMirrorPairCandidates().find((c) => c.in.movement_id === dep);
-        expect(p!.linked).toBe(true);
-        expect(p!.confidence).toBe("ambiguous");
-        expect(p!.out_alternatives.map((x) => x.leg.movement_id)).toEqual([sibling]);
-
-        db.prepare(
-          `UPDATE flow_links SET link_source = 'manual' WHERE kind = 'funded_deposit' AND counterpart_flow_id = (SELECT flow_id FROM movements WHERE id = ?)`
-        ).run(dep);
-        p = listMirrorPairCandidates().find((c) => c.in.movement_id === dep);
+        const p = listMirrorPairCandidates().find((c) => c.in.movement_id === dep);
         expect(p!.confidence).toBe("high");
         expect(p!.out_alternatives).toEqual([]);
       } finally {

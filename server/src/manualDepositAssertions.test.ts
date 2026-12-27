@@ -165,6 +165,15 @@ describe("manual deposits-category assertions", () => {
     }
   });
 
+  it("gives one deposit to neither of two asserted outflows", () => {
+    const depositId = insertFundDeposit("2099-08-20", 3_222_111);
+    const keys = [9974006, 9974007].map((idx) => insertAssertedWithdrawal("2099-08-14", -3_222_111, "COMPRA WEB INVERSIONES XYZ SPA", idx).purchaseKey);
+    syncExpenseLinksNow();
+    expect(selectDepositLinks("deposit_movement_id = ?", depositId)).toEqual([]);
+    const assertions = buildDepositsReconciliationPayload("clp").manual_assertions.filter((a) => keys.includes(a.purchase_key));
+    expect(assertions.map((a) => [a.status, a.candidate_count])).toEqual([["asserted_unmatched", 1], ["asserted_unmatched", 1]]);
+  });
+
   it("surfaces an assertion with no candidate as asserted_unmatched (count 0)", () => {
     const { purchaseKey } = insertAssertedWithdrawal(
       "2099-09-02",

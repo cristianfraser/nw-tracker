@@ -443,17 +443,12 @@ export function loadNetWorthCapitalOutflowCandidates(): DepositMatchCandidate[] 
 }
 
 /**
- * A transfer leg whose other endpoint is a checking account is already paired with its checking
- * outflow: the transfer row IS that outflow (a mirror-merged or hand-entered transfer). No
- * single-leg checking debit may claim it — a same-amount debit in the window (a month for the
- * month-precision ahorro) would otherwise pair with it, and since a transfer leg has no movement
- * row to link, the deposit that debit really funded was left unlinked.
+ * A leg of a row between two accounts (a transfer, a conversion, a purchase) is explained by its row, whichever account
+ * the money left: a debit of its pesos paid for something else, and matched to the leg (which has no movement of its own
+ * to link) it would leave the deposit it did pay without its debit.
  */
-function depositEventExplainedByCheckingTransfer(
-  e: DepositInflowEventWithCounter,
-  checkingIds: ReadonlySet<number>
-): boolean {
-  return e.transfer_counter_account_id != null && checkingIds.has(e.transfer_counter_account_id);
+function depositEventExplainedByTransfer(claimKey: string): boolean {
+  return db.prepare(`SELECT 1 FROM movements WHERE id = ? AND account_id IS NULL`).get(depositEventMovementId(claimKey)) != null;
 }
 
 function loadCuentaVistaInternalTransferCredits(checkingIds: ReadonlySet<number>): DepositMatchCandidate[] {
@@ -463,10 +458,10 @@ function loadCuentaVistaInternalTransferCredits(checkingIds: ReadonlySet<number>
   const events = byAccount.get(vistaId) ?? [];
   return events
     .filter((e) => e.amt > 0 && Number.isFinite(e.amt))
-    .filter((e) => !depositEventExplainedByCheckingTransfer(e, checkingIds))
-    .map((e) => {
+    .flatMap((e) => {
       const identity = depositEventClaimIdentity(vistaId, e);
-      return {
+      if (depositEventExplainedByTransfer(identity.claim_key)) return [];
+      return [{
         occurred_on: e.occurred_on,
         amount_clp: Math.round(e.amt),
         account_id: vistaId,
@@ -474,7 +469,7 @@ function loadCuentaVistaInternalTransferCredits(checkingIds: ReadonlySet<number>
         group_slug: CHECKING_GASTOS_CASH_GROUP,
         ...identity,
         ...checkingOwnTraspasoFlag(vistaId, identity.movement_id, checkingIds),
-      };
+      }];
     });
 }
 
@@ -512,8 +507,8 @@ export function loadDepositMatchCandidates(): readonly DepositMatchCandidate[] {
     const group_slug = meta?.group_slug ?? "";
     for (const e of events) {
       if (e.amt <= 0 || !Number.isFinite(e.amt)) continue;
-      if (depositEventExplainedByCheckingTransfer(e, checkingIds)) continue;
       const identity = depositEventClaimIdentity(accountId, e);
+      if (depositEventExplainedByTransfer(identity.claim_key)) continue;
       if (identity.movement_id != null && paidByOthers.has(identity.movement_id)) continue;
       out.push({
         occurred_on: e.occurred_on,

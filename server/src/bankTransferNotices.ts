@@ -35,6 +35,9 @@ import type { BankAccountTransferNoticesApplyDetails, BankAccountTransferNotices
 import { chileCalendarAddDays, chileCalendarTodayYmd } from "./chileDate.js";
 import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
 import { db } from "./db.js";
+import { dbStateMemo } from "./dbStateMemo.js";
+import { printedCounterpart } from "./bankCounterpart.js";
+import { pairOnlyWay } from "./matching/onlyWay.js";
 import { brokerByAccount } from "./brokerBankLines.js";
 import { bankRowText, isBankListedRow } from "./bankRowFacts.js";
 import { bankPrintsTransfer, stripCheckingBranchPrefix } from "./checkingDescriptionPredicates.js";
@@ -99,6 +102,19 @@ function statedAsTransfer(l: TransferCandidateLeg): StatedAsTransfer {
   }
   const text = bankRowText(l.movement_id).description;
   return bankPrintsTransfer(text) || bankPrintsTransfer(stripCheckingBranchPrefix(text)) ? "transfer" : "other";
+}
+
+type NoticeSide = { account: number; amount: number; /** The tracked account at the other end. */ other: number | null };
+
+/** The tracked accounts a notice says money left or reached, the amount signed for each. */
+function noticeSides(n: TransferNotice, trackedAccounts: ReadonlyMap<string, number>): NoticeSide[] {
+  const from = trackedAccounts.get(normalizeAccountNumber(n.from.account_number)) ?? null;
+  const to = trackedAccounts.get(normalizeAccountNumber(n.to.account_number)) ?? null;
+  if (n.kind === "incoming") return to == null ? [] : [{ account: to, amount: n.amount, other: null }];
+  return [
+    ...(from != null ? [{ account: from, amount: -n.amount, other: to }] : []),
+    ...(to != null ? [{ account: to, amount: n.amount, other: from }] : []),
+  ];
 }
 
 export function matchTransferNotices(
@@ -171,22 +187,10 @@ export function matchTransferNotices(
       skip("scheduled-transfer notice (no money moved)");
       continue;
     }
-    const fromAcct = trackedAccounts.get(normalizeAccountNumber(n.from.account_number)) ?? null;
-    const toAcct = trackedAccounts.get(normalizeAccountNumber(n.to.account_number)) ?? null;
-    const sides: { account: number; amount: number; other: number | null }[] = [];
-    if (n.kind === "incoming") {
-      if (toAcct == null) {
-        skip("incoming to an account the app does not track (own transfer echoes among them)");
-        continue;
-      }
-      sides.push({ account: toAcct, amount: n.amount, other: null });
-    } else {
-      if (fromAcct != null) sides.push({ account: fromAcct, amount: -n.amount, other: toAcct });
-      if (toAcct != null) sides.push({ account: toAcct, amount: n.amount, other: fromAcct });
-      if (sides.length === 0) {
-        skip("between accounts the app does not track");
-        continue;
-      }
+    const sides = noticeSides(n, trackedAccounts);
+    if (sides.length === 0) {
+      skip(n.kind === "incoming" ? "incoming to an account the app does not track (own transfer echoes among them)" : "between accounts the app does not track");
+      continue;
     }
     // Before an account's bank history starts there is nothing to pair with.
     const lastPostingDay = addDaysIso(n.sent_at_chile.slice(0, 10), WINDOW_DAYS);
@@ -765,13 +769,80 @@ export type TransferCounterpartyDto = {
 };
 
 /** Whom a mail names at the other end of a bank movement's side, as they compare. */
-export type NoticeCounterpart = { rut: string | null; account_number: string | null };
+export type NoticeCounterpart = {
+  rut: string | null;
+  account_number: string | null;
+  /**
+   * Whether the mail can only be this row's: no other row of its amount and days could be, or every mail that could be
+   * this row's says the same. A mail is paired by amount and day, so on one of two equal rows it proves nothing.
+   */
+  certain: boolean;
+};
+
+const partyKey = (p: { rut: string | null; account_number: string | null }): string => JSON.stringify([normalizeRut(p.rut) || null, normalizeAccountNumber(p.account_number) || null]);
+
+/**
+ * `<movement_id>|<account_id>` → the party ({@link partyKey}) that row's mail must name, whichever mail it is. A
+ * transfer the app made from what a mail said counts as the plain row it was, so the answer is the same before and after.
+ */
+function partiesCertainOf(): Map<string, string> {
+  type Mail = { party: string; rut: string | null; day: string; other: number | null; counterparty: ReadonlySet<number> };
+  const tracked = trackedAccounts();
+  const counterparties = withBrokerAccounts(loadCounterpartyAccounts());
+  const mails = new Map<string, Mail[]>();
+  for (const r of db.prepare(`SELECT * FROM bank_transfer_notices WHERE kind <> 'schedule_created'`).all() as Record<string, unknown>[]) {
+    const n = rowNotice(r);
+    for (const s of noticeSides(n, tracked)) {
+      const end = s.amount < 0 ? n.to : n.from;
+      const key = `${s.account}|${Math.round(s.amount)}`;
+      const mail = { party: partyKey(end), rut: normalizeRut(end.rut) || null, day: n.sent_at_chile.slice(0, 10), other: s.other, counterparty: counterpartyAccountsOf(counterparties, end) };
+      mails.set(key, [...(mails.get(key) ?? []), mail]);
+    }
+  }
+  const madeFromMails = new Set(db.prepare(`SELECT transfer_movement_id FROM automatic_mirror_rules WHERE rule = 'named_counterpart'`).pluck().all() as number[]);
+  const rows = new Map<string, TransferCandidateLeg[]>();
+  for (const l of loadTransferCandidateLegs([...new Set(tracked.values())])) {
+    const key = `${l.account_id}|${Math.round(l.amount)}`;
+    if (mails.has(key)) rows.set(key, [...(rows.get(key) ?? []), l]);
+  }
+  /** Whether what is on file of the row lets it be the mail's. */
+  const mayBe = (m: Mail, l: TransferCandidateLeg): boolean => {
+    if (l.day < m.day || l.day > addDaysIso(m.day, WINDOW_DAYS)) return false;
+    if (l.other_account_id != null) return l.other_account_id === m.other || m.counterparty.has(l.other_account_id) || madeFromMails.has(l.movement_id);
+    if (statedAsTransfer(l) === "other") return false;
+    if (bankPrintsOwnTraspaso(l.movement_id, l.amount)) return m.other != null;
+    const printed = isBankListedRow(l.movement_id) ? (printedCounterpart(bankRowText(l.movement_id).description)?.rut ?? null) : null;
+    return printed == null || m.rut == null || printed === m.rut;
+  };
+  const out = new Map<string, string>();
+  for (const [key, ofAmount] of mails) {
+    const legs = rows.get(key) ?? [];
+    const { pairs, open } = pairOnlyWay(ofAmount, {
+      fits: (m) => legs.filter((l) => mayBe(m, l)),
+      compareLefts: (a, b) => a.day.localeCompare(b.day) || a.party.localeCompare(b.party),
+      compareRights: (a, b) => a.day.localeCompare(b.day) || a.movement_id - b.movement_id,
+      decided: (a, b) => a.left.party === b.left.party,
+    });
+    for (const p of pairs) out.set(`${p.right.movement_id}|${p.right.account_id}`, p.left.party);
+    for (const group of open) {
+      const [party, ...others] = new Set(group.lefts.map((m) => m.party));
+      if (party == null || others.length > 0 || group.lefts.length < group.rights.length) continue;
+      for (const l of group.rights) out.set(`${l.movement_id}|${l.account_id}`, party);
+    }
+  }
+  return out;
+}
 
 /**
  * `<movement_id>|<account_id>` → the party at the other end of that side: the recipient of the money that
  * left it, the sender of the money that arrived.
  */
-export function noticeCounterpartsByMovementSide(): Map<string, NoticeCounterpart> {
+export function noticeCounterpartsByMovementSide(): ReadonlyMap<string, NoticeCounterpart> {
+  return dbStateMemo("bankTransferNotices:counterparts", "", readNoticeCounterparts);
+}
+
+function readNoticeCounterparts(): Map<string, NoticeCounterpart> {
+  const certain = partiesCertainOf();
   const rows = db
     .prepare(
       `SELECT t.movement_id, t.account_id, n.from_rut, n.from_account_number, n.to_rut, n.to_account_number,
@@ -790,7 +861,9 @@ export function noticeCounterpartsByMovementSide(): Map<string, NoticeCounterpar
   return new Map(
     rows.map((r) => {
       const [rut, number] = r.arrived ? [r.from_rut, r.from_account_number] : [r.to_rut, r.to_account_number];
-      return [`${r.movement_id}|${r.account_id}`, { rut: normalizeRut(rut) || null, account_number: normalizeAccountNumber(number) || null }];
+      const side = `${r.movement_id}|${r.account_id}`;
+      const party = { rut: normalizeRut(rut) || null, account_number: normalizeAccountNumber(number) || null };
+      return [side, { ...party, certain: certain.get(side) === partyKey(party) }];
     })
   );
 }

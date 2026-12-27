@@ -13,7 +13,7 @@ import { insertAppMessage } from "../appMessages.js";
 import { statementLineDateIso } from "../ccInstallmentPayBy.js";
 import { cardLineFlowIds } from "../flows/cardLineAdoption.js";
 import { isAdditionalCardExpenseLine } from "../ccAdditionalCardLine.js";
-import { ADDITIONAL_CARD_CC_EXPENSE_SLUG } from "../ccExpenseCategories.js";
+import { ADDITIONAL_CARD_CC_EXPENSE_SLUG, appFiledCategorySql } from "../ccExpenseCategories.js";
 
 const selLine = db.prepare(
   `SELECT l.id, l.merchant, l.transaction_date, l.posting_date, ${minorAmountSql("l.amount_minor", "l.currency")} AS amount, l.currency FROM cc_statement_lines l WHERE l.id = ?`
@@ -23,7 +23,8 @@ const has = (sql: string) => {
   return (...args: number[]): boolean => st.get(...args) != null;
 };
 const selCategories = db.prepare(
-  `SELECT c.slug FROM flow_categories f LEFT JOIN cc_expense_categories c ON c.id = f.category_id WHERE f.flow_id = ?`
+  `SELECT c.slug FROM flow_categories f LEFT JOIN cc_expense_categories c ON c.id = f.category_id
+   WHERE f.flow_id = ? AND NOT ${appFiledCategorySql("f")}`
 );
 const hasLineCategory = has(`SELECT 1 FROM cc_expense_line_categories WHERE statement_line_id = ? LIMIT 1`);
 const selNotes = db.prepare(`SELECT notes FROM flow_notes WHERE flow_id = ? AND notes <> ''`);

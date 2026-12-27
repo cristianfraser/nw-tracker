@@ -21,7 +21,7 @@ import { addDaysIso, daysBetweenIso } from "nw-tracker-contracts/formats/dates";
 import { AFC_CIC_SERIES_KEY } from "./afcCicSeries.js";
 import { raiseConditionOnce, resolveAppMessages } from "./appMessages.js";
 import { bankDocumentsCover } from "./bankDataCoverage.js";
-import { CHECKING_INTERNAL_TRANSFER_CC_EXPENSE_SLUG } from "./ccExpenseCategories.js";
+import { appFiledCategorySql, CHECKING_INTERNAL_TRANSFER_CC_EXPENSE_SLUG } from "./ccExpenseCategories.js";
 import { db } from "./db.js";
 import { movementFlowId } from "./flows/flowIdentity.js";
 import { fundUnitClpOnOrBefore } from "./fundUnitDaily.js";
@@ -58,7 +58,7 @@ function unclaimedCredits(): Credit[] {
 function filedAs(movementId: number): string | null {
   const flowId = movementFlowId(movementId);
   const has = (sql: string, ...more: unknown[]) => db.prepare(sql).get(flowId, ...more) !== undefined;
-  if (has(`SELECT 1 FROM flow_categories f JOIN cc_expense_categories c ON c.id = f.category_id WHERE f.flow_id = ? AND c.slug <> ?`, CHECKING_INTERNAL_TRANSFER_CC_EXPENSE_SLUG)) return "a category is filed on it";
+  if (has(`SELECT 1 FROM flow_categories f JOIN cc_expense_categories c ON c.id = f.category_id WHERE f.flow_id = ? AND c.slug <> ? AND NOT ${appFiledCategorySql("f")}`, CHECKING_INTERNAL_TRANSFER_CC_EXPENSE_SLUG)) return "a category is filed on it";
   if (has(`SELECT 1 FROM flow_parts WHERE flow_id = ?`)) return "it is split into pieces";
   if (has(`SELECT 1 FROM flow_refunds WHERE flow_id = ?`) || has(`SELECT 1 FROM card_refund_links WHERE flow_id = ?`)) return "it is marked as a refund";
   if (has(`SELECT 1 FROM flow_links WHERE flow_id = ?`)) return "it is linked to something else";

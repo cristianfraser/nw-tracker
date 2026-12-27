@@ -1,0 +1,169 @@
+/**
+ * Which debit paid a deposit may not depend on the order the bank's lines, the deposit and the bank's transfer mails
+ * arrive in, nor on whether the expenses were looked at in between. Each example runs in a transaction that is rolled
+ * back, on days of 2097 no fixture uses.
+ */
+import fc from "fast-check";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { TransferNotice } from "nw-tracker-contracts";
+import { settleAutomaticMirrorPairs } from "./automaticMirrorSettle.js";
+import { applyBankTransferNotices, settleBankTransferNotices } from "./bankTransferNotices.js";
+import { clearAggregationCache } from "./cacheRegistry.js";
+import { checkingAccountId } from "./checkingCartolaImport.js";
+import { importCheckingPartialMovements } from "./checkingPartialMovementsImport.js";
+import { db } from "./db.js";
+import { depositsWaitingForDebit } from "./depositDebitPairs.js";
+import { confirmDepositLine } from "./depositLineTies.js";
+import { syncExpenseLinksNow } from "./expenseAssignmentWrites.js";
+import { buildFlowsExpensesPayload, loadFinalizedCheckingGastosLinesReadOnly } from "./flowsExpenses.js";
+import { classifyDepositsReconciliation } from "./flowsDepositsReconciliation.js";
+import { rolledBack } from "./ingestReceiver.js";
+import { insertMovement } from "./movementWrites.js";
+
+const NUMBER = "9900990066";
+const OWNER = "11111112k";
+const INSTITUTION = "990000019";
+const AMOUNT = 2_345_100;
+const NOW = "2097-06-28T15:00:00.000Z";
+const ymd = (day: number) => `2097-06-${String(10 + day).padStart(2, "0")}`;
+
+type Doc = { what: "debit" | "deposit"; day: number } | { what: "mail"; day: number; to: "institution" | "owner" } | { what: "read" };
+
+const fundId = () => db.prepare(`SELECT id FROM accounts WHERE import_key = 'import:panel|kind=fund|key=demo_fondo'`).pluck().get() as number;
+
+function sendMail(day: number, to: "institution" | "owner", n: number): void {
+  const party = (rut: string | null, number: string) => ({ name: "Ana Rojas", rut, bank: null, account_type: null, account_number: number, email: null });
+  const notice: TransferNotice = {
+    message_id: `<vitest-debit-order-${n}@test>`, sent_at_chile: `${ymd(day)} 11:0${n}`, subject: "Transferencia", kind: "outgoing", date: ymd(day),
+    amount: AMOUNT, from: party(null, NUMBER), to: party(to === "owner" ? OWNER : INSTITUTION, `55500${n}`), comment: null, scheduled: false,
+  };
+  applyBankTransferNotices({ issuer: "santander", notices: [notice] });
+}
+
+/** What the app says after the documents arrive in this order, without an id. */
+function after<T = null>(docs: readonly Doc[], then?: () => T) {
+  return rolledBack(() => {
+    const checking = checkingAccountId();
+    db.prepare(`DELETE FROM bank_account_numbers WHERE account_id = ? AND currency = 'clp'`).run(checking);
+    db.prepare(`INSERT INTO bank_account_numbers (account_id, issuer, number, currency) VALUES (?, 'santander', ?, 'clp')`).run(checking, NUMBER);
+    db.prepare(`DELETE FROM owner_identity WHERE kind = 'rut'`).run();
+    db.prepare(`INSERT INTO owner_identity (kind, value) VALUES ('rut', ?)`).run(OWNER);
+    db.prepare(`INSERT INTO transfer_counterparty_accounts (rut, account_id) VALUES (?, ?)`).run(INSTITUTION, fundId());
+    clearAggregationCache();
+    const debits: number[] = [];
+    docs.forEach((doc, n) => {
+      if (doc.what === "read") {
+        buildFlowsExpensesPayload("clp");
+        return;
+      }
+      if (doc.what === "mail") sendMail(doc.day, doc.to, n);
+      else if (doc.what === "deposit") insertMovement({ accountId: fundId(), amount: AMOUNT, currency: "clp", occurredOn: ymd(doc.day), note: "vitest debit order" });
+      else {
+        debits.push(doc.day);
+        importCheckingPartialMovements(checking, [...debits].sort().map((day) => ({ occurred_on: ymd(day), amount_clp: -AMOUNT, description: "Transf. Internet a otro Bancos", document_no: "" })), { fetchedAt: new Date(NOW) });
+      }
+      settleBankTransferNotices();
+      settleAutomaticMirrorPairs();
+      syncExpenseLinksNow();
+    });
+    const answer = then?.() ?? null;
+    syncExpenseLinksNow();
+    return {
+      answer,
+      links: db
+        .prepare(
+          `SELECT l.link_source AS source, a.occurred_on AS debit, b.occurred_on AS deposit FROM flow_links l JOIN movements a ON a.flow_id = l.flow_id JOIN movements b ON b.flow_id = l.counterpart_flow_id
+           WHERE a.occurred_on LIKE '2097-06-%' ORDER BY 1, 2, 3`
+        )
+        .all(),
+      transfers: db.prepare(`SELECT occurred_on AS day FROM movements WHERE from_account_id = ? AND to_account_id = ? AND occurred_on LIKE '2097-06-%' ORDER BY 1`).all(checking, fundId()),
+      lines: loadFinalizedCheckingGastosLinesReadOnly()
+        .filter((l) => l.expense_month === "2097-06")
+        .map((l) => `${l.occurred_on} ${l.category_slug} ${l.amount_clp}`)
+        .sort(),
+      waiting: classifyDepositsReconciliation()
+        .rows.filter((r) => r.occurred_on.startsWith("2097-06") && r.account_id === fundId())
+        .map((r) => `${r.occurred_on} ${r.status} ${r.lines.map((l) => l.occurred_on).sort().join(",")}`)
+        .sort(),
+    };
+  });
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(NOW) });
+});
+afterEach(() => {
+  vi.useRealTimers();
+  clearAggregationCache();
+});
+
+const debit = (day: number): Doc => ({ what: "debit", day });
+const deposit = (day: number): Doc => ({ what: "deposit", day });
+const mail = (day: number, to: "institution" | "owner"): Doc => ({ what: "mail", day, to });
+const read: Doc = { what: "read" };
+const spent = `${ymd(1)} unclassified ${AMOUNT}`;
+
+describe("the debit that paid a deposit", () => {
+  it("is found when the expenses were read before the deposit arrived", () => {
+    const left = after([debit(1), read, deposit(1)]);
+    expect(left).toEqual(after([deposit(1), debit(1), read]));
+    expect(left.links).toEqual([{ source: "auto", debit: ymd(1), deposit: ymd(1) }]);
+    expect(left.lines).toEqual([`${ymd(1)} deposits ${AMOUNT}`]);
+  });
+
+  it("is a person's to say between two alike, and their answer links it", () => {
+    const docs = [debit(1), read, deposit(1), debit(1)];
+    const tied = after(docs);
+    expect(tied).toEqual(after([debit(1), debit(1), deposit(1)]));
+    expect([tied.links, tied.transfers, tied.lines]).toEqual([[], [], [spent, spent]]);
+    expect(tied.waiting).toEqual([`${ymd(1)} unlinked_for_person ${ymd(1)},${ymd(1)}`]);
+
+    const answered = after(docs, () => {
+      const [asked] = [...depositsWaitingForDebit()].filter(([, debits]) => debits.every((d) => d.occurred_on === ymd(1)));
+      confirmDepositLine(asked![0], asked![1][0]!.id);
+    });
+    expect(answered.lines.filter((l) => l === spent)).toHaveLength(1);
+    expect(answered.waiting.filter((w) => w.includes("unlinked"))).toEqual([]);
+  });
+
+  it("stays a link by hand when its line is dated after the deposit", () => {
+    const answered = after([deposit(1), debit(2), debit(2)], () => {
+      const [asked] = [...depositsWaitingForDebit()].filter(([, debits]) => debits.every((d) => d.occurred_on === ymd(2)));
+      expect(confirmDepositLine(asked![0], asked![1][0]!.id)).toEqual({ transfer_movement_id: null });
+    });
+    expect(answered.links).toEqual([{ source: "manual", debit: ymd(2), deposit: ymd(1) }]);
+    expect(answered.lines).toEqual([`${ymd(2)} deposits ${AMOUNT}`, `${ymd(2)} unclassified ${AMOUNT}`]);
+  });
+
+  it("is not the one whose mail names the owner at another bank", () => {
+    const left = after([deposit(1), debit(1), mail(1, "owner")]);
+    expect([left.links, left.lines]).toEqual([[], [spent]]);
+    expect(after([debit(1), mail(1, "owner"), read, deposit(1)])).toEqual(left);
+  });
+
+  it("is the one the mail names when it can only be that line's mail; on one of two alike the mail says nothing", () => {
+    const sure = after([deposit(3), debit(1), debit(3), mail(1, "owner"), mail(3, "institution")]);
+    expect(sure.lines.filter((l) => l.includes("unclassified"))).toEqual([spent]);
+    const twins = [deposit(1), debit(1), debit(1), mail(1, "owner"), mail(1, "institution")];
+    expect(after(twins).waiting).toEqual([`${ymd(1)} unlinked_for_person ${ymd(1)},${ymd(1)}`]);
+    // The mail of the other one is not on file: which line this one is of, nothing says.
+    expect(after(twins.slice(0, 4)).waiting).toEqual([`${ymd(1)} unlinked_for_person ${ymd(1)},${ymd(1)}`]);
+  });
+
+  it("is the same in every order of the documents and of the reads between them", { timeout: 240_000 }, () => {
+    const mails = fc.subarray([mail(1, "owner"), mail(1, "institution"), mail(1, "institution")]);
+    const set = fc.tuple(fc.integer({ min: 1, max: 3 }), fc.array(fc.integer({ min: 0, max: 3 }), { minLength: 1, maxLength: 2 }), mails);
+    const arrivals = set.chain(([n, days, sent]) => {
+      const docs = [...Array.from({ length: n }, () => debit(1)), ...days.map(deposit), ...sent];
+      const order = fc.shuffledSubarray([...docs, read, read], { minLength: docs.length + 2 });
+      return fc.record({ docs: fc.constant(docs), orders: fc.array(order, { minLength: 3, maxLength: 3 }) });
+    });
+    fc.assert(
+      fc.property(arrivals, ({ docs, orders }) => {
+        const wanted = after(docs);
+        for (const order of orders) expect(after(order)).toEqual(wanted);
+      }),
+      { numRuns: 15 }
+    );
+  });
+});

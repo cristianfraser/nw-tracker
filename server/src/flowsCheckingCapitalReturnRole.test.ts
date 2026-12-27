@@ -333,7 +333,7 @@ describe("a wire to a fund the bank may have sent back", () => {
     const wire = wireToFund(bank, "1812-03-10");
     const [first, second] = ["1812-03-11", "1812-03-12"].map((day) => credit(bank, day, "ABONO TRANSFERENCIA ELECTRONICA")) as [number, number];
     // The bank gives it back to the account it left, within two weeks.
-    credit(account("cash_eqs__cuenta_corriente"), "1812-03-10", "ABONO TRANSFERENCIA ELECTRONICA");
+    const elsewhere = credit(account("cash_eqs__cuenta_corriente"), "1812-03-10", "ABONO TRANSFERENCIA ELECTRONICA");
     credit(bank, "1812-03-25", "ABONO TRANSFERENCIA ELECTRONICA");
     expect([first, second].map(verdict)).toEqual(["income", "income"]);
     expect(offersOf(wire)).toEqual([[first], [second]]);
@@ -352,6 +352,10 @@ describe("a wire to a fund the bank may have sent back", () => {
     expect(spendingOf(wire)).toBe(0);
 
     expect(undoCapitalReturn(wire)).toEqual({ removed: 1 });
+    clearAggregationCache();
+    // The credit elsewhere may be this wire's too: a person's to say while it is on file.
+    expect(spendingOf(wire)).toBe(0);
+    db.prepare(`DELETE FROM movements WHERE id = ?`).run(elsewhere);
     clearAggregationCache();
     expect(spendingOf(wire)).toBe(1);
     db.prepare(`DELETE FROM movements WHERE id = ?`).run(deposit);

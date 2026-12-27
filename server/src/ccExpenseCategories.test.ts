@@ -1,5 +1,5 @@
 import { wireLineBankText } from "./expenseShownName.js";
-import { FLOW_CATEGORY_ROWS_SQL, fixtureCardLine } from "./test/flowFixtures.js";
+import { FLOW_CATEGORY_ROWS_SQL } from "./test/flowFixtures.js";
 import { assignFlowExpenseLineCategory } from "./expenseAssignmentWrites.js";
 import { clearExpenseCategoryRule } from "./expenseCategoryRules.js";
 import { rulesFor } from "./test/expenseCategoryRulesFixture.js";
@@ -23,7 +23,6 @@ import {
   resolveCcExpensePurchaseKey,
   resolveMerchantCategorySlug,
   isGenericTransferMerchantKey,
-  registerGenericUniquePurchaseMode,
 } from "./ccExpenseCategories.js";
 import { listCreditCardMasterAccountIds, listCreditCardMasterAccountIdsForIssuer } from "./creditCardTree.js";
 import { db } from "./db.js";
@@ -195,60 +194,6 @@ describe("ccExpenseCategories", () => {
         uniquePurchases: new Map(),
       })
     ).toBe("no_cuenta");
-  });
-
-  it("generic Único auto-registration skips traspaso deuda so no_cuenta still derives", () => {
-    const accountId = getVitestSantanderCcMasterAccountId();
-    if (accountId == null) return;
-    const purchaseKey = "line-pr:vitest-traspaso-register";
-    const dropLine = fixtureCardLine(990_289_001);
-    db.prepare(`UPDATE cc_statement_lines SET parser_row_id = 'vitest-traspaso-register' WHERE id = 990289001`).run();
-    const modeKeys = new Set<string>();
-    try {
-      registerGenericUniquePurchaseMode(
-        accountId,
-        purchaseKey,
-        "TRASPASO A DEUDA NACIONAL",
-        modeKeys
-      );
-      expect(modeKeys.size).toBe(0);
-      expect(
-        db
-          .prepare(
-            `SELECT 1 AS o FROM ${FLOW_CATEGORY_ROWS_SQL} WHERE account_id = ? AND purchase_key = ?`
-          )
-          .get(accountId, purchaseKey)
-      ).toBeUndefined();
-      // Without the shadow row, resolution reaches the derived traspaso branch.
-      expect(
-        resolveCcExpenseCategorySlug({
-          statementLineId: 1,
-          accountId,
-          merchantKey: "TRASPASO A DEUDA NACIONAL",
-          purchaseKey,
-          lineOverrides: new Map(),
-          merchantRules: rulesFor([]),
-          uniquePurchases: new Map(),
-          uniquePurchaseModeKeys: modeKeys,
-        })
-      ).toBe("no_cuenta");
-
-      // Other generic transfer merchants keep the Único-mode registration.
-      registerGenericUniquePurchaseMode(accountId, purchaseKey, "TRANSFERENCIA", modeKeys);
-      expect(modeKeys.has(`${accountId}|${purchaseKey}`)).toBe(true);
-      expect(
-        db
-          .prepare(
-            `SELECT 1 AS o FROM ${FLOW_CATEGORY_ROWS_SQL} WHERE account_id = ? AND purchase_key = ?`
-          )
-          .get(accountId, purchaseKey)
-      ).toBeTruthy();
-    } finally {
-      db.prepare(
-        `DELETE FROM flow_categories WHERE rowid IN (SELECT rid FROM ${FLOW_CATEGORY_ROWS_SQL} WHERE account_id = ? AND purchase_key = ?)`
-      ).run(accountId, purchaseKey);
-      dropLine();
-    }
   });
 
   it("explicit user clear on a traspaso line still resolves unclassified", () => {

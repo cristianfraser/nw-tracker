@@ -1,6 +1,5 @@
 import { minorAmountSql } from "./moneySql.js";
-import { FLOW_CATEGORIES_SQL, getFlowCategory, putFlowCategory } from "./flows/flowCategories.js";
-import { movementFlowId } from "./flows/flowIdentity.js";
+import { FLOW_CATEGORIES_SQL, type CategorySetBy } from "./flows/flowCategories.js";
 import { oneShotCardLineExpenseKey } from "./cards/oneShotLineKey.js";
 import { InputError } from "./inputError.js";
 import { db, dbInTransaction } from "./db.js";
@@ -227,14 +226,17 @@ export function loadCcExpenseCategoryMaps(accountIds: readonly number[]): {
   uniquePurchases: Map<string, string>;
   /** Único with no category — blocks merchant rules for this purchase. */
   uniquePurchaseModeKeys: Set<string>;
+  /** Of those, the ones a person cleared: no automatic category goes there. */
+  clearedByPersonKeys: Set<string>;
 } {
   const lineOverrides = new Map<number, string>();
   const merchantRules = loadExpenseCategoryRules();
   const uniquePurchases = new Map<string, string>();
   const uniquePurchaseModeKeys = new Set<string>();
+  const clearedByPersonKeys = new Set<string>();
 
   if (accountIds.length === 0) {
-    return { lineOverrides, merchantRules, uniquePurchases, uniquePurchaseModeKeys };
+    return { lineOverrides, merchantRules, uniquePurchases, uniquePurchaseModeKeys, clearedByPersonKeys };
   }
 
   const ph = accountIds.map(() => "?").join(",");
@@ -255,7 +257,7 @@ export function loadCcExpenseCategoryMaps(accountIds: readonly number[]): {
 
   const uniqueRows = db
     .prepare(
-      `SELECT up.account_id, up.purchase_key, c.slug
+      `SELECT up.account_id, up.purchase_key, up.set_by, c.slug
        FROM ${FLOW_CATEGORIES_SQL} up
        LEFT JOIN cc_expense_categories c ON c.id = up.category_id
        WHERE up.account_id IN (${ph})`
@@ -263,6 +265,7 @@ export function loadCcExpenseCategoryMaps(accountIds: readonly number[]): {
     .all(...accountIds) as {
     account_id: number;
     purchase_key: string;
+    set_by: CategorySetBy;
     slug: string | null;
   }[];
 
@@ -270,13 +273,17 @@ export function loadCcExpenseCategoryMaps(accountIds: readonly number[]): {
     const mapKey = `${r.account_id}|${r.purchase_key}`;
     if (r.slug == null) {
       uniquePurchaseModeKeys.add(mapKey);
+      if (r.set_by === "person") clearedByPersonKeys.add(mapKey);
     } else {
       uniquePurchases.set(mapKey, r.slug);
     }
   }
 
-  return { lineOverrides, merchantRules, uniquePurchases, uniquePurchaseModeKeys };
+  return { lineOverrides, merchantRules, uniquePurchases, uniquePurchaseModeKeys, clearedByPersonKeys };
 }
+
+/** What resolves a line's category. */
+export type CcExpenseCategoryMaps = Omit<ReturnType<typeof loadCcExpenseCategoryMaps>, "clearedByPersonKeys">;
 
 export function resolveCcExpensePurchaseKey(statementLineId: number): string {
   const ctx = loadCcStatementLineExpenseCtx(statementLineId);
@@ -441,92 +448,13 @@ export function categoryUniqueForExpenseLine(
 }
 
 /**
- * Persist Único row for generic merchants (idempotent). Keeps merchant rules from
- * applying comercio-wide after cartola imports that post-date the one-time migration backfill.
+ * A category the app filed on a line by itself that says nothing of what the pesos were: none, or the one that says they
+ * stayed the owner's. The one test of «no person decided this» every reader asks; `alias` names the table's in a join.
+ * The same category filed by a person (`set_by`) is theirs. Reading the expenses files none (a stored one would make the
+ * matches depend on what was read first); the rows on file are from before migration 596, or from a carry or a settle.
  */
-export function ensureGenericUniquePurchaseRow(
-  accountId: number,
-  purchaseKey: string,
-  merchantKey: string,
-  opts?: { statementLineId?: number; categoryId?: number | null }
-): boolean {
-  if (!isGenericTransferMerchantKey(merchantKey)) return false;
-  // Traspaso-deuda lines resolve to no_cuenta via the derived branch in
-  // resolveCcExpenseCategorySlug; an auto-created NULL-category row here would put the
-  // purchase in Único-sin-categoría mode, which short-circuits resolution to
-  // «Sin clasificar» before that branch. Only an explicit user clear may write that row.
-  if (isCcTraspasoDeudaMerchant(merchantKey)) return false;
-  if (getFlowCategory(accountId, purchaseKey) != null) return false;
-
-  let categoryId: number | null = opts?.categoryId ?? null;
-  if (categoryId == null && opts?.statementLineId != null) {
-    const lc = db
-      .prepare(
-        `SELECT category_id FROM cc_expense_line_categories WHERE statement_line_id = ?`
-      )
-      .get(opts.statementLineId) as { category_id: number } | undefined;
-    categoryId = lc?.category_id ?? null;
-  }
-
-  return putFlowCategory(accountId, purchaseKey, categoryId, "keep", "automatic");
-}
-
-/** Persist + register Único mode for generic merchants (same request + DB). */
-export function registerGenericUniquePurchaseMode(
-  accountId: number,
-  purchaseKey: string,
-  merchantKey: string,
-  uniquePurchaseModeKeys: Set<string>,
-  opts?: { statementLineId?: number; categoryId?: number | null }
-): void {
-  if (!isGenericTransferMerchantKey(merchantKey)) return;
-  // Traspaso-deuda: never enter Único-sin-categoría mode — see ensureGenericUniquePurchaseRow.
-  if (isCcTraspasoDeudaMerchant(merchantKey)) return;
-  ensureGenericUniquePurchaseRow(accountId, purchaseKey, merchantKey, opts);
-  uniquePurchaseModeKeys.add(uniquePurchaseMapKey(accountId, purchaseKey));
-}
-
-/**
- * The categories that reading the expenses files on a plain bank line by itself (`registerUniquePurchaseMode`):
- * none, on a transfer that prints no name, or the one that says the pesos stayed the owner's. The same one filed
- * by a person (`set_by`) is theirs.
- */
-export const FILED_BY_READING_SQL = `(set_by = 'automatic' AND (category_id IS NULL OR category_id IN (SELECT id FROM cc_expense_categories WHERE slug IN ('${CHECKING_INTERNAL_TRANSFER_CC_EXPENSE_SLUG}', '${DEPOSITS_CC_EXPENSE_SLUG}'))))`;
-
-/** Persist + register Único for auto deposit-match lines (any merchant key). Returns whether it is filed so: a person's own category stays. */
-export function registerUniquePurchaseMode(
-  accountId: number,
-  purchaseKey: string,
-  categoryId: number | null,
-  uniquePurchaseModeKeys: Set<string>
-): boolean {
-  // Runs while the expense lines build (a read): write only a change, since any write statement
-  // drops every database-state memo.
-  const stored = getFlowCategory(accountId, purchaseKey);
-  if (stored?.set_by !== "person" && stored?.category_id !== categoryId) {
-    putFlowCategory(accountId, purchaseKey, categoryId, "replace", "automatic");
-  }
-  uniquePurchaseModeKeys.add(uniquePurchaseMapKey(accountId, purchaseKey));
-  return stored?.set_by !== "person" || stored.category_id === categoryId;
-}
-
-/**
- * Takes back a category that reading the expenses filed on a line for its pesos, once the line proves to be no deposit's:
- * left there, it would read as a person's word for one. A person's own stays. Writes only when there is one.
- */
-export function dropCategoryFiledByReading(
-  movementId: number,
-  accountId: number,
-  purchaseKey: string,
-  uniquePurchases: Map<string, string>,
-  uniquePurchaseModeKeys: Set<string>
-): void {
-  const mine = `flow_id = ? AND category_id IS NOT NULL AND ${FILED_BY_READING_SQL}`;
-  const flowId = movementFlowId(movementId);
-  if (db.prepare(`SELECT 1 FROM flow_categories WHERE ${mine}`).get(flowId) == null) return;
-  db.prepare(`DELETE FROM flow_categories WHERE ${mine}`).run(flowId);
-  uniquePurchases.delete(uniquePurchaseMapKey(accountId, purchaseKey));
-  uniquePurchaseModeKeys.delete(uniquePurchaseMapKey(accountId, purchaseKey));
+export function appFiledCategorySql(alias = "flow_categories"): string {
+  return `(${alias}.set_by = 'automatic' AND (${alias}.category_id IS NULL OR ${alias}.category_id IN (SELECT id FROM cc_expense_categories WHERE slug IN ('${CHECKING_INTERNAL_TRANSFER_CC_EXPENSE_SLUG}', '${DEPOSITS_CC_EXPENSE_SLUG}'))))`;
 }
 
 export type CcStatementLineExpenseCtx = {

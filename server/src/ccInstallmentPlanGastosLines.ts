@@ -2,7 +2,6 @@ import {
   categoryUniqueForExpenseLine,
   loadCcExpenseCategoryMaps,
   normalizeCcExpenseMerchantKey,
-  registerGenericUniquePurchaseMode,
   resolveCcExpenseCategorySlug,
   planPurchaseKey,
   stableInstallmentHPurchaseKeyFromLedgerArgs,
@@ -129,13 +128,6 @@ export function buildInstallmentPlanGastosLines(
             merchantKey,
           });
         const lineId = installmentPlanGastosLineId(purchase.id, slot.installment_index);
-        registerGenericUniquePurchaseMode(
-          accountId,
-          purchaseKey,
-          merchantKey,
-          uniquePurchaseModeKeys,
-          { statementLineId: lineId }
-        );
         const categorySlug = resolveCcExpenseCategorySlug({
           statementLineId: lineId,
           accountId,
