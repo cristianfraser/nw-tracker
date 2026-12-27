@@ -34,6 +34,7 @@ os.environ["NW_TRACKER_CC_CARDS"] = str(
 )
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import cc_pdf_qpdf  # noqa: E402
 import non_statement_documents as non_statements  # noqa: E402
 
 SCRIPT = Path(__file__).resolve().parent / "organize-cfraser-statement-pdfs.py"
@@ -300,7 +301,7 @@ class DecryptInboxTest(unittest.TestCase):
             ), mock.patch.object(mod, "pdf_is_encrypted", return_value=True), mock.patch.object(
                 mod, "statement_pdf_passwords_to_try", return_value=["wrong", "right"]
             ), mock.patch.object(
-                mod,
+                cc_pdf_qpdf,
                 "try_qpdf_decrypt_with_password",
                 side_effect=lambda p, pw: (calls.append((Path(p).name, pw)) or (pw == "right", "x")),
             ):

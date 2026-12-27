@@ -438,6 +438,8 @@ export const UNLOGGED_TABLES: readonly string[] = [
   "foreign_account_statements", "foreign_account_statement_rows", "foreign_card_payments",
   // Who a bank row prints, and the brokers' and the unemployment fund's printed identities: read only while an import matches lines to transfers.
   "bank_row_counterparts", "broker_bank_identities", "unemployment_fund_bank_identities",
+  // A person's acceptance of an unverified card statement: read by the import's report and by payloads built on each request.
+  "cc_statement_acceptances",
   // Old dividends the ledger lacks: named by the tax pages, built on each request.
   "broker_dividend_gaps",
   "app_messages", "condition_facts", "bank_account_balance_checks", "bank_difference_notices", "bank_listing_reads", "card_payment_receipt_claims", "source_switches", "rate_row_sources", "broker_list_compares", "broker_mail_unclassified", "condition_answers", "condition_findings", "condition_fix_facts", "condition_fix_movements", "condition_fix_reviews", "condition_triage_attempts", "triage_fix_patterns", "bank_account_balance_snapshots", "broker_balance_reads", "broker_catalog_assets", "broker_holding_reads", "issuer_situs_overrides", "sec_issuers", "sec_tickers",

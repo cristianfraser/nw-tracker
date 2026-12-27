@@ -16,6 +16,9 @@
                 "type": "string",
                 "const": "ok"
               },
+              "file_name": {
+                "type": "string"
+              },
               "year": {
                 "type": "integer",
                 "minimum": -9007199254740991,
@@ -115,6 +118,7 @@
             "required": [
               "source_file",
               "parse_status",
+              "file_name",
               "year",
               "number",
               "rows",

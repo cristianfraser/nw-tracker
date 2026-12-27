@@ -218,7 +218,7 @@ export function termDepositFitReader<L extends Leg>(legs: readonly L[], kindSlug
   const owned = new Map(
     (db.prepare(`SELECT movement_id, deposit_number FROM term_deposit_movements`).all() as { movement_id: number; deposit_number: string }[]).map((r) => [r.movement_id, r.deposit_number])
   );
-  const linkedByHand = db.prepare(`SELECT 1 FROM flow_links l JOIN movements m ON m.flow_id = l.flow_id WHERE m.id = ? AND l.link_source = 'manual'`);
+  const linkedByHand = db.prepare(`SELECT 1 FROM flow_links l JOIN movements m ON m.flow_id = l.flow_id WHERE m.id = ? AND l.kind <> 'funded_deposit' AND l.link_source = 'manual'`);
   const numberOf = (l: Leg) => owned.get(l.transfer != null && l.transfer.difference_of == null ? l.transfer.movement_id : l.id) ?? null;
   const depositRow = (l: Leg): DepositRow => ({ occurred_on: l.occurred_on, amount: Math.abs(l.amount), number: numberOf(l) });
   const rows = legs.filter(isDeposit);
@@ -247,7 +247,8 @@ export function termDepositFitReader<L extends Leg>(legs: readonly L[], kindSlug
     if (line == null || renewals.has(row)) return null;
     if (!opening) return dapReferenceFromDescription(line.description) != null && payoutDaysAllowed(row.occurred_on, line.occurred_on) ? line : null;
     if (!isMercadoCapitalesCargoDescription(line.description) || !openingDaysAllowed(line.occurred_on, row.occurred_on)) return null;
-    // The desk charges money orders too: one a person linked to what it paid is answered.
+    // The desk charges money orders too: one a person linked to what it paid is answered. One linked to a deposit is no
+    // outflow of a pairing context, and is listed only blocked, for the person to take the link back.
     return checking.transfer == null && linkedByHand.get(checking.id) != null ? null : line;
   };
   return {

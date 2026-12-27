@@ -10,3 +10,6 @@
  * (deposit matcher) read it.
  */
 export const MONTH_PRECISION_ACCOUNT_KIND_SLUGS = new Set(["cuenta_ahorro_vivienda"]);
+
+/** The kind of account whose rows state what they are (`savingsRows.ts`): the bank credits interest and the inflation adjustment apart. */
+export const HOUSING_SAVINGS_KIND = "cuenta_ahorro_vivienda";

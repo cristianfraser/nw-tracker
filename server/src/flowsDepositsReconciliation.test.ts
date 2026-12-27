@@ -51,6 +51,7 @@ describe("buildDepositsReconciliationPayload", () => {
     const sums = {
       linked: 0,
       resolved_tax_refund: 0,
+      resolved_outside_deposit: 0,
       resolved_internal_transfer: 0,
       unlinked_no_checking_source: 0,
       unlinked_for_person: 0,
@@ -59,6 +60,7 @@ describe("buildDepositsReconciliationPayload", () => {
     const counts = {
       linked: 0,
       resolved_tax_refund: 0,
+      resolved_outside_deposit: 0,
       resolved_internal_transfer: 0,
       unlinked_no_checking_source: 0,
       unlinked_for_person: 0,
@@ -186,6 +188,7 @@ describe("buildDepositsReconciliationPayload", () => {
       amount_usd: null,
       status,
       lines: [],
+      outside_deposit: null,
     });
     const red = (
       account_id: number,
@@ -262,6 +265,7 @@ describe("depositsReconciliationPage", () => {
     amount,
     status,
     lines: [],
+    outside_deposit: null,
   });
   const manual = (
     purchase_key: string,
@@ -328,6 +332,7 @@ describe("depositsReconciliationPage", () => {
       "unlinked_no_checking_source",
       "resolved_internal_transfer",
       "resolved_tax_refund",
+      "resolved_outside_deposit",
       "linked",
     ]);
     const linked = page.deposits.sections.find((s) => s.status === "linked")!;

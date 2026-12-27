@@ -27,6 +27,8 @@ import type { ParsedDepositMatchSegment } from "./ccExpenseDepositMatchNotes.js"
 import { syncExpenseDepositLinksFromGastosLines } from "./expenseDepositLinks.js";
 import { syncExpenseLinksNow } from "./expenseAssignmentWrites.js";
 import { handReturnLinks } from "./handReturnLinks.js";
+import { markOutsideDeposits } from "./flowsCheckingIncomeOverrides.js";
+import { unlinkHandDeposit } from "./handDepositLinks.js";
 import { rejectMirrorPairs } from "./movementMirrorConvert.js";
 import { mirrorEligibleOutflowsOf } from "./movementMirrorPairs.js";
 import { insertMovement, promoteSingleLegToTransfer } from "./movementWrites.js";
@@ -534,8 +536,36 @@ describe("what a person answered stays, whatever arrives later", () => {
       expect(lineIds()).toEqual([a]);
       expect(transfers()).toHaveLength(1);
       expect(b).toBeDefined();
+      // Taken back, the line may be money again; the deposit keeps the line it found, since no document says otherwise.
+      const free = () => mirrorEligibleOutflowsOf(checkingAccountId()).some((l) => l.id === a);
+      expect(free()).toBe(false);
+      unlinkHandDeposit({ debit_movement_id: a!, deposit_movement_id: elsewhere });
+      expect(free()).toBe(true);
+      const kept = transfers();
+      poll();
+      expect(transfers()).toEqual(kept);
     });
     expect(left.waiting).not.toContainEqual(tie);
+  });
+
+  it.each([["marked before", true], ["marked after", false]] as const)("a savings deposit someone else paid in is no side of the broker's, nor of its line, %s", (_name, before) => {
+    after([], (poll, arrives) => {
+      const { savings } = savingsWithdrawal();
+      const outside = insertSavingsRow({ accountId: savings, amount: AMOUNT, currency: "clp", occurredOn: "2097-03-31", note: "vitest order" }, "deposit");
+      const mark = () => markOutsideDeposits([outside], "parent_gift");
+      if (before) mark();
+      arrives(plainLine, 1);
+      if (!before) {
+        // The expenses may have linked the line to it by their pesos: that guess goes before the mark.
+        db.prepare(`DELETE FROM flow_links WHERE link_source = 'auto' AND counterpart_flow_id = (SELECT flow_id FROM movements WHERE id = ?)`).run(outside);
+        mark();
+      }
+      arrives(goalDeposit, 0);
+      poll();
+      expect(transfers()).toHaveLength(1);
+      expect(classifyDepositsReconciliation().rows.find((r) => r.movement_id === outside)).toMatchObject({ status: "resolved_outside_deposit", lines: [] });
+      expect(db.prepare(`SELECT COUNT(*) FROM flow_links k JOIN movements m ON m.flow_id = k.counterpart_flow_id WHERE m.id = ?`).pluck().get(outside)).toBe(0);
+    });
   });
 
   const savingsWithdrawal = () => {

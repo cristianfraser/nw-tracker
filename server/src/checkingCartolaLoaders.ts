@@ -7,6 +7,7 @@ import { minorAmountSql } from "./moneySql.js";
 import { foreignCashCurrencyOf } from "./cashCurrency.js";
 import { convertCurrency } from "./rates.js";
 import { HOME_CURRENCY, currencySmallestCoin } from "./displayUnits.js";
+import { handLinksOfDebits } from "./flows/debitClaims.js";
 import { CHECKING_LISTED_SOURCE_KINDS, movementSourceKindInSql } from "./flows/flowEvidence.js";
 import { LISTED_FACTS_COLUMNS_SQL, listedFactsOfEvidence, type ListedFactsEvidence } from "./movementListingFacts.js";
 import { TERM_DEPOSIT_KIND } from "./accountProfile.js";
@@ -29,6 +30,7 @@ import {
   cartolaCashAccountIdOptional,
   listMovementBalanceCashAccountIds,
 } from "./movementBalanceCashAccounts.js";
+import { listOutsideDeposits } from "./outsideDeposits.js";
 
 /**
  * A checking account's movement as the bank listed it. Which document listed it — the monthly
@@ -50,7 +52,7 @@ export type CheckingCredit = BankRowText & {
 
 export type CheckingWithdrawal = CheckingCredit;
 
-export type CheckingWithdrawalWithAccount = CheckingWithdrawal & { account_id: number };
+export type CheckingWithdrawalWithAccount = CheckingMovementRow & { account_id: number };
 
 export type DepositMatchCandidate = {
   occurred_on: string;
@@ -305,9 +307,10 @@ export function loadTermDepositReturnCredits(): CheckingCredit[] {
   return [...loadMovementBalanceCashCredits(), ...pairedTermDepositLines("in")];
 }
 
-/** The same for the charges that may have paid into one. */
+/** The same for the charges that may have paid into one: none a person linked to another deposit. */
 export function loadTermDepositCharges(): CheckingWithdrawal[] {
-  return [...loadAllCheckingWithdrawals().map(({ account_id: _account, ...line }) => line), ...pairedTermDepositLines("out")];
+  const linked = new Set(handLinksOfDebits().map((l) => l.debit_movement_id));
+  return [...loadAllCheckingWithdrawals().filter((w) => !linked.has(w.id)).map(({ id: _id, account_id: _account, ...line }) => line), ...pairedTermDepositLines("out")];
 }
 
 export function loadCheckingWithdrawals(accountId: number): CheckingWithdrawal[] {
@@ -317,7 +320,7 @@ export function loadCheckingWithdrawals(accountId: number): CheckingWithdrawal[]
 export function loadAllCheckingWithdrawals(): CheckingWithdrawalWithAccount[] {
   const out: CheckingWithdrawalWithAccount[] = [];
   for (const accountId of listMovementBalanceCashAccountIds()) {
-    for (const row of loadCheckingWithdrawals(accountId)) {
+    for (const row of listCheckingMovements(accountId, "out")) {
       out.push({ ...row, account_id: accountId });
     }
   }
@@ -500,6 +503,8 @@ export function loadDepositMatchCandidates(): readonly DepositMatchCandidate[] {
   );
   const checkingIds = new Set(listMovementBalanceCashAccountIds());
   const byAccount = loadMergedDepositInflowEventsBankDatedWithTransferCounter(ids);
+  // A deposit a person said someone else paid in was funded by no own debit.
+  const paidByOthers = new Set(listOutsideDeposits().map((d) => d.movement_id));
   const out: DepositMatchCandidate[] = [];
   for (const [accountId, events] of byAccount) {
     const meta = metaById.get(accountId);
@@ -509,6 +514,7 @@ export function loadDepositMatchCandidates(): readonly DepositMatchCandidate[] {
       if (e.amt <= 0 || !Number.isFinite(e.amt)) continue;
       if (depositEventExplainedByCheckingTransfer(e, checkingIds)) continue;
       const identity = depositEventClaimIdentity(accountId, e);
+      if (identity.movement_id != null && paidByOthers.has(identity.movement_id)) continue;
       out.push({
         occurred_on: e.occurred_on,
         amount_clp: Math.round(e.amt),

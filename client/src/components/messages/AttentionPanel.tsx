@@ -7,6 +7,7 @@ import { DEMO_BUILD } from "../../dashboardPath";
 import { useMarkMessageReadMutation, useMarkMessagesReadMutation, useResolveMessageConditionMutation } from "../../queries/hooks";
 import { formatWhen } from "../../storedInstant";
 import { activityJobHref } from "../activity/activityTarget";
+import { UnverifiedStatementQuestion } from "../credit-card/UnverifiedStatement";
 import { AcknowledgedConditions } from "./AcknowledgedConditions";
 import { FundNameQuestion } from "./FundNameQuestion";
 import { MessageList } from "./MessageList";
@@ -75,6 +76,7 @@ export function AttentionPanel({
         ) : null}
         {jobLink}
         {condition.fund_name_question ? <FundNameQuestion question={condition.fund_name_question} canWrite={canWrite} /> : null}
+        {condition.unverified_statements ? <UnverifiedStatementQuestion statements={condition.unverified_statements} canWrite={canWrite} /> : null}
         <TriageBlock condition={condition} canWrite={canWrite} mayApply={mayApply} />
         {canWrite && key != null ? (
           <div className={styles.actions}>

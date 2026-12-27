@@ -1,3 +1,4 @@
+import { handLinksOfDebits } from "./flows/debitClaims.js";
 import { cashWithdrawalExpenseLines } from "./cashWithdrawals.js";
 import { handReturnLinks } from "./handReturnLinks.js";
 import { minorAmountSql } from "./moneySql.js";
@@ -9,7 +10,7 @@ import { MATCH_WINDOWS } from "./matching/windows.js";
 import { MONTH_PRECISION_ACCOUNT_KIND_SLUGS } from "./monthPrecisionAccountKinds.js";
 import { monthKeyFromYmd } from "./calendarMonth.js";
 import { bankRowText, cartolaRowPurchaseKey, isCheckingGastosBankRow, type BankRowText } from "./bankRowFacts.js";
-import { checkingMovementPurchaseKey } from "./expenseKeys.js";
+import { checkingMovementPurchaseKey, type CheckingPortion } from "./expenseKeys.js";
 import { cartolaCashAccountId, isMovementBalanceCashCategory, listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts.js";
 import { movementClpLegOrZero, type MovementAmountFields } from "./movementAmounts.js";
 import { db } from "./db.js";
@@ -139,6 +140,10 @@ export function checkingGastosMovementBelongs(movementId: number): {
   if (split.gastosClp <= 0 && split.internalClp <= 0) {
     return { ok: false };
   }
+  const merchant_key = normalizeCcExpenseMerchantKey(description);
+  if (linksCoverDebit(row.amount_clp, handLinksOfDebits().filter((l) => l.debit_movement_id === movementId).map((l) => l.payment_clp))) {
+    return { ok: true, account_id: row.account_id, merchant_key };
+  }
   if (withdrawalOpensTermDeposit(row, termDepositLineReader()) || withdrawalIsReversedByDapAbono(row, loadTermDepositReturnCredits())) {
     return { ok: false };
   }
@@ -154,11 +159,7 @@ export function checkingGastosMovementBelongs(movementId: number): {
     return { ok: false };
   }
 
-  return {
-    ok: true,
-    account_id: row.account_id,
-    merchant_key: normalizeCcExpenseMerchantKey(description),
-  };
+  return { ok: true, account_id: row.account_id, merchant_key };
 }
 
 /** {@link checkingGastosMovementBelongs} for a movement on a foreign checking account (null: not one). */
@@ -243,6 +244,65 @@ export function createSplittableInternalTransferPool(
   }
   return pool;
 }
+
+/** One link a person made from a debit; `deposit` is null when the matcher does not know the linked row as a candidate. */
+type HandLinkAllocation = { deposit: DepositMatchCandidate | null; amount_clp: number; portion: CheckingPortion };
+
+/**
+ * What a person's links (`handLinksOfDebits`) leave to match: a deposit they linked is offered to no other debit (of a
+ * splittable one, the pesos they did not link stay in the pool), and a debit they linked is never searched for. Returns
+ * by debit what they linked, which says how its line reads ({@link splitOfHandLinkedDebit}).
+ */
+function claimHandLinkedDeposits(
+  deposits: readonly DepositMatchCandidate[],
+  pool: Map<string, number>,
+  usedDepositKeys: Set<string>
+): Map<number, HandLinkAllocation[]> {
+  const byFlow = new Map(deposits.flatMap((d) => (d.movement_id != null && d.flow_id != null ? [[d.flow_id, d] as const] : [])));
+  const byDebit = new Map<number, HandLinkAllocation[]>();
+  for (const l of handLinksOfDebits()) {
+    const allocations = byDebit.get(l.debit_movement_id) ?? [];
+    byDebit.set(l.debit_movement_id, allocations);
+    const deposit = byFlow.get(l.deposit_flow_id) ?? null;
+    allocations.push({ deposit, amount_clp: l.payment_clp, portion: l.portion });
+    if (deposit == null) continue;
+    usedDepositKeys.add(deposit.claim_key);
+    const left = pool.get(deposit.claim_key);
+    if (left != null) pool.set(deposit.claim_key, Math.max(0, left - l.payment_clp));
+  }
+  return byDebit;
+}
+
+/** Whether a person's links take all the debit's pesos: then they say what it is, and the bank's text does not. */
+const linksCoverDebit = (amountClp: number, linkedClp: readonly number[]): boolean =>
+  linkedClp.length > 0 && linkedClp.reduce((sum, pesos) => sum + pesos, 0) === Math.round(Math.abs(amountClp));
+
+/**
+ * {@link splitCheckingWithdrawalAgainstDeposits} for a debit a person linked: `allocations` is their answer, and `byHand`
+ * says its deposits need no bank text to stand. Links that cover the debit make it all a deposit, on the portion they are
+ * filed on: only cash deposits have the deposit portion. One a person filed as spending (`filedAsSpending`) stays on the
+ * gastos portion, where that category is. Links of part of it leave one line as it is filed, except a splittable
+ * deposit's, whose part is a line of its own as the matcher makes it.
+ */
+function splitOfHandLinkedDebit(amountClp: number, allocations: readonly HandLinkAllocation[], filedAsSpending: boolean): CheckingWithdrawalDepositSplit {
+  const whole = Math.round(Math.abs(amountClp));
+  const asFiled = { internalClp: 0, internalMatchedDeposits: [], investmentDeposit: null, investmentMatchClp: 0, gastosClp: whole };
+  const known = allocations.flatMap((a) => (a.deposit != null ? [{ deposit: a.deposit, amount_clp: a.amount_clp }] : []));
+  const pesosOf = (links: readonly { amount_clp: number }[]) => links.reduce((sum, l) => sum + l.amount_clp, 0);
+  if (linksCoverDebit(amountClp, allocations.map((a) => a.amount_clp))) {
+    const onDepositPortion = !filedAsSpending && allocations.every((a) => a.portion === "deposit" && a.deposit?.group_slug === CHECKING_GASTOS_CASH_GROUP);
+    if (onDepositPortion) return { ...asFiled, internalClp: whole, internalMatchedDeposits: known, gastosClp: 0, byHand: true };
+    const only = allocations.length === 1 ? allocations[0]!.deposit : null;
+    if (only != null && depositIsInvestmentTarget(only)) return { ...asFiled, investmentDeposit: only, investmentMatchClp: whole, byHand: true };
+    return { ...asFiled, byHand: true };
+  }
+  const shared = known.filter((a) => a.deposit.group_slug === CHECKING_GASTOS_CASH_GROUP && SPLITTABLE_INTERNAL_TRANSFER_CATEGORIES.has(a.deposit.category_slug));
+  const sharedClp = pesosOf(shared);
+  return sharedClp > 0 && sharedClp < whole ? { ...asFiled, internalClp: sharedClp, internalMatchedDeposits: shared, gastosClp: whole - sharedClp, byHand: true } : asFiled;
+}
+
+/** Whether a person's links make the debit's gastos portion a deposit: beside a part of its own, that portion is the rest. */
+const linkedWholeOnGastos = (split: CheckingWithdrawalDepositSplit): boolean => split.byHand === true && split.internalClp === 0;
 
 export function depositMatchesInternalTransferTiming(
   withdrawal: { occurred_on: string },
@@ -617,6 +677,8 @@ export type CheckingWithdrawalDepositSplit = {
   investmentDeposit: DepositMatchCandidate | null;
   investmentMatchClp: number;
   gastosClp: number;
+  /** A person linked the deposits: the parts they cover are deposits whatever the bank printed. */
+  byHand?: true;
 };
 
 /**
@@ -835,9 +897,11 @@ export function matchWithdrawalToInvestmentDeposit(
 ): DepositMatchCandidate | null {
   // The target test is a lookup that never throws: asked only of deposits of the amount (a scan of
   // every deposit per withdrawal read the nav tree thousands of times per build).
-  return matchWithdrawalToDeposit(withdrawal, deposits, maxDayGap, usedDepositKeys, (d) =>
-    isInvestmentDepositTarget(d.group_slug) || isForeignCashKindSlug(d.category_slug)
-  );
+  return matchWithdrawalToDeposit(withdrawal, deposits, maxDayGap, usedDepositKeys, depositIsInvestmentTarget);
+}
+
+function depositIsInvestmentTarget(d: DepositMatchCandidate): boolean {
+  return isInvestmentDepositTarget(d.group_slug) || isForeignCashKindSlug(d.category_slug);
 }
 
 export function matchWithdrawalToDeposit(
@@ -1029,6 +1093,19 @@ function createCheckingGastosLineBuilder(opts?: CheckingGastosLineBuilderOptions
 
   const lines: FlowCcExpenseLineRowDraft[] = [];
   const usedDepositKeys = opts?.usedDepositKeys ?? new Set<string>();
+  const handLinked = claimHandLinkedDeposits(deposits, splittablePool, usedDepositKeys);
+  const splitAgainstDeposits = (row: (typeof rows)[number]): CheckingWithdrawalDepositSplit => {
+    const answer = handLinked.get(row.id);
+    if (answer != null) {
+      const filed = uniquePurchases.get(`${accountId}|${checkingGastosMovementPurchaseKey(row.id)}`);
+      return splitOfHandLinkedDebit(row.amount_clp, answer, filed != null && !isCcExpenseTotalsExcludedSlug(filed));
+    }
+    return splitCheckingWithdrawalAgainstDeposits(
+      { occurred_on: row.occurred_on, amount_clp: row.amount_clp, description: row.description },
+      deposits,
+      { splittablePool, usedDepositKeys, withdrawalAccountId: accountId, withdrawalCategorySlug }
+    );
+  };
 
   const pushCheckingLine = (
     row: (typeof rows)[number],
@@ -1040,6 +1117,11 @@ function createCheckingGastosLineBuilder(opts?: CheckingGastosLineBuilderOptions
       autoMatchCategorySlug?: string;
       purchasePortion?: "gastos" | "deposit";
       autoMatchedDeposits?: DepositMatchAllocation[];
+      /**
+       * A person linked these pesos to their deposits: they are a deposit whatever the bank printed, unless a person filed
+       * a spending category on the line. Read from the link each time and never stored, so that taking it back is enough.
+       */
+      depositByHand?: boolean;
     } = {}
   ) => {
     if (amountClp <= 0) return;
@@ -1074,14 +1156,18 @@ function createCheckingGastosLineBuilder(opts?: CheckingGastosLineBuilderOptions
       derivedAutoMatchSlug = autoMatchCategorySlugForAllocations(opts.autoMatchedDeposits);
     } else if (matchedDeposit != null) {
       derivedAutoMatchSlug = autoMatchCategorySlugForDeposit(matchedDeposit);
+    } else if (opts.depositByHand) {
+      derivedAutoMatchSlug = DEPOSITS_CC_EXPENSE_SLUG;
     }
 
     const gateAllowsAutoMatch =
+      opts.depositByHand === true ||
       isCheckingCorrienteVistaTraspasoOutflow(description) ||
       checkingWithdrawalMayAutoMatchDeposit(description);
 
+    // A row with no category does not outweigh the link: the app writes one for every generic transfer it reads.
     const isAutoExcludedMatch =
-      !userClearedUnique &&
+      (!userClearedUnique || opts.depositByHand === true) &&
       !userAssignedCategorySlug &&
       gateAllowsAutoMatch &&
       derivedAutoMatchSlug != null &&
@@ -1091,13 +1177,15 @@ function createCheckingGastosLineBuilder(opts?: CheckingGastosLineBuilderOptions
       categorySlug = derivedAutoMatchSlug;
     }
 
-    registerGenericUniquePurchaseMode(
-      accountId,
-      purchaseKey,
-      merchantKey,
-      uniquePurchaseModeKeys,
-      { statementLineId: row.id }
-    );
+    if (!opts.depositByHand) {
+      registerGenericUniquePurchaseMode(
+        accountId,
+        purchaseKey,
+        merchantKey,
+        uniquePurchaseModeKeys,
+        { statementLineId: row.id }
+      );
+    }
 
     let categoryUnique = categoryUniqueForExpenseLine(
       accountId,
@@ -1107,9 +1195,11 @@ function createCheckingGastosLineBuilder(opts?: CheckingGastosLineBuilderOptions
       uniquePurchaseModeKeys
     );
     if (isAutoExcludedMatch) {
-      const autoCat = getCcExpenseCategoryBySlug(categorySlug);
-      const filed = registerUniquePurchaseMode(accountId, purchaseKey, autoCat?.id ?? null, uniquePurchaseModeKeys);
-      if (!filed && persistedCategorySlug != null) categorySlug = persistedCategorySlug;
+      if (!opts.depositByHand) {
+        const autoCat = getCcExpenseCategoryBySlug(categorySlug);
+        const filed = registerUniquePurchaseMode(accountId, purchaseKey, autoCat?.id ?? null, uniquePurchaseModeKeys);
+        if (!filed && persistedCategorySlug != null) categorySlug = persistedCategorySlug;
+      }
       categoryUnique = true;
     }
     let depositMatch: ReturnType<typeof depositMatchSegments> = [];
@@ -1166,15 +1256,12 @@ function createCheckingGastosLineBuilder(opts?: CheckingGastosLineBuilderOptions
       // stops two same-amount outflows from both claiming one deposit). Other exclusions stay dropped.
       const em = monthKeyFromYmd(row.occurred_on);
       if (em && checkingWithdrawalFundsInvestmentCapital(row.description)) {
-        const split = splitCheckingWithdrawalAgainstDeposits(
-          { occurred_on: row.occurred_on, amount_clp: row.amount_clp, description },
-          deposits,
-          { splittablePool, usedDepositKeys, withdrawalAccountId: accountId, withdrawalCategorySlug }
-        );
+        const split = splitAgainstDeposits(row);
         if (split.internalClp > 0) {
           pushCheckingLine(row, split.internalClp, em, description, {
             purchasePortion: "deposit",
             autoMatchedDeposits: split.internalMatchedDeposits,
+            depositByHand: split.byHand,
           });
         }
         if (split.investmentDeposit != null && split.investmentMatchClp > 0) {
@@ -1183,30 +1270,39 @@ function createCheckingGastosLineBuilder(opts?: CheckingGastosLineBuilderOptions
             autoMatchedDeposits: [
               { deposit: split.investmentDeposit, amount_clp: split.investmentMatchClp },
             ],
+            depositByHand: split.byHand,
           });
+        } else if (linkedWholeOnGastos(split)) {
+          pushCheckingLine(row, split.gastosClp, em, description, { depositByHand: true });
         }
       }
       return;
     }
-    if (withdrawalOpensTermDeposit(row, openedDeposits) || withdrawalIsReversedByDapAbono(row, checkingCredits)) return;
+    const answered = linksCoverDebit(row.amount_clp, (handLinked.get(row.id) ?? []).map((a) => a.amount_clp));
+    if (!answered && (withdrawalOpensTermDeposit(row, openedDeposits) || withdrawalIsReversedByDapAbono(row, checkingCredits))) return;
 
     const expenseMonth = monthKeyFromYmd(row.occurred_on);
     if (!expenseMonth) return;
-    if (withdrawalNamesTermDeposit(row, openedDeposits)) {
+    const namesDeposit = withdrawalNamesTermDeposit(row, openedDeposits);
+    if (namesDeposit && !handLinked.has(row.id)) {
       dropCategoryFiledByReading(row.id, accountId, checkingGastosMovementPurchaseKey(row.id, "gastos"), uniquePurchases, uniquePurchaseModeKeys);
       pushCheckingLine(row, Math.round(Math.abs(row.amount_clp)), expenseMonth, description);
       return;
     }
     if (
+      !answered &&
+      !namesDeposit &&
       internalMcMonths.has(expenseMonth) &&
       isMercadoCapitalesCargoDescription(description)
     ) {
       return;
     }
 
+    // A debit a person linked is not searched for, so its text does not matter.
     const useDepositSplit =
-      !isMercadoCapitalesCargoDescription(description) &&
-      !LONG_NUMERIC_CARGO_REF_RE.test(description.replace(/\s/g, ""));
+      handLinked.has(row.id) ||
+      (!isMercadoCapitalesCargoDescription(description) &&
+      !LONG_NUMERIC_CARGO_REF_RE.test(description.replace(/\s/g, "")));
 
     const withdrawal = {
       occurred_on: row.occurred_on,
@@ -1216,12 +1312,7 @@ function createCheckingGastosLineBuilder(opts?: CheckingGastosLineBuilderOptions
 
     if (isCheckingCorrienteVistaTraspasoOutflow(description)) {
       const fullAbs = Math.round(Math.abs(row.amount_clp));
-      const split = splitCheckingWithdrawalAgainstDeposits(withdrawal, deposits, {
-        splittablePool,
-        usedDepositKeys,
-        withdrawalAccountId: accountId,
-        withdrawalCategorySlug,
-      });
+      const split = splitAgainstDeposits(row);
       pushCheckingLine(row, fullAbs, expenseMonth, description, {
         autoMatchCategorySlug: CHECKING_INTERNAL_TRANSFER_CC_EXPENSE_SLUG,
         purchasePortion: "deposit",
@@ -1232,18 +1323,14 @@ function createCheckingGastosLineBuilder(opts?: CheckingGastosLineBuilderOptions
     }
 
     if (useDepositSplit) {
-      const split = splitCheckingWithdrawalAgainstDeposits(withdrawal, deposits, {
-        splittablePool,
-        usedDepositKeys,
-        withdrawalAccountId: accountId,
-        withdrawalCategorySlug,
-      });
+      const split = splitAgainstDeposits(row);
       if (split.gastosClp <= 0 && split.internalClp <= 0) return;
 
       if (split.internalClp > 0) {
         pushCheckingLine(row, split.internalClp, expenseMonth, description, {
           purchasePortion: "deposit",
           autoMatchedDeposits: split.internalMatchedDeposits,
+          depositByHand: split.byHand,
         });
       }
       if (split.gastosClp > 0) {
@@ -1258,6 +1345,7 @@ function createCheckingGastosLineBuilder(opts?: CheckingGastosLineBuilderOptions
                   },
                 ]
               : undefined,
+          depositByHand: linkedWholeOnGastos(split),
         });
       }
     } else {

@@ -6,6 +6,7 @@ import { movementDescription } from "./bankRowFacts.js";
 import { restOfLinkedCredits } from "./handReturnLinks.js";
 import { InputError } from "./inputError.js";
 import { incomeKindByMovementId } from "./flowsPayrollWorkEarnings.js";
+import { savingsDepositOf } from "./outsideDeposits.js";
 import { CHECKING_INCOME_KINDS } from "nw-tracker-contracts/requests/flows";
 
 
@@ -96,10 +97,55 @@ export function mergedIncomeKindByMovementIdRecord(): Record<number, CheckingInc
   return out;
 }
 
-export function assertCheckingCreditMovement(movementId: number): void {
-  if (!isCheckingCredit(movementId)) {
-    throw new Error(`movement ${movementId} is not a checking credit`);
+/**
+ * What may be classified: a credit the bank listed on a checking account, or a savings deposit no own debit paid, whose
+ * classification says that someone else did (`outsideDeposits.ts`). Returns whether it is the latter.
+ */
+function assertClassifiable(movementId: number): { savingsDeposit: boolean; marked: boolean } {
+  if (isCheckingCredit(movementId)) return { savingsDeposit: false, marked: false };
+  const deposit = savingsDepositOf(movementId);
+  if (deposit == null) throw new Error(`movement ${movementId} is not a checking credit`);
+  if (deposit.funding === "own_debit") {
+    throw new InputError(`movement ${movementId} is linked to a debit of your own that paid it: undo that link first`, 409);
   }
+  if (deposit.funding === "tax_refund") throw new InputError(`movement ${movementId} is a tax refund, which is income already`, 409);
+  return { savingsDeposit: true, marked: deposit.funding === "outside" };
+}
+
+/** Says that someone else paid these savings deposits in: income of their day, as a checking credit from them is. All or none. */
+export function markOutsideDeposits(movementIds: readonly number[], incomeKind?: CheckingIncomeKind | null): { marked: number } {
+  const ids = [...new Set(movementIds)];
+  db.transaction(() => {
+    for (const id of ids) {
+      requireSavingsDeposit(id);
+      upsertCheckingIncomeMovementOverride(id, { force_include: true, income_kind: incomeKind });
+    }
+  })();
+  return { marked: ids.length };
+}
+
+/** Takes it back: the deposits wait for the debit that paid them again. All or none. */
+export function unmarkOutsideDeposits(movementIds: readonly number[]): { unmarked: number } {
+  const ids = [...new Set(movementIds)];
+  db.transaction(() => {
+    for (const id of ids) {
+      if (requireSavingsDeposit(id).funding !== "outside") throw new InputError(`nobody said that someone else paid movement ${id} in`, 409);
+      forgetOutsideDeposit(id);
+    }
+  })();
+  return { unmarked: ids.length };
+}
+
+function requireSavingsDeposit(movementId: number) {
+  const deposit = savingsDepositOf(movementId);
+  if (deposit == null) throw new InputError(`movement ${movementId} is not a deposit of a savings account`);
+  return deposit;
+}
+
+/** The mark is the classification, so it goes whole: a kind or a refund left behind would still say someone else paid. */
+function forgetOutsideDeposit(movementId: number): void {
+  db.prepare(`DELETE FROM flow_refunds WHERE flow_id = ?`).run(movementFlowId(movementId));
+  deleteCheckingIncomeMovementOverride(movementId);
 }
 
 export function upsertCheckingIncomeMovementOverride(
@@ -114,7 +160,18 @@ export function upsertCheckingIncomeMovementOverride(
     note?: string | null;
   }
 ): OverrideRow {
-  assertCheckingCreditMovement(movementId);
+  const { savingsDeposit, marked } = assertClassifiable(movementId);
+  if (savingsDeposit) {
+    if (patch.excluded === true) {
+      forgetOutsideDeposit(movementId);
+      return { movement_id: movementId, is_excluded: 0, force_include: 0, income_kind: null, note: null, rent_place_id: null };
+    }
+    if (!marked && patch.force_include !== true && patch.income_kind == null) {
+      throw new InputError(`nobody said that someone else paid movement ${movementId} in`, 409);
+    }
+    // The mark outlives its kind: clearing the kind leaves unclassified income, as on a checking credit.
+    patch = { ...patch, force_include: true };
+  }
   const rest = restOfLinkedCredits().get(movementId);
   if (rest != null && (patch.excluded === true || patch.force_include === true || (patch.income_kind != null && rest === 0))) {
     throw new InputError(`movement ${movementId} is a withdrawal's money${rest > 0 ? " in part" : ""}: undo that on the deposits reconciliation page first`, 409);
@@ -267,6 +324,10 @@ export function restoreCheckingIncomeMovement(movementId: number): void {
 }
 
 export function clearCheckingIncomeForceInclude(movementId: number): void {
+  if (savingsDepositOf(movementId)?.funding === "outside") {
+    unmarkOutsideDeposits([movementId]);
+    return;
+  }
   const existing = db
     .prepare(
       `SELECT movement_id, is_excluded, force_include, income_kind, note, rent_place_id

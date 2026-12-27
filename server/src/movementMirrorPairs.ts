@@ -32,7 +32,8 @@
  * already explained by deposit links (`flow_links`) stay excluded (the link records the relation and
  * gastos categorization keys off the checking row); so are credits the user classified as income
  * and checking debits the user categorized as spending (structured evidence the row is not one
- * leg of a move between own accounts).
+ * leg of a move between own accounts). A debit a person linked to a deposit is that deposit's money: it competes with
+ * no other row, and is listed, blocked, against an inflow nothing else could be, so the person can take the link back.
  */
 import { minorAmountSql } from "./moneySql.js";
 import { movementNotAnchorSql } from "./flows/flowEvidence.js";
@@ -56,9 +57,12 @@ import { bankPrintedText, counterpartReader, type CounterpartReader } from "./mi
 import { ownTraspasoEvidence } from "./ownTraspasoEvidence.js";
 import { EXPENSE_DEPOSIT_LINKS_SQL } from "./flows/flowLinks.js";
 import { isForeignCashAccountIn } from "./cashCurrency.js";
+import { handLinksOfDebits } from "./flows/debitClaims.js";
+import { handDepositLinks } from "./handDepositLinks.js";
 import { handReturnLinks } from "./handReturnLinks.js";
 import { HOME_CURRENCY } from "./displayUnits.js";
-import { HOUSING_SAVINGS_KIND } from "./savingsRows.js";
+import { HOUSING_SAVINGS_KIND } from "./monthPrecisionAccountKinds.js";
+import { CLASSIFIED_AS_INCOME_SQL } from "./outsideDeposits.js";
 import { termDepositFitReader, type LegTransfer, type TermDepositFit, type TermDepositFitReader } from "./termDepositLines.js";
 import { unemploymentFundBankRowIds } from "./unemploymentFundBankRows.js";
 
@@ -130,6 +134,8 @@ export type MirrorPairCandidate = {
    * shows the pair apart and the conversion refuses it until the user removes one of the two.
    */
   blocked_reason: MirrorPairBlockedReason | null;
+  /** The deposits a person linked the outflow to, when that is what blocks the pair (`linked_to_other_deposit`). */
+  hand_linked_deposits: MirrorLegDto[];
 };
 
 export type RejectedMirrorPair = {
@@ -141,10 +147,6 @@ export type RejectedMirrorPair = {
 /** Inflow on or after the outflow (causal order), at most this many calendar days later. */
 export const MIRROR_PAIR_MAX_DAY_GAP = MATCH_WINDOWS.mirror_pair.daysAfter;
 
-
-/** A credit the user classified as income (salary, parent gift, force-include) is not a transfer leg. */
-const USER_CLASSIFIED_INCOME_SQL = `SELECT 1 FROM flow_income_overrides o
-  WHERE o.flow_id = m.flow_id AND o.is_excluded = 0 AND (o.income_kind IS NOT NULL OR o.force_include = 1)`;
 
 /**
  * Expense categories that do not say an outflow was spent: no category, «unclassified»,
@@ -212,7 +214,7 @@ function loadEligibleLegs(): EligibleLegRow[] {
          AND ${NOT_BUDA_ROW_SQL}
          AND NOT EXISTS (SELECT 1 FROM ${EXPENSE_DEPOSIT_LINKS_SQL} l WHERE l.deposit_movement_id = m.id)
          AND NOT EXISTS (SELECT 1 FROM payroll_work_earnings p WHERE p.movement_id = m.id)
-         AND NOT EXISTS (${USER_CLASSIFIED_INCOME_SQL})`;
+         AND NOT EXISTS (${CLASSIFIED_AS_INCOME_SQL})`;
   const pesos = (
     db
       .prepare(
@@ -414,7 +416,7 @@ export function collectLinkedLegPairs(): LinkedLegPair[] {
        AND ${LEG_KIND_SQL} AND m.currency = '${HOME_CURRENCY}' AND ${minorAmountSql("m.amount_minor", "m.currency")} > 0
        AND ${NOT_BUDA_ROW_SQL}
        AND NOT EXISTS (SELECT 1 FROM payroll_work_earnings p WHERE p.movement_id = m.id)
-       AND NOT EXISTS (${USER_CLASSIFIED_INCOME_SQL})`
+       AND NOT EXISTS (${CLASSIFIED_AS_INCOME_SQL})`
   );
   const outMetaStmt = db.prepare(
     `SELECT m.id, m.account_id, a.name AS account_name, m.occurred_on, ${minorAmountSql("m.amount_minor", "m.currency")} AS amount, m.currency, m.units_delta, m.note, m.flow_kind AS stated_kind
@@ -442,7 +444,10 @@ export function collectLinkedLegPairs(): LinkedLegPair[] {
 }
 
 export type PairingContext = {
+  /** The outflows no person linked to a deposit. */
   outs: EligibleLegRow[];
+  /** The ones a person did. */
+  handLinkedOuts: EligibleLegRow[];
   ins: EligibleLegRow[];
   rejected: Set<string>;
   /** Credits a bank prints as the unemployment fund's: only a withdrawal from its account can be their other leg. */
@@ -476,11 +481,13 @@ export function loadPairingContext(): PairingContext {
     }
   }
   const spent = loadSpendingCategorizedOutflowIds(outs, checkingIds);
-  const free = outs.filter((o) => !spent.has(o.id));
+  const handLinked = new Set(handLinksOfDebits().map((l) => l.debit_movement_id));
+  const free = outs.filter((o) => !spent.has(o.id) && !handLinked.has(o.id));
   let counterparts: CounterpartReader | null = null;
   let termDeposits: TermDepositFitReader<EligibleLegRow> | null = null;
   return {
     outs: free,
+    handLinkedOuts: outs.filter((o) => !spent.has(o.id) && handLinked.has(o.id)),
     ins,
     rejected: loadRejectedPairKeys(),
     fundCredits: unemploymentFundBankRowIds(),
@@ -704,6 +711,7 @@ export function listMirrorPairCandidates(): MirrorPairCandidate[] {
       bank_prints_apart: false,
       renewed_amount: null,
       blocked_reason: pairBlockedReason(lp.out.id, lp.in.id),
+      hand_linked_deposits: [],
     });
   }
 
@@ -759,9 +767,70 @@ export function listMirrorPairCandidates(): MirrorPairCandidate[] {
       bank_prints_apart: printsApart,
       renewed_amount: renewed == null ? null : Math.abs(renewed.amount),
       blocked_reason: renewed == null ? pairBlockedReason(p.out.id, p.in.id) : pairBlockedReason(line.id),
+      hand_linked_deposits: [],
     });
   }
-  return result;
+  return [...result, ...pairsOfHandLinkedDebits(ctx, usedOut, usedIn)];
+}
+
+/**
+ * The inflows left with no pair that a debit linked by hand to another deposit fits, whole or as what a renewal added:
+ * which of the two it paid is a person's to say.
+ */
+function pairsOfHandLinkedDebits(ctx: PairingContext, usedOut: ReadonlySet<number>, usedIn: ReadonlySet<number>): MirrorPairCandidate[] {
+  const depositsOf = new Map<number, number[]>();
+  for (const l of handDepositLinks()) depositsOf.set(l.debit_movement_id, [...(depositsOf.get(l.debit_movement_id) ?? []), l.deposit_movement_id]);
+  const taken = new Set(usedIn);
+  const paired = new Set([...ctx.outs.filter((o) => usedOut.has(o.id)), ...ctx.ins.filter((i) => usedIn.has(i.id))]);
+  return ctx.handLinkedOuts.flatMap((out): MirrorPairCandidate[] => {
+    const deposits = depositsOf.get(out.id);
+    if (deposits == null || usedOut.has(out.id)) return [];
+    const [nearest] = ctx.ins
+      .filter((i) => !taken.has(i.id))
+      .flatMap((i) => {
+        const w = pairingWindow(ctx, out, i);
+        return w == null ? [] : [{ i, w, days: closeness(out, i, w.monthPrecision) }];
+      })
+      .sort((a, b) => a.days - b.days || a.i.id - b.i.id);
+    const added = nearest != null ? [] : differencePairs({ ...ctx, outs: [out] }, paired).filter((d) => d.out === out && !taken.has(d.in.id));
+    const inn = nearest?.i ?? (added.length === 1 ? added[0]!.in : null);
+    if (inn == null) return [];
+    taken.add(inn.id);
+    const flags = pairFlags(out, inn);
+    return [
+      {
+        out: toLegDto(out, ctx.kindSlugFor(out.account_id)),
+        in: toLegDto({ ...inn, amount: -out.amount }, ctx.kindSlugFor(inn.account_id)),
+        gap_days: Math.abs(daysBetweenIso(out.occurred_on, inn.occurred_on)),
+        within_business_day_window: flags.withinWindow,
+        month_precision: nearest?.w.monthPrecision ?? false,
+        month_straddle: flags.monthStraddle,
+        out_candidate_count: 1,
+        in_candidate_count: 1,
+        out_alternatives: [],
+        in_alternatives: [],
+        confidence: "ambiguous",
+        linked: false,
+        linked_by_hand: false,
+        own_traspaso: false,
+        bank_prints_apart: false,
+        renewed_amount: nearest != null ? null : inn.amount,
+        blocked_reason: pairBlockedReason(...(nearest != null ? [out.id, inn.id] : [out.id])),
+        hand_linked_deposits: deposits.map((id) => singleLegDto(id, ctx.kindSlugFor)),
+      },
+    ];
+  });
+}
+
+function singleLegDto(movementId: number, kindSlugFor: (accountId: number) => string | null): MirrorLegDto {
+  const row = db
+    .prepare(
+      `SELECT m.id, m.account_id, a.name AS account_name, m.occurred_on, ${minorAmountSql("m.amount_minor", "m.currency")} AS amount, m.currency, m.units_delta, m.note
+       FROM movements m JOIN accounts a ON a.id = m.account_id WHERE m.id = ?`
+    )
+    .get(movementId) as EligibleLegRow | undefined;
+  if (row == null) throw new Error(`movement ${movementId} is no single-leg row`);
+  return toLegDto(row, kindSlugFor(row.account_id));
 }
 
 export type ResolvedMirrorPair = {

@@ -1,5 +1,6 @@
 import type { IngestRunStage } from "../runs.js";
 import type { BrokerFundNameQuestionDto } from "./brokerFundNames.js";
+import type { CardUnverifiedStatementDto } from "./creditCard.js";
 import type { ConditionFindingDto, ConditionTriageState } from "./conditionFindings.js";
 import type { CONDITION_TRIAGE_OUTCOMES, TriageVerdict } from "../requests/conditionFindings.js";
 
@@ -601,6 +602,8 @@ export interface AppMessageOpenCondition {
   triage: ConditionTriageState;
   /** What the condition asks, when it asks which ticker a broker's company name is (absent otherwise). */
   fund_name_question?: BrokerFundNameQuestionDto;
+  /** The card statements an unverified-statement notice is about, accepted ones included (absent otherwise). */
+  unverified_statements?: CardUnverifiedStatementDto[];
 }
 
 /** A condition a person closed («I know») that its raiser still finds true, and what it is made of now (`conditionFacts.ts`). */

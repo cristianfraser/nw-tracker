@@ -5,6 +5,7 @@ import {
   isHomeCurrency,
 } from "nw-tracker-contracts/dto/apiConstants";
 import { applyWorstCase, breakUiMode } from "./breakUiWorstCase";
+import type { StatementAcceptance } from "nw-tracker-contracts/requests/creditCard";
 import type * as FlowsReq from "nw-tracker-contracts/requests/flows";
 import type * as AccountsReq from "nw-tracker-contracts/requests/accounts";
 import type * as GroceriesReq from "nw-tracker-contracts/requests/groceries";
@@ -500,6 +501,15 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ cuotas_totales }),
     }),
+  /** The card's statements no check verified, and the owner's acceptance of one (server `cards/statementAcceptance.ts`). */
+  cardUnverifiedStatements: (id: number) => j<import("./types").CardUnverifiedStatementsResponse>(`/api/accounts/${id}/cc-unverified-statements`),
+  acceptStatement: (id: number, statementId: number, body: StatementAcceptance) =>
+    j<import("./types").CardUnverifiedStatementsResponse>(`/api/accounts/${id}/cc-statements/${statementId}/acceptance`, {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }),
+  withdrawStatementAcceptance: (id: number, statementId: number) =>
+    j<import("./types").CardUnverifiedStatementsResponse>(`/api/accounts/${id}/cc-statements/${statementId}/acceptance`, { method: "DELETE" }),
   deleteCcStatementLine: (id: string | number, lineId: number) =>
     j<{ ok: boolean }>(`/api/accounts/${id}/cc-statement-lines/${lineId}`, { method: "DELETE" }),
   annulCcPurchase: (id: string | number, lineId: number, annulledOn: string) =>
@@ -557,6 +567,7 @@ export const api = {
       supports_checking_recent_xlsx: boolean;
       supports_checking_cartola_xlsx: boolean;
       supports_cuenta_vista_web_paste: boolean;
+      supports_deposit_certificate_pdf: boolean;
     }>(`/api/accounts/${id}/import-specs`),
   importCcWebPaste: (id: string | number, text: string) =>
     j<Record<string, unknown>>(`/api/accounts/${id}/imports/cc-web-paste`, {
@@ -590,6 +601,14 @@ export const api = {
     form.append("file", file);
     return jForm<Record<string, unknown>>(
       `/api/accounts/${id}/imports/checking-cartola-xlsx`,
+      form
+    );
+  },
+  importDepositCertificatePdf: (id: string | number, file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return jForm<import("nw-tracker-contracts/depositCertificateUpload").DepositCertificateUploadAnswer>(
+      `/api/accounts/${id}/imports/deposit-certificate-pdf`,
       form
     );
   },
@@ -830,6 +849,10 @@ export const api = {
       method: "PATCH",
       body: JSON.stringify(body),
     }),
+  markOutsideDeposits: (body: FlowsReq.OutsideDepositsMark) =>
+    j<{ marked: number }>("/api/income/outside-deposits", { method: "POST", body: JSON.stringify(body) }),
+  unmarkOutsideDeposits: (body: FlowsReq.OutsideDepositsUndo) =>
+    j<{ unmarked: number }>("/api/income/outside-deposits/undo", { method: "POST", body: JSON.stringify(body) }),
   forceIncludeIncomeMovement: (movementId: number) =>
     j<{ ok: true; movement_id: number; force_include: true }>(
       `/api/income/movements/${movementId}/force-include`,
@@ -1318,6 +1341,11 @@ export const api = {
     j<import("./types").MirrorPairRef & { transfer_movement_id: number | null }>("/api/movement-mirrors/undo-confirmed", {
       method: "POST",
       body: JSON.stringify({ transfer_movement_id: transferMovementId, pair_with_movement_id: pairWithMovementId }),
+    }),
+  unlinkHandDeposit: (debitMovementId: number, depositMovementId: number) =>
+    j<import("nw-tracker-contracts/requests/mirrors").UnlinkHandDepositRequest>("/api/movement-mirrors/unlink-deposit", {
+      method: "POST",
+      body: JSON.stringify({ debit_movement_id: debitMovementId, deposit_movement_id: depositMovementId }),
     }),
   unrejectMovementMirrors: (pairs: import("./types").MirrorPairRef[]) =>
     j<{ removed: number }>("/api/movement-mirrors/unreject", {

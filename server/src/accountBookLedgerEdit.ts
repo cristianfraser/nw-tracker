@@ -12,7 +12,7 @@ import { accountUsesForeignCashFlowKinds } from "./accountForeignCashFlows.js";
 import { accountRowForId } from "./accountRowForMovement.js";
 import { SAVINGS_ROW_KINDS } from "nw-tracker-contracts/dto/savingsRows";
 import type { BookLedgerEditSchema } from "nw-tracker-contracts/dto/ledgerSchemas";
-import { HOUSING_SAVINGS_KIND } from "./savingsRows.js";
+import { HOUSING_SAVINGS_KIND } from "./monthPrecisionAccountKinds.js";
 import { movementCreateSchemaForAccount } from "./movementUnitsPolicy.js";
 
 export function bookLedgerEditSchemaForAccount(accountId: number): BookLedgerEditSchema | null {

@@ -35,6 +35,7 @@ function pair(outId: number, from: number, to: number, confidence: "high" | "amb
     confidence,
     renewed_amount: null,
     blocked_reason: null,
+    hand_linked_deposits: [],
   };
 }
 

@@ -13,8 +13,11 @@ import { movementFlowId } from "./flows/flowIdentity.js";
 import "./checkingRestatementCarry.js";
 import { syncExpenseLinksNow } from "./expenseAssignmentWrites.js";
 import { putFlowCategory, type CategorySetBy } from "./flows/flowCategories.js";
-import { checkingGastosMovementPurchaseKey } from "./flowsCheckingGastos.js";
+import { checkingGastosMovementBelongs, checkingGastosMovementPurchaseKey } from "./flowsCheckingGastos.js";
+import { markOutsideDeposits } from "./flowsCheckingIncomeOverrides.js";
 import { buildFlowsExpenseLines } from "./flowsExpenses.js";
+import { gastosShareOfLine } from "./flowsExpensesGastos.js";
+import { unlinkHandDeposit } from "./handDepositLinks.js";
 import { buildFlowsCheckingIncomePayload } from "./flowsCheckingInflows.js";
 import { buildDepositsReconciliationPagePayload } from "./flowsDepositsReconciliation.js";
 import { IngestConflict, rolledBack } from "./ingestReceiver.js";
@@ -24,6 +27,7 @@ import { listMirrorPairCandidates } from "./movementMirrorPairs.js";
 import { deleteMovements, insertMovement } from "./movementWrites.js";
 import { termDepositPeriods } from "./termDepositPeriods.js";
 import { oneSidedOwnTransfers } from "./oneSidedOwnTransfers.js";
+import { savingsDepositOf } from "./outsideDeposits.js";
 import { applyTermDepositCertificate, applyTermDepositReceipt, settleTermDeposits } from "./termDeposits.js";
 
 const NUMBER = "099900000001";
@@ -801,6 +805,112 @@ describe("a person's answer", () => {
     expect(db.prepare(`SELECT occurred_on FROM movements WHERE id = ?`).pluck().get(legs.restored_in_id)).toBe("2024-03-09");
     rejectMirrorPairs([{ out_movement_id: legs.restored_out_id, in_movement_id: legs.restored_in_id }]);
     expect(settleTermDeposits(TODAY).rows_changed).toBe(0);
+  }));
+});
+
+describe("a charge a person linked to another deposit", () => {
+  const chargeId = (w: World) => db.prepare(`SELECT id FROM movements WHERE account_id = ? AND amount_minor < 0`).pluck().get(w.corriente) as number;
+  const savingsDeposit = (amount: number) => insertMovement({ accountId: account("cash_eqs__cuenta_ahorro_vivienda"), amount, currency: "clp", occurredOn: "2024-03-31", note: "invented", flowKind: "deposit" });
+  const link = (out: number, deposit: number, amount: number) =>
+    db
+      .prepare(`INSERT INTO flow_links (flow_id, portion, piece_seq, kind, counterpart_flow_id, account_id, payment_clp, amortization_clp, link_source)
+                SELECT flow_id, 'gastos', -1, 'funded_deposit', ?, account_id, ?, ?, 'manual' FROM movements WHERE id = ?`)
+      .run(movementFlowId(deposit), amount, amount, out);
+  const linksOf = (out: number) => db.prepare(`SELECT counterpart_flow_id AS deposit, payment_clp AS pesos, link_source AS source FROM flow_links WHERE flow_id = ?`).all(movementFlowId(out));
+  /** The expenses' lines of the charge: pesos, category and what they add to spending. */
+  const lines = (w: World) => {
+    clearAggregationCache();
+    return spent(w).map((l) => {
+      const share = gastosShareOfLine(l, "split", "clp");
+      return [l.amount_clp, l.category_slug, share.kind === "spend" ? share.gastos : null];
+    });
+  };
+
+  it.each([["the receipt first", true], ["the receipt last", false]] as const)("is that deposit's and no term deposit's until the link is taken back, %s", (_name, receiptFirst) =>
+    world((w) => {
+      const [other] = [savingsDeposit(PRINCIPAL)];
+      if (receiptFirst) receipt();
+      cartola(w.corriente, "2024-03", [charge()], 9_000_000, { settle: false });
+      const out = chargeId(w);
+      link(out, other, PRINCIPAL);
+      if (!receiptFirst) receipt();
+      syncExpenseLinksNow();
+      // The certificate settles too: the opening waits for a person, and the link stands.
+      certificate([period()]);
+      expect(ledger(w)[0]).toMatchObject({ day: OPENED, rule: null, part: "principal" });
+      expect(linksOf(out)).toEqual([{ deposit: movementFlowId(other), pesos: PRINCIPAL, source: "manual" }]);
+      expect(waiting(w).map((l) => l.account_id)).not.toContain(w.corriente);
+      // Its line is a deposit by the link, and a category can still be filed on it.
+      expect(lines(w)).toEqual([[PRINCIPAL, "deposits", 0]]);
+      expect(checkingGastosMovementBelongs(out).ok).toBe(true);
+      const [offer] = offered(w);
+      expect([offer?.out.movement_id, offer?.in.account_id, offer?.blocked_reason]).toEqual([out, w.dap, "linked_to_other_deposit"]);
+
+      unlinkHandDeposit({ debit_movement_id: out, deposit_movement_id: other });
+      settleTermDeposits(TODAY);
+      expect(ledger(w)[0]).toMatchObject({ f: w.corriente, t: w.dap, rule: "term_deposit" });
+    })()
+  );
+
+  it("for part of its pesos pairs with none either, and its text still says the rest is no spending", world((w) => {
+    receipt();
+    cartola(w.corriente, "2024-03", [charge()], 9_000_000, { settle: false });
+    const out = chargeId(w);
+    link(out, savingsDeposit(400_000), 400_000);
+    syncExpenseLinksNow();
+    settleAutomaticMirrorPairs();
+    expect(ledger(w)).toMatchObject([{ rule: null, part: "principal" }]);
+    expect(linksOf(out)).toHaveLength(1);
+    expect(lines(w)).toEqual([]);
+  }));
+
+  it("does not pay the first periods of a deposit the account held before its documents", world((w) => {
+    receipt({ start_on: "2023-10-03", end_on: "2023-11-06" });
+    db.prepare(`DELETE FROM movements WHERE account_id = ?`).run(w.dap);
+    hand(w, "2023-12-05", PAYOUT);
+    hand(w, "2024-01-08", -1_009_000);
+    cartola(w.corriente, "2023-10", [charge(NUMBER, "2023-10-03")], 9_000_000, { settle: false });
+    link(chargeId(w), savingsDeposit(PRINCIPAL), PRINCIPAL);
+    certificate([period({ start_on: "2023-12-05", end_on: "2024-01-08", principal: PAYOUT, payout: 1_009_000 })]);
+    expect(ledger(w)[0]).toMatchObject({ day: "2023-10-03", kind: "opening_balance", rule: null, part: "principal" });
+  }));
+
+  it("is no money added at a renewal until the link is taken back, and is listed blocked beside it", world((w) => {
+    const [REACHED, ADDED] = [1_003_000, 200_000];
+    cartola(w.corriente, "2024-03", [charge()]);
+    cartola(w.corriente, "2024-04", [charge(NUMBER, RENEWED, ADDED)], 8_000_000, { settle: false });
+    const out = db.prepare(`SELECT id FROM movements WHERE account_id = ? AND amount_minor = ?`).pluck().get(w.corriente, -ADDED) as number;
+    const other = savingsDeposit(ADDED);
+    link(out, other, ADDED);
+    receipt();
+    const renewal = [period(), period({ start_on: RENEWED, end_on: ENDED, principal: REACHED + ADDED, payout: REACHED + ADDED + 4_000 })];
+    // The linked line does not say the money was added: the renewal is listed as one with no line.
+    expect(certificate(renewal).open_differences).toEqual([{ deposit_number: NUMBER, on: RENEWED, payout: REACHED, principal: REACHED + ADDED }]);
+    syncExpenseLinksNow();
+    settleAutomaticMirrorPairs();
+    expect(db.prepare(`SELECT COUNT(*) FROM term_deposit_differences`).pluck().get()).toBe(0);
+    expect(linksOf(out)).toEqual([{ deposit: movementFlowId(other), pesos: ADDED, source: "manual" }]);
+    expect(lines(w)).toEqual([[ADDED, "deposits", 0]]);
+    expect(offered(w)).toMatchObject([{ out: { movement_id: out }, in: { account_id: w.dap, amount: ADDED }, renewed_amount: REACHED + ADDED, blocked_reason: "linked_to_other_deposit" }]);
+    const [blocked] = offered(w);
+    expect(() => convertMirrorPairs([{ out_movement_id: out, in_movement_id: blocked!.in.movement_id }])).toThrow(/linked by hand to another deposit/);
+    expect(ledger(w)).toContainEqual(expect.objectContaining({ amount: REACHED + ADDED, part: "principal" }));
+
+    unlinkHandDeposit({ debit_movement_id: out, deposit_movement_id: other });
+    expect(settleTermDeposits(TODAY).open_differences).toEqual([]);
+    expect(ledger(w)).toContainEqual(expect.objectContaining({ amount: ADDED, f: w.corriente, t: w.dap, rule: "term_deposit" }));
+    expect(lines(w)).toEqual([]);
+  }));
+
+  it("a savings deposit someone else paid in leaves the charge of its pesos to the term deposit", world((w) => {
+    const outside = savingsDeposit(PRINCIPAL);
+    markOutsideDeposits([outside], "parent_gift");
+    cartola(w.corriente, "2024-03", [charge()]);
+    syncExpenseLinksNow();
+    receipt();
+    expect(ledger(w)).toMatchObject([{ f: w.corriente, rule: "term_deposit" }]);
+    expect(savingsDepositOf(outside)?.funding).toBe("outside");
+    expect(offered(w)).toEqual([]);
   }));
 });
 

@@ -123,6 +123,8 @@ export const queryKeys = {
   conditionFixReview: (findingId: number, option: string) => ["messages", "conditionFixReview", findingId, option] as const,
   usageReport: (days: number) => ["usage", "report", days] as const,
   brokerFundNames: () => ["broker-fund-names"] as const,
+  cardUnverifiedStatementsAll: () => ["card-unverified-statements"] as const,
+  cardUnverifiedStatements: (accountId: number) => ["card-unverified-statements", accountId] as const,
   brokerCatalogIssuers: (market: string, buyable: string) => ["broker-catalogs", "issuers", market, buyable] as const,
   usageEndpointTrend: (key: string, days: number) => ["usage", "trend", key, days] as const,
   syncStatus: () => ["syncStatus"] as const,
@@ -152,6 +154,7 @@ export const queryKeys = {
   flowsDepositsPage: (unit: DisplayUnit) => withEntity(["flowsDeposits", unit] as const, 1),
   /** One entity: held across a unit or Diario window change. */
   flowsPl: (unit: DisplayUnit, days?: number) => withEntity(["flowsPl", unit, days ?? null] as const, 1),
+  flowsDepositsReconciliationAll: () => ["flowsDepositsReconciliation"] as const,
   flowsDepositsReconciliation: (unit: DisplayUnit) => withEntity(["flowsDepositsReconciliation", unit] as const, 1),
   cashDepositSearch: (withdrawalId: number, unit: DisplayUnit) => ["cashDepositSearch", withdrawalId, unit] as const,
   flowsRealEstateExpenses: () => ["flowsRealEstateExpenses"] as const,
@@ -300,6 +303,7 @@ export const queryKeys = {
   expenseLinePiecesAll: () => ["expenseLinePieces"] as const,
   expenseLinePieces: (source: string | null, lineId: number) => ["expenseLinePieces", source, lineId] as const,
   accountValuations: (accountId: number | string) => ["accountValuations", accountId] as const,
+  savingsRowsAll: () => ["savingsRows"] as const,
   savingsRows: (accountId: number | string) => ["savingsRows", accountId] as const,
   accountImportSpecs: (accountId: number | string) => ["accountImportSpecs", accountId] as const,
 };
