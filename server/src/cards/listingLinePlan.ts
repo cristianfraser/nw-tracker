@@ -73,6 +73,7 @@ import { isPendingAuthorizationOf } from "../ccTruncatedMerchantDedupe.js";
 import { sameCoin } from "../matching/money.js";
 import { pairOneToOne } from "../matching/pairing.js";
 import { isPaymentLikeCreditMerchant, plantedPaymentFits } from "../ccPlantedPayments.js";
+import { plantedPaymentHolders, type CardPaymentMade } from "./plantedPaymentHolders.js";
 import { fuzzyDuplicateScanCovers } from "./fuzzyDuplicateScan.js";
 
 // ── input ────────────────────────────────────────────────────────────────────────────────────────
@@ -139,9 +140,6 @@ export type ListingRecurringFacts = { merchant: string | null; currency: string;
 /** A standing annulment (`cc_annulled_purchases`) a row may re-list. */
 export type ListingPlanAnnulment = { id: number; currency: string; amount: number; merchant: string; purchase_date: string };
 
-/** A payment of the card the app knows: what was paid (positive, in the debt's currency) and when. */
-export type ListingPlanPayment = { currency: string; amount: number; paid_on: string };
-
 export type ListingLinePlanInput = {
   account_id: number;
   /** The listing's rows, in print order. */
@@ -160,12 +158,12 @@ export type ListingLinePlanInput = {
    * The card's other payments on file of the money a row being planted pays (pass 3c): each already
    * has, or will have, a payment line of its own, so a statement line it fits is not the row's.
    */
-  other_payments: readonly ListingPlanPayment[];
+  other_payments: readonly CardPaymentMade[];
   /**
    * The payments the card's statements print only in their header, with no line of their own (pass
    * 3c): a planted payment one of them states is on file, though no line holds it.
    */
-  header_payments: readonly ListingPlanPayment[];
+  header_payments: readonly CardPaymentMade[];
   /** A hand paste: a row cut at 15 characters never restates a line holding the full name. */
   paste: boolean;
   /**
@@ -471,36 +469,20 @@ export function planListingLines(input: ListingLinePlanInput): ListingLinePlan {
   }
 
   // 3c. A payment being planted that a statement on file already bills (it arrived before the receipt
-  // or the hand entry): the same rule that settles a planted line when the statement comes after.
-  // A payment line is one payment: the card's other payments of that money take theirs first, in
-  // payment order (a line still in a listing bucket before a statement's, then a header that
-  // prints its payment on no line), and a row takes a statement's line or header only among those left.
-  const paymentLineFits = (l: ListingPlanFileLine, p: ListingPlanPayment): boolean =>
-    !claimed.has(l.id) && l.date != null && (l.role === "planted_payment" || (l.role === "credit" && isPaymentLikeCreditMerchant(l.merchant))) &&
-    plantedPaymentFits(p, { currency: l.currency, amount: -l.amount, date: l.date });
-  type PaymentHolder = ListingPlanFileLine | ListingPlanPayment;
-  const isLine = (h: PaymentHolder): h is ListingPlanFileLine => "id" in h;
-  const paymentHolder = (p: ListingPlanPayment, taken: ReadonlySet<PaymentHolder>, sources: readonly ListingPlanFileLine["source"][]): PaymentHolder | undefined =>
-    input.lines
-      .filter((l) => !taken.has(l) && sources.includes(l.source) && paymentLineFits(l, p))
-      .sort((a, b) => sources.indexOf(a.source) - sources.indexOf(b.source) || a.date!.localeCompare(b.date!) || a.id - b.id)[0] ??
-    input.header_payments
-      .filter((h) => !taken.has(h) && plantedPaymentFits(p, { currency: h.currency, amount: h.amount, date: h.paid_on }))
-      .sort((a, b) => a.paid_on.localeCompare(b.paid_on))[0];
+  // or the hand entry): the rule that settles a planted line when the statement comes after.
   const plantedRows = input.rows.filter((r) => !input.restates && fuzzyFree(r) && r.role === "credit" && r.payment_like);
   if (plantedRows.length > 0) {
-    const taken = new Set<PaymentHolder>();
-    for (const p of [...input.other_payments].sort((a, b) => a.paid_on.localeCompare(b.paid_on))) {
-      const holder = paymentHolder(p, taken, ["listing", "statement"]);
-      if (holder) taken.add(holder);
+    const holders = plantedPaymentHolders({
+      planted: plantedRows.map((row) => ({ row, currency: row.currency, amount: -row.amount, paid_on: row.date })),
+      others: input.other_payments,
+      lines: input.lines.filter((l) => !claimed.has(l.id) && (l.role === "planted_payment" || (l.role === "credit" && isPaymentLikeCreditMerchant(l.merchant)))),
+      headers: input.header_payments,
+    });
+    for (const h of holders.held) {
+      if ("line" in h) skip(h.payment.row, "statement_line", h.line.id);
+      else skip(h.payment.row, "statement_header", null);
     }
-    for (const r of plantedRows) {
-      const holder = paymentHolder({ currency: r.currency, amount: -r.amount, paid_on: r.date }, taken, ["statement"]);
-      if (!holder) continue;
-      taken.add(holder);
-      if (isLine(holder)) skip(r, "statement_line", holder.id);
-      else skip(r, "statement_header", null);
-    }
+    for (const a of holders.ambiguous) block("planted_payment", { rows: a.payments.map((p) => p.row), lines: [] });
   }
 
   // 4a. A planted charge's later listing: the planted line is the purchase (it stays as planted).

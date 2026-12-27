@@ -46,6 +46,8 @@ export async function sendStaged<D>(
     report(doc: D, result: IngestResult, archivedTo: string | null): void;
     /** For documents independent of each other: one the server refuses holds back none of the others. */
     onAnsweredFailure?(doc: D, err: IngestRequestError): void;
+    /** A document whose card or account is not on file yet waits, staged: no failure, and the loop goes on. */
+    onAccountNotKnown?(doc: D, notKnown: string): void;
     /** {@link WAIT_FOR_ACCOUNT_FLAG}: stop at a document whose account is not on file yet, report it as waiting, and pass. */
     waitForAccount?: boolean;
   }
@@ -57,9 +59,13 @@ export async function sendStaged<D>(
     try {
       result = await o.send(doc);
     } catch (err) {
-      const notKnown = o.waitForAccount ? ingestAccountNotKnown(err) : null;
+      const notKnown = o.waitForAccount || o.onAccountNotKnown ? ingestAccountNotKnown(err) : null;
       if (notKnown != null) {
         log(`WAITING ${path.basename(file)}: ${notKnown}`);
+        if (o.onAccountNotKnown) {
+          o.onAccountNotKnown(doc, notKnown);
+          continue;
+        }
         reportStepResult({ waiting_for_account: true, nothing_to_do: `waits for an account not on file yet: ${notKnown}` });
         return out;
       }

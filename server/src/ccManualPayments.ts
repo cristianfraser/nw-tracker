@@ -16,7 +16,7 @@ import { cardPrimaryStatementCurrency, requireCardCurrency } from "./cards/cardC
 import { isHomeCurrency, roundToCurrency, toMinorIn, roundToMinorIn } from "./displayUnits.js";
 import { importCcListingLines } from "./accountImports.js";
 
-import { confirmManualPaymentForPlanted, recordPlantedPaymentLine } from "./ccPlantedPayments.js";
+import { confirmManualPaymentForPlanted, confirmManualPaymentHeldElsewhere, recordPlantedPaymentLine } from "./ccPlantedPayments.js";
 import { creditCardMasterMetaForAccount, webPasteLineDedupeKey } from "./ccWebPasteParse.js";
 import { listingLineFromCardListingLine } from "./cardListingLines.js";
 
@@ -215,7 +215,7 @@ export function recordManualCardPayment(input: ManualCardPaymentInput): ManualCa
     } else {
       // Skipped as the fuzzy twin of a same-day, same-amount line already on file.
       cardLine = "fuzzy_twin_on_file";
-      confirmManualPaymentForPlanted(plantedRow, "(fuzzy twin on file)");
+      confirmManualPaymentHeldElsewhere(plantedRow);
     }
     db.prepare(`UPDATE cc_manual_payments SET planted_line_id = ? WHERE id = ?`).run(plantedLineId, manualId);
     return {

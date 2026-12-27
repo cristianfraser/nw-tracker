@@ -8,8 +8,8 @@
  * The server re-dates the matching checking debit, or synthesizes the payment when the bank's
  * documents do not reach its day yet. A resolved receipt (re-dated, already dated, synthesized) is
  * archived to `imported/`; an ambiguous one, or one waiting for the bank's document that lists its
- * debit, stays staged and is sent again on the next run. A receipt that does
- * not parse, or that the server refuses or answers with a conflict, stays staged and fails the step
+ * debit or for the statement that creates its card or account, stays staged and is sent again on the
+ * next run. A receipt that does not parse, or that the server refuses or answers with a conflict, stays staged and fails the step
  * once the others are sent (`sendPaymentReceipts.ts`). The server-side alarm for synthesized
  * payments missing from the bank's documents runs separately (`check:synthetic-cc-payments`).
  */
@@ -18,7 +18,7 @@ import { chileDayOf } from "nw-tracker-contracts/formats/dates";
 import { cardPaymentReceiptKind, type CardPaymentReceiptPayload } from "nw-tracker-contracts";
 import { ingestClient } from "../serverApi.js";
 import { listStagedReceiptFiles, santanderPaymentReceiptPayload, type StagedPaymentReceipt } from "./paymentReceipts.js";
-import { reportWaitingReceipts, sendPaymentReceipts } from "./sendPaymentReceipts.js";
+import { receiptsWithoutAccountReport, reportWaitingReceipts, sendPaymentReceipts } from "./sendPaymentReceipts.js";
 import { reportStepResult } from "../stepResult.js";
 
 const dryRun = process.argv.includes("--dry-run");
@@ -33,7 +33,7 @@ async function main(): Promise<number> {
   if (files.length === 0) {
     console.log("No staged Santander payment receipts.");
     reportStepResult({ nothing_to_do: "no staged receipts" });
-    if (!dryRun) reportWaitingReceipts([], chileDayOf(new Date()));
+    if (!dryRun) reportWaitingReceipts({ waiting: [], withoutAccount: [] }, chileDayOf(new Date()));
     return 0;
   }
   // A receipt that does not parse stays staged and fails the step; the others are sent.
@@ -56,7 +56,7 @@ async function main(): Promise<number> {
   }
   const client = ingestClient();
   // An ambiguous or waiting receipt comes back with `retry`: it stays staged and is sent again next run.
-  const { exitCode, problems: notApplied, waiting, answeredAll } = await sendPaymentReceipts(docs, {
+  const { exitCode, problems: notApplied, waiting, withoutAccount, answeredAll } = await sendPaymentReceipts(docs, {
     send: (d) =>
       client.send(cardPaymentReceiptKind, d.payload, {
         channel: "email",
@@ -67,8 +67,9 @@ async function main(): Promise<number> {
     report: (d, details) => console.log(line(d.payload, details.status, details.detail)),
   });
   if (waiting.length > 0) console.log(`${waiting.length} receipt(s) waiting for the bank's document: nothing written, sent again on the next run`);
+  for (const said of receiptsWithoutAccountReport(withoutAccount, chileDayOf(new Date()))) console.log(said);
   // A loop the server cut short judged only some of them.
-  if (answeredAll && !dryRun) reportWaitingReceipts(waiting, chileDayOf(new Date()));
+  if (answeredAll && !dryRun) reportWaitingReceipts({ waiting, withoutAccount }, chileDayOf(new Date()));
   if (notApplied.length > 0) reportStepResult({ problems: notApplied });
   return problems.length > 0 ? 1 : exitCode;
 }

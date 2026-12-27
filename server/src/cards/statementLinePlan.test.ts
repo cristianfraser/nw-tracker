@@ -425,6 +425,8 @@ describe("planCardStatementLines (pure)", () => {
       open_billing_month: "2026-07",
       annulments: [],
       planted_payments: [],
+      other_payments: [],
+      header_payments: [],
       prepayment_roles: [],
       pending_prepayment_credits: [],
     };

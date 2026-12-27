@@ -18,9 +18,8 @@ import { listPlansForLineMatching, purchaseDateIsoFromLine } from "./purchases.j
 import { listAnnulledPurchases } from "../ccAnnulledPurchases.js";
 import { listingType } from "../ccTruncatedMerchantDedupe.js";
 import { MATCH_WINDOWS } from "../matching/windows.js";
-import { sameCoin } from "../matching/money.js";
-import { FLOW_KIND_PAGO_TARJETA } from "../movementFlowType.js";
-import { cardCreditedOnSql, listCcPaymentEvidenceRows } from "../ccPaymentMirrorEvidence.js";
+import { otherPaymentsInto } from "../ccPaymentTransfers.js";
+import { listCcPaymentEvidenceRows } from "../ccPaymentMirrorEvidence.js";
 import { isPaymentLikeCreditMerchant } from "../ccPlantedPayments.js";
 import { recurringPendingRule } from "../ccRecurringPendingLines.js";
 import { fuzzyDuplicateScanCovers } from "./fuzzyDuplicateScan.js";
@@ -29,7 +28,6 @@ import type {
   ListingLinePlanInput,
   ListingLineRole,
   ListingPlanFileLine,
-  ListingPlanPayment,
   ListingPlanRow,
 } from "./listingLinePlan.js";
 
@@ -82,36 +80,6 @@ const selStatementLinesOfAmounts = db.prepare(
    WHERE s.account_id = ? AND s.source_kind != 'listing_open' AND l.installment_flag = 0
      AND l.currency = ? AND l.amount_minor IN (SELECT value FROM json_each(?)) ORDER BY l.id`
 );
-
-// The card's payments on file: every `pago_tarjeta` transfer into it, in the currency of the debt it
-// paid (the counter leg of a divisas payment).
-const selPaymentsIntoCard = db.prepare(
-  `SELECT m.id, ${cardCreditedOnSql("m")} AS paid_on, COALESCE(m.counter_currency, m.currency) AS currency,
-          CASE WHEN m.counter_currency IS NULL THEN ${minorAmountSql("m.amount_minor", "m.currency")}
-               ELSE ${minorAmountSql("m.counter_amount_minor", "m.counter_currency")} END AS amount
-   FROM movements m
-   WHERE m.to_account_id = ? AND m.account_id IS NULL AND m.flow_kind = ?
-   ORDER BY m.id DESC`
-);
-
-/**
- * The card's payments on file of the money the rows being planted pay, each row's own left out: a
- * planting writer writes its transfer first, so a row's own payment is the newest of its day.
- */
-function otherPaymentsOfPlantedRows(accountId: number, planted: readonly ListingPlanRow[]): ListingPlanPayment[] {
-  if (planted.length === 0) return [];
-  const onFile = (selPaymentsIntoCard.all(accountId, FLOW_KIND_PAGO_TARJETA) as { id: number; paid_on: string; currency: string; amount: number }[]).map(
-    (p) => ({ ...p, own: false })
-  );
-  const pays = (r: ListingPlanRow, p: { currency: string; amount: number }) => p.currency === r.currency && sameCoin(p.amount, -r.amount, r.currency);
-  for (const r of planted) {
-    const own = onFile.find((p) => !p.own && p.paid_on === r.date && pays(r, p));
-    if (own) own.own = true;
-  }
-  return onFile
-    .filter((p) => !p.own && planted.some((r) => pays(r, p)))
-    .map((p) => ({ currency: p.currency, amount: p.amount, paid_on: p.paid_on }));
-}
 
 function lineRole(r: LineRow): ListingLineRole {
   if (r.planted_payment) return "planted_payment";
@@ -238,7 +206,7 @@ export function loadListingLinePlanInput(
     proved_currencies: opts.provedCurrencies,
     window_days: MATCH_WINDOWS.feed_mirror.daysAfter,
     planted_window: MATCH_WINDOWS.planted_charge,
-    other_payments: otherPaymentsOfPlantedRows(accountId, plantedRows),
+    other_payments: otherPaymentsInto(accountId, plantedRows.map((r) => ({ currency: r.currency, amount: -r.amount, paid_on: r.date }))),
     header_payments:
       plantedRows.length === 0
         ? []

@@ -25,6 +25,9 @@
  *     that is the one-shot line's purchase, a fuzzy duplicate (same day, pesos, merchant) — else
  *     written;
  *  3. the one-shot lines a plan (on file or the document's) supersedes go;
+ *  3b. a payment the app planted that a statement states only in its header goes, whatever bucket holds
+ *     it (`plantedPaymentHolders`, the rule a payment planted after its statement follows); two that one
+ *     incoming header fits are ambiguous;
  *  4. each closed facturación settles its bucket (`planBucketSettlement`): a bucket line the
  *     statement bills (the same purchase, or under another shape: `statementLineRestatingBucketLine`; a
  *     credit by its signed amount, one to one) is its line's row, a cuota-tagged line goes to the one
@@ -66,7 +69,9 @@ import {
   type CcLineRef,
 } from "../flows/cardLineAdoption.js";
 import { compareArrival, type FlowArrival } from "../flows/flowFirstSeen.js";
-import type { PlantedPaymentRow } from "../ccPlantedPayments.js";
+import { isPaymentLikeCreditMerchant, type PlantedPaymentRow } from "../ccPlantedPayments.js";
+import { headerCarriedByBodyLine, statementPaymentKey } from "./headerPayments.js";
+import { plantedPaymentHolders, type CardPaymentMade } from "./plantedPaymentHolders.js";
 import { isCardDebtTransferLine, isCardPaymentLine } from "../ccPaymentLines.js";
 import type { CardLineKind } from "nw-tracker-contracts";
 import { unannullableReason } from "./lineKinds.js";
@@ -141,6 +146,9 @@ export type PlanClosedMonth = {
   statement_ids: number[];
 };
 
+/** A dated payment a statement prints in its header; `leg`: dated apart from a header that prints no date (`cc_header_payment_legs`). */
+export type PlanHeaderPayment = CardPaymentMade & { statement_id: number | null; leg: boolean };
+
 export type CardStatementLinePlanInput = {
   account_id: number;
   /** Every incoming header is on file as the import would write it (the loader read without a savepoint). */
@@ -174,6 +182,10 @@ export type CardStatementLinePlanInput = {
   open_billing_month: string | null;
   annulments: (AnnulmentForSettlement & { arrival: FlowArrival })[];
   planted_payments: PlantedPaymentRow[];
+  /** The card's other payments on file of the planted ones' money (`otherPaymentsInto`). */
+  other_payments: CardPaymentMade[];
+  /** The dated header payments once the headers are written, those a line of their statement carries included. */
+  header_payments: PlanHeaderPayment[];
   prepayment_roles: [number, PlanPrepaymentLineRole][];
   /** Peso refunds of prepaid plans whose credit is not on file yet (`cc_plan_prepayments.credit_line_id` null). */
   pending_prepayment_credits: number[];
@@ -233,6 +245,8 @@ export type RemoveReason =
   | "settled_by_statement"
   | "not_annullable"
   | "payment_not_on_statement"
+  /** A planted payment a statement states only in its header: no line of its own, as when the statement came first. */
+  | "payment_in_statement_header"
   | "covered_by_plan"
   | "another_shape";
 
@@ -506,6 +520,44 @@ export function planCardStatementLines(input: CardStatementLinePlanInput): CardS
     }
   }
 
+  // 3b. The planted payments a statement states only in its header.
+  const inHeader = new Set<number>();
+  if (input.planted_payments.length > 0) {
+    const plantedIds = new Set(input.planted_payments.map((p) => p.line_id));
+    const prepaymentLines = new Set(input.prepayment_roles.map(([id]) => id));
+    const paymentLines = [...live.values()].filter(
+      (l) => !plantedIds.has(l.id) && !prepaymentLines.has(l.id) && !l.installment_flag && l.amount != null && l.amount < 0 && isPaymentLikeCreditMerchant(l.merchant)
+    );
+    // A header a payment line of its own statement carries is that line's payment (`headerCarriedByBodyLine`).
+    const bodyPayments = new Set(paymentLines.filter((l) => l.kind === "card_payment").map((l) => statementPaymentKey(l.statement_id, l.currency, l.amount!)));
+    const incoming = new Set(input.incoming.map((st) => st.statement_id));
+    const holders = plantedPaymentHolders({
+      planted: input.planted_payments.filter((p) => live.has(p.line_id)),
+      others: input.other_payments,
+      lines: paymentLines.map((l) => ({ id: l.id, source: l.listing ? ("listing" as const) : ("statement" as const), currency: l.currency, amount: l.amount!, date: linePurchaseIso(l) })),
+      headers: input.header_payments.filter((h) => h.leg || h.statement_id == null || !headerCarriedByBodyLine({ ...h, statement_id: h.statement_id }, bodyPayments)),
+    });
+    for (const h of holders.held) {
+      // One a statement prints on a line is that line's, by its facturación's settlement (step 4).
+      if (!("header" in h)) continue;
+      const id = h.payment.line_id;
+      live.delete(id);
+      vanished.add(id);
+      movedLines.delete(id);
+      inHeader.add(id);
+      removeWhy.set(id, { why: "payment_in_statement_header" });
+    }
+    for (const a of holders.ambiguous) {
+      // Of a statement on file already: its import asked, and nothing of this one says more.
+      if (!a.headers.some((h) => h.statement_id != null && incoming.has(h.statement_id))) continue;
+      plan.ambiguous.push({
+        what: `the payment the statement states in its header (${a.headers.map((h) => h.paid_on).join(", ")}) may be any of the payments made on ${a.payments.map((p) => p.paid_on).join(", ")}`,
+        rows: a.payments.map((p) => ({ kind: "line", id: p.line_id })),
+        docs: [],
+      });
+    }
+  }
+
   // 4. Each closed facturación settles its bucket.
   const groups = new FlowGroups();
   /** A line as it stands now: a written document line, else a line on file. */
@@ -664,7 +716,8 @@ export function planCardStatementLines(input: CardStatementLinePlanInput): CardS
       }),
     };
   };
-  const vanishedRefs = [...vanished].sort((a, b) => a - b).map((id) => ref(fileById.get(id)!));
+  // A payment its header holds is explained: no document line is it.
+  const vanishedRefs = [...vanished].filter((id) => !inHeader.has(id)).sort((a, b) => a - b).map((id) => ref(fileById.get(id)!));
   const appearedRefs = [...live.values()].filter((l) => l.doc).map(ref);
   const survivorRefs = [...live.values()].filter((l) => !l.doc).map(ref);
   // A bucket line step 4 gave to a document line is decided: its identity pairs with nothing else.

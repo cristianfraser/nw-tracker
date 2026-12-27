@@ -215,6 +215,15 @@ export function confirmManualPaymentForPlanted(planted: PlantedPaymentRow, bankM
   ).run(chileCalendarTodayYmd(), bankMerchant, planted.account_id, planted.currency, roundToMinorIn(planted.amount, planted.currency), planted.paid_on);
 }
 
+/**
+ * {@link confirmManualPaymentForPlanted} for a payment the card already shows otherwise (a line of its
+ * day and money, a statement's header): it has no planted line.
+ */
+export function confirmManualPaymentHeldElsewhere(planted: PlantedPaymentRow): void {
+  confirmManualPaymentForPlanted(planted, "(fuzzy twin on file)");
+  if (planted.source === "cc_manual_payment") db.prepare(`UPDATE cc_manual_payments SET planted_line_id = NULL WHERE planted_line_id = ?`).run(planted.line_id);
+}
+
 /** A planted payment line the listing planner paired with a bank row (`cards/listingLinePlan.ts` pass 1 or 4d), or folded into the bank's own line (4d). */
 export type PlantedPaymentPaired = {
   line_id: number;

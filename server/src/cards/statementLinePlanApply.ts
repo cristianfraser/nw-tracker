@@ -83,7 +83,7 @@ import {
   type CardLineFoldConflict,
 } from "./foldedCardLines.js";
 import { carryPlanPrepaymentLines } from "../ccPlanPrepayments.js";
-import { confirmManualPaymentForPlanted, listPlantedPaymentLines } from "../ccPlantedPayments.js";
+import { confirmManualPaymentForPlanted, confirmManualPaymentHeldElsewhere, listPlantedPaymentLines } from "../ccPlantedPayments.js";
 import { resolveCcExpensePurchaseKey } from "../ccExpenseCategories.js";
 import { adoptFlow, flowExists, rowFlowId, type RetiredCardLineAdoption } from "../flows/flowAdoption.js";
 import { compareArrival, flowArrival, olderArrival, setFlowArrival } from "../flows/flowFirstSeen.js";
@@ -334,6 +334,10 @@ function applyInSession(
     confirmManualPaymentForPlanted(p, s.merchant ?? "");
     db.prepare(`DELETE FROM cc_planted_payment_lines WHERE line_id = ?`).run(s.lineId);
     noteCardLineWritten(accountId);
+  }
+  for (const r of plan.remove) {
+    const p = r.why === "payment_in_statement_header" ? planted.get(r.row.id) : undefined;
+    if (p) confirmManualPaymentHeldElsewhere(p);
   }
   if (restate.length > 0) {
     const gone = db
