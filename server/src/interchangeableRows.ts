@@ -14,6 +14,9 @@ import { movementRecordsNaming } from "./movementWrites.js";
 
 const IS_INTERNAL_TRANSFER_SQL = `category_id IN (SELECT id FROM cc_expense_categories WHERE slug = '${CHECKING_INTERNAL_TRANSFER_CC_EXPENSE_SLUG}')`;
 
+/** A category that is no person's answer about the row. */
+export const NO_ANSWER_CATEGORY_SQL = `(category_id IS NULL OR ${FILED_BY_READING_SQL} OR ${IS_INTERNAL_TRANSFER_SQL})`;
+
 /** Whether anything but the category «internal transfer», which the category rules write and a conversion agrees with, is filed on the movement. */
 export function holdsAssignment(movementId: number): boolean {
   const flowId = movementFlowId(movementId);
@@ -30,7 +33,7 @@ export function holdsAssignment(movementId: number): boolean {
  */
 export function holdsAnswer(movementId: number): boolean {
   const flowId = movementFlowId(movementId);
-  const byReading: Record<string, string> = { flow_categories: `(category_id IS NULL OR ${FILED_BY_READING_SQL} OR ${IS_INTERNAL_TRANSFER_SQL})`, flow_links: "(kind = 'funded_deposit' AND link_source = 'auto')" };
+  const byReading: Record<string, string> = { flow_categories: NO_ANSWER_CATEGORY_SQL, flow_links: "(kind = 'funded_deposit' AND link_source = 'auto')" };
   return (
     [...FLOW_HOLDING_TABLES, "flow_links"].some((t) => db.prepare(`SELECT 1 FROM ${t} WHERE flow_id = ? AND NOT ${byReading[t] ?? "0"}`).get(flowId) != null) ||
     db.prepare(`SELECT 1 FROM flow_links WHERE counterpart_flow_id = ? AND NOT ${byReading.flow_links}`).get(flowId) != null

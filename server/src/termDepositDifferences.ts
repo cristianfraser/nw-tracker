@@ -9,9 +9,12 @@
  * `term_deposit_differences` says which row each transfer came off, and an undo gives the pesos back to it. The row keeps
  * its id all along, so its deposit's mark and a person's refusal stay on it.
  */
+import { accountKindSlugForAccountId } from "./accountBucket.js";
+import { TERM_DEPOSIT_KIND } from "./accountProfile.js";
 import { db } from "./db.js";
 import { InputError } from "./inputError.js";
-import { holdsAssignment } from "./interchangeableRows.js";
+import { movementFlowId } from "./flows/flowIdentity.js";
+import { holdsAnswer, NO_ANSWER_CATEGORY_SQL } from "./interchangeableRows.js";
 import { minorAmountSql } from "./moneySql.js";
 import { deleteMovements, insertMovement, restateMovementAmount } from "./movementWrites.js";
 
@@ -36,6 +39,7 @@ const restate = (id: number, row: Row, amount: number): void => restateMovementA
 /** Takes `pesos` off the row into a row of their own, of the same day and direction; returns its id. */
 export function takeDifferenceOff(rowId: number, pesos: number): number {
   const row = rowOf(rowId);
+  if (accountKindSlugForAccountId(row.account_id) !== TERM_DEPOSIT_KIND) throw new Error(`term deposits: movement ${rowId}, of other pesos than its pair, is on no deposit account`);
   if (!(pesos > 0 && pesos < Math.abs(row.amount))) throw new Error(`term deposits: ${pesos} is no part of movement ${rowId} (${row.amount})`);
   const amount = Math.sign(row.amount) * pesos;
   restate(rowId, row, row.amount - amount);
@@ -46,13 +50,26 @@ export function recordDifference(transferId: number, rowId: number): void {
   db.prepare(`INSERT INTO term_deposit_differences (transfer_movement_id, row_movement_id) VALUES (?, ?)`).run(transferId, rowId);
 }
 
+/** Whether a person filed something on the transfer under its deposit account: an undo of a difference has no row to give it to. */
+export function differenceHoldsDepositAnswer(transferId: number): boolean {
+  const rowId = differenceRows().get(transferId);
+  if (rowId == null) return false;
+  const filed = db.prepare(
+    `SELECT 1 FROM flow_categories WHERE flow_id = @flow AND account_id = @account AND NOT ${NO_ANSWER_CATEGORY_SQL}
+     UNION ALL SELECT 1 FROM flow_notes WHERE flow_id = @flow AND account_id = @account`
+  );
+  return filed.get({ flow: movementFlowId(transferId), account: rowOf(rowId).account_id }) != null;
+}
+
 /** Gives the pesos of `partId`, a transfer's leg again, back to the row they came off. */
 export function giveDifferenceBack(rowId: number, partId: number): void {
-  // The leg goes, and with it whatever is on its flow: the undo gave all of that to the checking leg.
-  if (holdsAssignment(partId)) throw new InputError(`the difference of movement ${rowId} has something filed on it: take that off before undoing the pair`, 409);
+  // The leg goes, and with it whatever is on its flow. The undo gave the checking leg all but what is filed under the deposit account.
+  if (holdsAnswer(partId)) throw new InputError(`the difference of movement ${rowId} has something filed on it: take that off before undoing the pair`, 409);
   const row = rowOf(rowId);
   const part = rowOf(partId);
   if (part.account_id !== row.account_id) throw new Error(`term deposits: movement ${partId} is not on the account of ${rowId}`);
   restate(rowId, row, row.amount + part.amount);
+  // Left on it, the app's own category would keep the flow of a leg that never comes back.
+  db.prepare(`DELETE FROM flow_categories WHERE flow_id = ?`).run(movementFlowId(partId));
   deleteMovements([partId]);
 }
