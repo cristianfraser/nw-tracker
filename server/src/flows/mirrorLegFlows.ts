@@ -50,6 +50,8 @@ const KEYED_VALUE_TABLES: readonly { table: string; value: (alias: string) => st
   { table: "flow_big_groups", value: (a) => `${a}.group_slug`, code: "conflicting_big_group" },
 ];
 
+const HAND_DEPOSIT_LINK_SQL = `kind = 'funded_deposit' AND link_source = 'manual'`;
+
 /** Why legs cannot become one transfer: the code the panel words, and a line for errors and logs. */
 export type MirrorLegConflict = { code: MirrorPairBlockedReason; detail: string };
 
@@ -60,7 +62,8 @@ export type MirrorLegConflict = { code: MirrorPairBlockedReason; detail: string 
  * values of one key-named assignment; pieces on both (one set per flow); a bill link on both on one
  * portion and piece (`idx_flow_links_bill_flow`); a funding link from both legs to one deposit on one
  * portion and piece (`idx_flow_links_funded_deposit`; the link between the two legs is the pairing and
- * is deleted before the fold); a financing link of one record on both (`idx_flow_links_financing`);
+ * is deleted before the fold); a link a person made from either leg to a third row (the transfer would be the
+ * other leg's money and that deposit's at once); a financing link of one record on both (`idx_flow_links_financing`);
  * a facturado payment charge of one record on both (`cc_facturado_payment_charges` primary key). The
  * last two hang off card flows and never off a bank leg; they are checked so a refusal is the answer,
  * never a constraint error. Income overrides are deleted before the fold, so they never meet.
@@ -74,6 +77,11 @@ export function mirrorLegFlowsConflict(legFlowIds: readonly number[], dbHandle: 
   if (legFlowIds.length < 2) return null;
   const [a, b] = legFlowIds as [number, number];
   if (a === b) return null;
+  const elsewhere = dbHandle
+    .prepare(`SELECT flow_id FROM flow_links WHERE ${HAND_DEPOSIT_LINK_SQL} AND flow_id IN (?, ?) AND counterpart_flow_id NOT IN (?, ?)`)
+    .pluck()
+    .get(a, b, a, b);
+  if (elsewhere != null) return { code: "linked_to_other_deposit", detail: `flow ${String(elsewhere)} is linked by hand to another deposit` };
   for (const { table, value, code } of KEYED_VALUE_TABLES) {
     const clash = dbHandle
       .prepare(
@@ -124,13 +132,14 @@ export function flowLinksMergeConflict(a: number, b: number, dbHandle: Database 
 /**
  * Why a checking debit cannot become a `pago_tarjeta` transfer (null when it can): what was filed on
  * it would mean nothing on a card payment, which is no expense line — a refund mark, a bill link, a
- * split into pieces.
+ * split into pieces — or says the money went to a deposit.
  */
 export function cardPaymentDebitConflict(debitFlowId: number, dbHandle: Database = db): string | null {
   const has = (sql: string) => dbHandle.prepare(sql).get(debitFlowId) != null;
   if (has(`SELECT 1 FROM flow_refunds WHERE flow_id = ?`)) return "the debit is marked as a refund of spending";
   if (has(`SELECT 1 FROM flow_links WHERE flow_id = ? AND kind = 'bill'`)) return "the debit is linked to a bill";
   if (has(`SELECT 1 FROM flow_parts WHERE flow_id = ?`)) return "the debit is split into pieces";
+  if (has(`SELECT 1 FROM flow_links WHERE flow_id = ? AND ${HAND_DEPOSIT_LINK_SQL}`)) return "the debit is linked by hand to a deposit";
   return null;
 }
 

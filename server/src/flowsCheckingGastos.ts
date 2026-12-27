@@ -1,3 +1,4 @@
+import { handLinksOfDebits } from "./flows/debitClaims.js";
 import { cashWithdrawalExpenseLines } from "./cashWithdrawals.js";
 import { handReturnLinks } from "./handReturnLinks.js";
 import { minorAmountSql } from "./moneySql.js";
@@ -245,6 +246,46 @@ export function createSplittableInternalTransferPool(
     pool.set(d.claim_key, Math.round(d.amount_clp));
   }
   return pool;
+}
+
+type HandLinkAllocation = { deposit: DepositMatchCandidate; amount_clp: number };
+
+/**
+ * What a person's links (`handLinksOfDebits`) leave to match: a deposit they linked is offered to no other debit (of a
+ * splittable one, the pesos they did not link stay in the pool), and a debit they linked is never searched for. Returns
+ * by debit how its line reads: whole on the deposits its links name when they cover it and the matcher could have paired
+ * it so, else as a debit with no match.
+ */
+function claimHandLinkedDeposits(
+  deposits: readonly DepositMatchCandidate[],
+  pool: Map<string, number>,
+  usedDepositKeys: Set<string>
+): Map<number, HandLinkAllocation[]> {
+  const byFlow = new Map(deposits.flatMap((d) => (d.movement_id != null && d.flow_id != null ? [[d.flow_id, d] as const] : [])));
+  const byDebit = new Map<number, HandLinkAllocation[]>();
+  for (const l of handLinksOfDebits()) {
+    const allocations = byDebit.get(l.debit_movement_id) ?? [];
+    byDebit.set(l.debit_movement_id, allocations);
+    const deposit = byFlow.get(l.deposit_flow_id);
+    if (deposit == null) continue;
+    allocations.push({ deposit, amount_clp: l.payment_clp });
+    usedDepositKeys.add(deposit.claim_key);
+    const left = pool.get(deposit.claim_key);
+    if (left != null) pool.set(deposit.claim_key, Math.max(0, left - l.payment_clp));
+  }
+  return byDebit;
+}
+
+/** {@link splitCheckingWithdrawalAgainstDeposits} for a debit a person linked: `allocations` is their answer. */
+function splitOfHandLinkedDebit(amountClp: number, allocations: readonly HandLinkAllocation[]): CheckingWithdrawalDepositSplit {
+  const whole = Math.round(Math.abs(amountClp));
+  const unmatched = { internalClp: 0, internalMatchedDeposits: [], investmentDeposit: null, investmentMatchClp: 0, gastosClp: whole };
+  const [first] = allocations;
+  if (first == null || allocations.reduce((s, a) => s + a.amount_clp, 0) !== whole) return unmatched;
+  if (allocations.every((a) => a.deposit.group_slug === CHECKING_GASTOS_CASH_GROUP)) {
+    return { ...unmatched, internalClp: whole, internalMatchedDeposits: [...allocations], gastosClp: 0 };
+  }
+  return allocations.length === 1 && depositIsInvestmentTarget(first.deposit) ? { ...unmatched, investmentDeposit: first.deposit, investmentMatchClp: whole } : unmatched;
 }
 
 export function depositMatchesInternalTransferTiming(
@@ -823,9 +864,11 @@ export function matchWithdrawalToInvestmentDeposit(
 ): DepositMatchCandidate | null {
   // The target test is a lookup that never throws: asked only of deposits of the amount (a scan of
   // every deposit per withdrawal read the nav tree thousands of times per build).
-  return matchWithdrawalToDeposit(withdrawal, deposits, maxDayGap, usedDepositKeys, (d) =>
-    isInvestmentDepositTarget(d.group_slug) || isForeignCashKindSlug(d.category_slug)
-  );
+  return matchWithdrawalToDeposit(withdrawal, deposits, maxDayGap, usedDepositKeys, depositIsInvestmentTarget);
+}
+
+function depositIsInvestmentTarget(d: DepositMatchCandidate): boolean {
+  return isInvestmentDepositTarget(d.group_slug) || isForeignCashKindSlug(d.category_slug);
 }
 
 export function matchWithdrawalToDeposit(
@@ -1016,6 +1059,16 @@ function createCheckingGastosLineBuilder(opts?: CheckingGastosLineBuilderOptions
 
   const lines: FlowCcExpenseLineRowDraft[] = [];
   const usedDepositKeys = opts?.usedDepositKeys ?? new Set<string>();
+  const handLinked = claimHandLinkedDeposits(deposits, splittablePool, usedDepositKeys);
+  const splitAgainstDeposits = (row: (typeof rows)[number]): CheckingWithdrawalDepositSplit => {
+    const answer = handLinked.get(row.id);
+    if (answer != null) return splitOfHandLinkedDebit(row.amount_clp, answer);
+    return splitCheckingWithdrawalAgainstDeposits(
+      { occurred_on: row.occurred_on, amount_clp: row.amount_clp, description: row.description },
+      deposits,
+      { splittablePool, usedDepositKeys, withdrawalAccountId: accountId, withdrawalCategorySlug }
+    );
+  };
 
   const pushCheckingLine = (
     row: (typeof rows)[number],
@@ -1157,11 +1210,7 @@ function createCheckingGastosLineBuilder(opts?: CheckingGastosLineBuilderOptions
       // stops two same-amount outflows from both claiming one deposit). Other exclusions stay dropped.
       const em = monthKeyFromYmd(row.occurred_on);
       if (em && checkingWithdrawalFundsInvestmentCapital(row.description)) {
-        const split = splitCheckingWithdrawalAgainstDeposits(
-          { occurred_on: row.occurred_on, amount_clp: row.amount_clp, description },
-          deposits,
-          { splittablePool, usedDepositKeys, withdrawalAccountId: accountId, withdrawalCategorySlug }
-        );
+        const split = splitAgainstDeposits(row);
         if (split.internalClp > 0) {
           pushCheckingLine(row, split.internalClp, em, description, {
             purchasePortion: "deposit",
@@ -1194,9 +1243,11 @@ function createCheckingGastosLineBuilder(opts?: CheckingGastosLineBuilderOptions
       return;
     }
 
+    // A debit a person linked is not searched for, so its text does not matter.
     const useDepositSplit =
-      !isMercadoCapitalesCargoDescription(description) &&
-      !LONG_NUMERIC_CARGO_REF_RE.test(description.replace(/\s/g, ""));
+      handLinked.has(row.id) ||
+      (!isMercadoCapitalesCargoDescription(description) &&
+      !LONG_NUMERIC_CARGO_REF_RE.test(description.replace(/\s/g, "")));
 
     const withdrawal = {
       occurred_on: row.occurred_on,
@@ -1206,12 +1257,7 @@ function createCheckingGastosLineBuilder(opts?: CheckingGastosLineBuilderOptions
 
     if (isCheckingCorrienteVistaTraspasoOutflow(description)) {
       const fullAbs = Math.round(Math.abs(row.amount_clp));
-      const split = splitCheckingWithdrawalAgainstDeposits(withdrawal, deposits, {
-        splittablePool,
-        usedDepositKeys,
-        withdrawalAccountId: accountId,
-        withdrawalCategorySlug,
-      });
+      const split = splitAgainstDeposits(row);
       pushCheckingLine(row, fullAbs, expenseMonth, description, {
         autoMatchCategorySlug: CHECKING_INTERNAL_TRANSFER_CC_EXPENSE_SLUG,
         purchasePortion: "deposit",
@@ -1222,12 +1268,7 @@ function createCheckingGastosLineBuilder(opts?: CheckingGastosLineBuilderOptions
     }
 
     if (useDepositSplit) {
-      const split = splitCheckingWithdrawalAgainstDeposits(withdrawal, deposits, {
-        splittablePool,
-        usedDepositKeys,
-        withdrawalAccountId: accountId,
-        withdrawalCategorySlug,
-      });
+      const split = splitAgainstDeposits(row);
       if (split.gastosClp <= 0 && split.internalClp <= 0) return;
 
       if (split.internalClp > 0) {

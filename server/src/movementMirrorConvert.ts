@@ -23,6 +23,7 @@
  * the earliest stated event time and every assignment (`flows/mirrorLegFlows.ts`, which says what
  * a conflict between the legs refuses and how an undo splits the transfer's flow back).
  */
+import { claimDebit } from "./flows/debitClaims.js";
 import { minorAmountSql } from "./moneySql.js";
 import { bankPostedOn, recordBankPosting } from "./movementBankPostings.js";
 import { db } from "./db.js";
@@ -431,11 +432,15 @@ export function undoMirrorConversion(transferMovementId: number): {
       { movementId: inId, accountId: toId, key: restoredLegKey(inId, toId) }
     );
     // The link a person had made between the legs, on their flows again.
+    const [outFlow, inFlow] = [movementFlowId(outId), movementFlowId(inId)];
+    const links = db.prepare(`SELECT portion, piece_seq, payment_clp FROM movement_mirror_merge_links WHERE transfer_movement_id = ?`).all(transferMovementId) as
+      { portion: string; piece_seq: number; payment_clp: number }[];
+    for (const l of links) claimDebit({ flowId: outFlow, portion: l.portion, pieceSeq: l.piece_seq, counterpartFlowId: inFlow, paymentClp: l.payment_clp, source: "manual" });
     db.prepare(
       `INSERT INTO flow_links (flow_id, portion, piece_seq, kind, counterpart_flow_id, account_id, payment_clp, amortization_clp, link_source, created_at)
        SELECT ?, portion, piece_seq, 'funded_deposit', ?, account_id, payment_clp, amortization_clp, 'manual', created_at
        FROM movement_mirror_merge_links WHERE transfer_movement_id = ?`
-    ).run(movementFlowId(outId), movementFlowId(inId), transferMovementId);
+    ).run(outFlow, inFlow, transferMovementId);
     deleteMovements([transferMovementId]);
     flows.finish();
     return { restored_out_id: outId, restored_in_id: inId };

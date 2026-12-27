@@ -23,7 +23,7 @@ import { db } from "./db.js";
 import { isHomeCurrency } from "./displayUnits.js";
 import { withoutChurn } from "./rederivation.js";
 import { settleAmbiguousMortgageCuotaConditions } from "./mortgageCuotaConditions.js";
-import { EXPENSE_KEY_PREFIXES } from "./expenseKeys.js";
+import { EXPENSE_KEY_PREFIXES, expenseKeySql, type CheckingPortion } from "./expenseKeys.js";
 import {
   loadDepositMatchCandidates,
   type DepositMatchCandidate,
@@ -46,6 +46,7 @@ import { loadAllDeptoLedgers } from "./deptoLedgerFromMovements.js";
 import type { ExpenseDepositLinkDto, ExpenseDepositLinkSource, FlowCcExpenseLineRow } from "./expenseLineTypes.js";
 
 export type { ExpenseDepositLinkDto, ExpenseDepositLinkSource };
+import { claimDebit, debitCanFund } from "./flows/debitClaims.js";
 import { movementFlowId } from "./flows/flowIdentity.js";
 import { keyTarget, TARGET_WHERE, targetParams } from "./flows/flowKeyedAssignments.js";
 import { EXPENSE_DEPOSIT_LINKS_SQL } from "./flows/flowLinks.js";
@@ -455,6 +456,7 @@ function upsertExpenseDepositLink(row: ExpenseDepositLinkRow): void {
   if (existing && LINK_SOURCE_PRIORITY[existing.link_source] > LINK_SOURCE_PRIORITY[row.link_source]) {
     return;
   }
+  claimDebit({ ...at, counterpartFlowId: counterpart, paymentClp: row.payment_clp, source: row.link_source });
   const figures = [
     row.account_id,
     row.payment_clp,
@@ -476,6 +478,14 @@ function upsertExpenseDepositLink(row: ExpenseDepositLinkRow): void {
        amortization_clp, depto_cuota, depto_occurred_on, link_source)
      VALUES (?, ?, ?, 'funded_deposit', ?, ?, ?, ?, ?, ?, ?)`
   ).run(...targetParams(at), counterpart, ...figures);
+}
+
+/** Writes a link the app worked out, unless the deposits already linked to its debit leave it too few pesos. */
+function linkIfDebitAllows(row: ExpenseDepositLinkRow): boolean {
+  const claim = { ...keyTarget(row.purchase_key, true), counterpartFlowId: movementFlowId(row.deposit_movement_id), paymentClp: row.payment_clp };
+  if (!debitCanFund(claim)) return false;
+  upsertExpenseDepositLink(row);
+  return true;
 }
 
 /** Whether a deposit link is on file under one of a purchase's keys, or under the own key of one of its card lines. */
@@ -620,14 +630,11 @@ export function planMortgageCuotaPairs(
   return { pairs, ambiguous };
 }
 
+/** The keys of the purchases a person linked, under either portion: the link is about the debit, whichever part it was filed on. */
 function manualDepositLinkKeys(): Set<string> {
-  return new Set(
-    (
-      db
-        .prepare(`SELECT purchase_key FROM ${EXPENSE_DEPOSIT_LINKS_SQL} WHERE link_source = 'manual' AND purchase_key IS NOT NULL ORDER BY link_order`)
-        .all() as { purchase_key: string }[]
-    ).map((r) => r.purchase_key)
-  );
+  const key = (portion: CheckingPortion) => expenseKeySql("f.legacy_key", `'${portion}'`, "NULLIF(l.piece_seq, -1)");
+  const linked = `FROM flow_links l JOIN flows f ON f.id = l.flow_id WHERE l.kind = 'funded_deposit' AND l.link_source = 'manual' AND f.legacy_key IS NOT NULL`;
+  return new Set(db.prepare(`SELECT ${key("gastos")} ${linked} UNION SELECT ${key("deposit")} ${linked}`).pluck().all() as string[]);
 }
 
 /**
@@ -656,8 +663,7 @@ export function syncMortgageExpenseDepositLinksFromSheet(
       depto_occurred_on: cuota.sheet.occurred_on,
       link_source: "auto",
     };
-    upsertExpenseDepositLink(link);
-    created.push(link);
+    if (linkIfDebitAllows(link)) created.push(link);
   }
   return { created, ambiguous: plan.ambiguous };
 }
@@ -718,8 +724,7 @@ export function tryAutoLinkExpenseDepositLine(line: {
           depto_occurred_on: resolved.depto_occurred_on,
           link_source: "auto",
         };
-        upsertExpenseDepositLink(link);
-        created.push(link);
+        if (linkIfDebitAllows(link)) created.push(link);
       }
     }
   }
@@ -749,8 +754,7 @@ export function tryAutoLinkExpenseDepositLine(line: {
       depto_occurred_on: null,
       link_source: "auto",
     };
-    upsertExpenseDepositLink(link);
-    created.push(link);
+    if (linkIfDebitAllows(link)) created.push(link);
   }
 
   return created;
@@ -842,11 +846,12 @@ export function computeManualDepositAssertions(
   // linked to some other purchase is not claimable; a link on the asserted line itself resolves it.
   const linkRows = db
     .prepare(
-      `SELECT purchase_key, deposit_movement_id, account_id FROM ${EXPENSE_DEPOSIT_LINKS_SQL}
+      `SELECT purchase_key, debit_flow_id, deposit_movement_id, account_id FROM ${EXPENSE_DEPOSIT_LINKS_SQL}
        WHERE link_source IN ('auto', 'manual') ORDER BY link_order`
     )
-    .all() as { purchase_key: string | null; deposit_movement_id: number; account_id: number }[];
+    .all() as { purchase_key: string | null; debit_flow_id: number; deposit_movement_id: number; account_id: number }[];
   const movementsByPurchaseKey = new Map<string, number[]>();
+  const movementsByDebit = new Map<number, number[]>();
   const claimedMovementIds = new Set<number>();
   for (const row of linkRows) {
     // A withdrawal's link to its bank credit is no purchase's, and its credit is claimed all the same.
@@ -857,10 +862,17 @@ export function computeManualDepositAssertions(
     const arr = movementsByPurchaseKey.get(row.purchase_key);
     if (arr) arr.push(row.deposit_movement_id);
     else movementsByPurchaseKey.set(row.purchase_key, [row.deposit_movement_id]);
+    movementsByDebit.set(row.debit_flow_id, [...(movementsByDebit.get(row.debit_flow_id) ?? []), row.deposit_movement_id]);
     claimedMovementIds.add(row.deposit_movement_id);
   }
 
   const movementAccountStmt = db.prepare(`SELECT account_id FROM movements WHERE id = ?`);
+  const takenElsewhere = (purchaseKey: string, paymentClp: number): number[] | undefined => {
+    const at = keyTarget(purchaseKey, false);
+    const linked = at == null ? undefined : movementsByDebit.get(at.flowId);
+    // No flow has id 0: every link of the debit counts, none is the one asked about.
+    return at == null || linked == null || debitCanFund({ ...at, counterpartFlowId: 0, paymentClp }) ? undefined : linked;
+  };
 
   const out: ManualDepositAssertion[] = [];
   for (const line of asserted) {
@@ -872,7 +884,8 @@ export function computeManualDepositAssertions(
       amount_clp: Math.round(line.amount_clp),
     };
 
-    const own = movementsByPurchaseKey.get(line.purchase_key);
+    // A link filed on the debit's other portion answers this line too when it leaves fewer pesos than the line has.
+    const own = movementsByPurchaseKey.get(line.purchase_key) ?? takenElsewhere(line.purchase_key, base.amount_clp);
     if (own && own.length > 0) {
       const movementId = own[0]!;
       const acc = movementAccountStmt.get(movementId) as { account_id: number | null } | undefined;
@@ -925,7 +938,7 @@ function syncManualDepositAssertionLinks(
 ): void {
   for (const assertion of computeManualDepositAssertions(lines)) {
     if (assertion.deposit_movement_id == null) continue;
-    upsertExpenseDepositLink({
+    linkIfDebitAllows({
       account_id: assertion.account_id,
       purchase_key: assertion.purchase_key,
       deposit_movement_id: assertion.deposit_movement_id,
