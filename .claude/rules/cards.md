@@ -148,9 +148,13 @@ paths:
 - **A statement settles its bucket by matching lines, never by a date window** (`planBucketSettlement`), and only the
   bucket of its own currency. A purchase inside the cycle that the bank did not bill is kept as annulled; one outside it
   moves to the open facturación. When several candidates fit, nothing is paired and the line is reported.
-- **A payment a statement states only in its header takes the planted line away, whichever arrived first**
-  (`plantedPaymentHolders`, asked by both planners). Settled by lines alone, the planted one moved to the open month and
-  the payment counted twice. One header explains one payment; a tie holds the statement for a person.
+- **Which payments the documents bill is decided over all of them at once, never as each arrives**
+  (`cards/cardPaymentPairing.ts`, asked by every writer): a header or a line holds one payment, and one that prints a
+  payment's own day is that payment's. A payment that arrives can so take another's document, and the other's line is the
+  one planted (`plantCardPayment.ts`). A planted payment no document bills goes on to the open facturación; only a
+  payment whose own statement is missing is dropped (`paymentOnMissingStatement`).
+  - Equal payments that fit fewer documents with no day to decide: as many planted lines stay as are unbilled, the later
+    ones, and `card-payment-tie:<account>` asks a person. The statement is never refused: what is owed is right.
 - **One rule says which facturación a line belongs to:** `facturacionMonthByStatementDate`. The sums, the expense lines'
   `billing_month` and the facturación modal all read it. Never keep a copy in the client.
 - **A statement must bill exactly the SALDO INICIAL the feed saw** (`assertFeedClosesMatchStatements`); a difference

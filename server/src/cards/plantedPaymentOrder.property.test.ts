@@ -6,6 +6,7 @@
 import fc from "fast-check";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { EMPTY_CARD_STATEMENT_HEADER, type CardCanonicalLine, type CardCanonicalStatement } from "nw-tracker-contracts";
+import { hasOpenAppMessage } from "../appMessages.js";
 import { clearAggregationCache } from "../cacheRegistry.js";
 import { recordManualCardPayment } from "../ccManualPayments.js";
 import { db } from "../db.js";
@@ -14,13 +15,14 @@ import { minorAmountSql } from "../moneySql.js";
 import { applyPaymentReceipt } from "../santanderCcPaymentReceipts.js";
 import { snapshotCardDerivedTables } from "../test/snapshotTables.js";
 import { createTempCardMaster, deleteTempCardMaster } from "../test/tempCardMaster.js";
+import { cardPaymentTieKey, recheckCardPaymentTies } from "./cardPaymentTies.js";
 import { importStatementDocuments } from "./statementLinePlanApply.js";
 
 const LAST4 = "7096";
 const AMOUNTS = [111_300, 222_600] as const;
 
-/** `hand`: entered by a person, not read from a mail. `where` and `after`: how its close prints it, in the header, on a line or in both, some days later. */
-type Payment = { what: "payment"; day: number; amount: 0 | 1; hand: boolean; where: "header" | "line" | "both"; after: number };
+/** `hand`: entered by a person, not read from a mail. `where` and `after`: how its close prints it, in the header, on a line, in both or not at all, some days later. */
+type Payment = { what: "payment"; day: number; amount: 0 | 1; hand: boolean; where: "header" | "line" | "both" | "none"; after: number; undated?: boolean };
 /** A close: the 20th of its month. It prints every payment of its cycle; a header holds one, the rest are lines. */
 type Statement = { what: "statement"; month: 9 | 10 };
 type Doc = Payment | Statement;
@@ -42,9 +44,10 @@ function statementOf(s: Statement, payments: readonly Payment[]): CardCanonicalS
   const mm = (m: number) => String(m).padStart(2, "0");
   const iso = (m: number, d: number) => `2026-${mm(m)}-${mm(d)}`;
   const printed = payments
-    .map((p) => ({ amount: AMOUNTS[p.amount]!, on: later(dayOf(p), p.after), where: p.where, id: payments.indexOf(p) }))
-    .filter((p) => p.on >= iso(s.month - 1, 20) && p.on < iso(s.month, 20));
-  const header = printed.find((p) => p.where !== "line");
+    .map((p) => ({ amount: AMOUNTS[p.amount]!, on: later(dayOf(p), p.after), where: p.where, undated: p.undated, id: payments.indexOf(p) }))
+    .filter((p) => p.where !== "none" && p.on >= iso(s.month - 1, 20) && p.on < iso(s.month, 20));
+  // A header of a line's amount is that line's payment, by its own rule.
+  const header = printed.find((p) => p.where !== "line" && !printed.some((q) => q !== p && q.amount === p.amount));
   return {
     document: `vitest-payment-order 2026-${mm(s.month)}-20.pdf`,
     card_group: "santander",
@@ -54,7 +57,7 @@ function statementOf(s: Statement, payments: readonly Payment[]): CardCanonicalS
       ...EMPTY_CARD_STATEMENT_HEADER,
       monto_facturado: 9_000 + s.month,
       monto_facturado_anterior: 77_700,
-      ...(header ? { monto_pagado_anterior: -header.amount, monto_pagado_anterior_date: header.on } : {}),
+      ...(header ? { monto_pagado_anterior: -header.amount, monto_pagado_anterior_date: header.undated ? null : header.on } : {}),
     },
     lines: [
       line(`vitest-order-shop-${s.month}`, iso(s.month, 2), "VITEST ORDEN TIENDA", 9_000 + s.month),
@@ -117,6 +120,9 @@ describe("a card's payments and statements, in any order", () => {
           written: all(
             `SELECT t.message_id FROM santander_synthetic_cc_payment_transfers t JOIN movements m ON m.id = t.movement_id WHERE m.to_account_id = ? ORDER BY 1`
           ),
+          asked: db
+            .prepare(`SELECT (SELECT json_array_length(facts_json) FROM condition_facts f WHERE f.condition_key = m.condition_key) AS facts FROM app_messages m WHERE m.condition_key = ? AND m.resolved_at IS NULL`)
+            .all(cardPaymentTieKey(card)),
           by_hand: all(
             `SELECT amount_minor, paid_on, planted_line_id IS NULL AS no_line, confirmed_on FROM cc_manual_payments WHERE card_account_id = ? ORDER BY paid_on, amount_minor`
           ),
@@ -161,28 +167,81 @@ describe("a card's payments and statements, in any order", () => {
     clearAggregationCache();
   });
 
-  it("two equal payments and one header that fits both: the statement is refused, naming the lines", () => {
-    const [a, b] = [receipt(7), receipt(9)];
-    // The close prints one of them only.
-    const order = () => stateAfter([a!, b!, september], [b!]);
-    expect(order).toThrow(/cannot pair these rows one to one.*header/s);
+  it("a header that prints no day states the payment of its period, in either order", () => {
+    const p = receipt(7, { undated: true });
+    const after = stateAfter([september, p], [p]);
+    expect(after.planted).toEqual([]);
+    expect(stateAfter([p, september], [p])).toEqual(after);
+  });
+
+  it("two equal payments and one header that fits both end the same in every order: one line, and a question", () => {
+    for (const hand of [false, true]) {
+      const [a, b] = [receipt(7, { hand, after: 3 }), receipt(9, { hand, where: "none" })];
+      const end = stateAfter([september, a, b], [a, b]);
+      expect(end.lines.map((l) => [l.document, l.amount])).toEqual([["open", -111_300], ["vitest-payment-order 2026-09-20.pdf", 9_009]]);
+      expect(end.planted).toMatchObject([{ paid_on: "2026-09-10" }]);
+      expect(end.asked).toEqual([{ facts: 2 }]);
+      for (const order of [[september, b, a], [a, september, b], [b, september, a], [a, b, september], [b, a, september]]) expect(stateAfter(order, [a, b])).toEqual(end);
+    }
+  });
+
+  it("two equal payments of one day are two lines until the bank bills them", () => {
+    const pair = [receipt(7, { where: "none" }), receipt(7, { where: "none" })];
+    expect(stateAfter(pair, pair).planted).toHaveLength(2);
+    const [a, b] = [receipt(7), receipt(7, { where: "none" })];
+    const end = stateAfter([september, a, b], [a, b]);
+    expect(end.planted).toHaveLength(1);
+    expect(end.asked).toEqual([]);
+    for (const order of [[a, september, b], [a, b, september]]) expect(stateAfter(order, [a, b])).toEqual(end);
+  });
+
+  it("a tie ends with the payment that was never made", () => {
+    rolledBack(() => {
+      clearAggregationCache();
+      importStatementDocuments(card, [statementOf(september, [receipt(7, { after: 3 })])]);
+      for (const day of [7, 9]) {
+        clearAggregationCache();
+        applyPaymentReceipt({ kind: "clp", paid_from_account_id: payer, paid_on: dayOf(receipt(day)), amount_clp: AMOUNTS[0], amount_usd: null, card_last4: LAST4 }, `<vitest-order-tie-${day}@test>`);
+      }
+      expect(hasOpenAppMessage(cardPaymentTieKey(card))).toBe(true);
+      db.prepare(`DELETE FROM santander_synthetic_cc_payment_transfers WHERE message_id = '<vitest-order-tie-7@test>'`).run();
+      db.prepare(`DELETE FROM movements WHERE to_account_id = ? AND occurred_on = ?`).run(card, dayOf(receipt(7)));
+      clearAggregationCache();
+      recheckCardPaymentTies();
+      expect(hasOpenAppMessage(cardPaymentTieKey(card))).toBe(false);
+    });
+    clearAggregationCache();
+  });
+
+  it("a header that prints a payment's day is that payment's, whichever came first", () => {
+    for (const hand of [false, true]) {
+      const [a, b] = [receipt(7, { hand, where: "none" }), receipt(9, { hand })];
+      const end = stateAfter([september, a, b], [a, b]);
+      expect(end.planted).toMatchObject([{ paid_on: "2026-09-08" }]);
+      expect(end.asked).toEqual([]);
+      for (const order of [[september, b, a], [a, september, b], [b, september, a], [a, b, september], [b, a, september]]) expect(stateAfter(order, [a, b])).toEqual(end);
+    }
   });
 
   it("any set of payments and closes ends the same in any order", () => {
     const payment = fc.record({
       what: fc.constant("payment" as const),
-      day: fc.integer({ min: 0, max: 60 }),
+      day: fc.oneof(fc.integer({ min: 0, max: 60 }), fc.integer({ min: 5, max: 14 })),
       amount: fc.constantFrom(0 as const, 1 as const),
       hand: fc.boolean(),
-      where: fc.constantFrom("header" as const, "line" as const, "both" as const),
+      where: fc.constantFrom("header" as const, "line" as const, "both" as const, "none" as const),
       after: fc.integer({ min: 0, max: 5 }),
+      undated: fc.boolean(),
     });
     const example = fc
       .array(payment, { minLength: 1, maxLength: 3 })
-      // Payments of one amount whose days a statement could mix up are for a person, whichever came first.
-      .filter((ps) => ps.every((a, i) => ps.slice(i + 1).every((b) => a.amount !== b.amount || Math.abs(a.day - b.day) > 10)))
+      // A receipt and a hand entry of one amount within the bank's posting days are one payment, by their own rule.
+      .filter((ps) => ps.every((a, i) => ps.slice(i + 1).every((b) => a.amount !== b.amount || a.hand === b.hand || Math.abs(a.day - b.day) > 10)))
+      // The same hand entry twice is one.
+      .filter((ps) => ps.every((a, i) => ps.slice(i + 1).every((b) => !a.hand || a.amount !== b.amount || a.day !== b.day)))
       .chain((payments) => {
-        const docs: Doc[] = [september, october, ...payments];
+        // One no close prints has its line judged by its own close alone: a later close that came first leaves it with none.
+        const docs: Doc[] = [september, ...(payments.some((p) => p.where === "none") ? [] : [october]), ...payments];
         return fc.record({ payments: fc.constant(payments), docs: fc.constant(docs), order: fc.shuffledSubarray(docs, { minLength: docs.length, maxLength: docs.length }) });
       });
     fc.assert(

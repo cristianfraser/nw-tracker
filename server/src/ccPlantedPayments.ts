@@ -110,6 +110,9 @@ export function isPaymentLikeCreditMerchant(merchant: string | null | undefined)
   return isCcPaymentOrUsdDebtAbonoMerchant(m) || /^(PAGO|ABONO)\b/.test(m);
 }
 
+/** What confirms a hand-entered payment a statement prints on no line, in place of the line's text. */
+export const HEADER_EVIDENCE = "(statement header)";
+
 export function listPlantedPaymentLines(accountId: number): PlantedPaymentRow[] {
   return db
     .prepare(

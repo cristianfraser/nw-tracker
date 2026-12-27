@@ -83,7 +83,7 @@ import {
   type CardLineFoldConflict,
 } from "./foldedCardLines.js";
 import { carryPlanPrepaymentLines } from "../ccPlanPrepayments.js";
-import { confirmManualPaymentForPlanted, listPlantedPaymentLines } from "../ccPlantedPayments.js";
+import { confirmManualPaymentForPlanted, HEADER_EVIDENCE, listPlantedPaymentLines } from "../ccPlantedPayments.js";
 import { resolveCcExpensePurchaseKey } from "../ccExpenseCategories.js";
 import { adoptFlow, flowExists, rowFlowId, type RetiredCardLineAdoption } from "../flows/flowAdoption.js";
 import { compareArrival, flowArrival, olderArrival, setFlowArrival } from "../flows/flowFirstSeen.js";
@@ -104,6 +104,7 @@ import {
   type CardLineRestate,
 } from "./lineWriteSession.js";
 import { cardLineStatesRow, storedDocumentLine } from "./lineRowWrites.js";
+import { reportCardPaymentTies } from "./cardPaymentTies.js";
 import { loadCardStatementLinePlanInput } from "./statementLinePlanLoad.js";
 import {
   assertPlanNamesRowsOnFile,
@@ -337,7 +338,7 @@ function applyInSession(
   }
   for (const r of plan.remove) {
     const p = r.why === "payment_in_statement_header" ? planted.get(r.row.id) : undefined;
-    if (p) confirmManualPaymentForPlanted(p, "(fuzzy twin on file)");
+    if (p) confirmManualPaymentForPlanted(p, HEADER_EVIDENCE);
   }
   if (restate.length > 0) {
     const gone = db
@@ -521,6 +522,7 @@ function applyInSession(
   relinkCcTraspasoDeudaLinksForAccount(accountId);
   const grocery = learnGroceryBranchesFromCardLines(accountId);
   const bucket = runBucketPasses(accountId);
+  reportCardPaymentTies(accountId);
   note(ledger.earliestNewPurchaseDate);
   if (dated.length > 0) noteCardLineEvidence(accountId, dated.reduce((a, b) => (b < a ? b : a)));
   noteCardLineFinancingLinks(accountId);

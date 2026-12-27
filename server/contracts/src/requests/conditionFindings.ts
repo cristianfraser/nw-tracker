@@ -80,6 +80,7 @@ export const TRIAGE_FAMILY_SPECS = [
   { prefix: "pension-pair-contradicted:", tier: "none", reason: "a transfer between two AFP that the person filed something on and newer documents contradict: only the person can say which is right, and the message says how to settle it" },
   { prefix: "retiro-unlisted:", tier: "none", reason: "only the person can see at the bank whether the money came and which credits are it; the message says how" },
   { prefix: "deposit-unlisted:", tier: "none", reason: "only the person can see at the bank which debit paid the deposit; the message says how to settle it" },
+  { prefix: "card-payment-tie:", tier: "none", reason: "equal payments and a card document that states fewer without a day that decides: the next document or the person says which, and the message says how" },
   { prefix: "deposit-line-tie:", tier: "none", reason: "several bank movements may have paid one deposit: only the person can say which, and the message says where" },
   { prefix: "broker-lines:", tier: "none", reason: "money between the bank and an investment with one side missing: only the person can bring the document, enter the movement or say which credit is which, and the page the message names lists them" },
   { prefix: "withdrawal-answer:", tier: "none", reason: "what the person had said of a withdrawal was undone by a bank document: only the person can say it again, and the page the message names asks for it" },

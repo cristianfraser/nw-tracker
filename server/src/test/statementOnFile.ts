@@ -87,7 +87,9 @@ function canonicalLine(r: LineRow): CardCanonicalLine {
  */
 export function importStatementOnFile(
   accountId: number,
-  statementIds: readonly number[]
+  statementIds: readonly number[],
+  /** What the documents print in their header besides the following cycle. */
+  header: Partial<CardCanonicalStatement["header"]> = {}
 ): { result: StatementDocumentsImportResult; lineId: (writtenId: number) => number } {
   const parserRowOf = new Map<number, string>();
   const statements = statementIds.map((id) => {
@@ -124,7 +126,7 @@ export function importStatementOnFile(
       currency: st.currency,
       layout: st.layout,
       // The printed following cycle only: the totals a test writes are not the reconcile gate's.
-      header: { ...EMPTY_CARD_STATEMENT_HEADER, next_period_from: st.next_period_from, next_period_to: st.next_period_to },
+      header: { ...EMPTY_CARD_STATEMENT_HEADER, next_period_from: st.next_period_from, next_period_to: st.next_period_to, ...header },
       lines,
     };
     return statement;

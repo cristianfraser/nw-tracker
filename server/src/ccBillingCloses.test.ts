@@ -621,8 +621,7 @@ describe("credit-card close evidence", () => {
           .run(accountId);
       if (order === "before") {
         expect(pay(25_000)).toBe("planted");
-        importStatementOnFile(accountId, [statements()]);
-        stateInHeader();
+        importStatementOnFile(accountId, [statements()], { monto_pagado_anterior: -25_000, monto_pagado_anterior_date: "2026-09-08" });
       } else {
         statements();
         stateInHeader();

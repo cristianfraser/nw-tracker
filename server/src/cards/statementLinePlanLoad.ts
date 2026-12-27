@@ -33,8 +33,7 @@ import {
 import { sourceLinesOfPlans } from "../ccCrossImportDedupe.js";
 import { listAnnulledPurchases } from "../ccAnnulledPurchases.js";
 import { listPlantedPaymentLines } from "../ccPlantedPayments.js";
-import { otherPaymentsInto } from "../ccPaymentTransfers.js";
-import { headerPaymentEvents } from "./headerPayments.js";
+import { cardHeaderPayments, cardPaymentsOnFile, type CardHeaderPayment } from "./cardPaymentsOnFile.js";
 import { planPrepaymentRows } from "../ccPlanPrepaymentsRead.js";
 import { flowArrival, type FlowArrival } from "../flows/flowFirstSeen.js";
 import { requireStoredCardLineKind } from "./lineKinds.js";
@@ -58,7 +57,6 @@ import type {
   PlanClosedMonth,
   PlanDocStatement,
   PlanFileLine,
-  PlanHeaderPayment,
   PlanStatement,
 } from "./statementLinePlan.js";
 
@@ -264,7 +262,7 @@ export function loadCardStatementLinePlanInput(
     open_billing_month: afterHeaders.openBillingMonth,
     annulments: listAnnulledPurchases(accountId).map((a) => ({ ...a, arrival: arrivalOf(a.flow_id) })),
     planted_payments: planted,
-    other_payments: otherPaymentsInto(accountId, planted),
+    card_payments: cardPaymentsOnFile(accountId, planted),
     header_payments: afterHeaders.headerPayments,
     prepayment_roles,
     pending_prepayment_credits,
@@ -290,14 +288,6 @@ export function cardStatementHeadersOnFile(accountId: number, statements: readon
   return true;
 }
 
-function datedHeaderPayments(accountId: number): PlanHeaderPayment[] {
-  const { headers, legs } = headerPaymentEvents(accountId, null, { dated: true });
-  return [
-    ...headers.map((h) => ({ currency: h.currency, amount: h.amount, paid_on: h.paid_on!, statement_id: h.statement_id, leg: false })),
-    ...legs.map((g) => ({ currency: g.currency, amount: g.amount, paid_on: g.paid_on, statement_id: null, leg: true })),
-  ];
-}
-
 /**
  * The facts that depend on the incoming headers, read with them written in a rolled-back savepoint;
  * `headersOnFile`: they are on file as the import would write them, read as they stand.
@@ -317,7 +307,7 @@ function readFactsAfterHeaders(
   closedMonths: PlanClosedMonth[];
   openBillingMonth: string | null;
   bucketRepairMoves: CardStatementLinePlanInput["bucket_repair_moves"];
-  headerPayments: PlanHeaderPayment[];
+  headerPayments: CardHeaderPayment[];
 } {
   let out: ReturnType<typeof readFactsAfterHeaders> | null = null;
   const read = () => {
@@ -374,7 +364,7 @@ function readFactsAfterHeaders(
         closedMonths,
         openBillingMonth: billingMonthForManualLedgerPurchase(accountId),
         bucketRepairMoves,
-        headerPayments: datedHeaderPayments(accountId),
+        headerPayments: cardHeaderPayments(accountId),
       };
   };
   if (headersOnFile) {

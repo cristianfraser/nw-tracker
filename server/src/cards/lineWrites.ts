@@ -20,6 +20,7 @@
 import type { CcBucketsNotComingResult } from "./bucketsNotComing.js";
 import { db } from "../db.js";
 import { cardBillingCurrency } from "./cardCurrencies.js";
+import { dropPlantedPaymentsBilled, reportCardPaymentTies } from "./cardPaymentTies.js";
 import { billingMonthForPlantedPayment } from "./facturacion.js";
 import { recomputeCcBillingMonthBalances } from "../ccBillingMonthBalancesRecompute.js";
 import { upsertCreditCardValuationsFromLedger } from "../ccCreditCardValuations.js";
@@ -296,6 +297,10 @@ export function insertLines(
       ...(opts?.listingOrder ? { listingOrder: opts.listingOrder } : {}),
       listingPlan,
     });
+    if (!isPlantingBatchKind(batchKind)) {
+      dropPlantedPaymentsBilled(accountId);
+      reportCardPaymentTies(accountId);
+    }
     // A bucket in another currency than the card's primary has its month's primary bucket beside it.
     ensurePrimaryOpenBucketsBeside(accountId, statements.map((st) => st.document));
 

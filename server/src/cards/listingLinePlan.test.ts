@@ -80,7 +80,7 @@ function input(rows: ListingPlanRow[], lines: ListingPlanFileLine[], opts: Parti
     window_days: 4,
     planted_window: { daysBefore: 0, daysAfter: 3 },
     other_payments: [],
-    header_payments: [],
+    payment_evidence: [],
     paste: false,
     restates: true,
     relist: null,
@@ -365,22 +365,22 @@ describe("listing line planner", () => {
   it("a payment being planted that a statement already bills (pass 3c): one line holds one payment", () => {
     const planting = (date: string): ListingPlanRow => ({ ...row(date, "PAGO", -50_000, { role: "credit" }), payment_like: true });
     const billed = (id: number, date: string) => fileLine(id, date, "MONTO CANCELADO", -50_000, { source: "statement", in_window: false, role: "credit" });
+    const evidence = (l: ListingPlanFileLine) => ({ kind: `${l.source}_line` as const, line_id: l.id, statement_id: l.statement_id, currency: l.currency, amount: -l.amount, date: l.date! });
     const plan = (rows: ListingPlanRow[], lines: ListingPlanFileLine[], other: ListingLinePlanInput["other_payments"] = []) =>
-      outcomes(planListingLines(input(rows, lines, { restates: false, other_payments: other })));
+      outcomes(planListingLines(input(rows, lines, { restates: false, other_payments: other, payment_evidence: lines.map(evidence) })));
     expect(plan([planting("2026-11-20")], [billed(60, "2026-11-22")])).toEqual(["skip:statement_line"]);
     // Another payment of the money, made first, is the line's; the one being planted has none.
-    const earlier = { currency: "clp", amount: 50_000, paid_on: "2026-11-19" };
+    const earlier = { currency: "clp", amount: 50_000, paid_on: "2026-11-19", settled: true };
     expect(plan([planting("2026-11-20")], [billed(60, "2026-11-22")], [earlier])).toEqual(["insert"]);
     expect(plan([planting("2026-11-20")], [billed(60, "2026-11-19"), billed(61, "2026-11-22")], [earlier])).toEqual(["skip:statement_line"]);
-    // The other payment still has its own planted line: the statement's line is free.
-    const ownLine = fileLine(62, "2026-11-19", "PAGO", -50_000, { role: "planted_payment", planted_payment: earlier });
-    expect(plan([planting("2026-11-20")], [billed(60, "2026-11-22"), ownLine], [earlier])).toEqual(["skip:statement_line"]);
+    // One the bank only listed is planted: the next listing folds it.
+    expect(plan([planting("2026-11-20")], [fileLine(62, "2026-11-22", "PAGO EN CAJA", -50_000, { role: "credit" })])).toEqual(["insert"]);
     // A payment too far before the line, or of other money, takes nothing.
     expect(plan([planting("2026-11-20")], [billed(60, "2026-11-22")], [{ ...earlier, paid_on: "2026-11-10" }, { ...earlier, amount: 40_000 }])).toEqual(["skip:statement_line"]);
     // A payment the statement states only in its header is on file too, unless another payment is that one.
-    const header = { currency: "clp", amount: 50_000, paid_on: "2026-11-21" };
+    const header = { kind: "header" as const, line_id: null, statement_id: 1, currency: "clp", amount: 50_000, date: "2026-11-21" };
     const withHeader = (other: ListingLinePlanInput["other_payments"]) =>
-      outcomes(planListingLines(input([planting("2026-11-20")], [], { restates: false, other_payments: other, header_payments: [header] })));
+      outcomes(planListingLines(input([planting("2026-11-20")], [], { restates: false, other_payments: other, payment_evidence: [header] })));
     expect(withHeader([])).toEqual(["skip:statement_header"]);
     expect(withHeader([earlier])).toEqual(["insert"]);
     // Two rows of one planting and one line: the line takes one.
