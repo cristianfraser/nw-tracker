@@ -2,6 +2,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
 import { markAllNotificationsRead, resolveAppMessagesByHand } from "./appMessages.js";
 import { settleBankDifferences, type BankDifferenceReading } from "./bankDifferenceNotices.js";
+import { judgeLatestBankAccountBalances } from "./bankAccountBalances.js";
 import { db } from "./db.js";
 import { runIngestTask } from "./ingestTasks.js";
 import { insertMovement } from "./movementWrites.js";
@@ -238,6 +239,31 @@ describe("bank difference notifications", () => {
       stated("03-03 12", 0);
       expect(notified().filter((m) => m.condition_key == null)).toHaveLength(1);
     } finally {
+      db.prepare(`DELETE FROM bank_account_balance_snapshots WHERE account_id = ?`).run(account);
+    }
+  });
+
+  it.each([
+    ["days ago", "2024-03-01T12:00:00.000Z", "2024-02-20", "2024-03-02"],
+    ["today", new Date().toISOString(), "2024-02-20", "2999-01-01"],
+  ])("holds a reading of %s only to the ledger of its day: a row dated after it hides no difference", (_, observed, before, after) => {
+    const verdict = () => judgeLatestBankAccountBalances().find((v) => v.account_id === account);
+    const book = (amount: number, occurredOn: string) =>
+      insertMovement({ accountId: account, amount, currency: HOME_CURRENCY, occurredOn, note: `${PREFIX} ${occurredOn} ${amount}` });
+    try {
+      book(1_200, before);
+      db.prepare(
+        `INSERT INTO bank_account_balance_snapshots (source_ref, issuer, number, product, currency, balance, label, status, observed_at, account_id)
+         VALUES ('vitest-bank-notices-asof', 'santander', '0-000-00-00000-0', 'checking', ?, 1000, ?, 'active', ?, ?)`
+      ).run(HOME_CURRENCY, PREFIX, observed, account);
+      expect(verdict()).toMatchObject({ status: "mismatch", diff: 200, fresh: true });
+      // The ledger of all days now has the bank's pesos; the one of the reading's day does not.
+      book(-200, after);
+      expect(verdict()).toMatchObject({ status: "mismatch", diff: 200, fresh: false });
+      book(-200, before);
+      expect(verdict()).toMatchObject({ status: "ok", ledger_balance: 1_000, diff: 0, fresh: true });
+    } finally {
+      db.prepare(`DELETE FROM movements WHERE account_id = ?`).run(account);
       db.prepare(`DELETE FROM bank_account_balance_snapshots WHERE account_id = ?`).run(account);
     }
   });

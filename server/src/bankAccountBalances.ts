@@ -11,7 +11,8 @@
  * the one at login: equal to the cent, else a mismatch — a movement the ledger is missing or holds
  * twice. A snapshot is judged when it is new. A mismatch is held to the ledger again on every later
  * check and ends once the two agree: the movement it lacked was booked since (a cartola that waited for
- * its account). Nothing else is concluded from an old reading: later the ledger also holds movements
+ * its account). That ledger stops at the reading's own day, also on that day: a row dated after it cannot
+ * explain the reading. Nothing else is concluded from an old reading: later the ledger also holds movements
  * the bank had not listed at the login, so neither a new difference nor another figure is read off it.
  *
  * Any currency the app knows (`currencies`) is recorded and judged in the account's own currency to
@@ -27,6 +28,7 @@ import { db } from "./db.js";
 import { requireLoadedCurrency } from "./ingestCurrencies.js";
 import { currencyMinorDigits, isHomeCurrency, roundToCurrency } from "./displayUnits.js";
 import { storeOnce } from "./ingestReceiver.js";
+import { sumClpThroughDate, sumNativeThroughDate } from "./movementTransfer.js";
 
 
 /** A currency code the app knows (`currencies`), lowercase. */
@@ -110,6 +112,11 @@ export function ledgerBalanceInOwnCurrency(accountId: number, currency: Currency
   return foreignCashBalanceAt(accountId, ymd);
 }
 
+/** {@link ledgerBalanceInOwnCurrency} without the rows dated after `ymd`, which that one counts while `ymd` is today. */
+function ledgerThroughDayInOwnCurrency(accountId: number, currency: Currency, ymd: string): number {
+  return roundToCurrency(isHomeCurrency(currency) ? sumClpThroughDate(accountId, ymd) : sumNativeThroughDate(accountId, ymd, currency), currency);
+}
+
 export type BankBalanceVerdict = {
   snapshot_id: number;
   account_id: number;
@@ -179,13 +186,15 @@ export function judgeLatestBankAccountBalances(opts: { recheck?: (issuer: string
     const judged = r.checked_status == null ? null : { status: r.checked_status, ledger_balance: r.checked_ledger!, diff: r.checked_diff! };
     const previous = judged ?? (previousOf.get(r.account_id, r.currency, r.observed_at) as BankBalanceVerdict["previous"]) ?? null;
     const recheck = judged == null || (opts.recheck?.(r.issuer) ?? false);
-    const ledger = ledgerBalanceInOwnCurrency(r.account_id, r.currency, chileWallClockAt(new Date(r.observed_at)).ymd);
-    const diff = roundToCurrency(ledger - r.balance, r.currency);
-    const cleared = judged?.status === "mismatch" && diff === 0;
+    const day = chileWallClockAt(new Date(r.observed_at)).ymd;
+    const cleared =
+      judged?.status === "mismatch" && roundToCurrency(ledgerThroughDayInOwnCurrency(r.account_id, r.currency, day) - r.balance, r.currency) === 0;
     if (judged != null && !recheck && !cleared) {
       verdicts.push({ ...stated, ...judged, fresh: false, previous });
       continue;
     }
+    const ledger = recheck ? ledgerBalanceInOwnCurrency(r.account_id, r.currency, day) : r.balance;
+    const diff = roundToCurrency(ledger - r.balance, r.currency);
     const status = diff === 0 ? "ok" : "mismatch";
     upsert.run(r.id, status, ledger, diff);
     verdicts.push({ ...stated, status, ledger_balance: ledger, diff, fresh: true, previous });
