@@ -178,7 +178,7 @@ describe("ccExpenseCategories", () => {
     expect(isGenericTransferMerchantKey("CARGO MERCADO CAPITALES")).toBe(true);
     expect(isGenericTransferMerchantKey("TRANSFERENCIA A JUAN PEREZ")).toBe(false);
     expect(isGenericTransferMerchantKey("TRANSF 123456")).toBe(false);
-    expect(isGenericTransferMerchantKey("TRANSF. A TOMAS FERRADA OLAVE")).toBe(false);
+    expect(isGenericTransferMerchantKey("TRANSF. A JUAN PEREZ SOTO")).toBe(false);
     expect(isGenericTransferMerchantKey("0768106274 TRANSF A FINTUAL")).toBe(false);
   });
 
