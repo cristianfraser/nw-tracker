@@ -419,6 +419,7 @@ export function restateMovementUnits(
       .prepare(`UPDATE movements SET amount_minor = ?, units_delta = ?, flow_kind = ?, note = ? WHERE id = ?`)
       .run(toMinorIn(row.amount, current.currency), row.unitsDelta, row.flowKind, row.note, movementId);
   });
+  settleFlowKind(movementId, dbHandle);
 }
 
 /** States what a row on file is; its amount keeps its sign. The flow's kind follows, as the insert trigger would have set it. */
