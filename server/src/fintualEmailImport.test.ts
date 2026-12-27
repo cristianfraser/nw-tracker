@@ -350,7 +350,7 @@ describe("fintualEmailImport", () => {
     const [from, to] = [accounts[0]!.id, accounts[1]!.id];
     db.prepare(
       `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, note)
-       VALUES (?, ?, 272, 'usd', '2025-08-01', 'vitest-cert-dated')`
+       VALUES (?, ?, 250, 'usd', '2025-08-01', 'vitest-cert-dated')`
     ).run(from, to);
     created.push((db.prepare(`SELECT last_insert_rowid() AS id`).get() as { id: number }).id);
 
