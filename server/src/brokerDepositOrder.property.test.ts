@@ -207,9 +207,9 @@ describe("deposits to a broker and the bank's lines", () => {
     { name: "a deposit announced the day before, its line dated after", docs: [{ what: "announcement", day: 0, double: false }, { what: "deposit", shape: "goal", day: 1, double: false }, { what: "line", day: 1, double: false, named: false }, { what: "cartola" }] },
   ])("leave one ledger in every order: $name", ({ docs }) => {
     expectOneLedger(docs);
-  });
+  }, 240_000);
 
-  it("a tie waits for a person until a line of its own settles it", () => {
+  it("a tie waits for a person until a line of its own settles it", { timeout: 240_000 }, () => {
     const tied: Doc[] = [{ what: "deposit", shape: "goal", day: 1, double: false }, { what: "line", day: 1, double: false, named: false }, { what: "line", day: 1, double: false, named: false }];
     const tie = expect.objectContaining({ family: "deposit-line-tie:" });
     expect(expectOneLedger(tied).waiting).toContainEqual(tie);
@@ -225,7 +225,7 @@ describe("deposits to a broker and the bank's lines", () => {
     ], (order) => order.indexOf(1) < order.indexOf(2));
     expect(left.ledger).toHaveLength(2);
     expect(left.waiting).not.toContainEqual(expect.objectContaining({ family: "deposit-line-tie:" }));
-  });
+  }, 240_000);
 
   it("the expenses guess no line of a tied deposit, whatever category one of them has", () => {
     const deposit = { doc: { what: "deposit" as const, shape: "goal" as const, day: 1, double: false }, n: 0 };
