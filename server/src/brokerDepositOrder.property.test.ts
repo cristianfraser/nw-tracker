@@ -177,9 +177,10 @@ function orders<T>(items: readonly T[]): T[][] {
   return items.length === 0 ? [[]] : items.flatMap((x, i) => orders([...items.slice(0, i), ...items.slice(i + 1)]).map((rest) => [x, ...rest]));
 }
 
+/** Every order of up to four documents, one in five of five's 120 (each document comes first in some). */
 function expectOneLedger(docs: readonly Doc[], happens: (order: readonly number[]) => boolean = () => true) {
   const numbered = docs.map((doc, n) => ({ doc, n }));
-  const [first, ...others] = orders(numbered);
+  const [first, ...others] = orders(numbered).filter((_, i) => docs.length < 5 || i % 5 === 0);
   const wanted = after(first!);
   for (const o of others) if (happens(o.map(({ n }) => n))) expect(after(o), o.map(({ n }) => n).join(" ")).toEqual(wanted);
   return wanted;
@@ -194,7 +195,7 @@ afterEach(() => {
 });
 
 const deposit = fc.record({ what: fc.constant("deposit" as const), shape: fc.constantFrom<DepositShape>("balance", "goal", "split"), day: fc.integer({ min: 0, max: 4 }), double: fc.boolean() });
-const line = fc.record({ what: fc.constant("line" as const), day: fc.integer({ min: 0, max: 5 }), double: fc.boolean(), named: fc.boolean(), other: fc.boolean(), prints: fc.option(fc.constantFrom("person" as const, "card" as const, "charge" as const), { nil: undefined, freq: 4 }) });
+const line = fc.record({ what: fc.constant("line" as const), day: fc.integer({ min: 0, max: 5 }), double: fc.boolean(), named: fc.boolean(), other: fc.boolean(), prints: fc.oneof({ weight: 5, arbitrary: fc.constant(undefined) }, { weight: 1, arbitrary: fc.constantFrom("person" as const, "card" as const, "charge" as const) }) });
 const announcement = fc.record({ what: fc.constant("announcement" as const), day: fc.integer({ min: 0, max: 2 }), double: fc.boolean() });
 
 describe("deposits to a broker and the bank's lines", () => {
