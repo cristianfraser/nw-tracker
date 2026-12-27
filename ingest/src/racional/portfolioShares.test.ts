@@ -6,15 +6,15 @@ import type { BrokerNotificationsApplyDetails } from "nw-tracker-contracts";
 import { portfolioSharesNotices, unsizedPurchases } from "./portfolioShares.js";
 
 const row = (over: Partial<BrokerNotificationPlanRow>): BrokerNotificationPlanRow =>
-  ({ occurred_on: "2098-07-03", kind: "portfolio_fund", amount: 950_000, currency: "clp", legs: null, state: "manual", code: "portfolio_shares_unstated", detail: "states no shares", ...over }) as BrokerNotificationPlanRow;
+  ({ occurred_on: "2098-04-07", kind: "portfolio_fund", amount: 950_000, currency: "clp", legs: null, state: "manual", code: "portfolio_shares_unstated", detail: "states no shares", ...over }) as BrokerNotificationPlanRow;
 
 describe("a portfolio's purchase without its shares", () => {
   it("is one notice that says by how much Racional CLP is wrong, and stays closed until another purchase", () => {
     expect(portfolioSharesNotices([])).toEqual([]);
-    const [notice, ...rest] = portfolioSharesNotices([row({}), row({ occurred_on: "2098-08-03", amount: 50_000 })]);
+    const [notice, ...rest] = portfolioSharesNotices([row({}), row({ occurred_on: "2098-05-08", amount: 50_000 })]);
     expect(rest).toEqual([]);
     expect(notice?.text).toMatch(/^Racional CLP reads \$1000000 too high/);
-    expect(notice?.facts).toEqual(["2098-07-03 950000 CLP", "2098-08-03 50000 CLP"]);
+    expect(notice?.facts).toEqual(["2098-04-07 950000 CLP", "2098-05-08 50000 CLP"]);
   });
 
   it("is in that notice only, and keeps no mail poll importing", () => {

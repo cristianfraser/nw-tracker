@@ -19,8 +19,8 @@ import { brokerNotification } from "./test/brokerNotificationFixtures.js";
 const FUND = "ZZFUNDTEST";
 const FUND_TICKER = `${FUND}.SN`;
 const STOCK = "ZZSTOCKTEST".slice(0, 10);
-const BOUGHT = "2098-07-03";
-const SOLD = "2098-10-20";
+const BOUGHT = "2098-04-07";
+const SOLD = "2098-07-25";
 
 class Rollback extends Error {}
 
@@ -48,14 +48,14 @@ function onFreshInstall(body: () => void): void {
 const sale = brokerMovement({ kind: "sell", title: `Retiro · venta ${FUND}`, occurred_on: SOLD, amount: 980_000, currency: "clp", ticker: FUND, units: "730", price: 1342.46, movement_id: "retiro-1#sell:fund" });
 const cajaOut = brokerMovement({ kind: "portfolio_cash_withdrawal", title: "Retiro · caja", occurred_on: SOLD, amount: 47_000, currency: "clp", movement_id: "retiro-1#caja" });
 const fee = (day: string) => brokerMovement({ kind: "fee", title: "Comisión", occurred_on: day, amount: 1_500, currency: "clp" });
-const interest = brokerMovement({ kind: "interest", title: "Intereses", occurred_on: "2098-09-01", amount: 0.35, currency: "usd" });
-const LIST = [sale, cajaOut, fee("2098-08-17"), fee("2098-09-14"), interest];
+const interest = brokerMovement({ kind: "interest", title: "Intereses", occurred_on: "2098-06-06", amount: 0.35, currency: "usd" });
+const LIST = [sale, cajaOut, fee("2098-05-22"), fee("2098-06-19"), interest];
 
 const purchase = (portfolio: BrokerNotification["portfolio"] = { positions: [{ ticker: FUND, amount: 950_000 }], cash: 50_000 }, messageId = "<vitest-portfolio-1@test>") =>
   brokerNotification({ kind: "portfolio_buy", subject: "Invertiste $1.000.000 en tu Portafolio", occurred_at: `${BOUGHT}T22:00:00Z`, amount: 1_000_000, currency: "clp", message_id: messageId, portfolio });
 
 /** Read more than a commission month after the sale, unless `readAt` says otherwise. */
-const READ_AT = "2098-12-01T00:00:00.000Z";
+const READ_AT = "2098-09-05T00:00:00.000Z";
 const list = (movements: BrokerMovement[] = LIST, registration: ListedInstrumentRegistration | null = null, readAt = READ_AT) => {
   const out = applyRacionalRead({ broker: "racional", read_at: readAt, movements }, "vitest-list.json", registration);
   settleBrokerPositionOpenings("racional");
@@ -132,8 +132,8 @@ describe("a Racional list that names what no account holds", () => {
     onFreshInstall(() => {
       register(STOCK, STOCK, "usd", "nyse");
       const out = list([
-        brokerMovement({ kind: "buy", title: `Compra ${STOCK}`, occurred_on: "2098-08-01", amount: 100, currency: "usd", ticker: STOCK, units: "4", price: 25 }),
-        brokerMovement({ kind: "dividend", title: `Dividendo ${STOCK}`, occurred_on: "2098-09-01", amount: 1.7, currency: "usd", ticker: STOCK }),
+        brokerMovement({ kind: "buy", title: `Compra ${STOCK}`, occurred_on: "2098-05-06", amount: 100, currency: "usd", ticker: STOCK, units: "4", price: 25 }),
+        brokerMovement({ kind: "dividend", title: `Dividendo ${STOCK}`, occurred_on: "2098-06-06", amount: 1.7, currency: "usd", ticker: STOCK }),
       ]);
       expect(out).toMatchObject({ clean: true, inserted: 2 });
       expect(equityShareUnitsThroughYmd(racionalEquityAccountId(STOCK), "2099-01-01")).toBe(4);
@@ -143,7 +143,7 @@ describe("a Racional list that names what no account holds", () => {
   it("holds only the rows of an instrument the account creator refuses", () => {
     onFreshInstall(() => {
       register("ZZCOINTEST-USD", "ZZCOINTEST", "usd", aroundTheClockMarketId());
-      const out = list([brokerMovement({ kind: "buy", title: "Compra ZZCOINTEST", occurred_on: "2098-08-01", amount: 100, currency: "usd", ticker: "ZZCOINTEST", units: "4", price: 25 }), interest]);
+      const out = list([brokerMovement({ kind: "buy", title: "Compra ZZCOINTEST", occurred_on: "2098-05-06", amount: 100, currency: "usd", ticker: "ZZCOINTEST", units: "4", price: 25 }), interest]);
       expect(out).toMatchObject({ problems: [], inserted: 1, clean: false });
       expect(out.held).toMatchObject([{ kind: "buy", reason: expect.stringMatching(/none could be created/) }]);
     });
@@ -155,22 +155,22 @@ describe("a Racional list that names what no account holds", () => {
       list([sale, cajaOut]);
       const caja = portfolioCajaClpAccountId()!;
       const byHand = (occurredOn: string) => insertMovement({ accountId: caja, amount: -1_500, currency: "clp", occurredOn, note: "vitest hand", flowKind: "cash_fee" });
-      byHand("2098-08-18");
-      byHand("2098-09-15");
+      byHand("2098-05-23");
+      byHand("2098-06-20");
       const before = movementCount();
-      const fees = [fee("2098-08-17"), fee("2098-09-14")];
+      const fees = [fee("2098-05-22"), fee("2098-06-19")];
       expect(list(fees)).toMatchObject({ inserted: 0, duplicates: 2 });
       expect(movementCount()).toBe(before);
       // The next month's is none of them, though the money is the same.
-      expect(list([...fees, fee("2098-10-18")])).toMatchObject({ inserted: 1, duplicates: 2 });
-      expect(list([...fees, fee("2098-10-18")])).toMatchObject({ inserted: 0, duplicates: 3 });
+      expect(list([...fees, fee("2098-07-23")])).toMatchObject({ inserted: 1, duplicates: 2 });
+      expect(list([...fees, fee("2098-07-23")])).toMatchObject({ inserted: 0, duplicates: 3 });
     });
   });
 
   it("holds a commission while there is no caja, and leaves no account behind a blocked list", () => {
     onFreshInstall(() => {
       registerFund();
-      expect(list([fee("2098-08-17")]).held).toHaveLength(1);
+      expect(list([fee("2098-05-22")]).held).toHaveLength(1);
       const blocked = list([sale, cajaOut, brokerMovement({ kind: "corporate_action", title: "Evento", occurred_on: "2098-02-01", amount: 1, currency: "usd" })]);
       expect(blocked).toMatchObject({ movements_blocked: true, inserted: 0 });
       expect(blocked.accounts_created).toBeUndefined();
@@ -219,9 +219,9 @@ describe("a managed portfolio's purchase mail", () => {
   });
 
   it.each<[string, () => BrokerNotification[], BrokerMovement[]]>([
-    ["the caja does not end at zero", () => [purchase()], [sale, { ...cajaOut, amount: 47_001 }, fee("2098-08-17"), fee("2098-09-14")]],
-    ["a commission is missing", () => [purchase()], [sale, cajaOut, fee("2098-08-17")]],
-    ["the fund was sold twice", () => [purchase()], [...LIST, { ...sale, occurred_on: "2098-09-20", amount: 10_000, units: "7", movement_id: "other#sell:fund" }]],
+    ["the caja does not end at zero", () => [purchase()], [sale, { ...cajaOut, amount: 47_001 }, fee("2098-05-22"), fee("2098-06-19")]],
+    ["a commission is missing", () => [purchase()], [sale, cajaOut, fee("2098-05-22")]],
+    ["the fund was sold twice", () => [purchase()], [...LIST, { ...sale, occurred_on: "2098-06-25", amount: 10_000, units: "7", movement_id: "other#sell:fund" }]],
     ["there were two purchases", () => [purchase(), purchase(undefined, "<vitest-portfolio-2@test>")], LIST],
     [
       "it bought two funds",
@@ -241,15 +241,15 @@ describe("a managed portfolio's purchase mail", () => {
   it("waits for a read of the list a commission month past the sale, and asks for it once that day came", () => {
     onFreshInstall(() => {
       registerFund();
-      list(LIST, null, "2098-10-25T00:00:00.000Z");
-      vi.useFakeTimers({ toFake: ["Date"], now: new Date("2098-11-01T15:00:00Z") });
+      list(LIST, null, "2098-07-30T00:00:00.000Z");
+      vi.useFakeTimers({ toFake: ["Date"], now: new Date("2098-08-06T15:00:00Z") });
       try {
         const early = mails([purchase()]);
         expect(states(early)[0]).toEqual(["manual", "portfolio_shares_unstated", null]);
         expect(early.fetch?.needed).toBe(false);
-        vi.setSystemTime(new Date("2098-11-25T15:00:00Z"));
-        expect(mails([purchase()]).fetch).toMatchObject({ needed: true, reasons: [expect.stringMatching(/from 2098-11-24 on proves its shares/)] });
-        list([], null, "2098-11-25T15:00:00.000Z");
+        vi.setSystemTime(new Date("2098-08-30T15:00:00Z"));
+        expect(mails([purchase()]).fetch).toMatchObject({ needed: true, reasons: [expect.stringMatching(/from 2098-08-29 on proves its shares/)] });
+        list([], null, "2098-08-30T15:00:00.000Z");
         expect(states(mails([purchase()]))[0]).toEqual(["new", null, "730"]);
         expect(mails([purchase()]).fetch?.needed).toBe(false);
       } finally {
@@ -261,7 +261,7 @@ describe("a managed portfolio's purchase mail", () => {
   it("does not take the shares when the portfolio was charged again after the sale: it was not all sold", () => {
     onFreshInstall(() => {
       registerFund();
-      list([...LIST, fee("2098-11-17")]);
+      list([...LIST, fee("2098-08-22")]);
       expect(states(mails([purchase()]))[0]).toEqual(["manual", "portfolio_shares_unstated", null]);
     });
   });
@@ -270,7 +270,7 @@ describe("a managed portfolio's purchase mail", () => {
     onFreshInstall(() => {
       registerFund();
       list();
-      db.prepare(`INSERT INTO equity_splits (ticker, ex_date, numerator, denominator, source, recorded_at) VALUES (?, '2098-09-01', 2, 1, 'manual', '2098-09-01T00:00:00Z')`).run(FUND_TICKER);
+      db.prepare(`INSERT INTO equity_splits (ticker, ex_date, numerator, denominator, source, recorded_at) VALUES (?, '2098-06-06', 2, 1, 'manual', '2098-06-06T00:00:00Z')`).run(FUND_TICKER);
       expect(states(mails([purchase()]))[0]).toEqual(["manual", "portfolio_shares_unstated", null]);
     });
   });
@@ -315,7 +315,7 @@ describe("registerListedInstruments", () => {
     db.prepare(`DELETE FROM market_symbols WHERE ticker IN (?, ?)`).run(FUND, FUND_TICKER);
   });
   const facts = (quote: string, display: string): InstrumentFacts => ({ quote_currency: quote, market_kind: quote === "clp" ? "santiago" : "nyse", exchange: null, name: null, instrument_type: "ETF", display_symbol: display });
-  const payload = { broker: "racional" as const, read_at: "2098-12-01T00:00:00.000Z", movements: [sale, sale] };
+  const payload = { broker: "racional" as const, read_at: "2098-09-05T00:00:00.000Z", movements: [sale, sale] };
   const registered = () => db.prepare(`SELECT ticker FROM market_symbols WHERE display_symbol = ?`).all(FUND);
 
   it("asks once for the Santiago listing of a symbol paid in pesos, and registers it", async () => {

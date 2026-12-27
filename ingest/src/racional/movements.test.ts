@@ -37,7 +37,7 @@ const SLV_DETAIL =
 describe("racionalMovements", () => {
   it("reads Chilean amounts and refuses an ambiguous currency", () => {
     expect(parseRacionalAmount("US$1.250,00")).toEqual({ amount: 1250, currency: "usd" });
-    expect(parseRacionalAmount("$3.000.000")).toEqual({ amount: 3000000, currency: "clp" });
+    expect(parseRacionalAmount("$4.000.000")).toEqual({ amount: 4000000, currency: "clp" });
     expect(parseRacionalAmount("US$2,13")).toEqual({ amount: 2.13, currency: "usd" });
     // No prefix → CLP vs USD is a ~900x error, so it must not be guessed.
     expect(() => parseRacionalAmount("1.250,00")).toThrow(/Unexpected Racional amount/);
@@ -166,10 +166,10 @@ describe("racionalMovements", () => {
   it("parses a cash deposit without touching the detail path", () => {
     const m = oneMovement({
       title: "Depósito",
-      amount: "$3.000.000",
-      movement_id: "uid_2026-07-02T12:00:00.000Z_3000000",
+      amount: "$4.000.000",
+      movement_id: "uid_2097-05-14T12:00:00.000Z_4000000",
     });
-    expect(m).toMatchObject({ kind: "deposit", ticker: null, amount: 3000000, currency: "clp" });
+    expect(m).toMatchObject({ kind: "deposit", ticker: null, amount: 4000000, currency: "clp" });
     expect(m.units).toBeNull();
   });
 
@@ -178,19 +178,19 @@ describe("racionalMovements", () => {
     // from the list: `.movement-type` class plus the day joined to its «Año NNNN» separator.
     const m = oneMovement({
       title: "Depósito",
-      amount: "$3.000.000",
-      occurred_on: "2026-07-02",
+      amount: "$4.000.000",
+      occurred_on: "2097-05-14",
       kind_class: "contribution",
     });
-    expect(m).toMatchObject({ kind: "deposit", occurred_on: "2026-07-02", amount: 3000000 });
-    expect(m.movement_id).toBe("2026-07-02|deposit|3000000");
+    expect(m).toMatchObject({ kind: "deposit", occurred_on: "2097-05-14", amount: 4000000 });
+    expect(m.movement_id).toBe("2097-05-14|deposit|4000000");
   });
 
   it("prefers the class over the printed label, and still needs one of date or id", () => {
     const m = oneMovement({
       title: "Algo Que No Conocemos",
       amount: "US$5,00",
-      occurred_on: "2026-07-02",
+      occurred_on: "2097-05-14",
       kind_class: "dividends",
     });
     expect(m.kind).toBe("dividend");
@@ -260,7 +260,7 @@ describe("racionalMovements — dividend records", () => {
 });
 
 /**
- * 2026-10-20: the «Portafolio IPSA» was liquidated. Racional lists it as one «Retiro» row
+ * A liquidated «Portafolio IPSA»: Racional lists it as one «Retiro» row
  * (class `pending-withdrawal` until the money reaches the wallet two days later, `withdrawal`
  * after) whose detail view prints the positions sold and the caja's pesos. The crawl had set
  * the row aside as a bank withdrawal. Fixture amounts are synthetic; the layout is the real one.
@@ -271,13 +271,13 @@ describe("racionalMovements — portfolio liquidation («Retiro»)", () => {
     "Progreso",
     "Solicitud de retiro",
     "Creada",
-    "19/10/97 23:40",
+    "12/03/97 23:40",
     "Venta de activos",
     "Completada",
-    "20/10/97 15:31",
+    "13/03/97 15:31",
     "Depósito en billetera",
     "Pendiente",
-    "22/10/97",
+    "15/03/97",
     "Montos vendidos",
     "ETF IPSA Chile",
     "VTIPSA",
@@ -290,8 +290,8 @@ describe("racionalMovements — portfolio liquidation («Retiro»)", () => {
   const retiroRow = {
     title: "Retiro",
     amount: "$2.640.000",
-    day: "19/10",
-    occurred_on: "2097-10-19",
+    day: "12/03",
+    occurred_on: "2097-03-12",
     kind_class: "pending-withdrawal",
     status: "pending" as const,
     detail: RETIRO_DETAIL,
@@ -303,12 +303,12 @@ describe("racionalMovements — portfolio liquidation («Retiro»)", () => {
     expect(parsed).toEqual({
       positions: [{ ticker: "VTIPSA", price: 1300, amount: 2600000, units: "2000" }],
       caja_amount: 40000,
-      sale_day: "2097-10-20",
+      sale_day: "2097-03-13",
     });
     // The same text flattened with pipes (how a detail reads once joined) parses the same.
     expect(parseRacionalLiquidationDetail(RETIRO_DETAIL.replace(/\n/g, " | "))).toEqual(parsed);
     // A plain bank withdrawal prints no «Montos vendidos».
-    expect(parseRacionalLiquidationDetail("Retiraste $1.000.000 a tu cuenta bancaria.\nProgreso\nCreada\n19/10/97 10:00")).toBeNull();
+    expect(parseRacionalLiquidationDetail("Retiraste $1.000.000 a tu cuenta bancaria.\nProgreso\nCreada\n12/03/97 10:00")).toBeNull();
     // A section that prints positions in a shape the reader does not know must not pass as a bank withdrawal.
     expect(() => parseRacionalLiquidationDetail("Montos vendidos\nVTIPSA — 2.000 acciones por $2.600.000")).toThrow(/layout changed/);
   });
@@ -319,24 +319,24 @@ describe("racionalMovements — portfolio liquidation («Retiro»)", () => {
     expect(movements[0]).toMatchObject({
       kind: "sell",
       ticker: "VTIPSA",
-      occurred_on: "2097-10-20",
+      occurred_on: "2097-03-13",
       amount: 2600000,
       currency: "clp",
       units: "2000",
       price: 1300,
       title: "Retiro · venta VTIPSA",
-      movement_id: "2097-10-19|withdrawal|2640000#sell:VTIPSA",
+      movement_id: "2097-03-12|withdrawal|2640000#sell:VTIPSA",
       incomplete: null,
     });
     expect(movements[1]).toMatchObject({
       kind: "portfolio_cash_withdrawal",
       ticker: null,
-      occurred_on: "2097-10-20",
+      occurred_on: "2097-03-13",
       amount: 40000,
       currency: "clp",
       units: null,
       title: "Retiro · caja",
-      movement_id: "2097-10-19|withdrawal|2640000#caja",
+      movement_id: "2097-03-12|withdrawal|2640000#caja",
       incomplete: null,
     });
     // Once the money landed the row reads `withdrawal`: the same movements.
@@ -346,8 +346,8 @@ describe("racionalMovements — portfolio liquidation («Retiro»)", () => {
   it("falls back to the list day without a sale step, and skips the caja when it held nothing", () => {
     const noTimeline = RETIRO_DETAIL.split("\n").filter((l) => !/^(Venta de activos|Completada|20\/10\/97 15:31)$/.test(l)).join("\n");
     const [sell, caja] = racionalRowToMovements({ ...retiroRow, detail: noTimeline });
-    expect(sell).toMatchObject({ kind: "sell", occurred_on: "2097-10-19" });
-    expect(caja).toMatchObject({ kind: "portfolio_cash_withdrawal", occurred_on: "2097-10-19" });
+    expect(sell).toMatchObject({ kind: "sell", occurred_on: "2097-03-12" });
+    expect(caja).toMatchObject({ kind: "portfolio_cash_withdrawal", occurred_on: "2097-03-12" });
 
     const emptyCaja = RETIRO_DETAIL.replace(/Además, se retiraron \$40\.000 de lo que tenías de caja\.\n/, "");
     expect(racionalRowToMovements({ ...retiroRow, detail: emptyCaja }).map((m) => m.kind)).toEqual(["sell"]);
@@ -357,7 +357,7 @@ describe("racionalMovements — portfolio liquidation («Retiro»)", () => {
     const bank = racionalRowToMovements({
       ...retiroRow,
       amount: "$1.000.000",
-      detail: "Retiraste $1.000.000 a tu cuenta bancaria.\nProgreso\nCreada\n19/10/97 10:00",
+      detail: "Retiraste $1.000.000 a tu cuenta bancaria.\nProgreso\nCreada\n12/03/97 10:00",
     });
     expect(bank).toHaveLength(1);
     expect(bank[0]).toMatchObject({ kind: "withdrawal", amount: 1000000, currency: "clp", incomplete: null });
@@ -373,19 +373,19 @@ describe("racionalMovements — portfolio liquidation («Retiro»)", () => {
       "whether it liquidated a portfolio or paid a bank account unknown — the crawl could not open its detail view (the list changed under the click)"
     );
     // A Retiro staged before the crawl opened withdrawals (no detail, no flag) is just as undecided.
-    expect(oneMovement({ title: "Retiro", amount: "$1.000", occurred_on: "2097-10-19" }).incomplete).toMatch(
+    expect(oneMovement({ title: "Retiro", amount: "$1.000", occurred_on: "2097-03-12" }).incomplete).toMatch(
       /^whether it liquidated a portfolio .* the crawl never opened its detail view$/
     );
   });
 
   it("keys the row without its state, so the cursor survives pending-withdrawal → withdrawal", () => {
     const pending = racionalListRowKey(retiroRow);
-    expect(pending).toBe("2097-10-19|withdrawal|$2.640.000");
+    expect(pending).toBe("2097-03-12|withdrawal|$2.640.000");
     expect(racionalListRowKey({ ...retiroRow, kind_class: "withdrawal", status: "complete" })).toBe(pending);
-    // A cursor written while keys still carried the state (2026-10-21) is read the same way.
-    expect(normalizeRacionalListRowKey("2026-10-20|pending-withdrawal|$1.234.567")).toBe("2026-10-20|withdrawal|$1.234.567");
+    // A cursor written while keys still carried the state is read the same way.
+    expect(normalizeRacionalListRowKey("2097-03-12|pending-withdrawal|$1.234.567")).toBe("2097-03-12|withdrawal|$1.234.567");
     expect(normalizeRacionalListRowKey(pending)).toBe(pending);
     // The class decides the kind with its state stripped; «Comisión» rows carry `commissions`.
-    expect(oneMovement({ title: "Comisión", amount: "$2.579", occurred_on: "2097-10-19", kind_class: "commissions" }).kind).toBe("fee");
+    expect(oneMovement({ title: "Comisión", amount: "$2.579", occurred_on: "2097-03-12", kind_class: "commissions" }).kind).toBe("fee");
   });
 });

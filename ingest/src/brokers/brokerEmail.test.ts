@@ -259,30 +259,30 @@ describe("brokerEmail", () => {
     expect(
       classifyBrokerEmail({
         sender: RACIONAL,
-        subject: "Tu depósito de CLP $3.000.000 está listo para invertir",
-        date: "2026-07-02T23:01:50Z",
+        subject: "Tu depósito de CLP $4.000.000 está listo para invertir",
+        date: "2097-05-14T22:11:05Z",
       })
-    ).toMatchObject({ kind: "deposit", amount: 3000000, currency: "clp", is_transaction: true });
+    ).toMatchObject({ kind: "deposit", amount: 4000000, currency: "clp", is_transaction: true });
 
     expect(
       classifyBrokerEmail({
         sender: RACIONAL,
-        subject: "Invertiste $3.000.000 en tu Portafolio IPSA 😎",
-        date: "2026-07-04T01:32:34Z",
+        subject: "Invertiste $4.000.000 en tu Portafolio IPSA 😎",
+        date: "2097-05-16T02:05:00Z",
       })
-    ).toMatchObject({ kind: "portfolio_buy", amount: 3000000, currency: "clp", portfolio: null });
+    ).toMatchObject({ kind: "portfolio_buy", amount: 4000000, currency: "clp", portfolio: null });
     const listed = (caja: string) =>
       classifyBrokerEmail({
         message_id: "<portfolio@test>",
         sender: RACIONAL,
-        subject: "Invertiste $3.000.000 en tu Portafolio IPSA 😎",
-        snippet: `***** El detalle de la inversión en tu Portafolio IPSA ***** ZZFUND $2.955.000 Caja $${caja} *Total* *$3.000.000* Recuerda que el 1,5% de tu depósito queda en caja`,
-        date: "2026-07-03T21:00:00.000Z",
+        subject: "Invertiste $4.000.000 en tu Portafolio IPSA 😎",
+        snippet: `***** El detalle de la inversión en tu Portafolio IPSA ***** ZZFUND $3.940.000 Caja $${caja} *Total* *$4.000.000* Recuerda que el 1,5% de tu depósito queda en caja`,
+        date: "2097-05-15T20:00:00.000Z",
       });
-    const portfolio = { positions: [{ ticker: "ZZFUND", amount: 2955000 }], cash: 45000 };
-    expect(listed("45.000").portfolio).toEqual(portfolio);
-    expect(toBrokerNotification(listed("45.000")).portfolio).toEqual(portfolio);
-    expect(listed("44.000").portfolio).toBeNull();
+    const portfolio = { positions: [{ ticker: "ZZFUND", amount: 3940000 }], cash: 60000 };
+    expect(listed("60.000").portfolio).toEqual(portfolio);
+    expect(toBrokerNotification(listed("60.000")).portfolio).toEqual(portfolio);
+    expect(listed("59.000").portfolio).toBeNull();
 
     // Until 2026-09 the dividend mail named the instrument only: a nudge for the crawl.
     expect(

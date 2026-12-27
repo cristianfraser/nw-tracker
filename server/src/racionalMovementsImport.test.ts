@@ -464,7 +464,7 @@ describe("racional reads — incomplete rows, read isolation, coverage", () => {
 });
 
 /**
- * 2026-10-20: the «Portafolio IPSA» (an ETF account plus its caja) was liquidated. Racional
+ * A liquidated «Portafolio IPSA» (an ETF account plus its caja): Racional
  * lists it as one «Retiro» row; the crawl now reads the positions sold and the caja's pesos
  * from its detail view and ingest decodes them as one `sell` per position plus a
  * `portfolio_cash_withdrawal` — the mirror of the buy (`stock_buy` wallet → ETF, transfer
@@ -618,21 +618,21 @@ describe("racional portfolio liquidation («Retiro» with sold amounts)", () => 
   const sell = brokerMovement({
     kind: "sell",
     title: `Retiro · venta ${TICKER}`,
-    occurred_on: "2097-10-20",
+    occurred_on: "2097-03-13",
     amount: 2_600_000,
     currency: "clp",
     ticker: TICKER,
     units: "2000",
     price: 1300,
-    movement_id: "2097-10-19|withdrawal|2640000#sell:VTIPSA",
+    movement_id: "2097-03-12|withdrawal|2640000#sell:VTIPSA",
   });
   const cajaOut = brokerMovement({
     kind: "portfolio_cash_withdrawal",
     title: "Retiro · caja",
-    occurred_on: "2097-10-20",
+    occurred_on: "2097-03-13",
     amount: 40_000,
     currency: "clp",
-    movement_id: "2097-10-19|withdrawal|2640000#caja",
+    movement_id: "2097-03-12|withdrawal|2640000#caja",
   });
 
   it("resolves Racional's bare Chilean symbol to the .SN account, and never guesses between two", () => {
@@ -683,7 +683,7 @@ describe("racional portfolio liquidation («Retiro» with sold amounts)", () => 
     const rows = db
       .prepare(
         `SELECT from_account_id, to_account_id, ${minorAmountSql("amount_minor", "currency")} AS amount, units_delta, flow_kind FROM movements
-         WHERE occurred_on = '2097-10-20' AND to_account_id = ? ORDER BY ${minorAmountSql("amount_minor", "currency")} DESC`
+         WHERE occurred_on = '2097-03-13' AND to_account_id = ? ORDER BY ${minorAmountSql("amount_minor", "currency")} DESC`
       )
       .all(clp.id);
     expect(rows).toEqual([
@@ -701,33 +701,33 @@ describe("racional portfolio liquidation («Retiro» with sold amounts)", () => 
   });
 
   it("records a row's own instant as its flow's event time; a dateless row records none", () => {
-    const timed = { ...sell, occurred_at: "2097-10-20T14:32:05.000-03:00" };
+    const timed = { ...sell, occurred_at: "2097-03-13T14:32:05.000-03:00" };
     applyRacionalMovements(planRacionalMovements([timed, cajaOut]), "movements-vitest-liq-time.json");
     const eventTime = (amount: number) =>
       (
         db
           .prepare(
             `SELECT e.occurred_at, e.source FROM movements m JOIN flow_event_times e ON e.flow_id = m.flow_id
-             WHERE m.occurred_on = '2097-10-20' AND m.to_account_id = ? AND ${minorAmountSql("m.amount_minor", "m.currency")} = ?`
+             WHERE m.occurred_on = '2097-03-13' AND m.to_account_id = ? AND ${minorAmountSql("m.amount_minor", "m.currency")} = ?`
           )
           .get(clp.id, amount) as { occurred_at: string; source: string } | undefined
       ) ?? null;
-    expect(eventTime(2_600_000)).toEqual({ occurred_at: "2097-10-20T17:32:05.000Z", source: "racional_movements" });
+    expect(eventTime(2_600_000)).toEqual({ occurred_at: "2097-03-13T17:32:05.000Z", source: "racional_movements" });
     expect(eventTime(40_000)).toBeNull();
   });
 
   it("recognises a liquidation booked by hand as already present", () => {
-    // The real one (2026-10-20) was booked by hand as a stock_sell and a caja transfer before the importer could.
+    // The real one was booked by hand as a stock_sell and a caja transfer before the importer could.
     const sold = Number(
       db
         .prepare(
           `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, note, units_delta, flow_kind)
-           VALUES (?, ?, 2600000, 'clp', '2097-10-20', 'vitest-hand-sell', 2000, 'stock_sell')`
+           VALUES (?, ?, 2600000, 'clp', '2097-03-13', 'vitest-hand-sell', 2000, 'stock_sell')`
         )
         .run(equity, clp.id).lastInsertRowid
     );
     const cajaRow = Number(
-      db.prepare(`INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, note) VALUES (?, ?, 40000, 'clp', '2097-10-20', 'vitest-hand-caja')`).run(caja.accountId, clp.id).lastInsertRowid
+      db.prepare(`INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, note) VALUES (?, ?, 40000, 'clp', '2097-03-13', 'vitest-hand-caja')`).run(caja.accountId, clp.id).lastInsertRowid
     );
     const { planned } = planRacionalMovements([sell, cajaOut]);
     expect(planned.map((p) => ({ duplicate_of: p.duplicate_of, conflict: p.conflict }))).toEqual([
@@ -737,7 +737,7 @@ describe("racional portfolio liquidation («Retiro» with sold amounts)", () => 
   });
 
   it("keeps a plain bank Retiro manual, and blocks one the crawl never opened", () => {
-    const bank = brokerMovement({ kind: "withdrawal", title: "Retiro", occurred_on: "2097-10-21", amount: 1_000_000, currency: "clp" });
+    const bank = brokerMovement({ kind: "withdrawal", title: "Retiro", occurred_on: "2097-03-14", amount: 1_000_000, currency: "clp" });
     const [plain] = planRacionalMovements([bank]).planned;
     expect(plain).toMatchObject({ account_id: clp.id, amount: -1_000_000, blocked: null });
     expect(plain!.requires_manual).toMatch(/mirror-pairs/);
