@@ -44,6 +44,13 @@ import {
 import { InputError, writeHandler } from "../inputError.js";
 import { acceptUnverifiedStatement, unverifiedStatementsOf, withdrawStatementAcceptance } from "../cards/statementAcceptance.js";
 
+/** The path's account id, or a 400: a bad one never reads as «every card». */
+function cardIdFromReq(req: express.Request): number {
+  const id = accountIdFromReq({ params: { id: String(req.params.id) } });
+  if (!Number.isInteger(id) || id <= 0) throw new InputError("invalid account id");
+  return id;
+}
+
 function statementIdFromReq(req: express.Request): number {
   const id = Number(req.params.statementId);
   if (!Number.isInteger(id) || id <= 0) throw new InputError("invalid statement id");
@@ -81,15 +88,15 @@ app.delete("/api/accounts/:id/cc-purchases/:purchaseId", writeHandler((req, res)
 }));
 
 // The card's statements no check verified, and the owner's acceptance of one as it stands (`cards/statementAcceptance.ts`).
-app.get("/api/accounts/:id/cc-unverified-statements", (req, res) => {
-  const body: CardUnverifiedStatementsResponse = { statements: unverifiedStatementsOf(accountIdFromReq(req)) };
+app.get("/api/accounts/:id/cc-unverified-statements", writeHandler((req, res) => {
+  const body: CardUnverifiedStatementsResponse = { statements: unverifiedStatementsOf(cardIdFromReq(req)) };
   res.json(body);
-});
+}));
 app.put("/api/accounts/:id/cc-statements/:statementId/acceptance", writeHandler((req, res) => {
-  res.json(acceptUnverifiedStatement(accountIdFromReq(req), statementIdFromReq(req), parseBody(statementAcceptanceSchema, req).basis));
+  res.json(acceptUnverifiedStatement(cardIdFromReq(req), statementIdFromReq(req), parseBody(statementAcceptanceSchema, req).basis));
 }));
 app.delete("/api/accounts/:id/cc-statements/:statementId/acceptance", writeHandler((req, res) => {
-  res.json(withdrawStatementAcceptance(accountIdFromReq(req), statementIdFromReq(req)));
+  res.json(withdrawStatementAcceptance(cardIdFromReq(req), statementIdFromReq(req)));
 }));
 
 app.delete("/api/accounts/:id/cc-statement-lines/:lineId", writeHandler((req, res) => {

@@ -39,7 +39,7 @@ export function UnverifiedStatementDetail({ statement: s, canWrite }: { statemen
           [t("unverifiedStatements.document"), s.statement],
           [t("unverifiedStatements.printedOpening"), printed(s.printed_opening)],
           [t("unverifiedStatements.printedBilled"), printed(s.printed_billed)],
-          [t("unverifiedStatements.parsedLines"), t("unverifiedStatements.parsedLinesValue", { count: s.parsed_lines, amount: formatCardBilling(s.parsed_billed, s.currency) })],
+          [t("unverifiedStatements.parsedLines"), t("unverifiedStatements.parsedLinesValue", { count: s.parsed_lines, amount: formatCardBilling(s.parsed_net, s.currency) })],
           [t("unverifiedStatements.check"), s.reason],
         ]}
       />

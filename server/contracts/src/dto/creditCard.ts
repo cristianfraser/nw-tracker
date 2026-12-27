@@ -822,8 +822,8 @@ export type CardUnverifiedStatementDto = {
   /** What the statement prints, in its currency; null for a figure it does not print. */
   printed_opening: number | null;
   printed_billed: number | null;
-  /** What its parsed lines bill, signed, and how many are on file. */
-  parsed_billed: number;
+  /** The net of its parsed lines, payments and credits subtracted (not the billed total), and how many are on file. */
+  parsed_net: number;
   parsed_lines: number;
   /** Names what is shown here: an acceptance sends it back, and is refused when the statement changed since. */
   basis: string;

@@ -125,7 +125,7 @@ function unverifiedStatementDtos(accountId: number | null): CardUnverifiedStatem
         reason: row.unverified_reason,
         printed_opening: row.opening_minor == null ? null : fromMinorIn(row.opening_minor, row.currency),
         printed_billed: row.monto_facturado_minor == null ? null : fromMinorIn(row.monto_facturado_minor, row.currency),
-        parsed_billed: fromMinorIn(row.lines_minor, row.currency),
+        parsed_net: fromMinorIn(row.lines_minor, row.currency),
         parsed_lines: lines.length,
         basis,
         acceptance: row.accepted_at == null ? null : { accepted_at: row.accepted_at, stands: row.accepted_basis === basis },

@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import i18n from "../../i18n";
 import type { CardUnverifiedStatementDto } from "../../types";
+import { formatWhen } from "../../storedInstant";
 import { UnverifiedStatementQuestion } from "./UnverifiedStatement";
 
 const statement: CardUnverifiedStatementDto = {
@@ -16,7 +18,7 @@ const statement: CardUnverifiedStatementDto = {
   reason: "printed 100 vs parsed 90",
   printed_opening: null,
   printed_billed: 100,
-  parsed_billed: 90,
+  parsed_net: 90,
   parsed_lines: 3,
   basis: "b",
   acceptance: null,
@@ -29,16 +31,16 @@ const render = (acceptance: CardUnverifiedStatementDto["acceptance"], canWrite =
 describe("UnverifiedStatementQuestion", () => {
   it("shows the check's finding and offers to accept, again when the statement changed since", () => {
     expect(render(null)).toContain("printed 100 vs parsed 90");
-    expect(render(null)).toContain("Accept as it stands");
+    expect(render(null)).toContain(i18n.t("unverifiedStatements.accept"));
     const changed = render({ accepted_at: "2037-05-01 12:00:00", stands: false });
-    expect(changed).toContain("it has changed since");
-    expect(changed).toContain("Accept as it stands");
+    expect(changed).toContain(i18n.t("unverifiedStatements.changedSince", { when: formatWhen("2037-05-01 12:00:00") }));
+    expect(changed).toContain(i18n.t("unverifiedStatements.accept"));
   });
 
   it("offers only the undo once accepted, and nothing where nothing can be written", () => {
     const accepted = render({ accepted_at: "2037-05-01 12:00:00", stands: true });
-    expect(accepted).toContain("Take the acceptance back");
-    expect(accepted).not.toContain("Accept as it stands");
+    expect(accepted).toContain(i18n.t("unverifiedStatements.undo"));
+    expect(accepted).not.toContain(i18n.t("unverifiedStatements.accept"));
     expect(render(null, false)).not.toContain("<button");
   });
 });

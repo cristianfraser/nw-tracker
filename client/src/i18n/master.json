@@ -14303,8 +14303,8 @@
         "es": "No imprime un total con el que comparar sus líneas, y ningún estado posterior guardado lo comprueba."
       },
       "scan_misses_figure": {
-        "en": "It is a scan, and the lines read from it do not add up to a figure it prints.",
-        "es": "Es un documento escaneado, y las líneas leídas no suman una cifra que imprime."
+        "en": "The lines read from it miss a figure it prints, as a scan does, or it prints none they can be held to.",
+        "es": "Las líneas leídas no llegan a una cifra que imprime, como pasa con un documento escaneado, o no imprime ninguna con la que compararlas."
       },
       "figures_not_reproduced": {
         "en": "Its lines do not add up to the figures it prints.",
@@ -14336,8 +14336,8 @@
       "es": "Líneas leídas"
     },
     "parsedLinesValue": {
-      "en": "{{count}}, adding up to {{amount}}",
-      "es": "{{count}}, que suman {{amount}}"
+      "en": "{{count}}, net {{amount}} (charges less payments and credits)",
+      "es": "{{count}}, neto {{amount}} (cargos menos pagos y abonos)"
     },
     "check": {
       "en": "What the check found",

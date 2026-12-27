@@ -168,8 +168,9 @@ describe("a person's acceptance of an unverified statement", () => {
     expect(((await (await put(id, { basis: s.basis })).json()) as { statements: unknown[] }).statements).toMatchObject([{ acceptance: { stands: true } }]);
     expect(await (await fetch(url(id), { method: "DELETE" })).json()).toMatchObject({ statements: [{ acceptance: null }] });
     expect((await fetch(url(id), { method: "DELETE" })).status).toBe(404);
+    expect((await fetch(`${base}/api/accounts/abc/cc-unverified-statements`)).status).toBe(400);
     expect(await (await fetch(`${base}/api/accounts/${id}/cc-unverified-statements`)).json()).toMatchObject({
-      statements: [{ printed_opening: 20, parsed_billed: -10.01, parsed_lines: 2 }],
+      statements: [{ printed_opening: 20, parsed_net: -10.01, parsed_lines: 2 }],
     });
   });
 

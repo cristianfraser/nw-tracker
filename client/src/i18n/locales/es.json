@@ -4800,7 +4800,7 @@
     "questionTitle": "¿Las líneas del estado de cuenta de {{month}} quedan como están?",
     "kind": {
       "no_printed_total": "No imprime un total con el que comparar sus líneas, y ningún estado posterior guardado lo comprueba.",
-      "scan_misses_figure": "Es un documento escaneado, y las líneas leídas no suman una cifra que imprime.",
+      "scan_misses_figure": "Las líneas leídas no llegan a una cifra que imprime, como pasa con un documento escaneado, o no imprime ninguna con la que compararlas.",
       "figures_not_reproduced": "Sus líneas no suman las cifras que imprime.",
       "successor_differs": "El estado siguiente no parte con el saldo al que llegan las líneas de este."
     },
@@ -4809,7 +4809,7 @@
     "printedBilled": "Total facturado impreso",
     "notPrinted": "no lo imprime",
     "parsedLines": "Líneas leídas",
-    "parsedLinesValue": "{{count}}, que suman {{amount}}",
+    "parsedLinesValue": "{{count}}, neto {{amount}} (cargos menos pagos y abonos)",
     "check": "Qué encontró la revisión",
     "acceptedAt": "Lo aceptaste como está el {{when}}.",
     "changedSince": "Lo aceptaste el {{when}}, y desde entonces cambió.",

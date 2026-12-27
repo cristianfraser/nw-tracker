@@ -4800,7 +4800,7 @@
     "questionTitle": "Do the lines of the {{month}} statement stand as they are?",
     "kind": {
       "no_printed_total": "It prints no total its lines can be compared with, and no later statement on file proves it.",
-      "scan_misses_figure": "It is a scan, and the lines read from it do not add up to a figure it prints.",
+      "scan_misses_figure": "The lines read from it miss a figure it prints, as a scan does, or it prints none they can be held to.",
       "figures_not_reproduced": "Its lines do not add up to the figures it prints.",
       "successor_differs": "The next statement does not open with the balance this one's lines lead to."
     },
@@ -4809,7 +4809,7 @@
     "printedBilled": "Printed billed total",
     "notPrinted": "not printed",
     "parsedLines": "Lines read",
-    "parsedLinesValue": "{{count}}, adding up to {{amount}}",
+    "parsedLinesValue": "{{count}}, net {{amount}} (charges less payments and credits)",
     "check": "What the check found",
     "acceptedAt": "You accepted it as it stands on {{when}}.",
     "changedSince": "You accepted it on {{when}}, and it has changed since.",
