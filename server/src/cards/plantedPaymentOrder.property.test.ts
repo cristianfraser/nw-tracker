@@ -7,12 +7,14 @@ import fc from "fast-check";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { EMPTY_CARD_STATEMENT_HEADER, type CardCanonicalLine, type CardCanonicalStatement } from "nw-tracker-contracts";
 import { hasOpenAppMessage } from "../appMessages.js";
-import { clearAggregationCache } from "../cacheRegistry.js";
+import { clearAggregationCache, ensureCacheFresh } from "../cacheRegistry.js";
+import { importCheckingPartialMovements } from "../checkingPartialMovementsImport.js";
 import { recordManualCardPayment } from "../ccManualPayments.js";
 import { db } from "../db.js";
 import { rolledBack } from "../ingestReceiver.js";
 import { minorAmountSql } from "../moneySql.js";
 import { applyPaymentReceipt } from "../santanderCcPaymentReceipts.js";
+import { READ_AFTER_ROWS } from "../test/listingFetch.js";
 import { snapshotCardDerivedTables } from "../test/snapshotTables.js";
 import { createTempCardMaster, deleteTempCardMaster } from "../test/tempCardMaster.js";
 import { cardPaymentTieKey, recheckCardPaymentTies } from "./cardPaymentTies.js";
@@ -78,6 +80,7 @@ describe("a card's payments and statements, in any order", () => {
     ).run(payer);
   });
   beforeEach(() => {
+    ensureCacheFresh();
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-11-05T15:00:00Z"));
   });
@@ -219,6 +222,47 @@ describe("a card's payments and statements, in any order", () => {
       expect(end.planted).toMatchObject([{ paid_on: "2026-09-08" }]);
       expect(end.asked).toEqual([]);
       for (const order of [[september, b, a], [a, september, b], [b, september, a], [a, b, september], [b, a, september]]) expect(stateAfter(order, [a, b])).toEqual(end);
+    }
+  });
+
+  it("a payment whose own statement is missing is the same transfer whether its receipt, its debit or a later close came first", () => {
+    for (const usd of [null, 123.45]) {
+      const day = "2026-09-08";
+      // A dollar statement closes the missing month as the peso one does for its currency.
+      const close: CardCanonicalStatement = { ...statementOf(october, []), ...(usd == null ? {} : { currency: "usd", layout: "international_usd", header: EMPTY_CARD_STATEMENT_HEADER, lines: [{ ...line("vitest-order-usd-shop", "2026-10-02", "VITEST ORDEN TIENDA", 9.99), currency: "usd" }] }) };
+      const docs = {
+        receipt: () => applyPaymentReceipt({ kind: usd == null ? "clp" : "usd", paid_from_account_id: payer, paid_on: day, amount_clp: 111_300, amount_usd: usd, card_last4: LAST4 }, "<vitest-order-missing@test>"),
+        // After the 14:00 cutoff: the bank posts it the next workday.
+        debit: () => importCheckingPartialMovements(payer, [{ occurred_on: "2026-09-09", amount_clp: -111_300, description: "VITEST PAGO TARJETA", document_no: "" }], READ_AFTER_ROWS),
+        close: () => importStatementDocuments(card, [close]),
+      };
+      const endOf = (order: readonly (keyof typeof docs)[]) => {
+        try {
+          return rolledBack(() => {
+            for (const d of order) docs[d]();
+            return {
+              movements: db
+                .prepare(
+                  `SELECT m.account_id, m.from_account_id, m.to_account_id, m.amount_minor, m.currency, m.counter_amount_minor, m.counter_currency, m.occurred_on, m.note, m.units_delta, m.flow_kind, bp.posted_on,
+                          t.message_id, t.amount_clp_minor, t.paid_on, t.confirmed_on, t.confirmed_source, c.message_id AS claimed_by
+                   FROM movements m LEFT JOIN movement_bank_postings bp ON bp.movement_id = m.id LEFT JOIN santander_synthetic_cc_payment_transfers t ON t.movement_id = m.id
+                   LEFT JOIN card_payment_receipt_claims c ON c.flow_id = m.flow_id WHERE ? IN (m.account_id, m.from_account_id)`
+                )
+                .all(payer),
+              card_payments: db.prepare(`SELECT l.merchant FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id WHERE s.account_id = ? AND l.amount_minor < 0`).all(card),
+            };
+          });
+        } finally {
+          // Read once outside: the cache learns the transaction is over before the next one reuses its change-log ids.
+          ensureCacheFresh();
+        }
+      };
+      const end = endOf(["receipt", "debit", "close"]);
+      expect(end.movements).toMatchObject([{ from_account_id: payer, to_account_id: card, flow_kind: "pago_tarjeta", occurred_on: day, posted_on: "2026-09-09", confirmed_on: "2026-09-09", counter_currency: usd == null ? null : "usd" }]);
+      expect(end.card_payments).toEqual([]);
+      for (const order of [["debit", "receipt", "close"], ["debit", "close", "receipt"], ["close", "debit", "receipt"], ["close", "receipt", "debit"], ["receipt", "close", "debit"]] as const) {
+        expect(endOf(order)).toEqual(end);
+      }
     }
   });
 

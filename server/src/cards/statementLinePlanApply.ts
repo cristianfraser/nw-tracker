@@ -106,6 +106,7 @@ import {
 import { cardLineStatesRow, storedDocumentLine } from "./lineRowWrites.js";
 import { reportCardPaymentTies } from "./cardPaymentTies.js";
 import { plantReceiptsNotBilled, receiptsWithStatementMissing } from "./plantCardPayment.js";
+import { settleReceiptDebitsOfMissingStatements } from "./receiptDebitPayments.js";
 import { loadCardStatementLinePlanInput } from "./statementLinePlanLoad.js";
 import {
   assertPlanNamesRowsOnFile,
@@ -667,6 +668,7 @@ export function importStatementDocuments(
     const waiting = receiptsWithStatementMissing(accountId);
     const applied = applyInSession(accountId, statements, plan, opts);
     plantReceiptsNotBilled(accountId, waiting);
+    settleReceiptDebitsOfMissingStatements(accountId);
     reportCardPaymentTies(accountId);
     // A receipt no statement covered may be covered now: it waits for its charge again.
     settleMerchantReceiptCoverage();
