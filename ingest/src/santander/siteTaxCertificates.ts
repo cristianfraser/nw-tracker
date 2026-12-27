@@ -24,10 +24,11 @@ import { browserGoneError, errorMessage } from "./stepSupport.js";
  * for it. A view that does not offer the year has not said that.
  *
  * The bank may redirect a call instead of answering it, for a while or (one year, 2026-12-25) at every
- * try; why is not known. That is no answer: the year is asked again at the next run. The step fails for
- * it, once the other years are done, only while the year is due: an older one would fail every night.
- * An older one is a keyed notice instead, as is one the view does not offer: one condition per year,
- * open until the year is answered for.
+ * try; why is not known. A redirected list or file is asked for once more on the spot (by hand, a second
+ * click on the download brought the file the first one had not, 2026-12-26). Redirected again, that is
+ * no answer: the year is asked again at the next run. The step fails for it, once the other years are
+ * done, only while the year is due: an older one would fail every night. An older one is a keyed notice
+ * instead, as is one the view does not offer: one condition per year, open until the year is answered for.
  *
  * Any other failure of a year fails the step too, whatever the year's age, after the other years: a view
  * that never asks for it is one. One from a certificate's click on, with no refusal from the bank, ends
@@ -120,12 +121,17 @@ async function fetchYear(page: Page, recorder: Recorder, year: number, destDir: 
   if (listed === 0) return { kind: "none" };
   const cards = page.locator(SELECTOR.certificateCard).filter({ hasText: CERTIFICATE });
   await cards.first().waitFor({ state: "visible", timeout: ANSWER_WAIT_MS });
-  for (let i = 0; i < listed; i++) {
+  /** One click on a certificate's download, and the answer to the call it makes. */
+  const download = async (i: number, what: string): Promise<ApiCall> => {
     const before = recorder.calls.length;
+    await cards.nth(i).locator(SELECTOR.certificateDownload).click({ timeout: 10_000 });
+    return answered(() => certificateFileCall(recorder.calls.slice(before), year), what);
+  };
+  for (let i = 0; i < listed; i++) {
     let refused = false;
     try {
-      await cards.nth(i).locator(SELECTOR.certificateDownload).click({ timeout: 10_000 });
-      const answer = await answered(() => certificateFileCall(recorder.calls.slice(before), year), `the certificate of ${year}`);
+      let answer = await download(i, `the certificate of ${year}`);
+      if (isOffline(answer)) answer = await download(i, `the certificate of ${year}, asked again`);
       if (isOffline(answer)) return { kind: "offline" };
       refused = answer.status !== 200;
       if (refused) throw new Error(`certificate of ${year}: HTTP ${answer.status}`);

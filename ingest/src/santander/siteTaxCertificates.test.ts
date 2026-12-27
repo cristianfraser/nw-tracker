@@ -188,10 +188,30 @@ describe("tax-certificates", () => {
     }
   });
 
-  it("takes the redirect of a file for no answer, too, and still saves the next year's", async () => {
-    const site = fakeSite({ 2026: [["1890"]], 2025: [["1890"]], 2024: [[]] }, [302, 200]);
+  it("clicks a file's download once more when its call is redirected, and saves what that brings", async () => {
+    const onFile = vi.fn();
+    const site = fakeSite({ 2026: [["1890"]], 2025: [["1890"]], 2024: [[]] }, [302, 200], onFile);
+    expect(await fetchTaxCertificates(site.page, site.recorder, opts())).toBe("2026: 1 saved; 2025: 1 saved; 2024: no deposit certificate");
+    expect(onFile).toHaveBeenCalledTimes(3);
+    expect(site.asked).toEqual([2026, 2025, 2024]);
+    expect(certificateYearsWanted("2027-03-06")).toEqual([]);
+  });
+
+  it("takes a file redirected twice for no answer, and still saves the next year's", async () => {
+    const onFile = vi.fn();
+    const site = fakeSite({ 2026: [["1890"]], 2025: [["1890"]], 2024: [[]] }, [302, 302, 200], onFile);
     await expect(fetchTaxCertificates(site.page, site.recorder, opts())).rejects.toThrow("2026: the bank did not answer (redirected); 2025: 1 saved");
+    expect(onFile).toHaveBeenCalledTimes(3);
     expect(inbox()).toEqual(["santander-certificado-1890-2025.pdf"]);
+  });
+
+  it.each([
+    { second: 500 as const, says: "2026: failed; 2025: 1 saved; 2024: no deposit certificate" },
+    { second: "dead" as const, says: "2026: failed; 2025, 2024: left for the next run" },
+  ])("judges the second click as the first: $second", async ({ second, says }) => {
+    const site = fakeSite({ 2026: [["1890"]], 2025: [["1890"]], 2024: [[]] }, [302, second, 200]);
+    await expect(fetchTaxCertificates(site.page, site.recorder, opts())).rejects.toThrow(says);
+    expect(certificateYearsWanted("2027-03-06")).toContain(2026);
   });
 
   describe("a year never obtained, once it leaves the three-year window", () => {
