@@ -32,7 +32,7 @@ describe("who filed a category", () => {
     expect(dbi.prepare(`SELECT flow_id FROM flow_categories WHERE set_by = 'automatic' ORDER BY flow_id`).pluck().all()).toEqual([1, 3, 5, 10]);
   });
 
-  it("migration 596 drops the deposits the app filed by reading, and gives a person theirs back", () => {
+  it("migration 596 drops the deposits the app filed by reading, whatever the bank printed, and makes none a person's", () => {
     const dbi = new Database(":memory:");
     dbi.exec(`
       CREATE TABLE cc_expense_categories (id INTEGER PRIMARY KEY, slug TEXT);
@@ -40,14 +40,12 @@ describe("who filed a category", () => {
       CREATE TABLE flow_categories (flow_id INTEGER, category_id INTEGER, set_by TEXT);
       CREATE TABLE flow_links (flow_id INTEGER, kind TEXT, depto_cuota INTEGER);
       CREATE TABLE movements (id INTEGER, flow_id INTEGER, account_id INTEGER, amount_minor INTEGER);
-      CREATE TABLE flow_evidence (source_table TEXT, source_row_id INTEGER, stated_description TEXT);
       INSERT INTO flow_categories VALUES (1, 2, 'automatic'), (2, 2, 'automatic'), (3, 2, 'automatic'), (4, 2, 'person'), (5, 2, 'automatic'), (6, NULL, 'automatic'), (7, 1, 'automatic');
       INSERT INTO movements SELECT flow_id, flow_id, 1, -100 FROM flow_categories;
-      INSERT INTO flow_evidence SELECT 'movements', flow_id, CASE flow_id WHEN 2 THEN '0111111111 Transf a Ana Rojas' WHEN 3 THEN '0111111111 Transf a Fintual' ELSE 'Transf. Internet a otro Bancos' END FROM flow_categories;
       INSERT INTO flow_links VALUES (5, 'funded_deposit', 3), (1, 'funded_deposit', NULL);
     `);
     dbi.exec(readFileSync(new URL("../migrations/596_deposit_categories_filed_by_reading.sql", import.meta.url), "utf8").replace(/--[^\n]*/g, ""));
-    expect(dbi.prepare(`SELECT flow_id, set_by FROM flow_categories ORDER BY flow_id`).raw().all()).toEqual([[2, "person"], [4, "person"], [5, "automatic"], [6, "automatic"], [7, "automatic"]]);
+    expect(dbi.prepare(`SELECT flow_id, set_by FROM flow_categories ORDER BY flow_id`).raw().all()).toEqual([[4, "person"], [5, "automatic"], [6, "automatic"], [7, "automatic"]]);
   });
 
   it("the app never writes over a person's category, and a person's takes the place of the app's", () =>
