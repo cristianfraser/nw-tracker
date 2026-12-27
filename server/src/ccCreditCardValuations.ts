@@ -326,26 +326,31 @@ function purgePointsPastLedgerEnd(accountId: number, fromYmd: string, lastPointY
  * the walk forward starts there. Returns the points written.
  */
 function restateAnchorsAfterGaps(accountId: number, pts: readonly { as_of_date: string; owed: CcOwedNative }[]): number {
-  let n = 0;
-  for (const gap of cardStatementGaps(accountId)) {
-    if (gap.known_from <= gap.from_day) continue;
+  const gaps = cardStatementGaps(accountId).filter((g) => g.known_from > g.from_day);
+  const starts = gaps.map((g) => g.known_from);
+  // Everything is read before the first write, which would have the card's lines read again for each day.
+  const owedOn = new Map<string, CcOwedNative>();
+  for (const gap of gaps) {
     const end = pts.find((p) => p.as_of_date === ccLedgerMonthEndIso(gap.next_month));
     if (!end) throw new Error(`card account ${accountId}: no month-end point for ${gap.next_month}, the bill after its missing statements`);
-    const days = new Set([gap.known_from, ...(selectNativeAnchorDaysBetween.all(accountId, gap.known_from, end.as_of_date) as string[])]);
+    // The first known day of another currency's gap gets a point too, which must state this one's figure.
+    const days = new Set([...starts, ...(selectNativeAnchorDaysBetween.all(accountId, gap.known_from, end.as_of_date) as string[])]);
     for (const day of days) {
-      if (day >= end.as_of_date) continue;
+      if (day < gap.known_from || day >= end.as_of_date) continue;
       const since = postCloseNativeAdjustment(accountId, day, end.as_of_date, { includeInstallmentPurchases: true });
-      const owed: CcOwedNative = { ...ccOwedOnFileAtYmd(accountId, day, { strictlyBefore: false })?.owed };
+      const owed = owedOn.get(day) ?? { ...ccOwedOnFileAtYmd(accountId, day, { strictlyBefore: false })?.owed };
       owed[gap.currency] = fromMinorIn(
         roundToMinorIn(ccOwedIn(end.owed, gap.currency), gap.currency) - roundToMinorIn(ccOwedIn(since, gap.currency), gap.currency),
         gap.currency
       );
-      writeCcOwedAnchor(accountId, day, owed);
-      upsertValuationMonth.run({ account_id: accountId, as_of_date: day, value_clp: ccOwedValueClpOrThrow(accountId, day, owed) });
-      n += 1;
+      owedOn.set(day, owed);
     }
   }
-  return n;
+  for (const [day, owed] of owedOn) {
+    writeCcOwedAnchor(accountId, day, owed);
+    upsertValuationMonth.run({ account_id: accountId, as_of_date: day, value_clp: ccOwedValueClpOrThrow(accountId, day, owed) });
+  }
+  return owedOn.size;
 }
 
 /**
