@@ -43,7 +43,7 @@ import {
 } from "../expenseGenericUniqueMerchants.js";
 import { normalizeCcExpenseMerchantKey } from "../ccExpenseCategories.js";
 import { InputError, writeHandler } from "../inputError.js";
-import { parseBody, queryChoice, queryFlag } from "./shared.js";
+import { linkSyncingWrite, parseBody, queryChoice, queryFlag } from "./shared.js";
 import {
   genericUniqueMerchantSchema,
   manualIngestRunSchema,
@@ -258,7 +258,7 @@ app.get("/api/import-sync/generic-unique-merchants", (_req, res) => {
   res.json({ merchants: listExpenseGenericUniqueMerchants() });
 });
 
-app.post("/api/import-sync/generic-unique-merchants", writeHandler((req, res) => {
+app.post("/api/import-sync/generic-unique-merchants", linkSyncingWrite((req, res) => {
   const merchantKey = normalizeCcExpenseMerchantKey(parseBody(genericUniqueMerchantSchema, req).merchant);
   if (!merchantKey) {
     res.status(400).json({ error: "merchant required" });
@@ -269,7 +269,7 @@ app.post("/api/import-sync/generic-unique-merchants", writeHandler((req, res) =>
   res.json({ row });
 }));
 
-app.patch("/api/import-sync/generic-unique-merchants/:id", writeHandler((req, res) => {
+app.patch("/api/import-sync/generic-unique-merchants/:id", linkSyncingWrite((req, res) => {
   const id = Number(req.params.id);
   if (!Number.isFinite(id)) {
     res.status(400).json({ error: "invalid id" });
@@ -285,7 +285,7 @@ app.patch("/api/import-sync/generic-unique-merchants/:id", writeHandler((req, re
   res.json({ row });
 }));
 
-app.delete("/api/import-sync/generic-unique-merchants/:id", writeHandler((req, res) => {
+app.delete("/api/import-sync/generic-unique-merchants/:id", linkSyncingWrite((req, res) => {
   const id = Number(req.params.id);
   if (!Number.isFinite(id)) {
     res.status(400).json({ error: "invalid id" });

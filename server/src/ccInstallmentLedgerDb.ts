@@ -1,5 +1,5 @@
 import { prepaidPlanIds } from "./ccPlanPrepaymentsRead.js";
-import { historyTierMemo } from "./cacheRegistry.js";
+import { historyOrTransactionMemo } from "./dbStateMemo.js";
 import {
   installmentPurchaseLedgerDedupeKey,
   feedCreatedPlanIds,
@@ -404,15 +404,10 @@ type PurchaseInstallmentSchedule = {
 
 /** The billing months with a statement of `currency` on file. */
 function statementMonthsOnFile(accountId: number, currency: string): ReadonlySet<string> {
-  const memo = historyTierMemo<string, ReadonlySet<string>>("cc_statement_months_on_file");
-  const key = `${accountId}|${currency}`;
-  let months = memo.get(key);
-  if (!months) {
+  return historyOrTransactionMemo("cc_statement_months_on_file", `${accountId}|${currency}`, () => {
     const own = listCcStatementsForAccount(accountId).filter((st) => st.currency === currency && isStatementSourceKind(st.source_kind));
-    months = new Set(own.flatMap((st) => st.billing_month ?? []));
-    memo.set(key, months);
-  }
-  return months;
+    return new Set(own.flatMap((st) => st.billing_month ?? []));
+  });
 }
 
 /**
@@ -848,16 +843,14 @@ export function cancelledInstallmentPurchaseIdsByNotaCredit(opts: {
  * expense line, and read from card tables only, so kept in the history tier (`cacheRegistry.ts`).
  */
 export function cancelledInstallmentPurchaseIdsForAccount(accountId: number): Set<number> {
-  const memo = historyTierMemo<number, Set<number>>("cancelled_installment_purchase_ids");
-  let ids = memo.get(accountId);
-  if (!ids) {
+  const ids = historyOrTransactionMemo("cancelled_installment_purchase_ids", accountId, () => {
     // Every stream's (a nota cancels a plan of its own currency).
-    ids = new Set<number>();
+    const found = new Set<number>();
     for (const currency of cardPlanCurrencies(accountId)) {
-      for (const id of loadLedgerPurchasesAndPayments(accountId, currency).cancelledPurchaseIds) ids.add(id);
+      for (const id of loadLedgerPurchasesAndPayments(accountId, currency).cancelledPurchaseIds) found.add(id);
     }
-    memo.set(accountId, ids);
-  }
+    return found;
+  });
   return new Set(ids);
 }
 

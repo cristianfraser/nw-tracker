@@ -40,6 +40,9 @@ paths:
   Handlers never pick the status.
 - **A dry run is only the envelope's `dry_run`**, never a payload flag: the handler runs and is rolled back.
   Network work goes in the handler's `prepare`, before the transaction, and must write nothing on a dry run.
+- **A document re-syncs the expense deposit links unless its kind may skip it and it logged writes of
+  `TABLES_LINK_SYNC_NEVER_READS` alone** (`expenseLinkSync.ts`): the sync builds every expense line. The log shows no
+  write of an unlogged table, so a kind joins `KINDS_THAT_MAY_SKIP_LINK_SYNC` only if its handler writes none the sync reads.
 
 **Access** (`ingestAuth.ts`, `server/contracts/src/access.ts`)
 

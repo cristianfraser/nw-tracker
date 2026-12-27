@@ -5,6 +5,8 @@
  * Usage: npm run live-quotes:sync -w nw-tracker-server
  */
 import "../src/db.js";
+// Registers the expense link sync, which a split recorded by the run asks for.
+import "../src/expenseAssignmentWrites.js";
 import { syncAllLiveMarketQuotes } from "../src/liveMarketQuotesSync.js";
 import { ensureWatchlistEquityHistoryDepth } from "../src/watchlist.js";
 

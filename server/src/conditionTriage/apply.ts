@@ -21,7 +21,7 @@ import { InputError } from "../inputError.js";
 import { rolledBack } from "../ingestReceiver.js";
 import { enqueueIngestUnitRun } from "../ingestRunScheduler.js";
 import { createMovementForAccount, type MovementCreateWrite } from "../movementCreate.js";
-import { deleteFixMovements, movementRecordsNaming } from "../movementWrites.js";
+import { deleteFixMovements, movementRecordsNaming, movementWrite } from "../movementWrites.js";
 import { factWritesIntact, factWritesOf, recordFactWrites, restoreFactWrites, writeFactAction } from "./factActions.js";
 import { appliedResultSchema, blockingQuestionsUnanswered, findingById, openEpisode } from "./findings.js";
 import { judgeCondition } from "./families/index.js";
@@ -134,7 +134,7 @@ export function applyFindingOption(
       const r = rolledBack(run);
       return { ok: true, response: response(true, r, findingById(f.id)) };
     }
-    const r = db.transaction(() => {
+    const r = movementWrite(db.transaction(() => {
       const applied = run();
       const rec = db.prepare(`INSERT INTO condition_fix_movements (finding_id, movement_id, written_json) VALUES (?, ?, ?)`);
       for (const w of applied.writes) rec.run(f.id, w.movement_id, JSON.stringify(w));
@@ -147,7 +147,7 @@ export function applyFindingOption(
         `UPDATE condition_findings SET applied_option = ?, applied_at = datetime('now'), applied_by = ?, applied_result_json = ? WHERE id = ?`
       ).run(optionId, opts.by, JSON.stringify(result), f.id);
       return applied;
-    })();
+    }));
     if (confirmUnit) enqueueIngestUnitRun(confirmUnit.poll, confirmUnit.unit, now);
     return { ok: true, response: response(false, r, findingById(f.id)) };
   } catch (err) {
@@ -280,11 +280,11 @@ export function undoFinding(findingId: number): ConditionFindingDto {
     const mirror = db.prepare(`SELECT 1 FROM movement_mirror_merges WHERE transfer_movement_id = ? LIMIT 1`).get(k.movement_id);
     if (mirror) throw new InputError(`movement ${k.movement_id} is a mirror conversion now: undo by hand`, 409, { code: "referenced" });
   }
-  db.transaction(() => {
+  movementWrite(db.transaction(() => {
     deleteFixMovements(f.id);
     restoreFactWrites(facts);
     db.prepare(`UPDATE condition_findings SET undone_at = datetime('now') WHERE id = ?`).run(f.id);
-  })();
+  }));
   const pattern = appliedPatternOf(f);
   if (pattern) demotePattern(pattern, `finding ${f.id}'s fix was undone`);
   return findingById(f.id);

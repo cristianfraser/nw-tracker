@@ -8,6 +8,7 @@ import {
   rejectMirrorPairs,
   unrejectMirrorPairs,
 } from "../movementMirrorConvert.js";
+import { movementWrite } from "../movementWrites.js";
 import { ccPaymentMirrorsRequestSchema, mirrorPairsRequestSchema, undoAutomaticMirrorRequestSchema, undoConfirmedMirrorRequestSchema, unlinkHandDepositRequestSchema } from "nw-tracker-contracts/requests/mirrors";
 import { depositsWaitingForDebit } from "../depositDebitPairs.js";
 import { unlinkHandDeposit } from "../handDepositLinks.js";
@@ -55,7 +56,7 @@ export function registerMovementMirrorsRoutes(app: express.Express): void {
 
   app.post("/api/movement-mirrors/convert", writeHandler((req, res) => {
     const { pairs } = parseBody(mirrorPairsRequestSchema, req);
-    sendConversion(res, () => convertMirrorPairs(pairs));
+    sendConversion(res, () => movementWrite(() => convertMirrorPairs(pairs)));
   }));
 
   app.post("/api/movement-mirrors/convert-cc-payments", writeHandler((req, res) => {
@@ -70,11 +71,13 @@ export function registerMovementMirrorsRoutes(app: express.Express): void {
   }));
 
   app.post("/api/movement-mirrors/reject", writeHandler((req, res) => {
-    res.json(rejectMirrorPairs(parseBody(mirrorPairsRequestSchema, req).pairs));
+    const { pairs } = parseBody(mirrorPairsRequestSchema, req);
+    res.json(movementWrite(() => rejectMirrorPairs(pairs)));
   }));
 
   app.post("/api/movement-mirrors/undo-automatic", writeHandler((req, res) => {
-    res.json(undoAutomaticMirrorPair(parseBody(undoAutomaticMirrorRequestSchema, req).transfer_movement_id));
+    const { transfer_movement_id } = parseBody(undoAutomaticMirrorRequestSchema, req);
+    res.json(movementWrite(() => undoAutomaticMirrorPair(transfer_movement_id)));
   }));
 
   app.post("/api/movement-mirrors/undo-confirmed", writeHandler((req, res) => {
@@ -87,7 +90,8 @@ export function registerMovementMirrorsRoutes(app: express.Express): void {
   }));
 
   app.post("/api/movement-mirrors/unreject", writeHandler((req, res) => {
-    res.json(unrejectMirrorPairs(parseBody(mirrorPairsRequestSchema, req).pairs));
+    const { pairs } = parseBody(mirrorPairsRequestSchema, req);
+    res.json(movementWrite(() => unrejectMirrorPairs(pairs)));
   }));
 
 }

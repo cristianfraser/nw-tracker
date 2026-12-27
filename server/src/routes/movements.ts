@@ -5,6 +5,7 @@ import { accountHasRole } from "../accountRoles.js";
 import express from "express";
 import { db } from "../db.js";
 import { createMovementForAccount } from "../movementCreate.js";
+import { movementWrite } from "../movementWrites.js";
 import { accountIdFromReq, parseBody } from "./shared.js";
 import { writeHandler } from "../inputError.js";
 import {
@@ -18,7 +19,8 @@ import { cryptoEquityTickerForAccount } from "../cryptoValuation.js";
 export function registerMovementsRoutes(app: express.Express): void {
 app.post("/api/accounts/:id/movements", writeHandler((req, res) => {
   const accountId = accountIdFromReq(req);
-  const out = createMovementForAccount(accountId, parseBody(movementCreateBodySchema, req));
+  const body = parseBody(movementCreateBodySchema, req);
+  const out = movementWrite(() => createMovementForAccount(accountId, body));
   if (!out.ok) {
     res.status(out.status).json({ error: out.error });
     return;

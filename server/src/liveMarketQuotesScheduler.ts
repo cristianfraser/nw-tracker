@@ -29,6 +29,7 @@ import { nextLiveQuotesTickAtMs, tickFailedWholesale } from "./liveMarketQuotesS
 import { ScheduledJob, atStartThen, nextAlignedMs, type ScheduledJobSpec } from "./schedulerKernel.js";
 import { ensurePositionEquityHistory } from "./equityPositionHistoryFetch.js";
 import { settleAllStockSplitRows } from "./equitySplits.js";
+import { movementWrite } from "./movementWrites.js";
 import { reportSplitNoticeDifferences } from "./splitNoticeCondition.js";
 import { ensureWatchlistEquityHistoryDepth, listWatchlistEquitySeriesKeys } from "./watchlist.js";
 import { liveStreamConnected, liveStreamCoverage, startYahooPriceStream } from "./yahooPriceStream.js";
@@ -92,7 +93,7 @@ const watchlistHistoryJob = new ScheduledJob({
     if (positions > 0) console.log(`live-quotes:scheduler — position history read for ${positions} ticker(s)`);
     const backfilled = await ensureWatchlistEquityHistoryDepth();
     if (backfilled > 0) console.log(`live-quotes:scheduler — watchlist history backfilled for ${backfilled} ticker(s)`);
-    const splitRows = settleAllStockSplitRows().length;
+    const splitRows = movementWrite(settleAllStockSplitRows).length;
     if (splitRows > 0) console.log(`live-quotes:scheduler — ${splitRows} holder split row(s) settled for splits already on file`);
     reportSplitNoticeDifferences();
     return "ok";

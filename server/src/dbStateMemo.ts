@@ -1,5 +1,5 @@
 import { cacheDepNodeReadsLiveInput, newCacheDepNode, runInCacheDepNode } from "./cacheDependencies.js";
-import { cacheEpoch, ensureCacheFresh } from "./cacheRegistry.js";
+import { cacheEpoch, ensureCacheFresh, historyTierMemo } from "./cacheRegistry.js";
 import { db, dbInTransaction, dbTransactionEpoch } from "./db.js";
 import { dbWriteCount } from "./dbWriteCounter.js";
 
@@ -112,5 +112,21 @@ export function dbStateMemo<K, V>(name: string, key: K, build: () => V): V {
   // A build that wrote (none should) would leave the entry keyed on a stale count: keep it out.
   if (dbWriteCount() !== writes) return value;
   map.set(key, deepFreeze(value));
+  return value;
+}
+
+/**
+ * A result of stored rows kept in the history tier (`historyTierMemo`), which lasts over a live tick and
+ * over writes it does not read — but holds nothing inside a transaction, where this one is the
+ * transaction's own memo instead. For what the expense lines ask once per line: an ingest document
+ * builds them inside its transaction, and re-read a card's whole plan ledger for each cuota line.
+ * The value is shared: `build` returns what no caller may change.
+ */
+export function historyOrTransactionMemo<K, V>(name: string, key: K, build: () => V): V {
+  if (dbInTransaction()) return dbStateMemo(name, key, build);
+  const memo = historyTierMemo<K, V>(name);
+  if (memo.has(key)) return memo.get(key) as V;
+  const value = build();
+  memo.set(key, value);
   return value;
 }

@@ -20,6 +20,7 @@ import {
   judgeLatestBankCupoCapture,
 } from "./ccBankCupoCheck.js";
 import { ccIssuerBySlug } from "./ccIssuers.js";
+import { movementWrite } from "./movementWrites.js";
 import { convertCcPaymentMirrors, listCcPaymentMirrorCandidates } from "./ccPaymentMirrors.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { db } from "./db.js";
@@ -248,10 +249,12 @@ function contribucionesBills(o: TaskOptions): TaskOutcome {
 /**
  * A settle task runs in the transaction shape a send's handler gets from the receiver: one
  * IMMEDIATE transaction, rolled back on a dry run (process caches are bypassed inside it, so a
- * reload after a write sees the write, and nothing a dry run read outlives it).
+ * reload after a write sees the write, and nothing a dry run read outlives it). A settle that wrote
+ * ends with the expense link sync, inside that transaction, as a document does.
  */
 function inTaskTransaction<T>(o: TaskOptions, fn: () => T): T {
-  return o.dry_run ? rolledBack(fn) : db.transaction(fn).immediate();
+  const write = () => movementWrite(fn);
+  return o.dry_run ? rolledBack(write) : db.transaction(write).immediate();
 }
 
 /** The task's outcome: failed exactly when `problems` has a line; `inserted` = what it wrote (left out on a dry run). */

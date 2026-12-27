@@ -93,6 +93,8 @@ import, at any depth.
 The longest matching prefix decides a key's family; a key in no family throws. The live tier
 (`liveTierCached`, per UTC minute) and `dbStateMemo` (database state, cleared by any write of this
 connection and by the registry's epoch) sit beside the store.
+The history tier holds nothing inside a transaction; `historyOrTransactionMemo` is for a history
+memo an import asks for once per line: there it is the transaction's own `dbStateMemo`.
 
 ## Adding a cache or a table
 
