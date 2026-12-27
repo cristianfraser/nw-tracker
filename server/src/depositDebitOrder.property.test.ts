@@ -18,6 +18,7 @@ import { syncExpenseLinksNow } from "./expenseAssignmentWrites.js";
 import { buildFlowsExpensesPayload, loadFinalizedCheckingGastosLinesReadOnly } from "./flowsExpenses.js";
 import { classifyDepositsReconciliation } from "./flowsDepositsReconciliation.js";
 import { rolledBack } from "./ingestReceiver.js";
+import { rejectMirrorPairs } from "./movementMirrorConvert.js";
 import { insertMovement } from "./movementWrites.js";
 
 const NUMBER = "9900990066";
@@ -124,6 +125,17 @@ describe("the debit that paid a deposit", () => {
     });
     expect(answered.lines.filter((l) => l === spent)).toHaveLength(1);
     expect(answered.waiting.filter((w) => w.includes("unlinked"))).toEqual([]);
+  });
+
+  it("is the other line once a person refuses one", () => {
+    const refused = after([deposit(1), debit(2), debit(3)], () => {
+      const [asked] = [...depositsWaitingForDebit()].filter(([, debits]) => debits.every((d) => d.occurred_on > ymd(1)));
+      const first = asked![1].find((d) => d.occurred_on === ymd(2))!;
+      rejectMirrorPairs([{ out_movement_id: first.id, in_movement_id: asked![0] }]);
+      expect(() => confirmDepositLine(asked![0], first.id)).toThrow(/not offered/);
+    });
+    expect(refused.links).toEqual([{ source: "auto", debit: ymd(3), deposit: ymd(1) }]);
+    expect(refused.waiting.filter((w) => w.includes("for_person"))).toEqual([]);
   });
 
   it("stays a link by hand when its line is dated after the deposit", () => {
