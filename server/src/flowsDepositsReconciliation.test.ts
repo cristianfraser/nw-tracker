@@ -185,6 +185,7 @@ describe("buildDepositsReconciliationPayload", () => {
       amount_clp,
       amount_usd: null,
       status,
+      lines: [],
     });
     const red = (
       account_id: number,
@@ -258,6 +259,7 @@ describe("depositsReconciliationPage", () => {
     category: "brokerage",
     amount,
     status,
+    lines: [],
   });
   const manual = (
     purchase_key: string,

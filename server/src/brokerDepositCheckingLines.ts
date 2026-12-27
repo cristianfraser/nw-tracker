@@ -9,7 +9,7 @@
  *
  * The match is the mirror pairs' own rule with the mail standing for the inflow leg
  * (`movementMirrorPairs.ts`): the same outflows are eligible (`mirrorEligibleOutflowsOf`: never a
- * line a person filed as spending, a link already explains, a bank charge or a gap's entry), the
+ * line a person filed as spending or a gap's entry; `brokerMoneyLines.ts`: never one that is explained), the
  * same pesos to the coin, the line on the mail's day or up to the pair window before it
  * (`mirrorPairDaysAllowed`). One more day range is the deposit's own, as before this module: a
  * line the bank dated after the mail, up to the adapter's `debitWindowEnd` (a wire after the
@@ -32,6 +32,7 @@
 import { daysBetweenIso } from "nw-tracker-contracts";
 import type { BrokerSlug } from "./brokerSlug.js";
 import { brokerPrintedOn, lineMayBeOf } from "./brokerBankLines.js";
+import { linesRefusedFor, moveRefusedLines, movementExplained } from "./brokerMoneyLines.js";
 import { releaseContestedLines } from "./brokerLineRelease.js";
 import { depositLineDays, heldByAPerson, recordDepositMailClaim, recordPromotedLine, restateUnlistedDeposit, transferDayOfLine } from "./brokerMailTransfers.js";
 import { db } from "./db.js";
@@ -107,7 +108,7 @@ export function matchDepositCheckingLines(queries: readonly (DepositMailQuery | 
     if (legs == null) eligibleByAccount.set(accountId, (legs = mirrorEligibleOutflowsOf(accountId)));
     return legs;
   };
-  const refusedByAPerson = db.prepare(`SELECT 1 FROM movement_mirror_pair_rejections WHERE out_movement_id = ? AND in_movement_id = ?`);
+  const explained = movementExplained();
   const verdicts: (DepositCheckingLineVerdict | null)[] = queries.map(() => null);
   const candidates = queries.map((q, index) => {
     if (q == null) return null;
@@ -116,9 +117,10 @@ export function matchDepositCheckingLines(queries: readonly (DepositMailQuery | 
       verdicts[index] = { duplicate_of: claimed };
       return null;
     }
+    const refused = q.on_goal_row == null ? null : linesRefusedFor(q.on_goal_row);
     return q.checking_account_ids.flatMap((account_id) =>
       eligible(account_id)
-        .filter((line) => lineFits(line, q, coins) && (q.on_goal_row == null || refusedByAPerson.get(line.id, q.on_goal_row) === undefined))
+        .filter((line) => lineFits(line, q, coins) && refused?.has(line.id) !== true && !explained(line.id))
         .map((line) => ({ line, printed: brokerPrintedOn(line.id) }))
         .filter(({ printed }) => lineMayBeOf(printed, q.broker))
         .map(({ line, printed }) => ({ named: printed != null, id: line.id, distance: Math.abs(daysBetweenIso(q.occurred_on, line.occurred_on)), day: line.occurred_on, account_id }))
@@ -167,6 +169,7 @@ export function releaseContestedDeposits(broker: BrokerSlug, queries: readonly D
       signed_coins: -Math.round(q.amount * coins),
       account_ids: q.checking_account_ids,
       kind: q.arrived_in,
+      ...(q.on_goal_row == null ? {} : { refused: linesRefusedFor(q.on_goal_row) }),
     }));
   const plain = (accountId: number) =>
     mirrorEligibleOutflowsOf(accountId)
@@ -196,7 +199,10 @@ export function promoteCheckingLineToDeposit(p: {
   /** The row on the goal alone the transfer takes the place of. */
   goal_row?: number;
 }): void {
-  if (p.goal_row != null) deleteMovements([p.goal_row]);
+  if (p.goal_row != null) {
+    moveRefusedLines(p.goal_row, p.movement_id);
+    deleteMovements([p.goal_row]);
+  }
   const before = db.prepare(`SELECT note FROM movements WHERE id = ?`).get(p.movement_id) as { note: string | null } | undefined;
   if (before == null) throw new Error(`deposit mail ${p.message_id}: checking line ${p.movement_id} is gone`);
   const bankDay = bankPostedOn(p.movement_id, p.checking_account_id);

@@ -740,6 +740,8 @@ export interface DepositReconciliationRow {
   /** In the payload's unit; null when no rate is on file for the day. */
   amount: number | null;
   status: DepositReconciliationStatus;
+  /** The bank lines that may have paid it, for a person to choose; empty when none waits. */
+  lines: DepositReturnCreditRow[];
 }
 
 /** A calendar month of a reconciliation list: its rows, newest first, and their total. */

@@ -7,11 +7,12 @@
  * it was made: an announcement read later dates the deposit earlier, and a goal's deposit may have left any
  * checking account, so a line of another one contests it too.
  *
- * Kept as they are: a transfer a person filed something on, and one whose mail is not in the send, since
+ * Kept as they are: a transfer a person filed something on or paired, and one whose mail is not in the send, since
  * nothing would book it again. Two brokers' mails are never judged together: each broker sends its own.
  */
 import { daysBetweenIso } from "nw-tracker-contracts";
 import { brokerPrintedOn, lineMayBeOf } from "./brokerBankLines.js";
+import { movementExplained, printExplains } from "./brokerMoneyLines.js";
 import { heldByAPerson, openMailTransfers, recordedTransferLines, releaseTransferLine } from "./brokerMailTransfers.js";
 import type { BrokerSlug } from "./brokerSlug.js";
 import { db } from "./db.js";
@@ -39,6 +40,8 @@ export type LineSeeker = {
   account_ids: readonly number[];
   /** Where the pesos went to, or came from: two of one kind are interchangeable. */
   kind: string | number;
+  /** The lines a person said are not it. */
+  refused?: ReadonlySet<number>;
 };
 
 /** What a send says of a mail that has its transfer already. */
@@ -65,27 +68,36 @@ export function releaseContestedLines(p: {
     rows.filter((r) => r.broker === broker && r.signed_coins < 0 === (p.side === "out") && p.messageIds.has(r.message_id) && !heldByAPerson(r.id, db));
   const accounts = listMovementBalanceCashAccountIds();
   const matches = accounts.flatMap((account_id) => ofSend(recordedTransferLines(account_id)).map((t) => ({ t, account_id })));
-  const outdated = matches.filter(({ t }) => {
+  const byPrint = printExplains();
+  const outdated = matches.flatMap(({ t }) => {
     const now = p.stated?.get(t.message_id);
-    return now != null && (now.mail_day !== t.mail_day || now.last_day !== t.last_day);
+    if (now != null && (now.mail_day !== t.mail_day || now.last_day !== t.last_day)) return [{ t, why: `the mails now date its deposit ${now.mail_day}, not ${t.mail_day}` }];
+    // The owner's RUT may have been learnt since: until then a line that prints another person's says nothing.
+    return byPrint(t.description) ? [{ t, why: "what its bank line prints is another's money" }] : [];
   });
-  for (const { t } of outdated) {
+  for (const { t, why } of outdated) {
     releaseTransferLine(t.id, true);
-    console.log(`${broker} transfer ${t.id}: taken back, the mails now date its deposit ${p.stated?.get(t.message_id)?.mail_day}, not ${t.mail_day}`);
+    console.log(`${broker} transfer ${t.id}: taken back, ${why}`);
   }
   if (outdated.length > 0) return outdated.length;
 
-  const plainOf = new Map<number, Omit<Line, "account_id">[]>();
-  const plain = (accountId: number) => {
-    let lines = plainOf.get(accountId);
-    if (lines == null) plainOf.set(accountId, (lines = p.plain(accountId).map((l) => ({ ...l, printed: brokerPrintedOn(l.id) }))));
-    return lines;
-  };
   const seekers: (LineSeeker & { transfer?: number })[] = [...p.looking];
   const asSeeker = (t: Transfer, account_id: number) => ({ ...t, account_ids: p.stated?.get(t.message_id)?.account_ids ?? [account_id], kind: t.other_account_id, transfer: t.id });
   for (const id of accounts) seekers.push(...ofSend(openMailTransfers(id).filter((t) => !t.goal_alone)).map((t) => asSeeker(t, id)));
+  // Each line is read once, and only when some mail is of its pesos.
+  const sought = new Set([...seekers, ...matches.map((m) => m.t)].map((s) => s.signed_coins));
+  const explained = movementExplained();
+  const plainOf = new Map<number, Omit<Line, "account_id">[]>();
+  const plain = (accountId: number) => {
+    let lines = plainOf.get(accountId);
+    if (lines == null) {
+      lines = p.plain(accountId).filter((l) => sought.has(l.signed_coins) && !explained(l.id)).map((l) => ({ ...l, printed: brokerPrintedOn(l.id) }));
+      plainOf.set(accountId, lines);
+    }
+    return lines;
+  };
   const fits = (l: Line, s: LineSeeker): boolean =>
-    s.account_ids.includes(l.account_id) && l.signed_coins === s.signed_coins && l.day >= s.first_day && l.day <= s.last_day && lineMayBeOf(l.printed, broker);
+    s.refused?.has(l.id) !== true && s.account_ids.includes(l.account_id) && l.signed_coins === s.signed_coins && l.day >= s.first_day && l.day <= s.last_day && lineMayBeOf(l.printed, broker);
   // The matches one of them reaches, and the ones those reach: any other is as it was.
   const lines: Line[] = [];
   let left = matches;

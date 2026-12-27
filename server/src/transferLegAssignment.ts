@@ -54,7 +54,7 @@ export type AssignableBankLine = {
   printed: BrokerSlug | null;
   window_start: string;
   stated_day_window_start: string;
-  /** Never the money of an open mail-written transfer: a bank charge, or a line that has a row on file. */
+  /** Never the money of an open mail-written transfer: a line that is explained (`brokerMoneyLines.ts`) or has a row on file. */
   no_mail_transfer?: boolean;
   /** A line of another document of the same import: it counts in the verdict of 2 and takes nothing here. */
   elsewhere?: boolean;

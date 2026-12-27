@@ -90,16 +90,18 @@ function money(v: number | null, unit: DisplayUnit): string {
   return v == null ? "—" : formatFlowMoney(v, unit);
 }
 
-type AskedKind = "confirm" | "cash" | "undo";
+type AskedKind = "confirm" | "cash" | "undo" | "line";
 
 const ASKED_TITLE: Record<AskedKind, string> = {
   confirm: "depositsReconciliation.confirmReturnTitle",
   cash: "depositsReconciliation.cashTitle",
   undo: "depositsReconciliation.undoReturnTitle",
+  line: "depositsReconciliation.confirmLineTitle",
 };
 
 /** The question before an answer is written: what changes in income and expenses. */
-function askedMessage(kind: AskedKind, row: ReturnRow, credits: number): string {
+function askedMessage(kind: AskedKind, row: AskedRow, credits: number): string {
+  if (kind === "line") return "depositsReconciliation.confirmLineMessage";
   if (kind === "cash") return credits > 0 ? "depositsReconciliation.cashDepositedMessage" : "depositsReconciliation.cashSpentMessage";
   if (kind === "confirm") return "depositsReconciliation.confirmReturnMessage";
   return "cash_spent" in row && row.cash_spent != null ? "depositsReconciliation.undoCashMessage" : "depositsReconciliation.undoReturnMessage";
@@ -139,10 +141,15 @@ function ListHeading({
 }
 
 type ReturnRow = DepositRedemptionRow | DepositSentBackWireRow;
+/** A row whose question is open: an outgoing movement, or a deposit that several bank lines may have paid. */
+type AskedRow = ReturnRow | DepositReconciliationRow;
 
-/** What a person says of an outgoing movement's bank credits: the page asks before it writes. */
+/** What a person says of the bank rows a movement may be: the page asks before it writes. */
 type ReturnActions = {
   busy: boolean;
+  /** `line` paid the deposit. */
+  line: (row: DepositReconciliationRow, line: DepositReturnCreditRow) => void;
+  refuseLine: (row: DepositReconciliationRow, line: DepositReturnCreditRow) => void;
   /** Taken in cash: `credit` is the cash deposit that is part of it, null when none is. */
   cash: (row: ReturnRow, credit: DepositReturnCreditRow | null) => void;
   confirm: (row: ReturnRow, credits: DepositReturnCreditRow[]) => void;
@@ -252,6 +259,33 @@ function RedemptionAnswers({ row, unit, actions }: { row: DepositRedemptionRow; 
         </span>
       ) : null}
       {row.cash_credits != null ? <CashChoices row={row} credits={row.cash_credits} unit={unit} actions={actions} /> : null}
+    </>
+  );
+}
+
+/** The bank lines that may have paid a deposit, each with its buttons. */
+function DepositLines({ row, unit, actions }: { row: DepositReconciliationRow; unit: DisplayUnit; actions: ReturnActions }) {
+  const { t } = useTranslation();
+  if (row.lines.length === 0) return null;
+  return (
+    <>
+      <span className={listStyles.sub}>{t("depositsReconciliation.offersIntroDeposit")}</span>
+      {row.lines.map((l) => (
+        <span key={l.movement_id} className={styles.answer}>
+          <span className={styles.credit}>
+            {lineText(l, unit)}
+            <span className={listStyles.sub}>{l.description}</span>
+          </span>
+          <span className={styles.actions}>
+            <Button variant="ghost" disabled={actions.busy} onClick={() => actions.line(row, l)}>
+              {t("depositsReconciliation.confirmReturn")}
+            </Button>
+            <Button variant="ghost" disabled={actions.busy} onClick={() => actions.refuseLine(row, l)}>
+              {t("depositsReconciliation.refuseReturn")}
+            </Button>
+          </span>
+        </span>
+      ))}
     </>
   );
 }
@@ -506,9 +540,15 @@ export function DepositsReconciliationPage() {
   const query = useHeldFlowsDepositsReconciliation("flows.depositsReconciliation", displayUnit);
   const { data, error } = query;
   const queryClient = useQueryClient();
-  const [asked, setAsked] = useState<{ kind: AskedKind; row: ReturnRow; credits: DepositReturnCreditRow[] } | null>(null);
+  const [asked, setAsked] = useState<{ kind: AskedKind; row: AskedRow; credits: DepositReturnCreditRow[] } | null>(null);
   const answer = useMutation({
-    mutationFn: ({ kind, row, credits }: { kind: AskedKind | "refuse"; row: ReturnRow; credits: DepositReturnCreditRow[] }): Promise<unknown> => {
+    mutationFn: ({ kind, row, credits }: { kind: AskedKind | "refuse" | "refuseLine"; row: AskedRow; credits: DepositReturnCreditRow[] }): Promise<unknown> => {
+      if (kind === "line") {
+        const [line] = credits;
+        if (line == null) throw new Error("no bank line was chosen");
+        return api.confirmDepositLine({ deposit_movement_id: row.movement_id, line_movement_id: line.movement_id });
+      }
+      if (kind === "refuseLine") return api.rejectMovementMirrors(credits.map((c) => ({ out_movement_id: c.movement_id, in_movement_id: row.movement_id })));
       if (kind === "undo") return api.undoCapitalReturn({ withdrawal_movement_id: row.movement_id });
       if (kind === "cash") return api.confirmCashWithdrawal({ withdrawal_movement_id: row.movement_id, credit_movement_id: credits[0]?.movement_id ?? null });
       if (kind === "refuse") return api.rejectMovementMirrors(credits.map((c) => ({ out_movement_id: row.movement_id, in_movement_id: c.movement_id })));
@@ -537,6 +577,8 @@ export function DepositsReconciliationPage() {
     cash: (row, credit) => setAsked({ kind: "cash", row, credits: credit == null ? [] : [credit] }),
     undo: (row) => setAsked({ kind: "undo", row, credits: row.confirmed }),
     refuse: (row, credits) => answer.mutate({ kind: "refuse", row, credits }),
+    line: (row, line) => setAsked({ kind: "line", row, credits: [line] }),
+    refuseLine: (row, line) => answer.mutate({ kind: "refuseLine", row, credits: [line] }),
   };
   const answersOf = (intro: string) => (r: ReturnRow) => <ReturnAnswers row={r} intro={intro} unit={unit} actions={actions} />;
 
@@ -563,6 +605,7 @@ export function DepositsReconciliationPage() {
           sections={page.deposits.sections}
           titleKeys={DEPOSIT_SECTION_TITLE}
           rowKey={(r) => r.movement_id}
+          answers={(r) => <DepositLines row={r} unit={unit} actions={actions} />}
           unit={unit}
           loading={loading}
         />

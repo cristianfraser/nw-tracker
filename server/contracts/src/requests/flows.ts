@@ -195,3 +195,7 @@ export type CapitalReturnUndo = z.input<typeof capitalReturnUndoSchema>;
  */
 export const cashWithdrawalConfirmSchema = z.object({ withdrawal_movement_id: rowIdSchema, credit_movement_id: rowIdSchema.nullable() });
 export type CashWithdrawalConfirm = z.input<typeof cashWithdrawalConfirmSchema>;
+
+/** `POST /api/flows/deposits/reconciliation/bank-line`: the bank line, one the page offers, that paid a deposit to a goal. */
+export const depositLineConfirmSchema = z.object({ deposit_movement_id: rowIdSchema, line_movement_id: rowIdSchema });
+export type DepositLineConfirm = z.input<typeof depositLineConfirmSchema>;

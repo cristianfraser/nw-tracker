@@ -13,14 +13,20 @@ import { clearAggregationCache } from "./cacheRegistry.js";
 import { checkingAccountId, importCheckingCartola } from "./checkingCartolaImport.js";
 import { importCheckingPartialMovements } from "./checkingPartialMovementsImport.js";
 import { db } from "./db.js";
+import { undoConfirmedMirrorPair } from "./confirmedMirrorPairs.js";
+import { confirmDepositLine, openDepositLineTies } from "./depositLineTies.js";
 import { declareFintualGoal } from "./fintualGoalDeclare.js";
 import { rolledBack } from "./ingestReceiver.js";
 import { listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts.js";
 import { checkingGastosMovementPurchaseKey } from "./flowsCheckingGastos.js";
+import { classifyDepositsReconciliation } from "./flowsDepositsReconciliation.js";
 import type { ParsedDepositMatchSegment } from "./ccExpenseDepositMatchNotes.js";
 import { syncExpenseDepositLinksFromGastosLines } from "./expenseDepositLinks.js";
 import { syncExpenseLinksNow } from "./expenseAssignmentWrites.js";
-import { promoteSingleLegToTransfer } from "./movementWrites.js";
+import { handReturnLinks } from "./handReturnLinks.js";
+import { rejectMirrorPairs } from "./movementMirrorConvert.js";
+import { insertMovement, promoteSingleLegToTransfer } from "./movementWrites.js";
+import { insertSavingsRow } from "./savingsRows.js";
 import { brokerNotification, fintualRetiroPaid } from "./test/brokerNotificationFixtures.js";
 
 const GOALS = ["Vitest Orden Uno", "Vitest Orden Dos"] as const;
@@ -31,7 +37,7 @@ const NOW = "2097-04-02T15:00:00.000Z";
 /** `racional`: into that broker's peso cash; the others are Fintual's. */
 type DepositShape = "balance" | "goal" | "split" | "racional";
 type Deposit = { what: "deposit"; shape: DepositShape; day: number; double: boolean };
-type Line = { what: "line"; day: number; double: boolean; named: boolean; credit?: boolean; /** Of a second checking account. */ other?: boolean };
+type Line = { what: "line"; day: number; double: boolean; named: boolean; credit?: boolean; /** Of a second checking account. */ other?: boolean; /** What it prints when it is no broker's money. */ prints?: "person" | "card" | "charge" };
 /** The mail that announces a goal's deposit, before the investment's own. */
 type Announcement = { what: "announcement"; day: number; double: boolean };
 /** A retiro paid from one of the goals, and a bank credit (`Line` with `credit`). */
@@ -59,7 +65,9 @@ function mailOf(d: Deposit | Retiro | Announcement, n: number): BrokerNotificati
   });
 }
 
-const printed = (l: Line) => ({ occurred_on: ymd(l.day), amount_clp: l.credit ? pesos(l) : -pesos(l), description: l.named ? "Transf a Fintual Adm" : "Transf. Internet a otro Bancos", document_no: "" });
+const EXPLAINED = { person: "0222222230 Transf. a Ana Rojas", card: "Pago Tarjeta De Credito", charge: "COM.MANTENCION PLAN" };
+const descriptionOf = (l: Line) => (l.prints != null ? EXPLAINED[l.prints] : l.named ? "Transf a Fintual Adm" : "Transf. Internet a otro Bancos");
+const printed = (l: Line) => ({ occurred_on: ymd(l.day), amount_clp: l.credit ? pesos(l) : -pesos(l), description: descriptionOf(l), document_no: "" });
 
 function otherCheckingId(): number {
   const id = listMovementBalanceCashAccountIds().find((a) => a !== checkingAccountId());
@@ -121,7 +129,7 @@ const waiting = () =>
  * The ledger and what waits for a person after the documents arrive one by one, each followed by the poll that
  * sends every mail read so far. `then`: what a person does after, followed by one more poll.
  */
-function after(docs: readonly { doc: Doc; n: number }[], then?: (poll: () => void) => void) {
+function after(docs: readonly { doc: Doc; n: number }[], then?: (poll: () => void, arrives: (doc: Doc, n: number) => void) => void) {
   return rolledBack(() => {
     GOALS.forEach((name, i) =>
       declareFintualGoal({ goalId: `99008810${i}`, name, fundName: "Vitest Fund", publicSerie: 990188 + i, apvRegime: null, categorySlug: "fintual_risky_norris", rnProxy: false })
@@ -143,16 +151,17 @@ function after(docs: readonly { doc: Doc; n: number }[], then?: (poll: () => voi
       for (const broker of ["fintual", "racional"] as const) if (mails[broker].length > 0) applyBrokerNotifications({ broker, notifications: mails[broker] });
       settleAutomaticMirrorPairs();
     };
-    for (const { doc, n } of docs) {
+    const arrives = (doc: Doc, n: number) => {
       if (doc.what === "deposit" || doc.what === "retiro" || doc.what === "announcement") mails[doc.what === "deposit" && doc.shape === "racional" ? "racional" : "fintual"].push(mailOf(doc, n));
       else if (doc.what === "line") lines.push(doc);
       else if (doc.what === "notices") sendNotices(doc);
       else sendCartola(docs.flatMap(({ doc: d }) => (d.what === "line" && !d.other ? [d] : [])));
       poll();
-    }
+    };
+    for (const { doc, n } of docs) arrives(doc, n);
     poll();
     if (then != null) {
-      then(poll);
+      then(poll, arrives);
       poll();
     }
     const left = { ledger: ledger(), waiting: waiting() };
@@ -183,7 +192,7 @@ afterEach(() => {
 });
 
 const deposit = fc.record({ what: fc.constant("deposit" as const), shape: fc.constantFrom<DepositShape>("balance", "goal", "split"), day: fc.integer({ min: 0, max: 4 }), double: fc.boolean() });
-const line = fc.record({ what: fc.constant("line" as const), day: fc.integer({ min: 0, max: 5 }), double: fc.boolean(), named: fc.boolean(), other: fc.boolean() });
+const line = fc.record({ what: fc.constant("line" as const), day: fc.integer({ min: 0, max: 5 }), double: fc.boolean(), named: fc.boolean(), other: fc.boolean(), prints: fc.option(fc.constantFrom("person" as const, "card" as const, "charge" as const), { nil: undefined, freq: 4 }) });
 const announcement = fc.record({ what: fc.constant("announcement" as const), day: fc.integer({ min: 0, max: 2 }), double: fc.boolean() });
 
 describe("deposits to a broker and the bank's lines", () => {
@@ -260,6 +269,27 @@ describe("deposits to a broker and the bank's lines", () => {
     expect(found).toEqual(after([deposit, { doc: line, n: 1 }]));
   });
 
+  it.each(["person", "card", "charge"] as const)("a line whose text explains it (%s) is no deposit's, alone or beside another", (prints) => {
+    const deposit: Doc = { what: "deposit", shape: "goal", day: 1, double: false };
+    const explained: Doc = { what: "line", day: 1, double: false, named: false, prints };
+    const alone = expectOneLedger([deposit, explained]);
+    expect(alone.ledger).toHaveLength(2);
+    // Beside the one that is it there is no tie: the deposit is that line's.
+    const beside = expectOneLedger([deposit, explained, { what: "line", day: 1, double: false, named: false }]);
+    expect(beside.ledger).toHaveLength(2);
+    expect(beside.waiting).not.toContainEqual(expect.objectContaining({ family: "deposit-line-tie:" }));
+  });
+
+  it("a tie of old history raises nothing, and one raised in time stays until it is settled", () => {
+    const tied: Doc[] = [{ what: "deposit", shape: "goal", day: 1, double: false }, { what: "line", day: 1, double: false, named: false }, { what: "line", day: 1, double: false, named: false }];
+    const tie = expect.objectContaining({ family: "deposit-line-tie:" });
+    vi.setSystemTime(new Date("2097-07-02T15:00:00.000Z"));
+    const listed = after(tied.map((doc, n) => ({ doc, n })), () => expect(openDepositLineTies()).toMatchObject([{ lines: [expect.anything(), expect.anything()] }]));
+    expect(listed.waiting).not.toContainEqual(tie);
+    vi.setSystemTime(new Date(NOW));
+    expect(after(tied.map((doc, n) => ({ doc, n })), () => vi.setSystemTime(new Date("2097-07-02T15:00:00.000Z"))).waiting).toContainEqual(tie);
+  });
+
   it("leave one ledger in every order", () => {
     fc.assert(
       fc.property(fc.array(deposit, { minLength: 1, maxLength: 2 }), fc.array(line, { minLength: 1, maxLength: 2 }), fc.constantFrom("none", "cartola", "announcement"), announcement, (deposits, lines, extra, announced) => {
@@ -283,7 +313,7 @@ describe("deposits to a broker and the bank's lines", () => {
   // By the daily listing: with a cartola on file first, a retiro none of its credits is, is never written.
   it("leave one ledger in every order of retiros and credits", () => {
     const retiro = fc.record({ what: fc.constant("retiro" as const), goal: fc.constantFrom<0 | 1>(0, 1), day: fc.integer({ min: 0, max: 4 }), double: fc.constant(false) });
-    const credit = line.map((l): Line => ({ ...l, double: false, credit: true }));
+    const credit = line.map((l): Line => ({ ...l, double: false, credit: true, prints: l.prints && "person" }));
     fc.assert(
       fc.property(fc.array(retiro, { minLength: 1, maxLength: 2 }), fc.array(credit, { minLength: 1, maxLength: 2 }), (retiros, credits) => {
         expectOneLedger([...retiros, ...credits]);
@@ -291,4 +321,113 @@ describe("deposits to a broker and the bank's lines", () => {
       { numRuns: 6 }
     );
   }, 240_000);
+});
+
+describe("what a person answered stays, whatever arrives later", () => {
+  const goalDeposit: Doc = { what: "deposit", shape: "goal", day: 1, double: false };
+  const plainLine: Line = { what: "line", day: 1, double: false, named: false };
+  const tie = expect.objectContaining({ family: "deposit-line-tie:" });
+  const numbered = (docs: readonly Doc[]) => docs.map((doc, n) => ({ doc, n }));
+  const lineIds = () => db.prepare(`SELECT id FROM movements WHERE account_id = ? AND amount_minor = ? AND occurred_on = ? ORDER BY id`).pluck().all(checkingAccountId(), -AMOUNT, ymd(1)) as number[];
+  const goalRow = () => db.prepare(`SELECT id FROM movements WHERE account_id IS NOT NULL AND amount_minor = ? AND occurred_on LIKE '2097-03-%' AND units_delta IS NOT NULL`).pluck().get(AMOUNT) as number;
+  const transfers = () => db.prepare(`SELECT id, flow_id FROM movements WHERE from_account_id = ? AND amount_minor = ? AND occurred_on LIKE '2097-03-%' ORDER BY id`).all(checkingAccountId(), AMOUNT) as { id: number; flow_id: number }[];
+  const deposits = () => db.prepare(`SELECT id FROM cc_expense_categories WHERE slug = 'deposits'`).pluck().get() as number;
+
+  it("an automatic match gives its line back when a second one is listed; one on a line a person filed does not", () => {
+    const secondLine = (setBy: "automatic" | "person") => {
+      let kept: unknown;
+      const left = after(numbered([goalDeposit, plainLine]), (poll, arrives) => {
+        const [match] = transfers();
+        db.prepare(`DELETE FROM flow_categories WHERE flow_id = ?`).run(match!.flow_id);
+        db.prepare(`INSERT INTO flow_categories (flow_id, account_id, category_id, set_by) VALUES (?, ?, ?, ?)`).run(match!.flow_id, checkingAccountId(), deposits(), setBy);
+        poll();
+        arrives(plainLine, 2);
+        poll();
+        kept = transfers().some((t) => t.id === match!.id);
+      });
+      return { kept, tied: left.waiting.some((w) => (w as { family: string }).family === "deposit-line-tie:") };
+    };
+    expect(secondLine("automatic")).toEqual({ kept: false, tied: true });
+    expect(secondLine("person")).toEqual({ kept: true, tied: false });
+  });
+
+  it("the line a person said paid a tied deposit is its transfer, and undoing it refuses the pair", () => {
+    const answered = after(numbered([goalDeposit, plainLine, plainLine]), (poll, arrives) => {
+      const [a, b] = lineIds();
+      const deposit = goalRow();
+      const listed = classifyDepositsReconciliation().rows.find((r) => r.movement_id === deposit);
+      expect([listed?.status, listed?.lines.map((l) => l.movement_id)]).toEqual(["unlinked_for_person", [a, b]]);
+      expect(() => confirmDepositLine(deposit, deposit)).toThrow(/not offered/);
+      const { transfer_movement_id: transfer } = confirmDepositLine(deposit, b!);
+      expect(() => confirmDepositLine(deposit, a!)).toThrow(/not offered/);
+      poll();
+      // Another line that fits is no reason to judge it again.
+      arrives(plainLine, 3);
+      expect(transfers().map((t) => t.id)).toEqual([transfer]);
+      expect(openDepositLineTies()).toEqual([]);
+    });
+    expect(answered.waiting).not.toContainEqual(tie);
+
+    after(numbered([goalDeposit, plainLine, plainLine]), (poll, arrives) => {
+      const before = lineIds();
+      undoConfirmedMirrorPair(confirmDepositLine(goalRow(), before[1]!).transfer_movement_id, null);
+      expect(transfers()).toEqual([]);
+      poll();
+      // The other line is the only one left that may be it.
+      expect(transfers()).toHaveLength(1);
+      const [refused] = lineIds();
+      // A third line takes that match back, and the refused one is still refused.
+      arrives(plainLine, 3);
+      arrives(plainLine, 4);
+      poll();
+      const offered = openDepositLineTies().flatMap((t) => t.lines.map((l) => l.id));
+      expect(offered).toHaveLength(3);
+      expect(offered).not.toContain(refused);
+    });
+  });
+
+  it("a line a person said is not the deposit is never it again", () => {
+    after(numbered([goalDeposit, plainLine]), (poll, arrives) => {
+      arrives(plainLine, 2);
+      const refused = lineIds().map((out_movement_id) => ({ out_movement_id, in_movement_id: goalRow() }));
+      expect(refused).toHaveLength(2);
+      rejectMirrorPairs(refused);
+      poll();
+      expect(transfers()).toEqual([]);
+      expect(openDepositLineTies()).toEqual([]);
+      // Nor do the expenses link them.
+      expect(db.prepare(`SELECT COUNT(*) FROM flow_links k JOIN movements m ON m.flow_id = k.counterpart_flow_id WHERE k.kind = 'funded_deposit' AND m.id = ?`).pluck().get(goalRow())).toBe(0);
+    });
+  });
+
+  it("a line a person linked to a deposit is no candidate for another", () => {
+    const left = after(numbered([goalDeposit, plainLine, plainLine]), (poll) => {
+      const [a, b] = lineIds();
+      const flow = db.prepare(`SELECT flow_id FROM movements WHERE id = ?`).pluck();
+      const savings = db.prepare(`SELECT id FROM accounts WHERE id <> ? ORDER BY id LIMIT 1`).pluck().get(checkingAccountId()) as number;
+      const elsewhere = insertMovement({ accountId: savings, amount: AMOUNT, currency: "clp", occurredOn: ymd(1), note: "vitest order" });
+      db.prepare(`INSERT INTO flow_links (flow_id, kind, counterpart_flow_id, account_id, payment_clp, amortization_clp, link_source) VALUES (?, 'funded_deposit', ?, ?, ?, 0, 'manual')`).run(flow.get(a), flow.get(elsewhere), savings, AMOUNT);
+      poll();
+      expect(lineIds()).toEqual([a]);
+      expect(transfers()).toHaveLength(1);
+      expect(b).toBeDefined();
+    });
+    expect(left.waiting).not.toContainEqual(tie);
+  });
+
+  it.each(["return", "cash"] as const)("a credit a person said is another withdrawal's (%s) is no retiro's", (answer) => {
+    after(numbered([{ ...plainLine, credit: true }]), (_poll, arrives) => {
+      const credit = db.prepare(`SELECT id FROM movements WHERE account_id = ? AND amount_minor = ? AND occurred_on = ?`).pluck().get(checkingAccountId(), AMOUNT, ymd(1)) as number;
+      const key = `import:panel|vitest-order-savings`;
+      const savings = Number(db.prepare(`INSERT INTO accounts (asset_group_id, name, notes, import_key) SELECT id, 'Vitest orden ahorro', ?, ? FROM asset_groups WHERE slug = 'cash_eqs__cuenta_ahorro_vivienda'`).run(key, key).lastInsertRowid);
+      const out = insertSavingsRow({ accountId: savings, amount: -AMOUNT, currency: "clp", occurredOn: ymd(1), note: "vitest order" }, "withdrawal");
+      const flow = db.prepare(`SELECT flow_id FROM movements WHERE id = ?`).pluck();
+      if (answer === "cash") db.prepare(`INSERT INTO flow_cash_withdrawals (flow_id) VALUES (?)`).run(flow.get(out));
+      db.prepare(`INSERT INTO flow_links (flow_id, kind, counterpart_flow_id, account_id, payment_clp, amortization_clp, link_source) VALUES (?, 'funded_deposit', ?, ?, ?, 0, 'manual')`).run(flow.get(out), flow.get(credit), checkingAccountId(), AMOUNT);
+      const answers = handReturnLinks();
+      arrives({ what: "retiro", goal: 0, day: 1, double: false }, 5);
+      expect(handReturnLinks()).toEqual(answers);
+      expect(db.prepare(`SELECT account_id FROM movements WHERE id = ?`).pluck().get(credit)).toBe(checkingAccountId());
+    });
+  });
 });

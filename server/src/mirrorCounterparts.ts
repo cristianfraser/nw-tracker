@@ -208,3 +208,12 @@ export function creditsOfOtherPeople(): ReadonlySet<number> {
   const rows = db.prepare(`SELECT movement_id, rut FROM bank_row_counterparts WHERE rut IS NOT NULL`).all() as { movement_id: number; rut: string }[];
   return new Set(rows.filter((r) => otherPerson(r.rut)).map((r) => r.movement_id));
 }
+
+/** Whether a line names a person who is not the owner, by the RUT it prints. */
+export function printsAnotherPerson(): (description: string) => boolean {
+  const otherPerson = otherPersonTest(ownerRuts());
+  return (description) => {
+    const rut = printedCounterpart(description)?.rut;
+    return rut != null && otherPerson(rut);
+  };
+}

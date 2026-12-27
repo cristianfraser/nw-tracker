@@ -681,7 +681,6 @@ function matchFintualDepositLines(planned: readonly FintualPlannedMovement[]): F
     if (p.checking_line == null || (p.duplicate_of != null && waiting == null) || p.requires_manual != null) return [p];
     const verdict = verdicts[index] ?? null;
     if (waiting != null) {
-      if (verdict != null && "ambiguous" in verdict) return [{ ...p, tied_lines: verdict.ambiguous }];
       if (verdict == null || !("promote_movement_id" in verdict)) return [p];
       // The goal and the cuotas are the row's: they may have matched the mail under another name.
       const { account_id, units_delta } = goalRow.get(waiting) as { account_id: number; units_delta: number | null };
@@ -704,7 +703,7 @@ function matchFintualDepositLines(planned: readonly FintualPlannedMovement[]): F
       return [{ ...p, from_account_id: verdict.checking_account_id, occurred_on: verdict.occurred_on, promote_movement_id: verdict.promote_movement_id }];
     }
     // With no line, or several, the row waits on its goal for the one that is it.
-    if (p.checking_line.if_none === "goal_alone") return [{ ...onGoalAlone(p), checking_line: p.checking_line, ...(verdict == null ? {} : { tied_lines: verdict.ambiguous }) }];
+    if (p.checking_line.if_none === "goal_alone") return [{ ...onGoalAlone(p), checking_line: p.checking_line }];
     if (p.checking_line.if_none === "drop" && verdict == null) return [];
     return verdict == null ? [p] : [{ ...p, code: "checking_line_ambiguous" as const, requires_manual: depositLinesAmbiguousReason(verdict.ambiguous) }];
   });

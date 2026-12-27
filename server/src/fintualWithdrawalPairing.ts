@@ -1,6 +1,7 @@
 import { minorAmountSql } from "./moneySql.js";
 import { BROKER_SETTLEMENT_WINDOW_DAYS } from "./brokerAdapter.js";
 import { brokerPrintedOn, lineMayBeOf } from "./brokerBankLines.js";
+import { movementExplained } from "./brokerMoneyLines.js";
 import { releaseContestedLines } from "./brokerLineRelease.js";
 import { retiroLineDays } from "./brokerMailTransfers.js";
 import { HOME_CURRENCY, currencyMinorDigits } from "./displayUnits.js";
@@ -9,7 +10,6 @@ import { db } from "./db.js";
 import { movementNotHistoryGapSql } from "./bankHistoryGaps.js";
 import { fintualGoalAccountsNamed } from "./fintualNamedGoals.js";
 import { groupsThatFit } from "./matching/groupsThatFit.js";
-import { creditsOfOtherPeople } from "./mirrorCounterparts.js";
 import { mirrorEligibleInflowsOf } from "./movementMirrorPairs.js";
 import { promoteSingleLegToTransfer } from "./movementWrites.js";
 import { brokerLineVerdicts } from "./matching/brokerLineVerdicts.js";
@@ -86,14 +86,13 @@ export type RetiroCreditQuery = { account_id: number; amount: number; paid_on: s
 const pesoCoins = (amount: number): number => Math.round(amount * 10 ** currencyMinorDigits(HOME_CURRENCY));
 
 /**
- * The plain credits of an account a retiro may be. Never one that is explained: another person's, a refund, a
- * salary, one a person filed as income or linked to another withdrawal, a history gap's entry.
+ * The plain credits of an account a retiro may be: never a refund, a salary, one a person filed as income or linked
+ * to another withdrawal, or a history gap's entry. What a line prints explains the rest (`brokerMoneyLines.ts`).
  */
 function unpairedCredits(accountId: number): { id: number; day: string; signed_coins: number }[] {
-  const others = creditsOfOtherPeople();
   const refunds = new Set(db.prepare(`SELECT m.id FROM flow_refunds r JOIN movements m ON m.flow_id = r.flow_id`).pluck().all() as number[]);
   return mirrorEligibleInflowsOf(accountId)
-    .filter((c) => c.currency === HOME_CURRENCY && !others.has(c.id) && !refunds.has(c.id))
+    .filter((c) => c.currency === HOME_CURRENCY && !refunds.has(c.id))
     .map((c) => ({ id: c.id, day: c.occurred_on, signed_coins: pesoCoins(c.amount) }));
 }
 
@@ -121,11 +120,12 @@ export function releaseContestedRetiros(queries: readonly RetiroCreditQuery[], m
  */
 export function matchRetiroCredits(queries: readonly (RetiroCreditQuery | null)[]): (CheckingCreditMatch | "ambiguous" | null)[] {
   const creditsOf = new Map([...new Set(queries.flatMap((q) => (q == null ? [] : [q.account_id])))].map((id) => [id, unpairedCredits(id)]));
+  const explained = movementExplained();
   const candidates = queries.map((q) =>
     q == null
       ? null
       : (creditsOf.get(q.account_id) ?? [])
-          .filter((c) => c.signed_coins === pesoCoins(q.amount) && c.day >= q.paid_on && c.day <= retiroLineDays(q.paid_on).last_day)
+          .filter((c) => c.signed_coins === pesoCoins(q.amount) && c.day >= q.paid_on && c.day <= retiroLineDays(q.paid_on).last_day && !explained(c.id))
           .map(({ id, day }) => ({ row: { id, occurred_on: day }, printed: brokerPrintedOn(id) }))
           .filter(({ printed }) => lineMayBeOf(printed, "fintual"))
           .map(({ row, printed }) => ({ ...row, day: row.occurred_on, named: printed != null, distance: Math.abs(daysBetweenIso(q.paid_on, row.occurred_on)) }))
@@ -150,8 +150,7 @@ export type SplitCredit = CheckingCreditMatch & { amount: number };
 export function findSplitBankCredits(accountId: number, amountClp: number, paidOn: string, fromAccountId?: number): SplitCredit[] | "ambiguous" | null {
   const legs =
     fromAccountId == null
-      ? `account_id = ? AND from_account_id IS NULL AND to_account_id IS NULL AND amount_minor > 0
-         AND NOT EXISTS (SELECT 1 FROM flow_refunds r WHERE r.flow_id = movements.flow_id)`
+      ? `account_id = ? AND from_account_id IS NULL AND to_account_id IS NULL AND amount_minor > 0`
       : `to_account_id = ? AND from_account_id = ?`;
   const rows = db
     .prepare(
@@ -167,8 +166,8 @@ export function findSplitBankCredits(accountId: number, amountClp: number, paidO
     groups.push(...groupsThatFit(credits, (group) => group.reduce((sum, c) => sum + Math.round(c.amount), 0) === wanted));
   }
   if (groups.length === 0) return null;
-  // A credit a person filed as income (or, above, as a refund), a salary's or a linked deposit is explained: it is no retiro's part.
-  const free = fromAccountId == null ? new Set(mirrorEligibleInflowsOf(accountId).map((l) => l.id)) : null;
+  const explained = movementExplained();
+  const free = fromAccountId == null ? new Set(unpairedCredits(accountId).flatMap((c) => (explained(c.id) ? [] : [c.id]))) : null;
   const open = free == null ? groups : groups.filter((group) => group.every((c) => free.has(c.id)));
   if (open.length <= 1 || fromAccountId != null) return open.length > 1 ? "ambiguous" : (open[0] ?? null);
   // Several groups of credits: the ones made only of credits that print Fintual go first, as for a single credit.

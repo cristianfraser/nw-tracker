@@ -11,6 +11,7 @@ import { MOVEMENT_CLP_LEG_SQL } from "./movementAmounts.js";
 import { BANK_POSTED_ON_SQL, BANK_POSTING_JOIN_SQL } from "./movementBankPostings.js";
 import { listTransferNoticeCandidates } from "./transferNoticeMovements.js";
 import { brokerPrintedIn } from "./brokerBankLines.js";
+import { printExplains } from "./brokerMoneyLines.js";
 import { matchedMailTransfers, openMailTransfers } from "./brokerMailTransfers.js";
 import { loadTransferLegs, postingWindowStartOf } from "./checkingTransferLegReconcile.js";
 import { priorChileBankDayYmd } from "./marketHolidays.js";
@@ -93,6 +94,7 @@ export function loadCheckingCartolaPlanInput(
     windowStart[occurred_on] ??= priorChileBankDayYmd(occurred_on) ?? occurred_on;
     statedDayWindowStart[occurred_on] ??= postingWindowStartOf(occurred_on);
   }
+  const explained = printExplains();
   const movements = cartola.movements.map((mv, index) => {
     const documentKey = movementNote(cartola.period_month, mv.branch, mv.description, mv.document_no, {
       occurredOn: mv.occurred_on,
@@ -105,6 +107,7 @@ export function loadCheckingCartolaPlanInput(
       index,
       document_key: documentKey,
       printed_broker: brokerPrintedIn(mv.description),
+      explained: explained(mv.description),
       listed: { bank_day: facts.bank_day, amount_clp: mv.amount_clp, description: facts.description, document_no: facts.document_no, period_month: facts.period_month },
     };
   });
@@ -117,7 +120,7 @@ export function loadCheckingCartolaPlanInput(
     transfer_legs: loadTransferLegs(accountId, dbHandle).filter((l) => !isOpen.has(l.id)),
     open_mail_transfers: open,
     matched_mail_transfers: matchedMailTransfers(accountId, dbHandle),
-    lines_elsewhere: linesElsewhere.map((mv) => ({ occurred_on: mv.occurred_on, amount_clp: mv.amount_clp, description: mv.description, document_no: mv.document_no, printed_broker: brokerPrintedIn(mv.description) })),
+    lines_elsewhere: linesElsewhere.map((mv) => ({ occurred_on: mv.occurred_on, amount_clp: mv.amount_clp, description: mv.description, document_no: mv.document_no, printed_broker: brokerPrintedIn(mv.description), explained: explained(mv.description) })),
     mail_notices: listTransferNoticeCandidates(accountId, dbHandle),
     window_start: windowStart,
     stated_day_window_start: statedDayWindowStart,

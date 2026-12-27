@@ -6,6 +6,7 @@ import { resettleOpenBankHistoryGaps } from "./bankHistoryGaps.js";
 import { chileWallClockAt } from "./chileDate.js";
 import { recordBankPosting } from "./movementBankPostings.js";
 import { brokerPrintedIn } from "./brokerBankLines.js";
+import { printExplains } from "./brokerMoneyLines.js";
 import { dailyListingFacts, recordBankListingFacts } from "./movementListingFacts.js";
 import { normalizeForPartialMatch, partialDescriptionsMatch, partialMovementSupersededByCartola } from "./checkingCartolaPartialReconcile.js";
 import { claimTransferLegForBankRow, loadTransferLegs, postingWindowStartOf } from "./checkingTransferLegReconcile.js";
@@ -14,7 +15,7 @@ import { applyMailTransferVerdicts, matchedMailTransfers, openMailTransfers } fr
 import { assignTransferLegs } from "./transferLegAssignment.js";
 import { confirmSyntheticRetiroForTransferLeg } from "./fintualSyntheticRetiros.js";
 import { confirmSyntheticCcPaymentForTransferLeg } from "./santanderSyntheticCcPayments.js";
-import { checkingMovementFlowKind, isCheckingBankChargeDescription } from "./checkingBankCharges.js";
+import { checkingMovementFlowKind } from "./checkingBankCharges.js";
 import { maxFirstSeenSeq, orderListingStamps } from "./flows/flowFirstSeen.js";
 import { DEFAULT_LISTING_ORDER, type ListingOrder } from "nw-tracker-contracts";
 import {
@@ -168,6 +169,7 @@ function importPartialMovements(
     // Then the transfers on file the rows left list.
     const open = openMailTransfers(accountId);
     const isOpen = new Set(open.map((t) => t.id));
+    const explained = printExplains();
     const assigned = assignTransferLegs(
       movements.flatMap((mv, i) =>
         exactOnFile[i] || superseded[i] || relistedAs[i] != null
@@ -183,7 +185,7 @@ function importPartialMovements(
                 printed: brokerPrintedIn(mv.description),
                 window_start: priorChileBankDayYmd(mv.occurred_on) ?? mv.occurred_on,
                 stated_day_window_start: postingWindowStartOf(mv.occurred_on),
-                no_mail_transfer: isCheckingBankChargeDescription(mv.description),
+                no_mail_transfer: explained(mv.description),
               },
             ]
       ),

@@ -674,6 +674,17 @@ export function ambiguousMortgageCuotasOfLoan(
   return planMortgageCuotaPairs(lines, storedAutoCuotaPairs(), manualDepositLinkKeys()).ambiguous.filter((a) => a.loan_account_id === loanAccountId);
 }
 
+/** Whether a person said the line of `purchaseKey` is not that deposit (`movement_mirror_pair_rejections`). */
+function pairRefused(purchaseKey: string, depositMovementId: number): boolean {
+  const flowId = flowIdForKey(purchaseKey);
+  if (flowId == null) return false;
+  return (
+    db
+      .prepare(`SELECT 1 FROM movement_mirror_pair_rejections r JOIN movements o ON o.id = r.out_movement_id WHERE r.in_movement_id = ? AND o.flow_id = ?`)
+      .get(depositMovementId, flowId) !== undefined
+  );
+}
+
 /** `elsewhere`: the deposits another pass decides ({@link depositsTheirMailDecides}). */
 export function tryAutoLinkExpenseDepositLine(
   line: {
@@ -742,7 +753,7 @@ export function tryAutoLinkExpenseDepositLine(
       if (e instanceof AmbiguousDepositMovementError) continue;
       throw e;
     }
-    if (movement == null || elsewhere.has(movement.id)) continue;
+    if (movement == null || elsewhere.has(movement.id) || pairRefused(line.purchase_key, movement.id)) continue;
     const segAmt = Math.round(seg.amount_clp);
     const link: ExpenseDepositLinkRow = {
       account_id: line.account_id,
@@ -898,7 +909,7 @@ export function computeManualDepositAssertions(
       // Candidate events without a movement row (transfer legs, derived capital flows) are not
       // linkable deposit rows — they never show up in the reconciliation, so skip them here too.
       for (const movementId of listDepositMovementIdsAt(d.account_id, d.occurred_on, d.amount_clp)) {
-        if (claimedMovementIds.has(movementId)) continue;
+        if (claimedMovementIds.has(movementId) || pairRefused(line.purchase_key, movementId)) continue;
         candidateAccountByMovementId.set(movementId, d.account_id);
       }
     }

@@ -22,6 +22,7 @@ import {
   capitalReturnConfirmSchema,
   capitalReturnUndoSchema,
   cashWithdrawalConfirmSchema,
+  depositLineConfirmSchema,
   expenseLineCategoryPatchSchema,
   expenseLinePiecesPutSchema,
   incomeMovementPatchSchema,
@@ -42,6 +43,7 @@ import {
 } from "nw-tracker-contracts/requests/flows";
 import { parseBody } from "./shared.js";
 import { confirmCapitalReturn, confirmCashWithdrawal, undoCapitalReturn } from "../capitalReturnAnswers.js";
+import { confirmDepositLine } from "../depositLineTies.js";
 import { buildDepositsReconciliationPagePayload } from "../flowsDepositsReconciliation.js";
 import { buildFlowsDepositsResponse } from "../flowsDeposits.js";
 import { cachedMortgageCarryingEvents } from "../flowsMortgageCarrying.js";
@@ -171,6 +173,11 @@ app.post("/api/flows/deposits/reconciliation/returns/undo", writeHandler((req, r
 app.post("/api/flows/deposits/reconciliation/cash", writeHandler((req, res) => {
   const { withdrawal_movement_id, credit_movement_id } = parseBody(cashWithdrawalConfirmSchema, req);
   res.json(confirmCashWithdrawal(withdrawal_movement_id, credit_movement_id));
+}));
+
+app.post("/api/flows/deposits/reconciliation/bank-line", writeHandler((req, res) => {
+  const { deposit_movement_id, line_movement_id } = parseBody(depositLineConfirmSchema, req);
+  res.json(confirmDepositLine(deposit_movement_id, line_movement_id));
 }));
 
 app.get("/api/income", (req, res) => {

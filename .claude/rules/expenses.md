@@ -301,6 +301,7 @@ paths:
 
 - **Rules are global and keyed on the vendor.** Precedence: the line's own «Único», then the specific rule (vendor and
   link), then the general one.
+- **Every writer of `flow_categories` says who files it** (`set_by`): what the app may undo by itself is only its own.
 - **A category change on an additional-card line is always its own «Único»** (`ownCategoryOnly`): such lines never
   change a shared rule.
 - **A cartola restatement never loses a category**: what cannot be kept refuses the cartola

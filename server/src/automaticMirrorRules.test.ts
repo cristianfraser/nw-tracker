@@ -489,7 +489,7 @@ describe("a line that names the other account", () => {
     const [made] = settle().converted;
     expect(claim()).toEqual({ movement_id: made!.transfer_movement_id, waits_from: null });
     const legs = undoAutomaticMirrorPair(made!.transfer_movement_id);
-    expect(claim()).toEqual({ movement_id: legs.in_movement_id, waits_from: null });
+    expect(claim()).toEqual({ movement_id: legs.in_movement_id, waits_from: "1809-02-11" });
   }));
 });
 
