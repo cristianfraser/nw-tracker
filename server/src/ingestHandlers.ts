@@ -20,7 +20,7 @@ import { applyBankTransferNotices } from "./bankTransferNotices.js";
 import { applyForeignBankStatements } from "./foreignAccountStatements.js";
 import { applyIncomingWires } from "./incomingWires.js";
 import { buildFlowsExpenseLines } from "./flowsExpenses.js";
-import { requestExpenseLinkSync, TABLES_LINK_SYNC_NEVER_READS, withExpenseLinkSyncDeferred } from "./expenseLinkSync.js";
+import { KINDS_THAT_MAY_SKIP_LINK_SYNC, requestExpenseLinkSync, TABLES_LINK_SYNC_NEVER_READS, withExpenseLinkSyncDeferred } from "./expenseLinkSync.js";
 import { matchPaymentReceiptsToExpenseLines, storePaymentProcessorReceipts } from "./paymentProcessorReceipts.js";
 import { applyBankAccountStatements } from "./bankAccountStatementsApply.js";
 import { applyBrokerNotifications, settleBrokerCashOpenings, settleBrokerPositionOpenings } from "./brokerNotificationsApply.js";
@@ -314,7 +314,7 @@ const tablesChangedSinceStmt = db.prepare(`SELECT DISTINCT source FROM mark_inpu
 
 /**
  * Whether an apply that began at `before` logged writes, all of them to tables the link sync never reads.
- * One that logged none does not count: it may have written an unlogged table the sync's conditions read.
+ * One that logged none does not count: nothing proves what it did.
  */
 function wroteOnlyOutsideLinkSync(before: number): boolean {
   const tables = tablesChangedSinceStmt.all(before) as { source: string }[];
@@ -329,14 +329,15 @@ function wroteOnlyOutsideLinkSync(before: number): boolean {
  */
 function syncingExpenseLinks(handlers: IngestHandlerMap): IngestHandlerMap {
   const out: Record<string, IngestHandler<unknown>> = {};
-  for (const [name, handler] of Object.entries(handlers) as [string, IngestHandler<unknown>][]) {
+  for (const [name, handler] of Object.entries(handlers) as [IngestKindName, IngestHandler<unknown>][]) {
+    const maySkip = KINDS_THAT_MAY_SKIP_LINK_SYNC.has(name);
     out[name] = {
       ...handler,
       apply: (ctx) =>
         withExpenseLinkSyncDeferred(() => {
           const before = lastChangeId();
           const result = handler.apply(ctx);
-          if (!wroteOnlyOutsideLinkSync(before)) requestExpenseLinkSync();
+          if (!maySkip || !wroteOnlyOutsideLinkSync(before)) requestExpenseLinkSync();
           return result;
         }),
     };
