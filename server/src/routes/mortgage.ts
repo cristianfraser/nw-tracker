@@ -1,4 +1,5 @@
 /** Mortgage payment preview/commit + UF reminder. Split verbatim from index.ts; paths unchanged. */
+import { movementWrite } from "../movementWrites.js";
 import express from "express";
 import {
   commitMortgagePayment,
@@ -126,7 +127,7 @@ app.post("/api/accounts/:id/mortgage-payments", writeHandler((req, res) => {
 app.patch("/api/accounts/:id/mortgage-payments/:cuota/minimum", writeHandler((req, res) => {
   const id = accountIdFromReq(req);
   const body = parseBody(mortgageMinimumEditBodySchema, req);
-  res.json(editMortgagePaymentMinimum(id, String(req.params.cuota ?? ""), body.min_loan));
+  res.json(movementWrite(() => editMortgagePaymentMinimum(id, String(req.params.cuota ?? ""), body.min_loan)));
 }));
 
 // A property, and its mortgage when it has one, entered by hand (`realEstateSetup.ts`).
@@ -141,8 +142,12 @@ app.get("/api/real-estate/completeness", (_req, res) => {
 });
 
 app.put("/api/accounts/:id/loan-fields", writeHandler((req, res) => {
-  setLoanFields(accountIdFromReq(req), parseBody(loanFieldsBodySchema, req));
-  applyWaitingLenderReadings();
+  const id = accountIdFromReq(req);
+  const body = parseBody(loanFieldsBodySchema, req);
+  movementWrite(() => {
+    setLoanFields(id, body);
+    applyWaitingLenderReadings();
+  });
   res.json({ ok: true });
 }));
 

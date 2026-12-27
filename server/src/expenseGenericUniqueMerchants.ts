@@ -1,5 +1,6 @@
 import { db } from "./db.js";
 import { dbStateMemo } from "./dbStateMemo.js";
+import { requestExpenseLinkSync } from "./expenseLinkSync.js";
 import { InputError } from "./inputError.js";
 
 export type ExpenseGenericUniqueMerchantRow = {
@@ -60,6 +61,8 @@ export function createExpenseGenericUniqueMerchant(
        VALUES (?, ?)`
     )
     .run(key, sortOrder);
+  // The list decides which of its lines a merchant's rule files, «deposits» among them.
+  requestExpenseLinkSync();
 
   return db
     .prepare(
@@ -96,6 +99,7 @@ export function updateExpenseGenericUniqueMerchant(
     key,
     id
   );
+  requestExpenseLinkSync();
 
   return db
     .prepare(
@@ -112,4 +116,5 @@ export function deleteExpenseGenericUniqueMerchant(id: number): void {
   if (result.changes === 0) {
     throw new InputError("not found", 404);
   }
+  requestExpenseLinkSync();
 }

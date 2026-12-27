@@ -78,11 +78,22 @@ class Declarations {
     return out;
   }
 
-  /** `root` and every top-level statement it reaches. */
-  reachedFrom(root: ts.Node): Set<ts.Node> {
+  /** `root` and every top-level statement it reaches, not going into the ones `stopAt` names. */
+  reachedFrom(root: ts.Node, stopAt: (n: ts.Node) => boolean = () => false): Set<ts.Node> {
     const seen = new Set([root]);
-    for (const node of seen) for (const next of this.usedBy(node)) seen.add(next);
+    for (const node of seen) for (const next of this.usedBy(node)) if (!stopAt(next)) seen.add(next);
     return seen;
+  }
+
+  /** The handler of each writing route, by its method and path. */
+  writingRoutes(): Map<string, ts.Node> {
+    const out = new Map<string, ts.Node>();
+    const visit = (n: ts.Node): void => {
+      if (ts.isCallExpression(n) && /^app\.(post|put|patch|delete)$/.test(n.expression.getText())) out.set(`${n.expression.getText()} ${n.arguments[0]?.getText()}`, n);
+      else ts.forEachChild(n, visit);
+    };
+    for (const f of this.program.getSourceFiles()) if (f.fileName.startsWith(path.join(SRC, "routes")) && !f.fileName.endsWith(".test.ts")) visit(f);
+    return out;
   }
 }
 
@@ -124,6 +135,19 @@ describe("what the expense link sync reads", () => {
     const touching = [...TABLES_LINK_SYNC_NEVER_READS].flatMap((t) => rows.filter((r) => r.tbl_name === t || new RegExp(`\\b${t}\\b`).test(r.sql)).map((r) => `${t}: ${r.name}`));
     expect(touching).toEqual([]);
   });
+
+  it("a route or a server task that writes what the sync pairs asks for it", () => {
+    const paired = new Set(["movements", "movement_mirror_pair_rejections", "loan_payments"]);
+    const asks = (n: ts.Node) => /\b(?:requestExpenseLinkSync|movementWrite|linkSyncingWrite|withCardLineSession|withSync|inTaskTransaction)\(/.test(n.getText());
+    // The conditions' families write only to measure, rolled back; a split found with a price settles rows of units and no money.
+    const apart = (n: ts.Node) => n.getSourceFile().fileName.includes("/conditionTriage/families/") || (ts.isFunctionDeclaration(n) && n.name?.text === "settleHolders");
+    const silent = (root: ts.Node) => (asks(root) ? [] : [...matching(code.reachedFrom(root, (n) => asks(n) || apart(n)), "INTO|UPDATE|DELETE FROM")].filter((t) => paired.has(t)));
+    const roots = [...code.writingRoutes(), ["server tasks", code.named("ingestTasks.ts", "INGEST_TASKS")] as const];
+    expect(roots.length).toBeGreaterThan(100);
+    expect(roots.flatMap(([name, root]) => silent(root).map((t) => `${name}: ${t}`))).toEqual([]);
+    // The check sees a write: the conversion of a pair, which leaves the asking to its callers.
+    expect(silent(code.named("movementMirrorConvert.ts", "convertMirrorPairs"))).toContain("movements");
+  }, 60_000);
 
   it("a kind that may skip it writes no unlogged table it reads, but its own conditions", () => {
     const readBySync = matching(sync, "FROM|JOIN");

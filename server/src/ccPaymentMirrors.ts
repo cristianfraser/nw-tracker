@@ -46,7 +46,7 @@ import {
   listCcPaymentPairings,
 } from "./ccPaymentMirrorEvidence.js";
 import { db } from "./db.js";
-import { deleteMovements, insertMovement } from "./movementWrites.js";
+import { deleteMovements, insertMovement, movementWrite } from "./movementWrites.js";
 import { listedFactsOfMovement, mirrorLegListingColumns, mirrorLegListingOf } from "./movementListingFacts.js";
 import { MOVEMENT_CLP_LEG_SQL, requireMovementClp, type MovementAmountFields } from "./movementAmounts.js";
 import { FLOW_KIND_PAGO_TARJETA } from "./movementFlowType.js";
@@ -530,5 +530,5 @@ export function convertCcPaymentMirrors(refs: CcPaymentMirrorRef[]): {
     return converted;
   });
 
-  return { converted: run(refs) };
+  return { converted: movementWrite(() => run(refs)) };
 }

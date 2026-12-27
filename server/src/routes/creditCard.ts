@@ -32,6 +32,7 @@ import {
 import { bankAccountMovementsKind } from "nw-tracker-contracts";
 import type { CardUnverifiedStatementsResponse } from "nw-tracker-contracts/dto";
 import { applyBankAccountMovements } from "../bankAccountMovementsApply.js";
+import { movementWrite } from "../movementWrites.js";
 import { requestFeederParse } from "../ingestFeeder.js";
 import { uploadFields, uploadSingle } from "../uploadMiddleware.js";
 import { uploadDepositCertificate } from "../depositCertificateUpload.js";
@@ -173,7 +174,7 @@ app.post("/api/accounts/:id/imports/cuenta-vista-web-paste", writeHandler((req, 
   const id = accountIdFromReq(req);
   const { text } = parseBody(webPasteSchema, req);
   // The pasted rows were read now: a row the bank dated after today is stored today.
-  res.json(importCuentaVistaWebPaste(id, text, new Date()));
+  res.json(movementWrite(() => importCuentaVistaWebPaste(id, text, new Date())));
 }));
 
 app.post(
@@ -234,7 +235,7 @@ app.post(
       throw new Error(`ingest answered ${parsed.result.kind} v${parsed.result.schema_version}, not ${bankAccountMovementsKind.kind}`);
     }
     const payload = bankAccountMovementsKind.payload.parse(parsed.result.payload);
-    const { account_id: _accountId, ...applied } = applyBankAccountMovements(payload, f.originalname, uploadedAt);
+    const { account_id: _accountId, ...applied } = movementWrite(() => applyBankAccountMovements(payload, f.originalname, uploadedAt));
     res.json({ format: "ultimos_movimientos" as const, ...applied, parse_errors: payload.rejected_rows });
   })
 );
@@ -281,8 +282,11 @@ app.patch("/api/accounts/:id/credit-card-config", writeHandler((req, res) => {
   }
   // A body the parser refuses is an `InputError` → 400 (`writeHandler`).
   const patch = parseCreditCardConfigPatch(req.body);
-  const result = applyCreditCardConfigPatch(id, patch);
-  if (result.billingCycleChanged) recomputeCcBillingMonthBalances(id);
+  const result = movementWrite(() => {
+    const applied = applyCreditCardConfigPatch(id, patch);
+    if (applied.billingCycleChanged) recomputeCcBillingMonthBalances(id);
+    return applied;
+  });
   res.json({
     config: result.config,
     billing_config: loadCreditCardBillingConfig(id),

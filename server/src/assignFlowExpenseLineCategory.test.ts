@@ -8,6 +8,7 @@ import { registerExpenseLinkSync } from "./expenseLinkSync.js";
 import { hasGeneralRule } from "./expenseCategoryRules.js";
 import { checkingGastosMovementBelongs } from "./flowsCheckingGastos.js";
 import { buildFlowsExpensesPayload } from "./flowsExpenses.js";
+import { deleteMovements, insertMovement } from "./movementWrites.js";
 import { snapshotTables } from "./test/snapshotTables.js";
 
 /** One id that is both a checking movement and a card line (two documents, two flows). */
@@ -151,6 +152,28 @@ describe("the deposit-link sync of a category change", () => {
   it("runs when a checking line may fall back to its automatic match", () => {
     expect(syncsOf({ lineId: MOVEMENT_ID, source: "checking", unique: true, categorySlug: "no_cuenta" })).toBe(1);
     expect(syncsOf({ lineId: MOVEMENT_ID, source: "checking", unique: false, categorySlug: "food" })).toBe(1);
+  });
+
+  it("runs when the line is one a broker's deposit waits for: filed as spending, it leaves the deposit to the others", () => {
+    const goal = Number(
+      db
+        .prepare(`INSERT INTO accounts (asset_group_id, name, created_at, import_key) SELECT id, 'vitest waiting deposit goal', datetime('now'), 'vitest:waiting-deposit-goal' FROM asset_groups WHERE slug = 'brokerage_acciones__spy'`)
+        .run().lastInsertRowid
+    );
+    const deposit = insertMovement({ accountId: goal, occurredOn: "2021-11-23", amount: 7654, currency: "clp", note: "vitest waiting deposit" });
+    db.prepare(
+      `INSERT INTO broker_deposit_mail_claims (message_id, broker, movement_id, unlisted_mail_day, unlisted_window_end) VALUES ('<vitest-waiting-deposit@test>', 'fintual', ?, '2021-11-23', '2021-11-24')`
+    ).run(deposit);
+    try {
+      assignFlowExpenseLineCategory({ lineId: MOVEMENT_ID, source: "checking", unique: false, clearCategory: true });
+      expect(syncsOf({ lineId: MOVEMENT_ID, source: "checking", unique: true, categorySlug: "food" })).toBe(1);
+      expect(syncsOf({ lineId: MOVEMENT_ID, source: "checking", unique: true, categorySlug: "supermarket" })).toBe(0);
+    } finally {
+      db.prepare(`DELETE FROM broker_deposit_mail_claims WHERE movement_id = ?`).run(deposit);
+      deleteMovements([deposit]);
+      db.prepare(`DELETE FROM accounts WHERE id = ?`).run(goal);
+      assignFlowExpenseLineCategory({ lineId: MOVEMENT_ID, source: "checking", unique: false, clearCategory: true });
+    }
   });
 
   it("runs on a purchase that has a deposit link", () => {
