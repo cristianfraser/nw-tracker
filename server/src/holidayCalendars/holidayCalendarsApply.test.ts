@@ -85,12 +85,9 @@ describe("calendar.holidays", () => {
     expect(checkMessages(2090)).toEqual([{ body: "2090: only in the library —; only on the reference page 2090-05-01", open: true }]);
     expect(checkMessages(2091)).toEqual([{ body: "2091: the reference page could not be read (HTTP 503)", open: false }]);
 
-    // A changed finding is notified again under the same key.
+    // A changed finding is notified again, on the condition's own row.
     send(payload(days, check([{ year: 2090, dates: ["2090-01-01", "2090-06-01"], error: null }])));
-    expect(checkMessages(2090).map((m) => m.body)).toEqual([
-      "2090: only in the library —; only on the reference page 2090-05-01",
-      "2090: only in the library —; only on the reference page 2090-06-01",
-    ]);
+    expect(checkMessages(2090)).toEqual([{ body: "2090: only in the library —; only on the reference page 2090-06-01", open: true }]);
 
     // A year the check no longer reads is resolved.
     send(payload(days, check([{ year: 2091, dates: [], error: null }])));

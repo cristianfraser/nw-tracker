@@ -467,7 +467,7 @@ export function ensureGenericUniquePurchaseRow(
     categoryId = lc?.category_id ?? null;
   }
 
-  return putFlowCategory(accountId, purchaseKey, categoryId, "keep");
+  return putFlowCategory(accountId, purchaseKey, categoryId, "keep", "automatic");
 }
 
 /** Persist + register Único mode for generic merchants (same request + DB). */
@@ -485,20 +485,28 @@ export function registerGenericUniquePurchaseMode(
   uniquePurchaseModeKeys.add(uniquePurchaseMapKey(accountId, purchaseKey));
 }
 
-/** Persist + register Único for auto deposit-match lines (any merchant key). */
+/**
+ * The categories that reading the expenses files on a plain bank line by itself (`registerUniquePurchaseMode`):
+ * none, on a transfer that prints no name, or the one that says the pesos stayed the owner's. The same one filed
+ * by a person (`set_by`) is theirs.
+ */
+export const FILED_BY_READING_SQL = `(set_by = 'automatic' AND (category_id IS NULL OR category_id IN (SELECT id FROM cc_expense_categories WHERE slug IN ('${CHECKING_INTERNAL_TRANSFER_CC_EXPENSE_SLUG}', '${DEPOSITS_CC_EXPENSE_SLUG}'))))`;
+
+/** Persist + register Único for auto deposit-match lines (any merchant key). Returns whether it is filed so: a person's own category stays. */
 export function registerUniquePurchaseMode(
   accountId: number,
   purchaseKey: string,
   categoryId: number | null,
   uniquePurchaseModeKeys: Set<string>
-): void {
+): boolean {
   // Runs while the expense lines build (a read): write only a change, since any write statement
   // drops every database-state memo.
   const stored = getFlowCategory(accountId, purchaseKey);
-  if (stored == null || stored.category_id !== categoryId) {
-    putFlowCategory(accountId, purchaseKey, categoryId, "replace");
+  if (stored?.set_by !== "person" && stored?.category_id !== categoryId) {
+    putFlowCategory(accountId, purchaseKey, categoryId, "replace", "automatic");
   }
   uniquePurchaseModeKeys.add(uniquePurchaseMapKey(accountId, purchaseKey));
+  return stored?.set_by !== "person" || stored.category_id === categoryId;
 }
 
 export type CcStatementLineExpenseCtx = {

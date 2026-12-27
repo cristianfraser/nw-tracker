@@ -1098,12 +1098,8 @@ function createCheckingGastosLineBuilder(opts?: CheckingGastosLineBuilderOptions
     );
     if (isAutoExcludedMatch) {
       const autoCat = getCcExpenseCategoryBySlug(categorySlug);
-      registerUniquePurchaseMode(
-        accountId,
-        purchaseKey,
-        autoCat?.id ?? null,
-        uniquePurchaseModeKeys
-      );
+      const filed = registerUniquePurchaseMode(accountId, purchaseKey, autoCat?.id ?? null, uniquePurchaseModeKeys);
+      if (!filed && persistedCategorySlug != null) categorySlug = persistedCategorySlug;
       categoryUnique = true;
     }
     let depositMatch: ReturnType<typeof depositMatchSegments> = [];

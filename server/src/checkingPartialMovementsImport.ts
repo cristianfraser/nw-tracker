@@ -6,6 +6,7 @@ import { resettleOpenBankHistoryGaps } from "./bankHistoryGaps.js";
 import { chileWallClockAt } from "./chileDate.js";
 import { recordBankPosting } from "./movementBankPostings.js";
 import { brokerPrintedIn } from "./brokerBankLines.js";
+import { printExplains } from "./brokerMoneyLines.js";
 import { dailyListingFacts, recordBankListingFacts } from "./movementListingFacts.js";
 import { normalizeForPartialMatch, partialDescriptionsMatch, partialMovementSupersededByCartola } from "./checkingCartolaPartialReconcile.js";
 import { claimTransferLegForBankRow, loadTransferLegs, postingWindowStartOf } from "./checkingTransferLegReconcile.js";
@@ -14,7 +15,7 @@ import { applyMailTransferVerdicts, matchedMailTransfers, openMailTransfers } fr
 import { assignTransferLegs } from "./transferLegAssignment.js";
 import { confirmSyntheticRetiroForTransferLeg } from "./fintualSyntheticRetiros.js";
 import { confirmSyntheticCcPaymentForTransferLeg } from "./santanderSyntheticCcPayments.js";
-import { checkingMovementFlowKind, isCheckingBankChargeDescription } from "./checkingBankCharges.js";
+import { checkingMovementFlowKind } from "./checkingBankCharges.js";
 import { maxFirstSeenSeq, orderListingStamps } from "./flows/flowFirstSeen.js";
 import { DEFAULT_LISTING_ORDER, type ListingOrder } from "nw-tracker-contracts";
 import {
@@ -152,10 +153,9 @@ function importPartialMovements(
     // First the rows this listing prints exactly as on file: they claim their rows before any other
     // row of the listing is matched loosely against them.
     const exactOnFile = movements.map((mv) => {
-      const sameNote = noteRows.all(accountId, partialMovementNote(mv)) as { id: number }[];
-      if (sameNote.length === 0) return false;
-      claimedRows.add((sameNote.find((r) => !claimedRows.has(r.id)) ?? sameNote[0]!).id);
-      return true;
+      const row = (noteRows.all(accountId, partialMovementNote(mv)) as { id: number }[]).find((r) => !claimedRows.has(r.id));
+      if (row != null) claimedRows.add(row.id);
+      return row != null;
     });
     const superseded = movements.map((mv, i) => !exactOnFile[i] && partialMovementSupersededByCartola(accountId, mv));
     // A row on file the bank lists again under other text (a pending movement settled: the same
@@ -169,6 +169,7 @@ function importPartialMovements(
     // Then the transfers on file the rows left list.
     const open = openMailTransfers(accountId);
     const isOpen = new Set(open.map((t) => t.id));
+    const explained = printExplains();
     const assigned = assignTransferLegs(
       movements.flatMap((mv, i) =>
         exactOnFile[i] || superseded[i] || relistedAs[i] != null
@@ -184,7 +185,7 @@ function importPartialMovements(
                 printed: brokerPrintedIn(mv.description),
                 window_start: priorChileBankDayYmd(mv.occurred_on) ?? mv.occurred_on,
                 stated_day_window_start: postingWindowStartOf(mv.occurred_on),
-                no_mail_transfer: isCheckingBankChargeDescription(mv.description),
+                no_mail_transfer: explained(mv.description),
               },
             ]
       ),

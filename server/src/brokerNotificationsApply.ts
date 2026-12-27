@@ -9,11 +9,12 @@ import { brokerNotificationIsBookable, isHomeCurrencyWithdrawalRequest, notifica
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { isNamedTrade } from "./brokerBookedTrades.js";
 import { applyFundNameLookups, carryOverBookedNames, recordFundNameTrade, settleFundNameContradictions, settleFundNameQuestions } from "./brokerFundNames.js";
-import { applyFintualEmailMovementsWithIds, pairedDividendTicker, planFintualEmailMails, tickerFromFundName } from "./fintualEmailImport.js";
+import { applyFintualEmailMovementsWithIds, pairedDividendTicker, settleAndPlanFintualMails, tickerFromFundName } from "./fintualEmailImport.js";
 import { judgeOverdueRetiros } from "./fintualSplitRetiros.js";
 import { listOverdueUnconfirmedSyntheticRetiros } from "./fintualSyntheticRetiros.js";
-import { reportUnlistedRetiros } from "./retiroUnlistedCondition.js";
-import { applyRacionalEmailMovements, planRacionalEmailMovements } from "./racionalEmailImport.js";
+import { openDepositLineTies } from "./depositLineTies.js";
+import { reportTiedDeposits, reportUnlistedRetiros } from "./retiroUnlistedCondition.js";
+import { applyRacionalEmailMovements, settleAndPlanRacionalMails } from "./racionalEmailImport.js";
 import { brokerAdapter, brokerPlanRow, type BrokerSlug } from "./brokerAdapter.js";
 import { brokerCleanThrough } from "./brokerReadCoverage.js";
 import {
@@ -67,7 +68,7 @@ function applyFintualNotifications(payload: BrokerNotificationsPayload): BrokerN
   const fundNamesResolved = applyFundNameLookups(payload, (name) => tickerFromFundName(name) != null, pairedWithDividend);
   // A requested withdrawal is not a movement: a dollar one is kept until the wire's own mail
   // arrives, a peso one is a pending arrival until its paid retiro lands it.
-  const { planned, covered } = planFintualEmailMails(notifications.filter((n) => !NOT_MOVEMENTS.has(n.kind)));
+  const { planned, covered } = settleAndPlanFintualMails(notifications.filter((n) => !NOT_MOVEMENTS.has(n.kind)));
   let eventTimesStamped = 0;
   // A goal name two accounts carry, or that may be a tracked goal's, is a person's call, and says so in «Needs attention».
   for (const p of planned) {
@@ -77,6 +78,7 @@ function applyFintualNotifications(payload: BrokerNotificationsPayload): BrokerN
   }
   const applied = applyFintualEmailMovementsWithIds(planned);
   const written = applied.written;
+  reportTiedDeposits(openDepositLineTies(), chileCalendarTodayYmd());
   settleFundNameQuestions(broker, planned.flatMap((p) => (p.requires_manual != null && p.unknown_fund ? [p.unknown_fund.name] : [])), notifications);
   for (const [index, { source }] of planned.entries()) {
     const movementId = applied.movement_ids[index];
@@ -153,7 +155,7 @@ function applyFintualNotifications(payload: BrokerNotificationsPayload): BrokerN
 function applyRacionalNotifications(payload: BrokerNotificationsPayload): BrokerNotificationsApplyDetails {
   const { broker, notifications } = payload;
   const accountsCreated = ensureBrokerCashAccountsStated(broker, notifications);
-  const planned = planRacionalEmailMovements(notifications);
+  const planned = settleAndPlanRacionalMails(notifications);
   const written = applyRacionalEmailMovements(planned).inserted;
   // A split notice records the split itself (`brokerSplitNotifications.ts`), not a movement.
   const splits = applyBrokerSplitNotifications(brokerAdapter(broker), notifications, true);

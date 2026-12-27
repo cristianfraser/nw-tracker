@@ -8569,6 +8569,18 @@
       "en": "It may be the money of:",
       "es": "Puede ser la plata de:"
     },
+    "offersIntroDeposit": {
+      "en": "The bank line that paid it may be:",
+      "es": "El cargo del banco que lo pagó puede ser:"
+    },
+    "confirmLineTitle": {
+      "en": "Link the deposit to its bank line",
+      "es": "Vincular el depósito con su cargo"
+    },
+    "confirmLineMessage": {
+      "en": "{{credits}} paid {{out}}. The two become one transfer, and the line stops counting as an expense. You can undo it in Historical mirrors.",
+      "es": "{{credits}} pagó {{out}}. Los dos pasan a ser un solo traspaso y el cargo deja de contar como gasto. Puedes deshacerlo en Mirrors históricos."
+    },
     "offersIntroWire": {
       "en": "It may have come back as:",
       "es": "Puede haber vuelto como:"

@@ -170,7 +170,7 @@ export function carryRestatementIdentity(
         continue;
       }
     }
-    putFlowCategory(accountId, c.after.purchase_key, category.id, "replace", dbHandle);
+    putFlowCategory(accountId, c.after.purchase_key, category.id, "replace", "automatic", dbHandle);
     carry.own_categories.push({ movement_id: movementId, purchase_key: c.after.purchase_key, category: c.before.slug, source: c.before.source });
     diff = read();
   }

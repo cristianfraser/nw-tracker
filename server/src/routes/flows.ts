@@ -23,6 +23,7 @@ import {
   capitalReturnUndoSchema,
   cashDepositRemoveSchema,
   cashWithdrawalConfirmSchema,
+  depositLineConfirmSchema,
   expenseLineCategoryPatchSchema,
   expenseLinePiecesPutSchema,
   incomeMovementPatchSchema,
@@ -43,6 +44,7 @@ import {
 } from "nw-tracker-contracts/requests/flows";
 import { parseBody } from "./shared.js";
 import { confirmCapitalReturn, confirmCashWithdrawal, removeCashDeposit, undoCapitalReturn } from "../capitalReturnAnswers.js";
+import { confirmDepositLine } from "../depositLineTies.js";
 import { buildDepositsReconciliationPagePayload, cashDepositSearch } from "../flowsDepositsReconciliation.js";
 import { buildFlowsDepositsResponse } from "../flowsDeposits.js";
 import { cachedMortgageCarryingEvents } from "../flowsMortgageCarrying.js";
@@ -186,6 +188,11 @@ app.get("/api/flows/deposits/reconciliation/cash/search", writeHandler((req, res
   const found = cashDepositSearch(withdrawal, unit);
   if (found == null) throw new InputError(`movement ${withdrawal} cannot be answered as taken in cash`, 409);
   res.json(found);
+}));
+
+app.post("/api/flows/deposits/reconciliation/bank-line", writeHandler((req, res) => {
+  const { deposit_movement_id, line_movement_id } = parseBody(depositLineConfirmSchema, req);
+  res.json(confirmDepositLine(deposit_movement_id, line_movement_id));
 }));
 
 app.get("/api/income", (req, res) => {
