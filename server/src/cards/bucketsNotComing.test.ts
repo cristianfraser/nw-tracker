@@ -80,6 +80,23 @@ describe("a bucket whose statement is not coming", () => {
     vi.useRealTimers();
   });
 
+  it("keeps a payment a person entered: it goes on to the open facturación", () => {
+    const juneUsd = Number(
+      db
+        .prepare(
+          `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, card_last4, layout, currency)
+           VALUES (?, 'santander', ?, '20/06/2026', ?, 'compact', 'usd')`
+        )
+        .run(accountId, openWebPasteSourcePdf("2026-06", "usd"), LAST4).lastInsertRowid
+    );
+    const byHand = line(juneUsd, "12/06/2026", "PAGO NC", -8);
+    db.prepare(`UPDATE cc_statement_lines SET kind = 'card_payment' WHERE id = ?`).run(byHand);
+    db.prepare(`INSERT INTO cc_planted_payment_lines (line_id, account_id, source, currency, amount_minor, paid_on) VALUES (?, ?, 'cc_manual_payment', 'usd', 800, '2026-06-12')`).run(byHand, accountId);
+    const r = importStatementDocuments(accountId, parsedStatements(pesoStatement("20/07/2026", "21/06/2026", 30_000)));
+    expect(r.bucket.statements_not_coming).toMatchObject({ moved: [byHand], removed_without_pair: [] });
+    expect(parseOpenWebPasteBucket(bucketOf(byHand)!.source_pdf)).toEqual({ month: billingMonthForManualLedgerPurchase(accountId)!, currency: "usd" });
+  });
+
   it("settles June's dollar bucket once a later peso close proves its statement is not coming", () => {
     const juneUsd = Number(
       db

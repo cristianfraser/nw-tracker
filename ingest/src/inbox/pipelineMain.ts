@@ -348,7 +348,7 @@ async function main(): Promise<void> {
       // What the command reports when nothing is staged.
       console.log(`\n=== ${label} ===\nNo staged Santander payment receipts.`);
       reportStepResult({ nothing_to_do: "no staged receipts" });
-      if (!dryRun) reportWaitingReceipts([], chileDayOf(new Date()));
+      if (!dryRun) reportWaitingReceipts({ waiting: [], withoutAccount: [] }, chileDayOf(new Date()));
     } else {
       const receipts = runStep(label, { script: "import:santander-receipts", args: dryRun ? ["--dry-run"] : [] });
       deferredFailureCode = deferStepFailure(deferredFailureCode, receipts);

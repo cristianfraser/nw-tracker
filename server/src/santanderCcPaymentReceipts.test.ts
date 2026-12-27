@@ -9,7 +9,6 @@ import { listingLineFromCardListingLine } from "./cardListingLines.js";
 import {
   applyCardPaymentReceipt,
   applyPaymentReceipt,
-  santanderReceiptCardLine,
   type ParsedPaymentReceipt,
 } from "./santanderCcPaymentReceipts.js";
 import {
@@ -22,6 +21,7 @@ import { IngestRefusal } from "./ingestReceiver.js";
 import { recordManualCardPayment } from "./ccManualPayments.js";
 import { withCardLineSession } from "./cards/lineWriteSession.js";
 import { settleBucketsOfStatementsNotComing } from "./cards/bucketsNotComing.js";
+import { santanderReceiptCardLine } from "./cards/plantedPaymentLine.js";
 import { createTempCardMaster, deleteTempCardMaster } from "./test/tempCardMaster.js";
 import { snapshotTables } from "./test/snapshotTables.js";
 

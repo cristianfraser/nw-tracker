@@ -83,7 +83,7 @@ import {
   type CardLineFoldConflict,
 } from "./foldedCardLines.js";
 import { carryPlanPrepaymentLines } from "../ccPlanPrepayments.js";
-import { confirmManualPaymentForPlanted, listPlantedPaymentLines } from "../ccPlantedPayments.js";
+import { confirmManualPaymentForPlanted, HEADER_EVIDENCE, listPlantedPaymentLines } from "../ccPlantedPayments.js";
 import { resolveCcExpensePurchaseKey } from "../ccExpenseCategories.js";
 import { adoptFlow, flowExists, rowFlowId, type RetiredCardLineAdoption } from "../flows/flowAdoption.js";
 import { compareArrival, flowArrival, olderArrival, setFlowArrival } from "../flows/flowFirstSeen.js";
@@ -104,6 +104,8 @@ import {
   type CardLineRestate,
 } from "./lineWriteSession.js";
 import { cardLineStatesRow, storedDocumentLine } from "./lineRowWrites.js";
+import { reportCardPaymentTies } from "./cardPaymentTies.js";
+import { plantReceiptsNotBilled, receiptsWithStatementMissing } from "./plantCardPayment.js";
 import { loadCardStatementLinePlanInput } from "./statementLinePlanLoad.js";
 import {
   assertPlanNamesRowsOnFile,
@@ -334,6 +336,10 @@ function applyInSession(
     confirmManualPaymentForPlanted(p, s.merchant ?? "");
     db.prepare(`DELETE FROM cc_planted_payment_lines WHERE line_id = ?`).run(s.lineId);
     noteCardLineWritten(accountId);
+  }
+  for (const r of plan.remove) {
+    const p = r.why === "payment_in_statement_header" ? planted.get(r.row.id) : undefined;
+    if (p) confirmManualPaymentForPlanted(p, HEADER_EVIDENCE);
   }
   if (restate.length > 0) {
     const gone = db
@@ -658,10 +664,29 @@ export function importStatementDocuments(
     const input = readOnly.headers_on_file ? readOnly : loadCardStatementLinePlanInput(accountId, statements, opts);
     const { plan, unpaired } = plannedOn(input);
     const closes = jsonStatementsSupersededByPdf(accountId, statements).json_closes_superseded_by_pdf;
+    const waiting = receiptsWithStatementMissing(accountId);
     const applied = applyInSession(accountId, statements, plan, opts);
+    plantReceiptsNotBilled(accountId, waiting);
+    reportCardPaymentTies(accountId);
     // A receipt no statement covered may be covered now: it waits for its charge again.
     settleMerchantReceiptCoverage();
     return importResult(statements, plan, applied, unpaired, closes);
+  });
+}
+
+/**
+ * Canonical statements (PDF, JSON, the parsed corpus, an estimate): they restate the stored copies
+ * of the same statements (`replaceStatementKeys`) and the open bucket they bill — rows on file stay
+ * and take the document's line, only what differs is written; the
+ * plans and the bucket follow. A document already on file as it states writes nothing.
+ */
+export function replaceStatementLines(
+  accountId: number,
+  statements: readonly CardCanonicalStatement[],
+  opts: { replaceStatementKeys: Set<string> }
+): StatementDocumentsImportResult {
+  return importStatementDocuments(accountId, statements, {
+    replaceStatementKeys: opts.replaceStatementKeys,
   });
 }
 

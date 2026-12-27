@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "../db.js";
 import { chileCalendarTodayYmd } from "../chileDate.js";
 import { openWebPasteSourcePdf } from "../ccOpenWebPasteRepair.js";
-import { replaceStatementLines } from "../cards/lineWrites.js";
+import { replaceStatementLines } from "../cards/statementLinePlanApply.js";
 import { statementKeysOf } from "../ccInstallmentLedgerMerge.js";
 import { parsedStatements, type ParsedRecord } from "../test/parsedStatementRecords.js";
 import { snapshotCardDerivedTables } from "../test/snapshotTables.js";

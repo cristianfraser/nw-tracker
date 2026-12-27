@@ -12,7 +12,7 @@
  * renewed the same day, contributions to pension and unemployment funds (a payroll's), and coins (bought from the
  * broker's cash). Paying the overdraft line is no card payment (`checkingTextPaysCard`), as for the pairs.
  */
-import { addDaysIso, daysBetweenIso, monthEndUtcYmd } from "nw-tracker-contracts";
+import { addDaysIso, daysBetweenIso, LATE_DOCUMENT_RECENT_DAYS, monthEndUtcYmd } from "nw-tracker-contracts";
 import { accountKindSlugForAccountId } from "./accountBucket.js";
 import { CARTOLA_CHECKING_KIND_SLUGS } from "./accountRoles.js";
 import { bankDocumentsCover, bankDocumentsSettledThrough } from "./bankDataCoverage.js";
@@ -20,7 +20,6 @@ import { normalizeTransactionDateIso } from "./ccInstallmentPayBy.js";
 import { checkingTextPaysCard } from "./ccPaymentLines.js";
 import { listCreditCardMasterAccountIds } from "./creditCardTree.js";
 import { db } from "./db.js";
-import { LATE_DOCUMENT_RECENT_DAYS } from "./documentLateDays.js";
 import { MATCH_WINDOWS } from "./matching/windows.js";
 import { listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts.js";
 import { oneSidedOwnTransfers } from "./oneSidedOwnTransfers.js";

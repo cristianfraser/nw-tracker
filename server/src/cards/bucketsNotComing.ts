@@ -128,6 +128,8 @@ function settleOne(
     statementLines: [],
     buckets: [{ billingMonth: month, currency, sourceKind: bucket.source_kind, lines }],
     planted: new Map(listPlantedPaymentLines(accountId).map((p) => [p.line_id, p])),
+    // One a person entered is theirs to delete: it goes on to the open facturación.
+    unbilledPayments: new Set(listPlantedPaymentLines(accountId).filter((p) => p.source === "cc_manual_payment").map((p) => p.line_id)),
     prepaymentRoles,
     // No statement line, so no twins to tell apart.
     filedSignature: () => null,

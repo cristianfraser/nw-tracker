@@ -32,8 +32,10 @@ export const INGEST_NOTICE_FAMILIES = [
   "racional-held",
   // A managed portfolio's fund whose purchase mail states no shares, so its pesos are not booked (the Racional mail import).
   "racional-portfolio-shares",
-  // Card-payment receipts whose bank document has not come (the Santander receipts import), by payment month.
+  // Card-payment receipts whose bank document, or whose card or account, has not come (the Santander receipts import), by payment month.
   "payment-receipt-waiting",
+  // A Santander statement held for a card no account is of (the Santander statements import), by contract and month.
+  "santander-statement-waiting",
   // An inbox PDF no rule places (the inbox organizer), by the sha256 of its bytes.
   "inbox-pdf-unplaced",
   // A card statement on file no check verified and the owner did not accept (the parsed statements import), by card, currency and billing month.
@@ -127,6 +129,7 @@ const INGEST_NOTICE_FAMILY_TITLES: Record<IngestNoticeFamily, string> = {
   "racional-held": "Racional movements without an account",
   "racional-portfolio-shares": "Racional portfolio purchase without its shares",
   "payment-receipt-waiting": "card payment waiting for its bank statement",
+  "santander-statement-waiting": "Santander statement waiting for its card",
   "inbox-pdf-unplaced": "inbox PDF no rule places",
   "card-statement-unverified": "card statement not verified",
   "card-statement-held": "card statement not imported",

@@ -3,6 +3,7 @@ import type { Server } from "node:http";
 import express from "express";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createIngestClient } from "nw-tracker-contracts";
+import { createTempCardMaster, deleteTempCardMaster } from "./test/tempCardMaster.js";
 import { registerIngestRoutes } from "./routes/ingest.js";
 
 /** The task endpoint through the typed client a feeder uses. */
@@ -36,6 +37,18 @@ describe("POST /api/ingest/tasks/<task>", () => {
     const result = await client().runTask("cc_payment_mirrors", { dry_run: true });
     expect(result).toMatchObject({ task: "cc_payment_mirrors", ok: true });
     expect(result.report.join("\n")).not.toMatch(/Converted \d+/);
+  });
+
+  it("the digest of the accounts on file changes with a name a document can find its account by", async () => {
+    const before = await client().accountsOnFile();
+    expect(await client().accountsOnFile()).toEqual(before);
+    const id = createTempCardMaster({ issuer: "santander", last4: "7097", key: "vitest-accounts-on-file" });
+    try {
+      expect(await client().accountsOnFile()).not.toEqual(before);
+    } finally {
+      deleteTempCardMaster(id);
+    }
+    expect(await client().accountsOnFile()).toEqual(before);
   });
 
   it("refuses an unknown task and a malformed request", async () => {
