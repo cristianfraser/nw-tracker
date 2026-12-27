@@ -8,6 +8,7 @@ import { listingLineFromCardListingLine } from "./cardListingLines.js";
 import type { CcListingLine } from "./ccWebPasteParse.js";
 import { requireLoadedCurrency } from "./ingestCurrencies.js";
 import { assertFeedClosesMatchStatements, recordFeedBillingClose } from "./ccBillingCloses.js";
+import { verifyStatementsByFeedClose } from "./cards/statementVerification.js";
 import { latestFeedBillingClose } from "./cards/facturacion.js";
 import { creditCardMasterMetaForAccount, webPasteListingDedupeKeys } from "./ccWebPasteParse.js";
 import type { ListingLinePlanReport } from "./cards/listingLinePlanApply.js";
@@ -201,6 +202,8 @@ function applyFeedClose(
       source_file: sourceFile,
     });
     assertFeedClosesMatchStatements(accountId);
+    // The statement this close is of may have come first, with no figure of its own to verify it.
+    verifyStatementsByFeedClose(accountId);
     const rowsBillingMonth = addCalendarMonths(recorded.close.billing_month, 1);
     // After the close is on record: it is evidence for the cycles the lines fall in.
     const lineBillingMonths = feedLineBillingMonths(accountId, lines, rowsBillingMonth);
