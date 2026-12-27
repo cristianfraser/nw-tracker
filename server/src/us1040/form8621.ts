@@ -203,7 +203,7 @@ function dayBefore(ymd: string): string {
  * the fund's cuotas or the ETF's shares. Roll the years forward with {@link form8621RollForward}.
  */
 export function form8621Inputs(taxYear: number, residencyWindow: DateWindow, usdAt: UsdAt, opts: { firstUsYear: number }): Form8621YearInput[] {
-  const ids = (db.prepare(`SELECT id FROM accounts ORDER BY id`).all() as { id: number }[]).map((r) => r.id).filter((id) => isPficInstrument(id));
+  const ids = (db.prepare(`SELECT id FROM accounts ORDER BY name, import_key`).all() as { id: number }[]).map((r) => r.id).filter((id) => isPficInstrument(id));
   const first = taxYear === opts.firstUsYear;
   const basisDay = first
     ? PFIC_ARRIVAL_BASIS_DAY === "first_day_of_tax_year"
@@ -235,11 +235,11 @@ export function form8621Inputs(taxYear: number, residencyWindow: DateWindow, usd
         let units = 0;
         let cost = 0;
         const ev = [
-          ...all.acquisitions.map((a) => ({ k: "a" as const, date: a.date, id: a.movementId, units: a.units, usd: usdAt(a.cost, cur, a.date) })),
-          ...all.dispositions.map((d) => ({ k: "d" as const, date: d.date, id: d.movementId, units: d.units, usd: 0 })),
+          ...all.acquisitions.map((a) => ({ k: "a" as const, date: a.date, units: a.units, usd: usdAt(a.cost, cur, a.date) })),
+          ...all.dispositions.map((d) => ({ k: "d" as const, date: d.date, units: d.units, usd: 0 })),
         ]
           .filter((e) => e.date <= through)
-          .sort((a, b) => a.date.localeCompare(b.date) || (a.k === b.k ? a.id - b.id : a.k === "a" ? -1 : 1));
+          .sort((a, b) => a.date.localeCompare(b.date) || (a.k === b.k ? 0 : a.k === "a" ? -1 : 1));
         for (const e of ev) {
           if (e.k === "a") {
             units += e.units;

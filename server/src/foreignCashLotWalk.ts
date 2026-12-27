@@ -18,11 +18,10 @@
  *
  * **Events.** Every row with a non-zero delta in the account's currency on an account in scope
  * (`signedNativeDeltaForAccountMovement`), plus the broker withdrawal requests whose source account
- * is in scope. They run by Chile date; within a day by time when every event of the day has one
- * (`movement_event_times`, a request's `requested_at`), else arrivals first and then by movement
- * id, with each request placed among its own account's events by time — a request's day must
- * have a time on every other event of its account, or the order around it cannot be told and
- * the walk throws.
+ * is in scope. They run by Chile date, and within a day (`orderDay`) by their stated times
+ * (`movement_event_times`, a request's `requested_at`), then in the order given
+ * (`movementStatedOrder.ts`: what the rows state, never their ids). A request's day must have a time on
+ * every other event of its account, or the order around it cannot be told and the walk throws.
  *
  * **Outflows** consume FIFO; a shortfall above one smallest coin throws. **Own transfers** (a
  * transfer between two accounts in scope holding the SAME currency) move the consumed slices
@@ -59,6 +58,7 @@ import { accountCashCurrency } from "./cashCurrency.js";
 import { currencyMinorDigits, fromMinorIn, isHomeCurrency, roundToMinorIn } from "./displayUnits.js";
 import { movementEventTimesMs } from "./movementEventTimes.js";
 import { FLOW_KIND_OPENING_BALANCE } from "./movementFlowType.js";
+import { inStatedOrder } from "./movementStatedOrder.js";
 import { isMovementTransferRow, signedNativeDeltaForAccountMovement, type MovementTransferRow } from "./movementTransfer.js";
 
 export type ForeignLotSource = "purchase" | "conversion" | "market";
@@ -146,6 +146,7 @@ export type ForeignWalkInflowToPrice = {
 export type ForeignWalkInput = {
   /** The accounts walked, each with the foreign currency it holds. */
   scope: ReadonlyMap<number, string>;
+  /** Rows of one day with no stated time run in the order given: `inStatedOrder`. */
   rows: readonly ForeignWalkRow[];
   requests: readonly ForeignWalkRequest[];
   /** Movement id → epoch ms, for the rows that have a stated time. */
@@ -170,56 +171,52 @@ type Event =
 const fmtAmount = (minor: number, currency: string) =>
   `${fromMinorIn(minor, currency).toFixed(currencyMinorDigits(currency))} ${currency.toUpperCase()}`;
 
+/** Events by time, a movement before a request of the same instant; the ones with no time after, as given. */
+function byTime(events: readonly Event[]): Event[] {
+  const kind = (e: Event) => (e.kind === "movement" ? 0 : 1);
+  return [...events].sort((a, b) =>
+    a.time_ms == null || b.time_ms == null ? Number(a.time_ms == null) - Number(b.time_ms == null) : a.time_ms - b.time_ms || kind(a) - kind(b)
+  );
+}
+
 /**
- * One day's events in walk order: by time when every event has one, else by movement id with each
- * request placed before the first event of its account timed after it.
+ * One day's events in walk order. `movesIn(id, accountId)`: the movement brings money into the account.
+ *
+ * With no request that day, arrivals come first: a purchase's document may state a time before its
+ * wire's, and a day can only spend what it holds. Which money an outflow spends is still FIFO, so
+ * only the order among arrivals, and the one among outflows, decides a figure. With a request, its
+ * time against its account's other events decides what it reserves: the day runs by time, and the
+ * movements with none (never of that account) around it, arrivals before and the rest after.
+ * Either way money moved between two accounts in scope reaches the second before it is spent there,
+ * unless stated times say otherwise.
  */
-function orderDay(movements: Event[], requests: Event[], inflowOnly: (id: number) => boolean): Event[] {
-  // Without times, a day's arrivals come first: the ledger records a purchase and the wire that
-  // funded it on the same day in either id order (a purchase can be booked before its wire), and a
-  // day can only spend what it holds. Which money an outflow spends is still FIFO.
+function orderDay(movements: Event[], requests: Event[], movesIn: (id: number, accountId: number) => boolean): Event[] {
   const idOf = (e: Event) => (e as { id: number }).id;
-  const byId = [...movements].sort((a, b) => {
-    const ia = inflowOnly(idOf(a)) ? 0 : 1;
-    const ib = inflowOnly(idOf(b)) ? 0 : 1;
-    return ia - ib || idOf(a) - idOf(b);
-  });
+  const inflowOnly = (e: Event) => e.accounts.every((a) => movesIn(idOf(e), a));
   for (const req of requests) {
     const accountId = req.accounts[0]!;
-    for (const m of byId) {
+    for (const m of movements) {
       if (m.accounts.includes(accountId) && m.time_ms == null) {
         throw new Error(
-          `movement ${(m as { id: number }).id} (${m.date}) has no time, but a withdrawal request on account ` +
+          `movement ${idOf(m)} (${m.date}) has no time, but a withdrawal request on account ` +
             `${accountId} falls on that day — the order around the request cannot be told`
         );
       }
     }
   }
-  if (requests.length === 0) return byId;
-  const sortedRequests = [...requests].sort((a, b) => a.time_ms! - b.time_ms!);
-  if (byId.every((m) => m.time_ms != null)) {
-    return [...byId, ...sortedRequests].sort((a, b) => {
-      if (a.time_ms !== b.time_ms) return a.time_ms! - b.time_ms!;
-      if (a.kind !== b.kind) return a.kind === "movement" ? -1 : 1;
-      return a.kind === "movement" ? a.id - (b as { id: number }).id : 0;
-    });
-  }
-  const out: Event[] = [...byId];
-  for (const req of sortedRequests) {
-    const accountId = req.accounts[0]!;
-    const own = out.filter((e) => e.kind === "movement" && e.accounts.includes(accountId));
-    for (let i = 1; i < own.length; i++) {
-      if (own[i]!.time_ms! < own[i - 1]!.time_ms!) {
-        throw new Error(
-          `account ${accountId} on ${req.date}: movement ids and their times disagree — the order around ` +
-            "a withdrawal request cannot be told"
-        );
-      }
-    }
-    const later = own.find((e) => e.time_ms! > req.time_ms!);
-    const lastOwn = own.length > 0 ? out.indexOf(own[own.length - 1]!) : out.length - 1;
-    const at = later ? out.indexOf(later) : lastOwn + 1;
-    out.splice(at, 0, req);
+  const arrivesFirst = (e: Event) => (requests.length === 0 || e.time_ms == null) && inflowOnly(e);
+  const pending = [...byTime(movements.filter(arrivesFirst)), ...byTime([...movements.filter((e) => !arrivesFirst(e)), ...requests])];
+  const waitsFor = (e: Event, other: Event, otherIsBefore: boolean) => {
+    // Two times on one account settle their order.
+    if (e.time_ms != null && other.time_ms != null) return otherIsBefore && e.accounts.some((a) => other.accounts.includes(a));
+    // `e` spends from an account `other` brings money into.
+    return e.kind === "movement" && other.kind === "movement" && e.accounts.some((a) => !movesIn(e.id, a) && other.accounts.includes(a) && movesIn(other.id, a));
+  };
+  const out: Event[] = [];
+  while (pending.length > 0) {
+    const next = pending.findIndex((e, i) => !pending.some((other, k) => k !== i && waitsFor(e, other, k < i)));
+    // Two untimed transfers that feed each other: the order given.
+    out.push(...pending.splice(Math.max(next, 0), 1));
   }
   return out;
 }
@@ -323,12 +320,12 @@ export function walkForeignCashLots(input: ForeignWalkInput): ForeignWalkResult 
 
   for (const date of [...byDate.keys()].sort()) {
     const day = byDate.get(date)!;
-    const inflowOnly = (id: number) => [...deltas.get(id)!.values()].every((d) => d > 0);
+    const movesIn = (id: number, accountId: number) => (deltas.get(id)!.get(accountId) ?? 0) > 0;
     // The balance held before the first document is the oldest money of its account: first in its day.
     const isOpening = (e: Event) => e.kind === "movement" && e.row.flow_kind === FLOW_KIND_OPENING_BALANCE;
     const openings = day.movements.filter(isOpening);
     const rest = day.movements.filter((e) => !isOpening(e));
-    for (const event of [...openings, ...orderDay(rest, day.requests, inflowOnly)]) {
+    for (const event of [...openings, ...orderDay(rest, day.requests, movesIn)]) {
       if (event.kind === "request") {
         const r = event.request;
         const cur = currencyOf(r.account_id);
@@ -490,20 +487,20 @@ export function foreignCashScope(accountIds: Iterable<number>): Map<number, stri
   return scope;
 }
 
-/** Every movement touching an account in scope, oldest first. */
+/** Every movement touching an account in scope, oldest first, a day in its stated order. */
 export function loadForeignWalkRows(scope: ReadonlyMap<number, string>): ForeignWalkRow[] {
   const ids = [...scope.keys()];
   if (ids.length === 0) return [];
   const ph = ids.map(() => "?").join(",");
-  return db
+  const rows = db
     .prepare(
       `SELECT id, account_id, from_account_id, to_account_id, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, ${minorAmountSql("counter_amount_minor", "counter_currency")} AS counter_amount,
               counter_currency, occurred_on, note, units_delta, flow_kind
        FROM movements
-       WHERE account_id IN (${ph}) OR from_account_id IN (${ph}) OR to_account_id IN (${ph})
-       ORDER BY occurred_on, id`
+       WHERE account_id IN (${ph}) OR from_account_id IN (${ph}) OR to_account_id IN (${ph})`
     )
     .all(...ids, ...ids, ...ids) as ForeignWalkRow[];
+  return inStatedOrder(rows);
 }
 
 /** The broker withdrawal requests whose source account is in scope, with their bookings. */

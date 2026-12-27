@@ -17,14 +17,14 @@ export function art107InstrumentKind(ticker: string): Art107Kind | null {
   return r?.kind ?? null;
 }
 
-/** Accounts whose `equity_ticker` is an art. 107 instrument, by id. */
+/** Accounts whose `equity_ticker` is an art. 107 instrument, by name. */
 export function listArt107Accounts(): Art107Account[] {
   return db
     .prepare(
       `SELECT a.id, a.name, a.equity_ticker AS ticker, i.kind
          FROM accounts a
          JOIN art107_instruments i ON i.ticker = a.equity_ticker
-        ORDER BY a.id`
+        ORDER BY a.name, a.import_key`
     )
     .all() as Art107Account[];
 }

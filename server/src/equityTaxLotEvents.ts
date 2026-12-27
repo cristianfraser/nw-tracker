@@ -10,6 +10,7 @@
  */
 import { minorAmountSql } from "./moneySql.js";
 import { db } from "./db.js";
+import { inStatedOrder } from "./movementStatedOrder.js";
 import { transferToLegUnits } from "./movementTransfer.js";
 import { openingEntryCostKnown } from "./positionOpeningHoldings.js";
 import type { TaxLotEvent } from "./taxLots.js";
@@ -37,7 +38,7 @@ export type EquityTradeAdjustments = ReadonlyMap<number, number>;
 /** `currency` is null only when the account has no trades. */
 export type EquityTaxLotEvents = { currency: string | null; events: TaxLotEvent[] };
 
-/** Maps an account's movements (any order) to date-ordered lot events; purchases first within a day. */
+/** Maps an account's movements to date-ordered lot events; purchases first within a day, then the order given (`inStatedOrder`). */
 export function equityTaxLotEventsFromRows(
   accountId: number,
   rows: readonly EquityTaxLotRow[],
@@ -83,11 +84,11 @@ export function equityTaxLotEventsFromRows(
   // A split takes effect at the open of its ex-date: before that day's trades.
   const rank = (e: TaxLotEvent) => (e.kind === "split" ? 0 : e.kind === "acquire" ? 1 : 2);
   const sharesDelta = (e: TaxLotEvent) => (e.kind === "acquire" ? e.units : e.kind === "dispose" ? -e.units : 0);
-  events.sort((a, b) => a.date.localeCompare(b.date) || rank(a) - rank(b) || a.movementId - b.movementId);
+  events.sort((a, b) => a.date.localeCompare(b.date) || rank(a) - rank(b));
   // A split's ratio is the shares it added over those held before it.
   let held = 0;
   const withSplits: TaxLotEvent[] = [];
-  const pending = [...splits].sort((a, b) => a.occurred_on.localeCompare(b.occurred_on) || a.id - b.id);
+  const pending = [...splits].sort((a, b) => a.occurred_on.localeCompare(b.occurred_on));
   const flushSplitsThrough = (date: string, inclusive: boolean) => {
     while (pending.length > 0 && (inclusive ? pending[0]!.occurred_on <= date : pending[0]!.occurred_on < date)) {
       const s = pending.shift()!;
@@ -115,5 +116,5 @@ export function loadEquityTaxLotEvents(accountId: number, adjustments?: EquityTr
         WHERE account_id = ? OR from_account_id = ? OR to_account_id = ?`
     )
     .all(accountId, accountId, accountId) as EquityTaxLotRow[];
-  return equityTaxLotEventsFromRows(accountId, rows, adjustments);
+  return equityTaxLotEventsFromRows(accountId, inStatedOrder(rows), adjustments);
 }

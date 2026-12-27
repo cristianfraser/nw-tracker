@@ -193,7 +193,6 @@ export function foreignCashTaxDisposalsFromRows(input: {
       ...(costUnknownUnits > 0 ? { costUnknownUnits } : {}),
     });
   }
-  disposals.sort((a, b) => a.date.localeCompare(b.date) || a.movementId - b.movementId || a.accountId - b.accountId);
   const openLots: ForeignCashOpenLot[] = [];
   for (const accountId of [...walk.queues.keys()].sort((a, b) => a - b)) {
     const currency = scope.get(accountId)!;

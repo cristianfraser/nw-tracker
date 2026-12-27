@@ -36,6 +36,7 @@
 import { minorAmountSql } from "./moneySql.js";
 import { db } from "./db.js";
 import type { EquityTaxLotRow, EquityTradeAdjustments } from "./equityTaxLotEvents.js";
+import { inStatedOrder } from "./movementStatedOrder.js";
 import { requireOptionContract, type OptionRight } from "./optionContracts.js";
 import { realizeTaxLots, taxLotTerm, type TaxLotEvent, type TaxLotMethod, type TaxLotSelector } from "./taxLots.js";
 
@@ -50,8 +51,8 @@ export type OptionTaxLotEvents = {
 };
 
 /**
- * Maps one contract account's movements (any order) to date-ordered lot events; openings before
- * closings within a day, then ledger order. Throws on a movement that is not an option premium
+ * Maps one contract account's movements to date-ordered lot events; openings before closings within a
+ * day, then the order given (`inStatedOrder`). Throws on a movement that is not an option premium
  * or expiry/assignment, one with no contract count, an expiry or assignment that does not take
  * the position to zero, or a closing with nothing open.
  */
@@ -72,7 +73,7 @@ export function optionTaxLotEventsFromRows(accountId: number, rows: readonly Opt
     raw.push({ row: r, contracts: Math.abs(r.units_delta), opening });
   }
   if ([...currencies].some((c) => c !== "usd")) throw new Error(`Option lots: account ${accountId} has non-USD movements`);
-  raw.sort((a, b) => a.row.occurred_on.localeCompare(b.row.occurred_on) || Number(!a.opening) - Number(!b.opening) || a.row.id - b.row.id);
+  raw.sort((a, b) => a.row.occurred_on.localeCompare(b.row.occurred_on) || Number(!a.opening) - Number(!b.opening));
 
   let held = 0; // signed contracts: a short position is negative
   const events: TaxLotEvent[] = [];
@@ -132,7 +133,7 @@ export function loadOptionTaxLotEvents(accountId: number): OptionTaxLotEvents {
         WHERE account_id = ? OR from_account_id = ? OR to_account_id = ?`
     )
     .all(accountId, accountId, accountId) as OptionTaxLotRow[];
-  return optionTaxLotEventsFromRows(accountId, rows);
+  return optionTaxLotEventsFromRows(accountId, inStatedOrder(rows));
 }
 
 export type OptionLotResult = {
@@ -203,7 +204,7 @@ export function optionLotResults(
       });
     }
   }
-  return out.sort((a, b) => a.closedOn.localeCompare(b.closedOn) || a.closeMovementId - b.closeMovementId);
+  return out.sort((a, b) => a.closedOn.localeCompare(b.closedOn));
 }
 
 /** The share trade that settles an assignment, and how the contract's premium moves it. */

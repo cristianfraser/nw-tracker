@@ -23,6 +23,7 @@ import { minorAmountSql } from "./moneySql.js";
 import { db } from "./db.js";
 import { loadCryptoMovementKinds, type CryptoMovementKind } from "./cryptoMovementKinds.js";
 import { cryptoTradeFeeClp, loadCryptoTradeDetails, type CryptoTradeDetail } from "./cryptoTradeDetails.js";
+import { inStatedOrder } from "./movementStatedOrder.js";
 import type { TaxLotEvent } from "./taxLots.js";
 
 export type CryptoLotTreatment = "acquire_at_amount" | "acquire_at_zero" | "dispose_at_amount" | "dispose_at_zero";
@@ -81,7 +82,7 @@ export function cryptoTaxLotEventsFromRows(
     return { kind: "dispose", date: r.occurred_on, movementId: r.id, units, proceeds: 0 };
   });
   const rank = (e: TaxLotEvent) => (e.kind === "acquire" ? 0 : 1);
-  return events.sort((a, b) => a.date.localeCompare(b.date) || rank(a) - rank(b) || a.movementId - b.movementId);
+  return events.sort((a, b) => a.date.localeCompare(b.date) || rank(a) - rank(b));
 }
 
 /** Pesos throughout; throws on a transfer touching the account or a row without units or kind. */
@@ -98,7 +99,7 @@ export function loadCryptoTaxLotEvents(accountId: number, feePolicy: CryptoFeePo
     if (r.units_delta == null) throw new Error(`Crypto tax lots: movement ${r.id} has no units`);
   }
   const ids = rows.map((r) => r.id);
-  return cryptoTaxLotEventsFromRows(rows, loadCryptoMovementKinds(ids), {
+  return cryptoTaxLotEventsFromRows(inStatedOrder(rows), loadCryptoMovementKinds(ids), {
     policy: feePolicy,
     details: feePolicy === "excluded" ? loadCryptoTradeDetails(ids) : new Map(),
   });

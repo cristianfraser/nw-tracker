@@ -279,7 +279,7 @@ function latestFilingStatusBefore(taxYear: number): UsFilingStatus {
   const r = db
     .prepare(
       `SELECT w4_filing_status AS s FROM payroll_work_earnings
-        WHERE jurisdiction = 'us' AND pay_date < ? ORDER BY pay_date DESC, id DESC LIMIT 1`
+        WHERE jurisdiction = 'us' AND pay_date < ? ORDER BY pay_date DESC, source_pdf DESC LIMIT 1`
     )
     .get(`${taxYear}-01-01`) as { s: UsFilingStatus | null } | undefined;
   if (!r || r.s == null) throw new Error(`1040 ${taxYear}: no US pay stub to take a filing status from`);

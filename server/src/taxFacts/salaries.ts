@@ -26,7 +26,7 @@ export type ChileanPayslipFact = {
   descTaxClp: number | null;
 };
 
-/** The liquidaciones whose period month falls in the window, by month then id. */
+/** The liquidaciones whose period month falls in the window, by month, then document. */
 export function chileanPayslipFacts(window: DateWindow): ChileanPayslipFact[] {
   const { fromMonth, throughMonth } = windowMonths(window);
   return (
@@ -37,7 +37,7 @@ export function chileanPayslipFacts(window: DateWindow): ChileanPayslipFact[] {
                 desc_tax_clp
            FROM payroll_work_earnings
           WHERE jurisdiction = 'cl' AND period_month >= ? AND period_month <= ?
-          ORDER BY period_month, id`
+          ORDER BY period_month, source_pdf`
       )
       .all(fromMonth, throughMonth) as {
       id: number;
@@ -85,12 +85,12 @@ export type UsPayStubFact = {
   lines: PayStubLineFact[];
 };
 
-/** The US pay stubs paid in the window, by pay date then id (a stub without a pay date is never in a window). */
+/** The US pay stubs paid in the window, by pay date, then document (a stub without a pay date is never in a window). */
 export function usPayStubFacts(window: DateWindow): UsPayStubFact[] {
   const heads = db
     .prepare(
       `SELECT id, pay_date, employer_name, source_pdf FROM payroll_work_earnings
-        WHERE jurisdiction = 'us' AND pay_date >= ? AND pay_date <= ? ORDER BY pay_date, id`
+        WHERE jurisdiction = 'us' AND pay_date >= ? AND pay_date <= ? ORDER BY pay_date, source_pdf`
     )
     .all(window.fromYmd, window.throughYmd) as { id: number; pay_date: string; employer_name: string; source_pdf: string }[];
   const lineStmt = db.prepare(`SELECT side, kind, amount FROM ${PAYSLIP_LINES_SQL} WHERE payslip_id = ? ORDER BY position`);

@@ -10,6 +10,7 @@
 import { minorAmountSql } from "../moneySql.js";
 import { db } from "../db.js";
 import type { DateWindow } from "../dateWindow.js";
+import { inStatedOrder } from "../movementStatedOrder.js";
 import type { DividendDetailSource } from "../movementDividendDetails.js";
 import { usRetirementAccountIds } from "../usRetirementAccounts.js";
 import type { UsRetirementAccountKind } from "../accountIdentityKeys.js";
@@ -51,7 +52,7 @@ export type DividendFact = {
 
 const RETIREMENT_KINDS: readonly UsRetirementAccountKind[] = ["us_401k", "hsa", "roth_ira"];
 
-/** The window's dividends, by date then movement id. */
+/** The window's dividends, by date, a day in its stated order. */
 export function dividendFacts(window: DateWindow): DividendFact[] {
   const payers = loadAccountPayers();
   const retirement = new Map<number, UsRetirementAccountKind>();
@@ -64,8 +65,7 @@ export function dividendFacts(window: DateWindow): DividendFact[] {
          FROM movements m
          LEFT JOIN movement_dividend_details d ON d.movement_id = m.id
          LEFT JOIN accounts a ON a.id = m.from_account_id
-        WHERE m.flow_kind = 'dividend_payout' AND m.occurred_on >= ? AND m.occurred_on <= ?
-        ORDER BY m.occurred_on, m.id`
+        WHERE m.flow_kind = 'dividend_payout' AND m.occurred_on >= ? AND m.occurred_on <= ?`
     )
     .all(window.fromYmd, window.throughYmd) as {
     id: number;
@@ -84,7 +84,7 @@ export function dividendFacts(window: DateWindow): DividendFact[] {
     tax_residency_country: string | null;
     source: DividendDetailSource | null;
   }[];
-  return rows.map((r) => ({
+  return inStatedOrder(rows).map((r) => ({
     movementId: r.id,
     date: r.occurred_on,
     currency: r.currency,

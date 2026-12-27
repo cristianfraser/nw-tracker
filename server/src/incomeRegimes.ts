@@ -835,7 +835,7 @@ export function regimePrefillFromLatestPayslip(): IncomeRegimePrefill | null {
       `SELECT id FROM payroll_work_earnings p
         WHERE jurisdiction = 'cl' AND earning_type = 'salary' AND pay_period = 'monthly' AND liquido_currency = ?
           AND NOT EXISTS (SELECT 1 FROM payslip_lines l WHERE l.payslip_id = p.id AND l.kind = 'contractor_fee')
-        ORDER BY period_month DESC, id DESC LIMIT 1`
+        ORDER BY period_month DESC, source_pdf DESC LIMIT 1`
     )
     .get(HOME_CURRENCY) as { id: number } | undefined;
   return latest ? regimePrefillFromPayslip(latest.id) : null;

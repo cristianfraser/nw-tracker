@@ -84,7 +84,7 @@ describe("walkForeignCashLots", () => {
     expect(r.outflows[0]!.slices.map((s) => s.clp)).toEqual([95_000]);
   });
 
-  it("orders a day that carries a request by time (and arrivals first by id without one)", () => {
+  it("orders a day by its stated times, with a request or without one", () => {
     const rows = [buyUsd("2097-03-01", USD_A, 100, 90_000, 1), buyUsd("2097-03-01", USD_A, 100, 100_000, 2), spend("2097-03-01", USD_A, CARD, 100, "pago_tarjeta", 3)];
     const times: [number, string][] = [[1, "2097-03-01T15:00:00Z"], [2, "2097-03-01T12:00:00Z"], [3, "2097-03-01T13:00:00Z"]];
     const request: ForeignWalkRequest = { message_id: "<r@test>", requested_at: "2097-03-01T16:00:00Z", gross_minor: 5_000, net_minor: 5_000, account_id: USD_A, booking: null };
@@ -92,8 +92,33 @@ describe("walkForeignCashLots", () => {
     // By time, purchase 2 is the only one on hand when the payment runs; the request then reserves from purchase 1.
     expect(timed.outflows[0]!.slices.map((s) => [s.acquireMovementId, s.clp])).toEqual([[2, 100_000]]);
     expect(timed.reservations.get("<r@test>")!.net.map((s) => [s.acquireMovementId, s.minor])).toEqual([[1, 5_000]]);
-    // Without a request the times do not order the day: arrivals first, then by id.
-    expect(walk(rows, [], times).outflows[0]!.slices.map((s) => s.acquireMovementId)).toEqual([1]);
+    // Without a request the times order the arrivals just the same.
+    expect(walk(rows, [], times).outflows[0]!.slices.map((s) => s.acquireMovementId)).toEqual([2]);
+  });
+
+  it("gives the same slices whatever order the day's documents were read in", () => {
+    const times = ["2097-03-01T12:00:00Z", "2097-03-01T13:00:00Z", "2097-03-01T14:00:00Z", "2097-03-01T15:00:00Z"];
+    const day = (ids: readonly number[]) => {
+      const rows = [
+        buyUsd("2097-02-01", USD_A, 100, 80_000, 1),
+        buyUsd("2097-03-01", USD_A, 100, 95_000, ids[0]),
+        spend("2097-03-01", USD_A, STOCK, 60, "stock_buy", ids[1]),
+        spend("2097-03-01", USD_A, CARD, 80, "pago_tarjeta", ids[2]),
+        row({ id: ids[3], occurred_on: "2097-03-01", account_id: USD_A, amount: 5, currency: "usd", flow_kind: "cash_fee" }),
+      ].sort((a, b) => a.id - b.id);
+      return walk(rows, [], ids.map((id, k): [number, string] => [id, times[k]!])).outflows.map((o) => [o.row.flow_kind, o.slices.map((s) => [s.acquiredOn, s.minor, s.clp])]);
+    };
+    expect(day([10, 11, 12, 13])).toEqual([
+      ["stock_buy", [["2097-02-01", 6_000, 48_000]]],
+      ["pago_tarjeta", [["2097-02-01", 4_000, 32_000], ["2097-03-01", 4_000, 38_000]]],
+      ["cash_fee", [["2097-03-01", 500, 4_750]]],
+    ]);
+    for (const ids of [[13, 12, 11, 10], [11, 13, 10, 12]]) expect(day(ids)).toEqual(day([10, 11, 12, 13]));
+  });
+
+  it("moves money into an account before it is spent there when neither says a time", () => {
+    const rows = [spend("2097-03-02", USD_B, CARD, 40, "pago_tarjeta", 2), spend("2097-03-02", USD_A, USD_B, 50, null, 3), buyUsd("2097-03-01", USD_A, 100, 90_000, 4)];
+    expect(walk(rows).outflows.map((o) => o.row.id)).toEqual([3, 2]);
   });
 
   it("throws on a shortfall above one cent", () => {

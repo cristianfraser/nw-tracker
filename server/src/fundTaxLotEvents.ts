@@ -24,6 +24,7 @@ import { minorAmountSql } from "./moneySql.js";
 import { db } from "./db.js";
 import { DEPOSIT_FLOW_KIND_STATE } from "./depositFlowKind.js";
 import { CASH_FEE_FLOW_KIND, SAVINGS_EARNINGS_FLOW_KIND } from "./accountDeposits.js";
+import { inStatedOrder } from "./movementStatedOrder.js";
 import {
   isMovementTransferRow,
   ledgerUnitsDeltaForAccountMovement,
@@ -64,7 +65,7 @@ function legMoney(row: FundLotRow, accountId: number): { amount: number; currenc
 }
 
 /**
- * The account's lot events, sorted (date, acquisitions before disposals, id). `toQuote` converts
+ * The account's lot events, sorted (date, acquisitions before disposals, then the order given). `toQuote` converts
  * an amount of a movement's currency into the fund's quote currency on its day (throws without a
  * rate).
  */
@@ -106,20 +107,19 @@ export function fundTaxLotEventsFromRows(
     );
   }
   const rank = (e: TaxLotEvent) => (e.kind === "acquire" ? 0 : 1);
-  return events.sort((a, b) => a.date.localeCompare(b.date) || rank(a) - rank(b) || a.movementId - b.movementId);
+  return events.sort((a, b) => a.date.localeCompare(b.date) || rank(a) - rank(b));
 }
 
 const stmtFundRows = db.prepare(
   `SELECT id, account_id, from_account_id, to_account_id, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, ${minorAmountSql("counter_amount_minor", "counter_currency")} AS counter_amount, counter_currency,
           occurred_on, note, units_delta, counter_units_delta, flow_kind
    FROM movements
-   WHERE units_delta IS NOT NULL AND (account_id = ? OR from_account_id = ? OR to_account_id = ?)
-   ORDER BY occurred_on, id`
+   WHERE units_delta IS NOT NULL AND (account_id = ? OR from_account_id = ? OR to_account_id = ?)`
 );
 
-/** Every movement that moves the fund account's cuotas (single-leg rows and transfer legs). */
+/** Every movement that moves the fund account's cuotas (single-leg rows and transfer legs), oldest first, a day in its stated order. */
 export function loadFundUnitRows(accountId: number): FundLotRow[] {
-  return stmtFundRows.all(accountId, accountId, accountId) as FundLotRow[];
+  return inStatedOrder(stmtFundRows.all(accountId, accountId, accountId) as FundLotRow[]);
 }
 
 /** The fund account's lot events in its quote currency (see {@link fundTaxLotEventsFromRows}). */

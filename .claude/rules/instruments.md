@@ -130,6 +130,8 @@ paths:
   pence, dollars and euros.
 - **Still peso/dollar-only, throwing on others:** a broker split's cash account, the proxy basket (USD), art. 107
   (CLP), option tax lots (USD).
+- **No lot walk or tax builder breaks a tie of one day by movement id** (the order documents arrived in):
+  `movementStatedOrder.ts` orders them by stated time, then by what the rows say. Lists built per account go by its name.
 - **Shares held before the first document are a tax lot of unknown cost** (`opening_units`, `costUnknown`): FIFO
   consumes them like any lot, and a return that would report a sale of them throws `TaxLotCostUnknownError` (409
   `cost_basis_unknown`). Never give them a cost of zero or a market price: only a person's entry with its purchase day

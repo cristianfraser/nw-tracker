@@ -32,6 +32,7 @@
 import { listArt107Accounts, type Art107Kind } from "../art107Instruments.js";
 import { chileWallClockNow } from "../chileDate.js";
 import { db } from "../db.js";
+import { byDayAsStated } from "../movementStatedOrder.js";
 import { wholeYearWindow, windowWithinYear, type DateWindow } from "../dateWindow.js";
 import { equityCloseEod, equityQuoteCurrency } from "../equityQuote.js";
 import { ipcReajuste, monthBeforeYmd } from "../siiOfficialIpc.js";
@@ -231,7 +232,7 @@ export function art107GainsForYear(
       });
     }
   }
-  all.sort((a, b) => a.date.localeCompare(b.date) || a.movementId - b.movementId);
+  all.sort(byDayAsStated());
   const disposals = all.filter((d) => d.regime === "tax_10pct");
   const totalClp = {
     cost_paid: disposals.reduce((s, d) => s + d.resultClp.cost_paid, 0),
@@ -363,5 +364,5 @@ export function art107DistributionsForYear(year: number, window: DateWindow = wh
       out.push({ date: r.date, movementId: r.movementId, accountId: a.id, accountName: a.name, amountClp: r.net });
     }
   }
-  return out.sort((a, b) => a.date.localeCompare(b.date) || a.movementId - b.movementId);
+  return out.sort(byDayAsStated());
 }

@@ -15,6 +15,7 @@
  */
 import type { CryptoFeePolicy } from "../cryptoTaxLotEvents.js";
 import { wholeYearWindow, type DateWindow } from "../dateWindow.js";
+import { byDayAsStated } from "../movementStatedOrder.js";
 import { ipcReajuste, monthBeforeYmd } from "../siiOfficialIpc.js";
 import { cryptoDisposalFacts } from "../taxFacts/disposals.js";
 import type { TaxLotMethod } from "../taxLots.js";
@@ -86,7 +87,7 @@ export function cryptoTaxGainsForYear(
       gainDecemberClp: gain * (1 + decemberPct / 100),
     });
   }
-  sales.sort((a, b) => a.date.localeCompare(b.date) || a.movementId - b.movementId);
+  sales.sort(byDayAsStated());
   return {
     incomeYear,
     method,
