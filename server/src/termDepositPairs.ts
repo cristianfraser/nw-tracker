@@ -7,7 +7,8 @@
  * a payout and an opening of the same pesos and no money moved: neither row has a line, and none is offered.
  *
  * Which pair themselves ({@link judgeTermDepositPairs}): the line names one deposit on file
- * (`termDepositLines.ts`) and the row is that deposit's, the only one it could be. Amount and day alone never do.
+ * (`termDepositLines.ts`) and the row is that deposit's, the only one it could be: a row entered by hand states no
+ * number, so none that the documents give two deposits for. Amount and day alone never do.
  * All is judged again each time, the transfers this rule made included, so the result is the same whichever of
  * the mail, the certificate and the cartola came first.
  */

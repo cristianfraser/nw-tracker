@@ -40,6 +40,8 @@ export type TermDepositLineReader = {
   paidBy: (credit: DepositLine) => string | null;
   /** Whether the documents or the row itself say it is deposit `number`'s first principal, and no other's. */
   isOpeningOf: (row: DepositRow, number: string) => boolean;
+  /** Whether the row is deposit `number`'s payout: a document booked it so, or no document gives another deposit those pesos on that day. */
+  isPayoutOf: (row: DepositRow, number: string) => boolean;
 };
 
 /**
@@ -57,6 +59,12 @@ export function termDepositLineReader(): TermDepositLineReader {
        UNION SELECT bank, deposit_number, start_on, ${minorAmountSql("principal_minor", "currency")} FROM term_deposit_periods`
     )
     .all() as { bank: string; number: string; start_on: string; principal: number }[];
+  const ends = db
+    .prepare(
+      `SELECT deposit_number AS number, end_on, ${minorAmountSql("payout_minor", "currency")} AS payout FROM term_deposit_receipts
+       UNION SELECT deposit_number, end_on, ${minorAmountSql("payout_minor", "currency")} FROM term_deposit_periods`
+    )
+    .all() as { number: string; end_on: string; payout: number }[];
   const numbers = db.prepare(`SELECT deposit_number FROM term_deposit_receipts UNION SELECT deposit_number FROM term_deposit_periods`).pluck().all() as string[];
   const only = (found: Iterable<string>): string | null => {
     const [first, ...more] = new Set(found);
@@ -79,6 +87,10 @@ export function termDepositLineReader(): TermDepositLineReader {
       row.number != null
         ? row.number === number
         : only(starts.filter((s) => s.principal === row.amount && bankDayFrom(s.start_on) === bankDayFrom(row.occurred_on)).map((s) => s.number)) === number,
+    isPayoutOf: (row, number) =>
+      row.number != null
+        ? row.number === number
+        : !ends.some((e) => e.number !== number && e.payout === row.amount && bankDayFrom(e.end_on) === bankDayFrom(row.occurred_on)),
   };
 }
 
@@ -156,7 +168,7 @@ export function termDepositFitReader(legs: readonly Leg[], kindSlugFor: (account
       if (reference == null || line.occurred_on < row.occurred_on) return null;
       if (daysBetweenIso(row.occurred_on, line.occurred_on) > MATCH_WINDOWS.mirror_pair.daysAfter) return null;
       if (number != null && number !== reference) return null;
-      return reader.paidBy(line) != null ? "proven" : "possible";
+      return reader.paidBy(line) != null && reader.isPayoutOf({ occurred_on: row.occurred_on, amount: Math.abs(row.amount), number }, reference) ? "proven" : "possible";
     },
     isDepositLine: (l) => {
       const line = lineOf(l);

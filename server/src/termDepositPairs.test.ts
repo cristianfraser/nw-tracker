@@ -7,6 +7,7 @@ import { clearAggregationCache } from "./cacheRegistry.js";
 import { finishCartolaImportRun, importCartolaList } from "./checkingCartolaImport.js";
 import type { ParsedCheckingMovement } from "./checkingCartolaParse.js";
 import { db } from "./db.js";
+import "./checkingRestatementCarry.js";
 import "./expenseAssignmentWrites.js";
 import { buildFlowsExpenseLines } from "./flowsExpenses.js";
 import { rolledBack } from "./ingestReceiver.js";
@@ -53,17 +54,17 @@ const world = (fn: (w: World) => void) => () => {
 const line = (day: string, amount: number, description: string, document_no = ""): ParsedCheckingMovement => ({ occurred_on: day, amount_clp: amount, branch: "Agustinas", description, document_no });
 const charge = (number = NUMBER, day = OPENED, amount = PRINCIPAL) => line(day, -amount, DESK, number.slice(-7));
 const credit = (number = NUMBER, day = ENDED, amount = PAYOUT) => line(day, amount, `DAP ${number} ABONADO`, number.slice(-7));
-function cartola(accountId: number, month: string, movements: ParsedCheckingMovement[], opening = 9_000_000): void {
+function cartola(accountId: number, month: string, movements: ParsedCheckingMovement[], opening = 9_000_000, opts: { again?: true; settle?: false } = {}): void {
   const logs: Parameters<typeof finishCartolaImportRun>[2] = [];
   const last = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 0)).toISOString().slice(0, 10);
   const c = {
     source_file: `${month} cartola ${accountId}.xlsx`, period_month: month, period_from: `${month}-01`, period_to: last,
     saldo_inicial_clp: opening, saldo_final_clp: opening + movements.reduce((s, m) => s + m.amount_clp, 0), movements, skipped: [], notes: [],
   };
-  importCartolaList(accountId, [{ cartola: c, label: c.source_file }], {}, logs);
+  importCartolaList(accountId, [{ cartola: c, label: c.source_file }], { forceReimport: opts.again }, logs);
   finishCartolaImportRun(accountId, {}, logs);
   expect(logs.flatMap((l) => l.problems ?? [])).toEqual([]);
-  settleAutomaticMirrorPairs();
+  if (opts.settle !== false) settleAutomaticMirrorPairs();
 }
 const receipt = (p: Partial<TermDepositReceiptPayload> = {}) =>
   applyTermDepositReceipt(
@@ -97,6 +98,18 @@ const PAIRED = (w: World) => [
 ];
 const ofWorld = (w: World) => (l: { account_id: number }) => [w.corriente, w.vista, w.dap].includes(l.account_id);
 const waiting = (w: World) => oneSidedOwnTransfers().filter(ofWorld(w));
+/** Every row of the three accounts with what is on file of it, whichever ids they have. */
+const stored = (w: World) =>
+  db
+    .prepare(
+      `SELECT m.account_id, m.from_account_id, m.to_account_id, m.occurred_on, m.amount_minor, m.units_delta, m.note, m.flow_kind, d.deposit_number, d.part,
+              e.source_kind, e.document_key, e.stated_on, e.stated_amount_minor, e.stated_description, e.stated_document_no, e.stated_period, e.stated_branch, e.stated_position,
+              (SELECT group_concat(p.account_id || ' ' || p.posted_on) FROM movement_bank_postings p WHERE p.movement_id = m.id) AS posted
+       FROM movements m LEFT JOIN term_deposit_movements d ON d.movement_id = m.id LEFT JOIN flow_evidence e ON e.source_table = 'movements' AND e.source_row_id = m.id
+       WHERE m.account_id IN (@corriente, @vista, @dap) OR m.from_account_id IN (@corriente, @vista, @dap) OR m.to_account_id IN (@corriente, @vista, @dap)
+       ORDER BY m.occurred_on, m.amount_minor, m.account_id`
+    )
+    .all(w);
 const offered = (w: World) => listMirrorPairCandidates().filter((c) => ofWorld(w)(c.out) || ofWorld(w)(c.in));
 const spent = (w: World) => buildFlowsExpenseLines().filter((l) => l.account_id === w.corriente);
 const permutations = <T>(xs: T[]): T[][] => (xs.length < 2 ? [xs] : xs.flatMap((x, i) => permutations([...xs.slice(0, i), ...xs.slice(i + 1)]).map((r) => [x, ...r])));
@@ -189,6 +202,45 @@ describe("a term deposit and its checking lines", () => {
   }));
 });
 
+describe("the documents read again", () => {
+  /** The payout's row is on Friday 31 May, and the bank credits it on Monday 3 June. */
+  const june = [credit(NUMBER, "2024-06-03")];
+  const paidOverTheMonthEnd = (w: World, settle?: false) => {
+    receipt();
+    db.prepare(`DELETE FROM movements WHERE account_id = ?`).run(w.dap);
+    hand(w, OPENED, PRINCIPAL);
+    hand(w, "2024-05-31", -PAYOUT);
+    cartola(w.corriente, "2024-03", [charge()], 9_000_000, { settle });
+    cartola(w.corriente, "2024-06", june, 8_000_000, { settle });
+  };
+  const transfers = (w: World) => db.prepare(`SELECT id FROM movements WHERE @dap IN (from_account_id, to_account_id) ORDER BY occurred_on`).pluck().all(w) as number[];
+
+  it("write nothing, and a fuller cartola adds only its new line", world((w) => {
+    paidOverTheMonthEnd(w);
+    const before = stored(w);
+    expect(transfers(w)).toHaveLength(2);
+    cartola(w.corriente, "2024-06", june, 8_000_000, { again: true });
+    cartola(w.corriente, "2024-03", [charge()], 9_000_000, { again: true });
+    receipt();
+    expect(stored(w)).toEqual(before);
+    cartola(w.corriente, "2024-06", [...june, line("2024-06-05", 50, "Invented credit")], 8_000_000, { again: true });
+    expect(stored(w).filter((r) => (r as { amount_minor: number }).amount_minor !== 50)).toEqual(before);
+  }));
+
+  it("an undone pair is the two rows it was, and stays refused when the cartola is read again", world((w) => {
+    paidOverTheMonthEnd(w, false);
+    const before = stored(w);
+    settleAutomaticMirrorPairs();
+    const made = transfers(w);
+    expect(made).toHaveLength(2);
+    for (const id of made) undoAutomaticMirrorPair(id);
+    expect(stored(w)).toEqual(before);
+    cartola(w.corriente, "2024-03", [charge()], 9_000_000, { again: true });
+    cartola(w.corriente, "2024-06", [...june, line("2024-06-05", 50, "Invented credit")], 8_000_000, { again: true });
+    expect(transfers(w)).toEqual([]);
+  }));
+});
+
 describe("a deposit whose first periods no certificate states yet", () => {
   it("is opened from its charge, and the earlier year's certificate changes no row", world((w) => {
     receipt({ start_on: "2023-10-03", end_on: "2023-11-06" });
@@ -231,6 +283,29 @@ describe("a line that does not prove the deposit", () => {
     expect(ledger(w)).toMatchObject([{ rule: null }, { rule: null }]);
     expect(offered(w).map((c) => c.confidence)).toEqual(["ambiguous", "ambiguous"]);
     expect(waiting(w)).toHaveLength(4);
+  }));
+
+  it("one payout by hand that two deposits could be waits for a person, whichever the line names", world((w) => {
+    const ends = { renewable: false, end_on: ENDED, payout: PAYOUT };
+    receipt(ends);
+    db.prepare(`DELETE FROM movements WHERE account_id = ?`).run(w.dap);
+    hand(w, ENDED, -PAYOUT);
+    cartola(w.corriente, "2024-05", [credit(OTHER)]);
+    // The other deposit's document comes last: until then no document gives the credit's number.
+    expect(ledger(w)).toMatchObject([{ rule: null }]);
+    receipt({ ...ends, deposit_number: OTHER });
+    expect(ledger(w)).toMatchObject([{ rule: null }]);
+    expect(offered(w)).toHaveLength(1);
+  }));
+
+  it("two deposits that end in the same digits are told apart by their pesos, and with the same ones wait for a person", world((w) => {
+    const [a, b, c] = ["099911111111", "099921111111", "099931111111"] as const;
+    receipt({ deposit_number: a });
+    receipt({ deposit_number: b });
+    receipt({ deposit_number: c, principal: 2_000_000, payout: 2_003_000 });
+    cartola(w.corriente, "2024-03", [charge(a), charge(b), charge(c, OPENED, 2_000_000)]);
+    expect(ledger(w)).toMatchObject([{ rule: null }, { rule: null }, { number: c, rule: "term_deposit" }]);
+    expect(offered(w).map((o) => o.confidence)).toEqual(["ambiguous", "ambiguous"]);
   }));
 
   it("a row and the line of another deposit are never offered to each other, nor the line to another account", world((w) => {
