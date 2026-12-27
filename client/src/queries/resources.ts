@@ -84,6 +84,8 @@ export const resources = {
   ],
   /** What each row of a savings account is. */
   savingsRows: (accountId: number | string): Invalidation[] => [{ queryKey: queryKeys.savingsRows(accountId) }],
+  /** The pages that list a savings deposit someone else paid in: its income kind, refund or exclusion is that mark. */
+  outsideDeposits: (): Invalidation[] => [{ queryKey: queryKeys.savingsRowsAll() }, { queryKey: queryKeys.flowsDepositsReconciliationAll() }],
   realEstateExpenses: (): Invalidation[] => [{ queryKey: queryKeys.flowsRealEstateExpenses() }],
   realEstateCandidates: (): Invalidation[] => [
     { queryKey: queryKeys.realEstateUnlinkedPurchasesAll() },

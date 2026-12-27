@@ -8529,6 +8529,10 @@
       "en": "Tax refunds paid into the account (no own outflow)",
       "es": "Devoluciones de impuestos pagadas en la cuenta (sin flujo propio)"
     },
+    "sectionResolvedOutsideDeposit": {
+      "en": "Paid in by someone else (income)",
+      "es": "Pagados por otra persona (ingreso)"
+    },
     "sectionResolvedInternalTransfer": {
       "en": "Internal transfer between accounts (not through checking)",
       "es": "Traspaso interno entre cuentas (sin pasar por checking)"
@@ -8762,6 +8766,10 @@
         "en": "Tax refund",
         "es": "Devolución de impuestos"
       },
+      "resolved_outside_deposit": {
+        "en": "Paid in by someone else",
+        "es": "Pagado por otra persona"
+      },
       "linked": {
         "en": "Linked",
         "es": "Vinculado"
@@ -8790,6 +8798,24 @@
     "assertedLinkedSummaryOne": {
       "en": "1 outflow manually marked as Deposits was already linked automatically.",
       "es": "1 egreso marcado manualmente como Depósitos ya quedó vinculado automáticamente."
+    }
+  },
+  "outsideDeposits": {
+    "paidByOther": {
+      "en": "Paid in by someone else",
+      "es": "Lo pagó otra persona"
+    },
+    "countAsIncome": {
+      "en": "Count as income ({{count}})",
+      "es": "Contar como ingreso ({{count}})"
+    },
+    "explain": {
+      "en": "They count as income of their date. The account's balance does not change.",
+      "es": "Cuentan como ingreso de su fecha. El saldo de la cuenta no cambia."
+    },
+    "undo": {
+      "en": "Not paid in by someone else",
+      "es": "No lo pagó otra persona"
     }
   },
   "expenses": {

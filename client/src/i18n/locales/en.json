@@ -2993,6 +2993,7 @@
     "title": "Deposits reconciliation",
     "sectionLinked": "Linked to an expense",
     "sectionResolvedTaxRefund": "Tax refunds paid into the account (no own outflow)",
+    "sectionResolvedOutsideDeposit": "Paid in by someone else (income)",
     "sectionResolvedInternalTransfer": "Internal transfer between accounts (not through checking)",
     "sectionNoCheckingSource": "A bank statement is missing for those days",
     "sectionForPerson": "A movement fits: confirm the pair",
@@ -3052,6 +3053,7 @@
       "unlinked_no_checking_source": "No bank statement",
       "resolved_internal_transfer": "Internal transfer",
       "resolved_tax_refund": "Tax refund",
+      "resolved_outside_deposit": "Paid in by someone else",
       "linked": "Linked"
     },
     "rowCount": "{{count}} rows",
@@ -3060,6 +3062,12 @@
     "assertedCandidates": "{{count}} candidate deposits",
     "assertedCandidatesOne": "1 candidate deposit",
     "assertedLinkedSummaryOne": "1 outflow manually marked as Deposits was already linked automatically."
+  },
+  "outsideDeposits": {
+    "paidByOther": "Paid in by someone else",
+    "countAsIncome": "Count as income ({{count}})",
+    "explain": "They count as income of their date. The account's balance does not change.",
+    "undo": "Not paid in by someone else"
   },
   "expenses": {
     "spent": {

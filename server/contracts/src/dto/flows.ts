@@ -725,6 +725,8 @@ export type FlowCcExpenseCategoryChartPoint = {
 export type DepositReconciliationStatus =
   | "linked"
   | "resolved_tax_refund"
+  /** A savings deposit a person said someone else paid in: income. */
+  | "resolved_outside_deposit"
   | "resolved_internal_transfer"
   | "unlinked_no_checking_source"
   /** A bank line fits it and nothing proves the pair, or several fit: it waits in the mirrors panel. */
@@ -740,6 +742,8 @@ export interface DepositReconciliationRow {
   /** In the payload's unit; null when no rate is on file for the day. */
   amount: number | null;
   status: DepositReconciliationStatus;
+  /** Whether a person may say, or said, that someone else paid it into the savings account. */
+  outside_deposit: "can_mark" | "marked" | null;
 }
 
 /** A calendar month of a reconciliation list: its rows, newest first, and their total. */

@@ -37,6 +37,19 @@ export const incomeMovementPatchSchema = z
   );
 export type IncomeMovementPatch = z.input<typeof incomeMovementPatchSchema>;
 
+const depositIdsSchema = z.array(rowIdSchema).min(1, "movement_ids required");
+
+/** `POST /api/income/outside-deposits`: savings deposits someone else paid in, all of one kind (a rent names its place: one by one). */
+export const outsideDepositsMarkSchema = z.object({
+  movement_ids: depositIdsSchema,
+  income_kind: z.enum(["salary", "severance", "other", "parent_gift"], { error: "income_kind must be salary, severance, other or parent_gift" }).nullish(),
+});
+export type OutsideDepositsMark = z.input<typeof outsideDepositsMarkSchema>;
+
+/** `POST /api/income/outside-deposits/undo`. */
+export const outsideDepositsUndoSchema = z.object({ movement_ids: depositIdsSchema });
+export type OutsideDepositsUndo = z.input<typeof outsideDepositsUndoSchema>;
+
 /** `POST /api/income/movements/:movement_id/refund`: a blank category is none. */
 export const incomeRefundRequestSchema = z.object({ category_slug: trimmedText.optional() });
 export type IncomeRefundRequest = z.input<typeof incomeRefundRequestSchema>;

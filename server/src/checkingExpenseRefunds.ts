@@ -23,6 +23,7 @@ import { HOME_CURRENCY } from "./displayUnits.js";
 import { movementClpLegOrZero, requireMovementClp } from "./movementAmounts.js";
 import { signedNativeDeltaForAccountMovement, type MovementNativeDeltaRow } from "./movementTransfer.js";
 import { movementFlowId } from "./flows/flowIdentity.js";
+import { savingsDepositOf } from "./outsideDeposits.js";
 
 export type CheckingExpenseRefund = {
   movement_id: number;
@@ -117,7 +118,8 @@ function categoryIdFor(slug: string): number {
 
 /**
  * Only a single-leg credit on an account the income and gastos pages read can be a refund: pesos on
- * a peso checking account, the account's currency on a foreign checking account.
+ * a peso checking account, the account's currency on a foreign checking account. So can a savings deposit
+ * a person said someone else paid in: without the refund it is income (`outsideDeposits.ts`).
  */
 function assertCheckingCredit(movementId: number): void {
   const row = db
@@ -136,6 +138,9 @@ function assertCheckingCredit(movementId: number): void {
       { status: 400 }
     );
   }
+  const deposit = savingsDepositOf(movementId);
+  if (deposit?.funding === "outside") return;
+  if (deposit != null) throw new InputError(`say first that someone else paid deposit ${movementId} in`, 409);
   const clp = movementClpLegOrZero(row);
   if (row.account_id == null || !listMovementBalanceCashAccountIds().includes(row.account_id) || !(clp > 0)) {
     throw Object.assign(
