@@ -1,0 +1,216 @@
+/**
+ * Two card accounts that turn out to be one card become one: a plastic got an account of its own while the
+ * statement that says which card it replaced was not on file (`newPlastics.ts`), and then a document
+ * proved it, or a person said so. Everything filed on the newer account goes to the one of the older plastic,
+ * the account a card imported whole has, and the newer account goes.
+ *
+ * What the two accounts derived (anchors, monthly figures, inferred cuotas) is worked out again from the
+ * rows joined, and the statements' fingerprints are dropped, so the next import restates every statement of
+ * the card: the ledger ends as the one a full import writes. Rows keep their ids, so what a person filed on
+ * a line or a plan stays on it.
+ *
+ * Whatever has no place on the joined card (two statements of one close, two rows one card can have once)
+ * throws and nothing is written. Every column that names an account is moved, read from the schema.
+ */
+import { backfillMissingInstallmentPaymentsForPlans } from "../ccInstallmentPaymentBackfill.js";
+import { associatedCardLast4sForMaster } from "../ccConsolidatedCards.js";
+import { ccIssuerBySlug } from "../ccIssuers.js";
+import { ccIssuerSlugForMasterAccount } from "../ccIssuerForAccount.js";
+import { db } from "../db.js";
+import { buildExpenseKey, parseExpenseKey, type ExpenseKey } from "../expenseKeys.js";
+import { mergeFlowInto } from "../flows/flowIdentity.js";
+import { minorAmountSql } from "../moneySql.js";
+import { repointMovementAccount } from "../movementWrites.js";
+import { noteCardLineFinancingLinks, withCardLineSession } from "./lineWriteSession.js";
+import { installmentPurchaseLedgerDedupeKey } from "./purchases.js";
+
+/** The statements of two accounts say they are two cards. */
+export class CardAccountsNotOneError extends Error {}
+
+/** Columns that name an account with no foreign key. */
+export const ACCOUNT_COLUMNS_WITHOUT_KEY = [
+  { table: "cc_facturado_financing_links", column: "financed_account_id" },
+  { table: "flow_links", column: "account_id" },
+  { table: "movement_mirror_merge_links", column: "account_id" },
+] as const;
+
+/** Tables of a card's place in the app, or that this module writes itself: they do not move. */
+const NOT_MOVED = new Set([
+  "credit_card_account_config",
+  "liability_group_items",
+  "portfolio_group_items",
+  "late_document_notifications",
+  "movements",
+]);
+
+/** Every column that names an account and moves with a card. */
+function accountColumns(): { table: string; column: string }[] {
+  const keyed = db
+    .prepare(
+      `SELECT m.name AS "table", f."from" AS "column" FROM sqlite_master m, pragma_foreign_key_list(m.name) f
+       WHERE m.type = 'table' AND f."table" = 'accounts' ORDER BY 1, 2`
+    )
+    .all() as { table: string; column: string }[];
+  return [...keyed, ...ACCOUNT_COLUMNS_WITHOUT_KEY].filter((c) => !NOT_MOVED.has(c.table));
+}
+
+/** The close of the account's oldest statement (never an open bucket's); null with none. */
+function firstClose(accountId: number): string | null {
+  const row = db
+    .prepare(
+      `SELECT MIN(substr(statement_date, 7, 4) || '-' || substr(statement_date, 4, 2) || '-' || substr(statement_date, 1, 2)) AS close
+       FROM cc_statements WHERE account_id = ? AND source_kind NOT LIKE 'listing%'`
+    )
+    .get(accountId) as { close: string | null };
+  return row.close;
+}
+
+/** The two accounts, the one of the older plastic first. */
+function byAge(a: number, b: number): [number, number] {
+  const [x, y] = [firstClose(a) ?? "9999", firstClose(b) ?? "9999"];
+  return x < y || (x === y && a < b) ? [a, b] : [b, a];
+}
+
+function assertCanBeOneCard(kept: number, gone: number): void {
+  const [a, b] = [ccIssuerSlugForMasterAccount(kept), ccIssuerSlugForMasterAccount(gone)];
+  if (a !== b) throw new CardAccountsNotOneError(`card accounts ${kept} and ${gone} are of two issuers (${a}, ${b})`);
+  const both = db
+    .prepare(
+      `SELECT s.statement_date FROM cc_statements s JOIN cc_statements o
+         ON o.account_id = ? AND o.currency = s.currency AND o.statement_date = s.statement_date AND o.source_kind NOT LIKE 'listing%'
+       WHERE s.account_id = ? AND s.source_kind NOT LIKE 'listing%' LIMIT 1`
+    )
+    .get(gone, kept) as { statement_date: string } | undefined;
+  if (both) throw new CardAccountsNotOneError(`card accounts ${kept} and ${gone} each have a statement closed ${both.statement_date}: they are two cards`);
+}
+
+/** The figures derived from the rows of both accounts: the join's own write works them out again. */
+function dropDerived(accountId: number): void {
+  db.prepare(`DELETE FROM valuations WHERE account_id = ? AND as_of_date IN (SELECT as_of_date FROM cc_owed_anchors WHERE account_id = ?)`).run(accountId, accountId);
+  db.prepare(`DELETE FROM cc_owed_anchors WHERE account_id = ?`).run(accountId);
+  db.prepare(`DELETE FROM cc_billing_month_metrics WHERE account_id = ?`).run(accountId);
+}
+
+/** The newer card's limits and cycle are the ones in force; the plastic that names the account stays the first. */
+function joinConfig(kept: number, gone: number): void {
+  db.prepare(
+    `UPDATE credit_card_account_config SET
+       billing_cycle_start_day = n.billing_cycle_start_day, billing_cycle_end_day = n.billing_cycle_end_day,
+       nav_retired = MIN(credit_card_account_config.nav_retired, n.nav_retired), superseded_target_last4 = NULL
+     FROM (SELECT * FROM credit_card_account_config WHERE account_id = ?) n WHERE credit_card_account_config.account_id = ?`
+  ).run(gone, kept);
+  db.prepare(`DELETE FROM credit_card_cupos WHERE account_id = ? AND currency IN (SELECT currency FROM credit_card_cupos WHERE account_id = ?)`).run(kept, gone);
+  db.prepare(`UPDATE credit_card_cupos SET account_id = ? WHERE account_id = ?`).run(kept, gone);
+}
+
+/** Two open buckets of one month and currency are one; a bucket left with nothing beside it goes. */
+function joinOpenBuckets(kept: number, gone: number): void {
+  const pairs = db
+    .prepare(
+      `SELECT g.id AS gone_id, g.statement_date, k.id AS kept_id FROM cc_statements g JOIN cc_statements k
+         ON k.account_id = ? AND k.source_pdf = g.source_pdf AND k.card_group = g.card_group
+       WHERE g.account_id = ? AND g.source_kind = 'listing_open'`
+    )
+    .all(kept, gone) as { gone_id: number; statement_date: string; kept_id: number }[];
+  for (const p of pairs) {
+    db.prepare(`UPDATE cc_statement_lines SET statement_id = ? WHERE statement_id = ?`).run(p.kept_id, p.gone_id);
+    db.prepare(`DELETE FROM cc_statements WHERE id = ?`).run(p.gone_id);
+    // A bucket is found by the day its cycle ends, and the newer card's cycle is the one in force.
+    db.prepare(`UPDATE cc_statements SET statement_date = ? WHERE id = ?`).run(p.statement_date, p.kept_id);
+  }
+  // The month's bucket in another currency keeps an empty one beside it (`ensureOpenWebPasteStatementId`).
+  db.prepare(
+    `DELETE FROM cc_statements WHERE account_id IN (?, ?) AND source_kind = 'listing_open'
+       AND NOT EXISTS (SELECT 1 FROM cc_statement_lines l JOIN cc_statements b ON b.id = l.statement_id
+         WHERE b.account_id = cc_statements.account_id AND b.source_kind = 'listing_open' AND b.statement_date = cc_statements.statement_date)`
+  ).run(kept, gone);
+}
+
+type StatementPlan = Parameters<typeof installmentPurchaseLedgerDedupeKey>[0] & { id: number; flow_id: number | null };
+
+function statementPlans(accountId: number): Map<string, StatementPlan> {
+  const rows = db
+    .prepare(
+      `SELECT id, flow_id, purchase_date, ${minorAmountSql("total_amount_minor", "currency")} AS total_amount, currency, cuotas_totales, merchant, twin_index
+       FROM cc_installment_purchases WHERE account_id = ? AND source = 'pdf' ORDER BY id`
+    )
+    .all(accountId) as StatementPlan[];
+  return new Map(rows.map((p) => [installmentPurchaseLedgerDedupeKey(p), p]));
+}
+
+/** A purchase in cuotas both plastics billed is one plan: the older account's, with the cuotas printed on either. */
+function joinPlans(kept: number, gone: number): number[] {
+  const ofKept = statementPlans(kept);
+  const joined: number[] = [];
+  for (const [key, from] of statementPlans(gone)) {
+    const into = ofKept.get(key);
+    if (!into) continue;
+    // Inferred cuotas are filled in again from the printed ones of both.
+    db.prepare(`DELETE FROM cc_installment_payments WHERE purchase_id IN (?, ?) AND parser_row_id LIKE 'synthetic:%'`).run(from.id, into.id);
+    for (const table of ["cc_installment_payments", "cc_plan_prepayments", "cc_feed_installment_plans"]) {
+      db.prepare(`UPDATE ${table} SET purchase_id = ? WHERE purchase_id = ?`).run(into.id, from.id);
+    }
+    if (from.flow_id != null) {
+      if (into.flow_id != null) mergeFlowInto(from.flow_id, into.flow_id, "to");
+      else db.prepare(`UPDATE cc_installment_purchases SET flow_id = ? WHERE id = ?`).run(from.flow_id, into.id);
+      db.prepare(`UPDATE cc_installment_purchases SET flow_id = NULL WHERE id = ?`).run(from.id);
+    }
+    db.prepare(`DELETE FROM cc_installment_purchases WHERE id = ?`).run(from.id);
+    joined.push(into.id);
+  }
+  return joined;
+}
+
+/** `key` with the account it names, when that is `gone`, replaced; null when it names another or none. */
+function keyOnAccount(key: string, kept: number, gone: number): string | null {
+  const parsed = parseExpenseKey(key);
+  if (!parsed) return null;
+  const base: ExpenseKey = parsed.kind === "split" ? parsed.base : parsed;
+  if (!("accountId" in base) || base.accountId !== gone) return null;
+  const moved: ExpenseKey = { ...base, accountId: kept };
+  return buildExpenseKey(parsed.kind === "split" ? { ...parsed, base: moved } : moved);
+}
+
+function rekeyFlows(column: "legacy_key" | "retired_key", kept: number, gone: number): void {
+  const rows = db.prepare(`SELECT id, ${column} AS key FROM flows WHERE ${column} LIKE '%:' || ? || ':%'`).all(gone) as { id: number; key: string }[];
+  const update = db.prepare(`UPDATE flows SET ${column} = ? WHERE id = ?`);
+  for (const r of rows) {
+    const key = keyOnAccount(r.key, kept, gone);
+    if (key != null) update.run(key, r.id);
+  }
+}
+
+/** An account still named after a plastic takes the newer account's name; a name given by hand stays. */
+function joinName(kept: number, gone: number): void {
+  const brand = ccIssuerBySlug(ccIssuerSlugForMasterAccount(kept))?.display_brand;
+  const nameOf = (id: number) => (db.prepare(`SELECT name FROM accounts WHERE id = ?`).get(id) as { name: string }).name;
+  if (associatedCardLast4sForMaster(kept).some((last4) => nameOf(kept) === `${brand} ·${last4}`)) {
+    db.prepare(`UPDATE accounts SET name = ? WHERE id = ?`).run(nameOf(gone), kept);
+  }
+}
+
+/** Joins two accounts of one card into the older plastic's, which it returns; throws, writing nothing, when they cannot be one card. */
+export function joinCardAccounts(a: number, b: number): number {
+  if (a === b) throw new Error(`card account ${a} cannot be joined with itself`);
+  const [kept, gone] = byAge(a, b);
+  assertCanBeOneCard(kept, gone);
+  withCardLineSession(kept, `join of card account ${gone}`, () => {
+    noteCardLineFinancingLinks(kept);
+    joinName(kept, gone);
+    for (const id of [kept, gone]) dropDerived(id);
+    joinConfig(kept, gone);
+    joinOpenBuckets(kept, gone);
+    const plans = joinPlans(kept, gone);
+    // One close a month: the newer account's is the one the bank's listing of the card goes on with.
+    db.prepare(`DELETE FROM cc_feed_billing_closes WHERE account_id = ? AND billing_month IN (SELECT billing_month FROM cc_feed_billing_closes WHERE account_id = ?)`).run(kept, gone);
+    repointMovementAccount(gone, kept);
+    for (const { table, column } of accountColumns()) {
+      db.prepare(`UPDATE "${table}" SET "${column}" = ? WHERE "${column}" = ?`).run(kept, gone);
+    }
+    for (const column of ["legacy_key", "retired_key"] as const) rekeyFlows(column, kept, gone);
+    backfillMissingInstallmentPaymentsForPlans(plans);
+    db.prepare(`UPDATE cc_statements SET import_fingerprint = NULL WHERE account_id = ?`).run(kept);
+    db.prepare(`DELETE FROM accounts WHERE id = ?`).run(gone);
+  });
+  return kept;
+}

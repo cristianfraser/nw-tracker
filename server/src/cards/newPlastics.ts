@@ -4,15 +4,16 @@
  *
  * A replaced plastic keeps its line of credit, and the new one's first national statement says so:
  * its period starts at the old one's last close and it restates what that close billed («monto
- * facturado a pagar, período anterior»). When the statements between the two are not on file, the
- * cuotas say so: a purchase in cuotas the old plastic was billing goes on, with a later cuota, on the new
- * one. Plastics linked either way are one card. A plastic that
+ * facturado a pagar, período anterior»). When the statements between the two are not on file, a later
+ * statement can still say so: it prints the old plastic's movements under its number, in a section of the
+ * new one's statement, or a purchase in cuotas the old plastic was billing goes on, with a later cuota, on
+ * the new one. Plastics linked any of these ways are one card. A plastic that
  * continues none gets an account of its own, under the first plastic of its line; a later one only
  * changes the account's name, and is found again by the statements stored under it
  * (`resolveMasterAccountIdForImportCardLast4`).
  *
  * The links are read from the statements sent, which are always the whole corpus on file. With a gap
- * between two plastics and no cuota across it nothing says they are one card, so they are two accounts;
+ * between two plastics and nothing printed across it nothing says they are one card, so they are two accounts;
  * {@link cardAccountsOfOneCard} names the pairs that are, or may be, one.
  */
 import { parseDdMmYyToIso, type CardAccountsOfOneCard, type CardCanonicalStatement } from "nw-tracker-contracts";
@@ -30,6 +31,8 @@ type Plastic = {
   issuer: CcIssuer;
   /** Its statements in the issuer's primary currency (every facturación prints one), by close. */
   statements: { close: string; statement: CardCanonicalStatement }[];
+  /** The other plastics whose movements its statements print, in any currency: replaced ones, and the additional cards'. */
+  prints: Set<string>;
 };
 
 /** Why a new plastic gets no account. */
@@ -59,11 +62,12 @@ function plasticsOf(statements: readonly CardCanonicalStatement[]): Map<string, 
     const last4 = cardLast4OfStatement(statement);
     if (!last4) continue;
     const issuer = issuerOfStatement(statement);
-    const plastic = plastics.get(last4) ?? { last4, issuer, statements: [] };
+    const plastic = plastics.get(last4) ?? { last4, issuer, statements: [], prints: new Set<string>() };
     if (plastic.issuer.slug !== issuer.slug) {
       throw new Error(`card ·${last4} has statements of two issuers (${plastic.issuer.slug}, ${issuer.slug})`);
     }
     if (statement.currency === issuer.statement_currencies.primary) plastic.statements.push({ close: isoClose(statement), statement });
+    for (const line of statement.lines) if (line.origin_card_last4 && line.origin_card_last4 !== last4) plastic.prints.add(line.origin_card_last4);
     plastics.set(last4, plastic);
   }
   for (const p of plastics.values()) p.statements.sort((a, b) => a.close.localeCompare(b.close));
@@ -103,7 +107,10 @@ function plasticsWhoseCuotasGoOnIn(next: Plastic, from: string, plastics: Iterab
 /** A plastic whose statements contradict each other about the card it continues. */
 class PlasticLinkError extends Error {}
 
-/** The plastic `next` replaced, by what its first statement restates, else by its cuotas; null when nothing says it continues one. */
+/**
+ * The plastic `next` replaced: by what its first statement restates, else by the replaced plastics its
+ * statements print, else by its cuotas; null when nothing says it continues one.
+ */
 function replacedPlastic(next: Plastic, plastics: readonly Plastic[], lineOf: ReadonlyMap<Plastic, Plastic[]>): Plastic | null {
   const first = next.statements[0]?.statement;
   const from = parseDdMmYyToIso(first?.period_from ?? "");
@@ -117,14 +124,31 @@ function replacedPlastic(next: Plastic, plastics: readonly Plastic[], lineOf: Re
   });
   // Nothing billed fits any idle card, and two cards can bill the same: then the product decides.
   if (billed === 0 || candidates.length > 1) candidates = candidates.filter(sameProduct);
-  if (candidates.length === 0) {
-    // A long purchase was billed by several plastics of one card: it goes on from the last of them.
-    const newest = plasticsWhoseCuotasGoOnIn(next, from, plastics).map((p) => {
-      const last = lineOf.get(p)?.at(-1);
-      return last && last.statements.at(-1)!.close < from ? last : p;
-    });
-    candidates = [...new Set(newest)];
+  // An older plastic of a card stands for the last one of it that ended before `next` began.
+  const lastOfCard = (p: Plastic) => {
+    const last = lineOf.get(p)?.at(-1);
+    return last && last.statements.at(-1)!.close <= from ? last : p;
+  };
+  // An additional card is printed too, and has no statement of its own.
+  const printed = [
+    ...new Set(
+      plastics
+        .filter((p) => p !== next && p.issuer.slug === next.issuer.slug && next.prints.has(p.last4) && p.statements.at(-1)!.close <= from)
+        .map(lastOfCard)
+    ),
+  ];
+  if (candidates.length === 0) candidates = printed;
+  else if (printed.length > 0) {
+    const both = candidates.filter((p) => printed.includes(p));
+    if (both.length === 0) {
+      throw new PlasticLinkError(
+        `card ·${next.last4}: its first statement continues ${candidates.map((p) => `·${p.last4}`).join(", ")} and its statements print the movements of ${printed.map((p) => `·${p.last4}`).join(", ")}`
+      );
+    }
+    candidates = both;
   }
+  // A long purchase was billed by several plastics of one card: it goes on from the last of them.
+  if (candidates.length === 0) candidates = [...new Set(plasticsWhoseCuotasGoOnIn(next, from, plastics).map(lastOfCard))];
   if (candidates.length > 1) {
     throw new PlasticLinkError(
       `card ·${next.last4}: its first statement continues ${candidates.length} cards alike (${candidates.map((p) => `·${p.last4}`).join(", ")})`
@@ -182,6 +206,20 @@ function nameAfterNewest(accountId: number, line: readonly Plastic[]): void {
   const newest = line.at(-1)!;
   const rename = db.prepare(`UPDATE accounts SET name = ? WHERE id = ? AND name = ?`);
   for (const p of line.slice(0, -1)) rename.run(cardName(p.issuer, newest.last4), accountId, cardName(p.issuer, p.last4));
+}
+
+/** An account made for a later plastic, when an older one of its card arrives, is known by the first, like one made for them all; an identity given by hand stays. */
+function identifyByFirst(accountId: number, line: readonly Plastic[]): void {
+  const first = line[0]!;
+  const keyOf = (p: Plastic) => `${ccMasterImportKeyPrefix(p.issuer.slug)}${p.last4}`;
+  for (const p of line.slice(1)) {
+    const renamed = db
+      .prepare(`UPDATE accounts SET import_key = ? WHERE id = ? AND import_key = ? AND (SELECT card_last4 FROM credit_card_account_config WHERE account_id = accounts.id) = ?`)
+      .run(keyOf(first), accountId, keyOf(p), p.last4);
+    if (renamed.changes === 0) continue;
+    db.prepare(`UPDATE accounts SET notes = import_key WHERE id = ? AND notes = ?`).run(accountId, keyOf(p));
+    db.prepare(`UPDATE credit_card_account_config SET card_last4 = ? WHERE account_id = ?`).run(first.last4, accountId);
+  }
 }
 
 type PlacementPlan = {
@@ -246,16 +284,26 @@ export function placeNewPlastics(statements: readonly CardCanonicalStatement[], 
   for (const { line, shown, accounts } of lines) {
     const accountId = accounts[0] ?? createCardMaster(line);
     placed.report.push(`# account ${accountId}${accounts.length === 0 ? " created" : ""}: ${line[0]!.issuer.display_brand} ${shown}`);
-    if (accounts.length > 0) nameAfterNewest(accountId, line);
+    if (accounts.length > 0) {
+      nameAfterNewest(accountId, line);
+      if (unknown.has(line[0]!.last4)) identifyByFirst(accountId, line);
+    }
     for (const p of line) if (unknown.has(p.last4)) placed.accounts.set(p.last4, accountId);
   }
   if (lines.some((l) => l.accounts.length === 0)) seedLiabilitiesTree();
   return placed;
 }
 
+/** The accounts of each card that has more than one, by the statements sent: a statement that links its plastics came after the accounts were made. */
+export function cardsWithSeveralAccounts(statements: readonly CardCanonicalStatement[]): { shown: string; accounts: number[] }[] {
+  return linesOfCredit(plasticsOf(statements)).lines.flatMap((line) => {
+    const accounts = [...new Set(line.map((p) => resolveMasterAccountIdForImportCardLast4(p.last4)).filter((id) => id != null))];
+    return accounts.length > 1 ? [{ shown: line.map((p) => `·${p.last4}`).join(" → "), accounts }] : [];
+  });
+}
+
 /**
- * The pairs of accounts that are one card by the statements sent (`proven`: a statement that linked them
- * came after both accounts were made), or may be: the older one's last statement bills something, the newer
+ * The pairs of accounts that are one card by the statements sent (`proven`: joining them was refused), or may be: the older one's last statement bills something, the newer
  * one began later, restating a bill, and the statements between are not on file. The older account keeps
  * showing that last bill as owed, though the newer one may have carried it on.
  */

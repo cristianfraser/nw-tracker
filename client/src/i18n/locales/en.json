@@ -4788,6 +4788,15 @@
     "linkedCards": "Credit cards",
     "ariaLabel": "Value map. Size is current value, colour is return."
   },
+  "cardSplit": {
+    "question": "Did card ·{{newer}} replace card ·{{older}}?",
+    "why": "The statements that would say so are not on file, so each has its own account and the older one may show a debt the newer one already carries.",
+    "yes": "Yes, ·{{older}} and ·{{newer}} are one card",
+    "confirm": "Join the two accounts",
+    "confirmHint": "Everything on the newer account moves to the older one, and the newer one goes. This cannot be undone.",
+    "pending": "Joining…",
+    "cancel": "Cancel"
+  },
   "fundNames": {
     "title": "Company names in the brokers' mails",
     "intro": "A trade mail that prints no ticker is booked by the company's name. This is the ticker each name is on file as; open one to confirm or correct it.",

@@ -11,7 +11,8 @@ import type { CcIssuerSlug } from "./ccIssuers.js";
 import { groupInstallmentLoanChains, statementKeysOf } from "./ccInstallmentLedgerMerge.js";
 import { cardAccountsForStatements, cardLast4OfStatement } from "./cards/documentAccount.js";
 import { cardIdleSettled } from "./cards/idleSettled.js";
-import { cardAccountsOfOneCard, issuerOfStatement, placeNewPlastics, unplaceablePlastics } from "./cards/newPlastics.js";
+import { cardAccountsOfOneCard, cardsWithSeveralAccounts, issuerOfStatement, placeNewPlastics, unplaceablePlastics } from "./cards/newPlastics.js";
+import { joinCardAccounts } from "./cards/joinCardAccounts.js";
 import { replaceStatementLines } from "./cards/lineWrites.js";
 import { removedCardLineReport } from "./cards/removedCardLines.js";
 import { copiesFoldedReport, foldConflictReport } from "./cards/foldedCardLines.js";
@@ -96,8 +97,11 @@ export function applyCanonicalCardStatements(
  * What is wrong with the data on file, and not with a statement, throws: every try would fail on it and
  * each statement would be blamed. Refusals that look like a fault of the reader ({@link readerFault}) are
  * problems, so the step fails, and what could be imported stays.
+ *
+ * Accounts the corpus now proves to be one card are joined first ({@link joinCardAccounts}).
  */
 export function importCardStatements(statements: readonly CardCanonicalStatement[]): CardStatementsApplyDetails {
+  const joins = joinCardsWithSeveralAccounts(statements);
   const attempt = (part: readonly CardCanonicalStatement[]) =>
     inSavepoint(() => {
       const details = applyCanonicalCardStatements(part, { dryRun: false, corpus: statements });
@@ -115,7 +119,17 @@ export function importCardStatements(statements: readonly CardCanonicalStatement
   }
   // A card that may have been replaced matters until it is known to owe nothing: the newer one may hold its debt.
   const split = cardAccountsOfOneCard(statements).filter((c) => c.proven || !cardIdleSettled(c.older_account_id));
-  return split.length > 0 ? { ...result, split_cards: split } : result;
+  return { ...result, report: [...joins, ...result.report], ...(split.length > 0 ? { split_cards: split } : {}) };
+}
+
+/** Joins the accounts of each card that has more than one, and says so; accounts that cannot be joined stay two, and are named as `split_cards`. */
+function joinCardsWithSeveralAccounts(statements: readonly CardCanonicalStatement[]): string[] {
+  return cardsWithSeveralAccounts(statements).map(({ shown, accounts }) => {
+    const joined = inSavepoint(() => accounts.reduce((a, b) => joinCardAccounts(a, b)));
+    return "value" in joined
+      ? `# cards ${shown} are one: accounts ${accounts.join(", ")} joined as ${joined.value}`
+      : `# cards ${shown} are one and keep accounts ${accounts.join(", ")}: ${joined.reason}`;
+  });
 }
 
 type Refusal = { reason: string; crashed: boolean };

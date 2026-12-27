@@ -18,6 +18,7 @@ import {
   isCreditCardAccountId,
   parseCreditCardConfigPatch,
 } from "../ccAccountConfig.js";
+import { confirmOneCard } from "../cards/cardAccountSplit.js";
 import { loadCreditCardBillingConfig } from "../cards/config.js";
 import {
   accountImportSpecs,
@@ -35,6 +36,7 @@ import { uploadFields, uploadSingle } from "../uploadMiddleware.js";
 import { accountIdFromReq, parseBody } from "./shared.js";
 import {
   annulledPurchaseCreateSchema,
+  cardAccountsJoinSchema,
   ccPurchasePatchSchema,
   lineCuotasSchema,
   webPasteSchema,
@@ -250,4 +252,8 @@ app.patch("/api/accounts/:id/credit-card-config", writeHandler((req, res) => {
 }));
 
 
+app.post("/api/credit-cards/join", writeHandler((req, res) => {
+  const { older_last4, newer_last4 } = parseBody(cardAccountsJoinSchema, req);
+  res.json(confirmOneCard(older_last4, newer_last4));
+}));
 }

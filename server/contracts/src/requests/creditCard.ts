@@ -38,3 +38,8 @@ export const webPasteSchema = z.object({
   text: z.string({ error: "text is required" }).refine((t) => t.trim() !== "", { message: "text is required" }),
 });
 export type WebPaste = z.input<typeof webPasteSchema>;
+
+const cardLast4 = z.string().regex(/^\d{4}$/, "a card is named by its last four digits");
+/** `POST /api/credit-cards/join`: the two cards of an open «two accounts for one card» condition are one. */
+export const cardAccountsJoinSchema = z.object({ older_last4: cardLast4, newer_last4: cardLast4 }).strict();
+export type CardAccountsJoin = z.input<typeof cardAccountsJoinSchema>;

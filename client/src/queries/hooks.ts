@@ -830,6 +830,17 @@ export function useBrokerFundNameAnswerMutation() {
   });
 }
 
+/** Joins two card accounts that are one card: every figure of both may change. */
+export function useCardAccountsJoinMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: api.joinCardAccounts,
+    onSuccess: () => {
+      void invalidateResources(queryClient, resources.everything());
+    },
+  });
+}
+
 /** Resolves an open condition by hand; it leaves «Needs attention» and its job row's count. */
 export function useResolveMessageConditionMutation() {
   const queryClient = useQueryClient();

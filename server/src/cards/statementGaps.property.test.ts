@@ -17,11 +17,14 @@ import { parsedStatements } from "../test/parsedStatementRecords.js";
 import { deleteTempCardMaster } from "../test/tempCardMaster.js";
 
 const LAST4 = "7751";
+const NEXT_LAST4 = "7752";
 const accountId = () => resolveMasterAccountIdForImportCardLast4(LAST4);
 
 function deleteCard(): void {
-  const id = accountId();
-  if (id != null) deleteTempCardMaster(id);
+  for (const last4 of [LAST4, NEXT_LAST4]) {
+    const id = resolveMasterAccountIdForImportCardLast4(last4);
+    if (id != null) deleteTempCardMaster(id);
+  }
   clearAggregationCache();
 }
 afterEach(deleteCard);
@@ -30,16 +33,16 @@ const importAll = (statements: readonly CardCanonicalStatement[]) => db.transact
 const dmy = (ym: string) => `22/${ym.slice(5)}/${ym.slice(0, 4)}`;
 
 /** The statement of `month`, with a cuota or one purchase. */
-function statement(month: string, before: string, amount: number, cuota?: { number: number; count: number; total: number }): CardCanonicalStatement {
-  const key = `vitest-statement-gaps|${LAST4}|${month}`;
+function statement(month: string, before: string, amount: number, cuota?: { number: number; count: number; total: number }, last4 = LAST4, billedBefore = 0): CardCanonicalStatement {
+  const key = `vitest-statement-gaps|${last4}|${month}`;
   return parsedStatements([
     {
       card_group: "A",
-      source_pdf: `${month}-22 estado de cuenta tarjeta ${LAST4}.pdf`,
+      source_pdf: `${month}-22 estado de cuenta tarjeta ${last4}.pdf`,
       statement_date: dmy(month),
       period_from: dmy(before),
       period_to: dmy(month),
-      card_last4: LAST4,
+      card_last4: last4,
       card_product: "MASTER",
       parser_layout: "wide_master_simple",
       transaction_date: cuota ? "15/01/2025" : dmy(month),
@@ -58,7 +61,7 @@ function statement(month: string, before: string, amount: number, cuota?: { numb
             monto_total_a_pagar_clp: String(cuota.total),
           }
         : {}),
-      statement_monto_facturado_anterior: "0",
+      statement_monto_facturado_anterior: String(billedBefore),
       statement_monto_facturado: String(amount),
     },
   ])[0]!;
@@ -96,6 +99,14 @@ function ledger() {
       .prepare(`SELECT l.transaction_date, l.merchant, l.amount_minor FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id WHERE s.account_id = ? ORDER BY substr(s.statement_date, 4, 2)`)
       .all(id),
     anchors: db.prepare(`SELECT as_of_date, currency, amount FROM cc_owed_anchors WHERE account_id = ? ORDER BY 1, 2`).all(id),
+    metrics: db.prepare(`SELECT billing_month, as_of_date, as_of_kind, metric, currency, amount FROM cc_billing_month_metrics WHERE account_id = ? ORDER BY 1, 2, 3, 4, 5`).all(id),
+    account: db.prepare(`SELECT a.name, a.import_key, c.card_last4 FROM accounts a JOIN credit_card_account_config c ON c.account_id = a.id WHERE a.id = ?`).get(id),
+    flows: db
+      .prepare(
+        `SELECT DISTINCT f.kind, f.occurred_on, f.amount_minor, f.description, replace(f.legacy_key, ':' || @id || ':', ':card:') AS key, f.from_account_id = @id AS from_card, f.to_account_id = @id AS to_card
+         FROM flows f WHERE f.from_account_id = @id OR f.to_account_id = @id ORDER BY 1, 2, 3, 4, 5`
+      )
+      .all({ id }),
     valuations: db.prepare(`SELECT as_of_date, currency, value FROM valuations WHERE account_id = ? ORDER BY 1, 2`).all(id),
   };
 }
@@ -117,6 +128,43 @@ describe("a plan with any of its statements missing", () => {
       expect(ledger(), name).toEqual(full);
       deleteCard();
     }
+  });
+});
+
+describe("a card whose plastic was replaced, with any of its statements missing", () => {
+  /** The plastic changes after the third bill; the first statement of the new one restates what the third billed. */
+  const REPLACED = MONTHS.map((m, i) =>
+    statement(
+      m,
+      MONTHS[i - 1] ?? "2024-12",
+      AMOUNTS[i]!,
+      // A purchase in cuotas on file links the two plastics by itself: the last one of the first plastic is the last cuota.
+      i < 3 ? { number: i + 1, count: 3, total: 30_000 } : undefined,
+      i < 3 ? LAST4 : NEXT_LAST4,
+      i === 0 ? 0 : AMOUNTS[i - 1]!
+    )
+  );
+
+  it("is one account, the full import's, once they arrive", () => {
+    importAll(REPLACED);
+    const full = ledger();
+    expect(resolveMasterAccountIdForImportCardLast4(NEXT_LAST4)).toBe(accountId());
+    deleteCard();
+    let split = 0;
+    for (let mask = 1; mask < 2 ** REPLACED.length - 1; mask += 1) {
+      const onFile = REPLACED.filter((_, i) => mask & (1 << i));
+      importAll(onFile);
+      const name = `on file: ${MONTHS.filter((_, i) => mask & (1 << i)).join(", ")}`;
+      const [older, newer] = [accountId(), resolveMasterAccountIdForImportCardLast4(NEXT_LAST4)];
+      if (older != null && newer != null && older !== newer) split += 1;
+      const late = importAll(REPLACED);
+      expect(late.split_cards, name).toBeUndefined();
+      expect(resolveMasterAccountIdForImportCardLast4(NEXT_LAST4), name).toBe(accountId());
+      expect(ledger(), name).toEqual(full);
+      expect(importAll(REPLACED).accounts, name).toMatchObject([{ statements_imported: 0 }]);
+      deleteCard();
+    }
+    expect(split).toBeGreaterThan(0);
   });
 });
 

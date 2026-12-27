@@ -91,7 +91,7 @@ export function ingestNoticeSubject(...parts: string[]): string {
 }
 
 /** The subject of a keyed notice's key, or null when the key is not one. */
-function ingestNoticeSubjectOfKey(key: string): string | null {
+export function ingestNoticeSubjectOfKey(key: string): string | null {
   return KEY_PATTERN.exec(key)?.[2] ?? null;
 }
 

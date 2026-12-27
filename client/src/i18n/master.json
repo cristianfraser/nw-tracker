@@ -14260,6 +14260,36 @@
       "es": "Mapa de valor. El tamaño es el valor actual y el color el retorno."
     }
   },
+  "cardSplit": {
+    "question": {
+      "en": "Did card ·{{newer}} replace card ·{{older}}?",
+      "es": "¿La tarjeta ·{{newer}} reemplazó a la ·{{older}}?"
+    },
+    "why": {
+      "en": "The statements that would say so are not on file, so each has its own account and the older one may show a debt the newer one already carries.",
+      "es": "Los estados de cuenta que lo dirían no están guardados, así que cada una tiene su propia cuenta y la antigua puede mostrar una deuda que la nueva ya incluye."
+    },
+    "yes": {
+      "en": "Yes, ·{{older}} and ·{{newer}} are one card",
+      "es": "Sí, ·{{older}} y ·{{newer}} son una sola tarjeta"
+    },
+    "confirm": {
+      "en": "Join the two accounts",
+      "es": "Unir las dos cuentas"
+    },
+    "confirmHint": {
+      "en": "Everything on the newer account moves to the older one, and the newer one goes. This cannot be undone.",
+      "es": "Todo lo de la cuenta nueva pasa a la antigua, y la nueva desaparece. Esto no se puede deshacer."
+    },
+    "pending": {
+      "en": "Joining…",
+      "es": "Uniendo…"
+    },
+    "cancel": {
+      "en": "Cancel",
+      "es": "Cancelar"
+    }
+  },
   "fundNames": {
     "title": {
       "en": "Company names in the brokers' mails",

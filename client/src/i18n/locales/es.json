@@ -4788,6 +4788,15 @@
     "linkedCards": "Tarjetas de crédito",
     "ariaLabel": "Mapa de valor. El tamaño es el valor actual y el color el retorno."
   },
+  "cardSplit": {
+    "question": "¿La tarjeta ·{{newer}} reemplazó a la ·{{older}}?",
+    "why": "Los estados de cuenta que lo dirían no están guardados, así que cada una tiene su propia cuenta y la antigua puede mostrar una deuda que la nueva ya incluye.",
+    "yes": "Sí, ·{{older}} y ·{{newer}} son una sola tarjeta",
+    "confirm": "Unir las dos cuentas",
+    "confirmHint": "Todo lo de la cuenta nueva pasa a la antigua, y la nueva desaparece. Esto no se puede deshacer.",
+    "pending": "Uniendo…",
+    "cancel": "Cancelar"
+  },
   "fundNames": {
     "title": "Nombres de empresas en los correos de las corredoras",
     "intro": "Un correo de compra o venta que no trae el ticker se registra por el nombre de la empresa. Este es el ticker guardado para cada nombre; abre uno para confirmarlo o corregirlo.",

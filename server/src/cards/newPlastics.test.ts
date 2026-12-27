@@ -19,10 +19,10 @@ function deleteCreatedCards(): void {
   clearAggregationCache();
 }
 
-type Bill = { last4: string; from: string; close: string; before: number; billed: number; product?: string; layout?: string; usd?: boolean; cuota?: { number: number; count: number; total: number } };
+type Bill = { last4: string; from: string; close: string; before: number; billed: number; product?: string; layout?: string; usd?: boolean; prints?: string; cuota?: { number: number; count: number; total: number } };
 
 /** A facturación of one purchase: it bills `billed` and restates that the one before billed `before`. */
-function statement({ last4, from, close, before, billed, product = "MASTER", layout = "wide_master_simple", usd = false, cuota }: Bill): CardCanonicalStatement {
+function statement({ last4, from, close, before, billed, product = "MASTER", layout = "wide_master_simple", usd = false, prints, cuota }: Bill): CardCanonicalStatement {
   const iso = close.split("/").reverse().join("-");
   const amount = String(billed || 1000);
   return parsedStatements([
@@ -34,6 +34,7 @@ function statement({ last4, from, close, before, billed, product = "MASTER", lay
       period_to: close,
       card_last4: last4,
       card_product: product,
+      ...(prints ? { origin_card_last4: prints } : {}),
       parser_layout: usd ? "international_usd" : layout,
       transaction_date: close,
       merchant: `VITEST ${last4}`,
@@ -141,6 +142,27 @@ describe("placeNewPlastics", () => {
     expect(new Set(ids).size).toBe(1);
   });
 
+  it("joins two plastics whose link statement is not on file when a statement of the new one prints the old one's movements", () => {
+    const first = statement({ last4: "7706", from: "22/04/2025", close: "22/05/2025", before: 7777, billed: 5000 });
+    const dollars = statement({ last4: "7706", from: "22/04/2025", close: "22/05/2025", before: 0, billed: 10, usd: true, prints: "7701" });
+    expect(apply([...OLD, first, dollars]).problems).toEqual([]);
+    expect(resolveMasterAccountIdForImportCardLast4("7706")).toBe(resolveMasterAccountIdForImportCardLast4("7701"));
+  });
+
+  it("takes an additional card a statement prints for no plastic of its own, nor a card that goes on billing for a replaced one", () => {
+    const also = statement({ last4: "7705", from: "22/03/2025", close: "22/04/2025", before: 7777, billed: 100, prints: "7709" });
+    const beside = statement({ last4: "7706", from: "22/02/2025", close: "22/03/2025", before: 7777, billed: 100, prints: "7701" });
+    expect(apply([...OLD, also, beside]).problems).toEqual([]);
+    expect(new Set(["7701", "7705", "7706"].map(resolveMasterAccountIdForImportCardLast4)).size).toBe(3);
+    expect(resolveMasterAccountIdForImportCardLast4("7709")).toBeNull();
+  });
+
+  it("refuses a plastic whose bill continues one card and whose movements are another's", () => {
+    const other = statement({ last4: "7705", from: "22/02/2025", close: "22/03/2025", before: 0, billed: 300 });
+    const next = statement({ last4: "7706", from: "22/03/2025", close: "22/04/2025", before: 300, billed: 100, prints: "7701" });
+    expect(apply([...OLD, other, next]).problems[0]).toMatch(/continues ·7705 and its statements print the movements of ·7701/);
+  });
+
   it("refuses to choose between two cards alike", () => {
     const same = { from: "22/02/2025", close: "22/03/2025", before: 0, billed: 100 };
     const next = statement({ last4: "7707", from: "22/03/2025", close: "22/04/2025", before: 100, billed: 100 });
@@ -190,13 +212,26 @@ describe("importCardStatements", () => {
     expect(resolveMasterAccountIdForImportCardLast4("7702")).toBe(resolveMasterAccountIdForImportCardLast4("7701"));
   });
 
-  it("names two accounts that a statement arriving late proves to be one card", () => {
+  it("joins two accounts that a statement arriving late proves to be one card, and keeps what a person filed on them", () => {
     const later = statement({ last4: "7702", from: "22/04/2025", close: "22/05/2025", before: 13000, billed: 100 });
     expect(importAll([OLD[0]!, later]).held).toBeUndefined();
     expect(resolveMasterAccountIdForImportCardLast4("7702")).not.toBe(resolveMasterAccountIdForImportCardLast4("7701"));
+    const line = db.prepare(`SELECT l.id, l.flow_id FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id WHERE s.card_last4 = '7702'`).get() as { id: number; flow_id: number };
+    const gone = resolveMasterAccountIdForImportCardLast4("7702")!;
+    const category = (db.prepare(`SELECT id FROM cc_expense_categories ORDER BY id LIMIT 1`).get() as { id: number }).id;
+    db.prepare(`INSERT INTO flow_categories (flow_id, account_id, category_id) VALUES (?, ?, ?)`).run(line.flow_id, gone, category);
+    db.prepare(`INSERT INTO flow_notes (flow_id, account_id, notes) VALUES (?, ?, 'vitest note')`).run(line.flow_id, gone);
+
     const details = importAll([...OLD, NEXT, later]);
     expect(details.held).toBeUndefined();
-    expect(details.split_cards).toMatchObject([{ older_last4: "7701", newer_last4: "7702", proven: true }]);
+    expect(details.split_cards).toBeUndefined();
+    const id = resolveMasterAccountIdForImportCardLast4("7701")!;
+    expect(resolveMasterAccountIdForImportCardLast4("7702")).toBe(id);
+    expect(card(id)).toEqual({ name: "Santander ·7702", import_key: "credit_card_master|santander|7701", card_last4: "7701", issuer: "santander" });
+    expect(card(gone)).toBeUndefined();
+    expect(db.prepare(`SELECT flow_id FROM cc_statement_lines WHERE id = ?`).get(line.id)).toEqual({ flow_id: line.flow_id });
+    expect(db.prepare(`SELECT account_id, category_id FROM flow_categories WHERE flow_id = ?`).get(line.flow_id)).toEqual({ account_id: id, category_id: category });
+    expect(db.prepare(`SELECT account_id, notes FROM flow_notes WHERE flow_id = ?`).get(line.flow_id)).toEqual({ account_id: id, notes: "vitest note" });
   });
 
   it("asks about an account that may have been replaced until it is known to owe nothing", () => {

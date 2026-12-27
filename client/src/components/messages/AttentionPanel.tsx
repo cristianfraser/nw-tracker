@@ -7,6 +7,7 @@ import { DEMO_BUILD } from "../../dashboardPath";
 import { useMarkMessageReadMutation, useMarkMessagesReadMutation, useResolveMessageConditionMutation } from "../../queries/hooks";
 import { formatWhen } from "../../storedInstant";
 import { activityJobHref } from "../activity/activityTarget";
+import { CardSplitQuestion } from "./CardSplitQuestion";
 import { FundNameQuestion } from "./FundNameQuestion";
 import { MessageList } from "./MessageList";
 import { TriageBlock, TriageStatusWord } from "./TriageBlock";
@@ -73,6 +74,7 @@ export function AttentionPanel({
         ) : null}
         {jobLink}
         {condition.fund_name_question ? <FundNameQuestion question={condition.fund_name_question} canWrite={canWrite} /> : null}
+        {condition.card_split_question ? <CardSplitQuestion question={condition.card_split_question} canWrite={canWrite} /> : null}
         <TriageBlock condition={condition} canWrite={canWrite} mayApply={mayApply} />
         {canWrite && key != null ? (
           <div className={styles.actions}>
