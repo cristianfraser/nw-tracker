@@ -5,12 +5,14 @@ import { accountTodayValue } from "../accountTodayValue.js";
 import { raiseConditionOnce } from "../appMessages.js";
 import { clearAggregationCache } from "../cacheRegistry.js";
 import { creditCardInstallmentsResponse } from "../creditCardInstallments.js";
+import { ccGroupLanesResponse } from "../ccGroupLanes.js";
 import { resolveMasterAccountIdForImportCardLast4 } from "../ccConsolidatedCards.js";
 import { importCardStatements } from "../ccParsedStatementsApply.js";
 import { buildDashboardAccountRow } from "../dashboardAccounts.js";
 import { buildDashboardCcUpcomingPayments } from "../dashboardCcUpcomingPayments.js";
 import { db } from "../db.js";
 import { linkedCreditCardClpForCashCardByDates } from "../linkedCreditCards.js";
+import { CREDIT_CARD_GROUP_SLUG } from "../navTreeModel.js";
 import { deleteTempCardMaster } from "../test/tempCardMaster.js";
 import { parsedStatements } from "../test/parsedStatementRecords.js";
 import { confirmOneCard, confirmTwoCards } from "./cardAccountSplit.js";
@@ -84,6 +86,9 @@ describe("a card another may have replaced", () => {
     expect(page.months).toEqual([]);
     expect(page.billing_detail_by_month!.map((r) => r.billing_month)).toEqual(["2025-02"]);
     expect(buildDashboardCcUpcomingPayments().months.flatMap((m) => m.payments).filter((p) => p.account_id === older)).toEqual([]);
+    const lanes = ccGroupLanesResponse(CREDIT_CARD_GROUP_SLUG, "clp");
+    expect(lanes.cards.map((c) => c.account_id)).not.toContain(older);
+    expect(lanes.owed_unknown).toMatchObject([{ account_id: older, after: "2025-02-22", newer_last4: NEWER }]);
     // The next import finds it as it was: asked about, and not known.
     expect(importAll([FEBRUARY, MAY]).split_cards).toHaveLength(1);
     expect(accountTodayValue(older)).toBeNull();

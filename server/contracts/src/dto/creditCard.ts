@@ -781,6 +781,8 @@ export type CcGroupLanesResponse = {
   /** Cards by their next payment's date (idle cards last). */
   cards: CcGroupLaneCardDto[];
   upcoming_months: CcGroupUpcomingMonthDto[];
+  /** Cards whose debt is not known (`DashboardAccountRow.owed_unknown`), in no sum. Absent when there is none. */
+  owed_unknown?: { account_id: number; name: string; after: string; newer_last4: string }[];
 };
 
 /** A card's cupo in one currency (`currency`: a `currencies` code); null when none is configured. */
