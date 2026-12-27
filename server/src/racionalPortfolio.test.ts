@@ -1,0 +1,271 @@
+import { afterEach, describe, expect, it } from "vitest";
+import type { BrokerMovement, BrokerNotification, BrokerNotificationsApplyDetails } from "nw-tracker-contracts";
+import { equityShareUnitsThroughYmd } from "./brokerageEquityMtm.js";
+import { accountWithRoleOptional } from "./accountRoles.js";
+import { settleBrokerPositionOpenings, applyBrokerNotifications } from "./brokerNotificationsApply.js";
+import { clpCashBalanceLive } from "./clpCashAccounts.js";
+import { db } from "./db.js";
+import { loadEquityTaxLotEvents } from "./equityTaxLotEvents.js";
+import type { InstrumentFacts } from "./marketSymbols.js";
+import { insertMovement } from "./movementWrites.js";
+import { applyRacionalRead } from "./racionalMovementsImport.js";
+import { portfolioCajaClpAccountId, registerListedInstruments, type ListedInstrumentRegistration } from "./racionalPortfolio.js";
+import { racionalEquityAccountId } from "./brokerAdapter.js";
+import { brokerMovement } from "./test/brokerMovementFixtures.js";
+import { brokerNotification } from "./test/brokerNotificationFixtures.js";
+
+/** A synthetic Bolsa fund as Racional prints it, and as the registry holds it. */
+const FUND = "ZZFUNDTEST";
+const FUND_TICKER = `${FUND}.SN`;
+const STOCK = "ZZSTOCKTEST".slice(0, 10);
+const BOUGHT = "2098-07-03";
+const SOLD = "2098-10-20";
+
+class Rollback extends Error {}
+
+function register(ticker: string, display: string, currency: string, market: string): void {
+  db.prepare(
+    `INSERT INTO market_symbols (ticker, quote_currency, market_kind, isin, display_symbol, name, exchange, instrument_type, source, verified_at)
+     VALUES (?, ?, ?, NULL, ?, NULL, NULL, NULL, 'yahoo', '2098-01-01T00:00:00.000Z')`
+  ).run(ticker, currency, market, display);
+}
+const registerFund = () => register(FUND_TICKER, FUND, "clp", "santiago");
+
+/** Run on an install with no broker account and no caja, then roll everything back. */
+function onFreshInstall(body: () => void): void {
+  try {
+    db.transaction(() => {
+      db.prepare(`DELETE FROM account_roles WHERE role = 'broker_cash'`).run();
+      body();
+      throw new Rollback();
+    })();
+  } catch (e) {
+    if (!(e instanceof Rollback)) throw e;
+  }
+}
+
+const sale = brokerMovement({ kind: "sell", title: `Retiro · venta ${FUND}`, occurred_on: SOLD, amount: 980_000, currency: "clp", ticker: FUND, units: "730", price: 1342.46, movement_id: "retiro-1#sell:fund" });
+const cajaOut = brokerMovement({ kind: "portfolio_cash_withdrawal", title: "Retiro · caja", occurred_on: SOLD, amount: 47_000, currency: "clp", movement_id: "retiro-1#caja" });
+const fee = (day: string) => brokerMovement({ kind: "fee", title: "Comisión", occurred_on: day, amount: 1_500, currency: "clp" });
+const interest = brokerMovement({ kind: "interest", title: "Intereses", occurred_on: "2098-09-01", amount: 0.35, currency: "usd" });
+const LIST = [sale, cajaOut, fee("2098-08-17"), fee("2098-09-14"), interest];
+
+const purchase = (portfolio: BrokerNotification["portfolio"] = { positions: [{ ticker: FUND, amount: 950_000 }], cash: 50_000 }, messageId = "<vitest-portfolio-1@test>") =>
+  brokerNotification({ kind: "portfolio_buy", subject: "Invertiste $1.000.000 en tu Portafolio", occurred_at: `${BOUGHT}T22:00:00Z`, amount: 1_000_000, currency: "clp", message_id: messageId, portfolio });
+
+const list = (movements: BrokerMovement[] = LIST, registration: ListedInstrumentRegistration | null = null) => {
+  const out = applyRacionalRead({ broker: "racional", read_at: "2098-12-01T00:00:00.000Z", movements }, "vitest-list.json", registration);
+  settleBrokerPositionOpenings("racional");
+  return out;
+};
+const mails = (notifications: BrokerNotification[]): BrokerNotificationsApplyDetails => applyBrokerNotifications({ broker: "racional", notifications });
+const states = (d: BrokerNotificationsApplyDetails) => d.planned.map((r) => [r.state, r.code ?? null, r.units]);
+const movementCount = () => (db.prepare(`SELECT COUNT(*) AS n FROM movements`).get() as { n: number }).n;
+const racionalClp = () => accountWithRoleOptional("broker_cash", "racional|clp")!;
+
+/** Every movement of the fund, the caja and Racional CLP, by what they are and not by id. */
+function ledger(): unknown[] {
+  const name = new Map<number, string>([
+    [racionalEquityAccountId(FUND), "fund"],
+    [portfolioCajaClpAccountId()!, "caja"],
+    [racionalClp(), "clp"],
+  ]);
+  return (
+    db.prepare(`SELECT account_id, from_account_id, to_account_id, amount_minor, units_delta, flow_kind, occurred_on FROM movements ORDER BY occurred_on, amount_minor, units_delta`).all() as {
+      account_id: number | null;
+      from_account_id: number | null;
+      to_account_id: number | null;
+      amount_minor: number;
+      units_delta: number | null;
+      flow_kind: string | null;
+      occurred_on: string;
+    }[]
+  )
+    .filter((m) => [m.account_id, m.from_account_id, m.to_account_id].some((id) => id != null && name.has(id)))
+    .map((m) => [m.occurred_on, name.get(m.account_id ?? -1), name.get(m.from_account_id ?? -1), name.get(m.to_account_id ?? -1), m.amount_minor, m.units_delta, m.flow_kind].map((v) => v ?? null));
+}
+
+describe("a Racional list that names what no account holds", () => {
+  it("creates the fund and the caja it states and books every row, once", () => {
+    onFreshInstall(() => {
+      registerFund();
+      const first = list();
+      expect(first).toMatchObject({ problems: [], clean: true, inserted: 5 });
+      expect(first.held).toBeUndefined();
+      expect(first.accounts_created?.map((a) => a.name).sort()).toEqual(["Caja portafolio Racional", "Racional CLP", "Racional USD", FUND]);
+      const fund = racionalEquityAccountId(FUND);
+      expect(db.prepare(`SELECT equity_ticker, import_key, color_rgb IS NOT NULL AS coloured FROM accounts WHERE id = ?`).get(fund)).toEqual({
+        equity_ticker: FUND_TICKER,
+        import_key: `import:panel|ticker=${FUND_TICKER}|key=${FUND.toLowerCase()}_sn`,
+        coloured: 1,
+      });
+      // The sale of shares no purchase states leaves the position empty, its start recorded as missing.
+      expect(equityShareUnitsThroughYmd(fund, "2099-01-01")).toBe(0);
+      expect(list()).toMatchObject({ inserted: 0, clean: true });
+    });
+  });
+
+  it("holds a sale nothing can place, with the rest of its Retiro, writes the others, and books it once the instrument is known", () => {
+    onFreshInstall(() => {
+      const registration = { registered: [], unregistered: [{ symbol: FUND, currency: "clp", error: "no such symbol" }] };
+      const first = list(LIST, registration);
+      expect(first).toMatchObject({ problems: [], clean: false, movements_blocked: false, inserted: 3 });
+      expect(first.held?.map((h) => h.kind).sort()).toEqual(["portfolio_cash_withdrawal", "sell"]);
+      expect(first.held?.find((h) => h.kind === "sell")?.reason).toMatch(/no instrument of that symbol quoted in CLP.*no such symbol/);
+      registerFund();
+      expect(list()).toMatchObject({ clean: true, inserted: 2, duplicates: 3 });
+      expect(list()).toMatchObject({ clean: true, inserted: 0 });
+    });
+  });
+
+  it("never takes another market's instrument of the same symbol for it", () => {
+    onFreshInstall(() => {
+      register(FUND, FUND, "usd", "nyse");
+      expect(list().held?.map((h) => h.kind)).toContain("sell");
+    });
+  });
+
+  it("creates a stock a dividend or a trade of the list names, in the row's currency", () => {
+    onFreshInstall(() => {
+      register(STOCK, STOCK, "usd", "nyse");
+      const out = list([
+        brokerMovement({ kind: "buy", title: `Compra ${STOCK}`, occurred_on: "2098-08-01", amount: 100, currency: "usd", ticker: STOCK, units: "4", price: 25 }),
+        brokerMovement({ kind: "dividend", title: `Dividendo ${STOCK}`, occurred_on: "2098-09-01", amount: 1.7, currency: "usd", ticker: STOCK }),
+      ]);
+      expect(out).toMatchObject({ clean: true, inserted: 2 });
+      expect(equityShareUnitsThroughYmd(racionalEquityAccountId(STOCK), "2099-01-01")).toBe(4);
+    });
+  });
+
+  it("holds a commission while there is no caja, and leaves no account behind a blocked list", () => {
+    onFreshInstall(() => {
+      registerFund();
+      expect(list([fee("2098-08-17")]).held).toHaveLength(1);
+      const blocked = list([sale, cajaOut, brokerMovement({ kind: "corporate_action", title: "Evento", occurred_on: "2098-02-01", amount: 1, currency: "usd" })]);
+      expect(blocked).toMatchObject({ movements_blocked: true, inserted: 0 });
+      expect(blocked.accounts_created).toBeUndefined();
+      expect(() => racionalEquityAccountId(FUND)).toThrow(/found 0/);
+      expect(portfolioCajaClpAccountId()).toBeNull();
+    });
+  });
+});
+
+describe("a managed portfolio's purchase mail", () => {
+  it("ends the same whether the mail or the list came first: no shares left, its cost known, the caja empty", () => {
+    const run = (steps: (() => unknown)[]): unknown[] => {
+      let out: unknown[] = [];
+      onFreshInstall(() => {
+        registerFund();
+        for (const step of steps) step();
+        const fund = racionalEquityAccountId(FUND);
+        expect(equityShareUnitsThroughYmd(fund, "2099-01-01")).toBe(0);
+        expect(loadEquityTaxLotEvents(fund).events).toMatchObject([
+          { kind: "acquire", date: BOUGHT, units: 730, cost: 950_000 },
+          { kind: "dispose", date: SOLD, units: 730, proceeds: 980_000 },
+        ]);
+        expect(clpCashBalanceLive(portfolioCajaClpAccountId()!).value_clp).toBe(0);
+        out = ledger();
+        const before = movementCount();
+        expect(states(mails([purchase()]))).toEqual([["duplicate", null, null]]);
+        list();
+        expect(movementCount()).toBe(before);
+      });
+      return out;
+    };
+    const listFirst = run([() => list(), () => mails([purchase()])]);
+    const mailFirst = run([() => mails([purchase()]), () => list(), () => mails([purchase()])]);
+    expect(mailFirst).toEqual(listFirst);
+  });
+
+  it("books the caja's pesos and waits for the fund's shares while the portfolio is held", () => {
+    onFreshInstall(() => {
+      registerFund();
+      expect(states(mails([purchase()]))).toEqual([
+        ["manual", "portfolio_shares_unstated", null],
+        ["new", null, null],
+      ]);
+      expect(clpCashBalanceLive(portfolioCajaClpAccountId()!).value_clp).toBe(50_000);
+    });
+  });
+
+  it.each<[string, () => BrokerNotification[], BrokerMovement[]]>([
+    ["the caja does not end at zero", () => [purchase()], [sale, { ...cajaOut, amount: 47_001 }, fee("2098-08-17"), fee("2098-09-14")]],
+    ["a commission is missing", () => [purchase()], [sale, cajaOut, fee("2098-08-17")]],
+    ["the fund was sold twice", () => [purchase()], [...LIST, { ...sale, occurred_on: "2098-09-20", amount: 10_000, units: "7", movement_id: "other#sell:fund" }]],
+    ["there were two purchases", () => [purchase(), purchase(undefined, "<vitest-portfolio-2@test>")], LIST],
+    [
+      "it bought two funds",
+      () => [purchase({ positions: [{ ticker: FUND, amount: 900_000 }, { ticker: "ZZOTHER", amount: 50_000 }], cash: 50_000 })],
+      LIST,
+    ],
+  ])("never books shares when %s", (_why, sent, movements) => {
+    onFreshInstall(() => {
+      registerFund();
+      list(movements);
+      const funds = mails(sent()).planned.filter((r) => r.code === "portfolio_shares_unstated");
+      expect(funds.length).toBeGreaterThan(0);
+      expect(db.prepare(`SELECT COUNT(*) AS n FROM movements WHERE to_account_id = ?`).get(racionalEquityAccountId(FUND))).toEqual({ n: 0 });
+    });
+  });
+
+  it("does not take the shares of a sale past a split for the shares bought", () => {
+    onFreshInstall(() => {
+      registerFund();
+      list();
+      db.prepare(`INSERT INTO equity_splits (ticker, ex_date, numerator, denominator, source, recorded_at) VALUES (?, '2098-09-01', 2, 1, 'manual', '2098-09-01T00:00:00Z')`).run(FUND_TICKER);
+      expect(states(mails([purchase()]))[0]).toEqual(["manual", "portfolio_shares_unstated", null]);
+    });
+  });
+
+  it("recognises a purchase booked by hand, as its parts or whole, whatever the body states", () => {
+    for (const parts of [[950_000, 50_000], [1_000_000]]) {
+      for (const portfolio of [purchase().portfolio, null]) {
+        onFreshInstall(() => {
+          registerFund();
+          list();
+          const targets = [racionalEquityAccountId(FUND), portfolioCajaClpAccountId()!];
+          for (const [i, amount] of parts.entries()) {
+            insertMovement({ fromAccountId: racionalClp(), toAccountId: targets[i]!, amount, currency: "clp", occurredOn: BOUGHT, note: "vitest hand", unitsDelta: i === 0 ? 730 : null, flowKind: i === 0 ? "stock_buy" : null });
+          }
+          const before = movementCount();
+          expect(states(mails([purchase(portfolio)]))).toEqual([["duplicate", null, null]]);
+          expect(movementCount()).toBe(before);
+        });
+      }
+    }
+  });
+
+  it("asks a person when the body states no lines and nothing is on file", () => {
+    onFreshInstall(() => {
+      expect(states(mails([purchase(null)]))).toEqual([["manual", null, null]]);
+    });
+  });
+});
+
+describe("registerListedInstruments", () => {
+  afterEach(() => {
+    db.prepare(`DELETE FROM market_symbols WHERE ticker IN (?, ?)`).run(FUND, FUND_TICKER);
+  });
+  const facts = (quote: string, display: string): InstrumentFacts => ({ quote_currency: quote, market_kind: quote === "clp" ? "santiago" : "nyse", exchange: null, name: null, instrument_type: "ETF", display_symbol: display });
+  const payload = { broker: "racional" as const, read_at: "2098-12-01T00:00:00.000Z", movements: [sale, sale] };
+  const registered = () => db.prepare(`SELECT ticker FROM market_symbols WHERE display_symbol = ?`).all(FUND);
+
+  it("asks once for the Santiago listing of a symbol paid in pesos, and registers it", async () => {
+    const asked: string[] = [];
+    const describe = async (s: string) => (asked.push(s), facts("clp", FUND));
+    expect((await registerListedInstruments(payload, { dryRun: true, describe })).registered).toEqual([FUND_TICKER]);
+    expect(asked).toEqual([]);
+    expect(await registerListedInstruments(payload, { dryRun: false, describe })).toEqual({ registered: [FUND_TICKER], unregistered: [] });
+    expect(asked).toEqual([FUND_TICKER]);
+    expect(registered()).toEqual([{ ticker: FUND_TICKER }]);
+    expect((await registerListedInstruments(payload, { dryRun: false, describe })).registered).toEqual([]);
+  });
+
+  it("registers nothing quoted in another currency, and reports what the provider cannot describe", async () => {
+    const other = await registerListedInstruments(payload, { dryRun: false, describe: async () => facts("usd", FUND) });
+    expect(other.unregistered[0]?.error).toMatch(/another listing/);
+    const failed = await registerListedInstruments(payload, { dryRun: false, describe: async () => Promise.reject(new Error("not found")) });
+    expect(failed.unregistered).toEqual([{ symbol: FUND, currency: "clp", error: "not found" }]);
+    expect(registered()).toEqual([]);
+  });
+});

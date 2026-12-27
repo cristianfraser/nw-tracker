@@ -99,7 +99,11 @@ async function main(): Promise<number> {
     return 1;
   }
 
-  if (apply) recordMailsWaiting(broker, rowsWaiting(details.planned));
+  if (apply) {
+    const waiting = rowsWaiting(details.planned);
+    recordMailsWaiting(broker, waiting);
+    reportStepResult({ mails_waiting: waiting });
+  }
   for (const a of details.accounts_created ?? []) {
     console.log(`  ${apply ? "created" : "would create"} the account «${a.name}» (${a.import_key}): a mail states it and none was on file`);
   }

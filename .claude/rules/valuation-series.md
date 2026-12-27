@@ -175,7 +175,8 @@ paths:
 - **A managed portfolio is one bucket under Acciones, its fee caja included.** Filed apart, the fee reads as a huge loss
   on a tiny cash account.
   - A new one is data: an asset group, the leaves reparented under it and a `portfolio_groups` row.
-  - The Racional fee import needs exactly one `brokerage_cash__caja_*` account (`portfolioCajaClpAccountId`); a second
+  - The Racional fee import needs exactly one caja, a `brokerage_cash__caja_*` leaf or the one the import creates in
+    Acciones (`portfolioCajaClpAccountId`); a second
     portfolio needs that lookup keyed on the bucket.
   - Each account is in at most one group. Credit-card and liability groups hold sub-groups or accounts, not both.
 - **Broker cash balances are cash, not investments:** they sit under Efectivo, so buying a stock with them is an aporte

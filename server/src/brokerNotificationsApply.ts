@@ -24,6 +24,7 @@ import {
   withdrawalRequestFromNotification,
 } from "./incomingWires.js";
 import { applyFintualPendingArrivals, notifyLatePendingArrivals } from "./pendingArrivals.js";
+import { ensurePortfolioCaja } from "./racionalPortfolio.js";
 import { racionalComisionCrawlDue } from "./racionalMovementsImport.js";
 import { recordMovementEventTime } from "./movementEventTimes.js";
 import { applyBrokerSplitNotifications } from "./brokerSplitNotifications.js";
@@ -155,6 +156,10 @@ function applyFintualNotifications(payload: BrokerNotificationsPayload): BrokerN
 function applyRacionalNotifications(payload: BrokerNotificationsPayload): BrokerNotificationsApplyDetails {
   const { broker, notifications } = payload;
   const accountsCreated = ensureBrokerCashAccountsStated(broker, notifications);
+  if (notifications.some((n) => n.kind === "portfolio_buy" && n.portfolio != null && n.portfolio.cash > 0)) {
+    const caja = ensurePortfolioCaja();
+    if (caja != null) accountsCreated.push(caja);
+  }
   const planned = settleAndPlanRacionalMails(notifications);
   const written = applyRacionalEmailMovements(planned).inserted;
   // A split notice records the split itself (`brokerSplitNotifications.ts`), not a movement.

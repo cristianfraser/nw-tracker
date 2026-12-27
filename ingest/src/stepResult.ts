@@ -34,6 +34,8 @@ export type StepResult = {
   shipments_due?: number;
   /** The broker mail named a broker whose movement list must be read («racional»). */
   read_brokers?: string[];
+  /** Mails of the broker an import left waiting for what the installation may get later (`brokers/mailsWaiting.ts`). */
+  mails_waiting?: number;
   /** The brokers whose mail `fetch:emails` staged this run («fintual», «racional»). */
   mail_brokers?: string[];
   /** Why the step failed, in its own words: the run message lists them under the step. */

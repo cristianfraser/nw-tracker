@@ -102,7 +102,7 @@ export async function runMailPoll(x: StepRunner, o: MailPollOptions): Promise<Ma
   const imports = plan.unit("imports", [mail], async (y) => {
     if (o.dryRun) {
       skipAtom(y, A.inbox, "run", "dry run");
-      return { inboxRan: false, racionalRead: false, fintualMailImported: false };
+      return { inboxRan: false, racionalRead: false, racionalMailsWait: false, fintualMailImported: false };
     }
     const m = await mail.done;
     const solo = o.solo === "imports";
@@ -114,6 +114,7 @@ export async function runMailPoll(x: StepRunner, o: MailPollOptions): Promise<Ma
       skipAtom(y, A.inbox, "run", "nothing new staged");
     }
     let racionalRead = false;
+    let racionalMailsWait = false;
     let fintualMailImported = false;
     if (solo || m.beMsgs > 0) {
       fintualMailImported = m.fintualMail;
@@ -121,6 +122,7 @@ export async function runMailPoll(x: StepRunner, o: MailPollOptions): Promise<Ma
       await runAtom(y, A.fintualEmails, "apply");
       const racionalMail = await runAtom(y, A.racionalEmails, "apply");
       racionalRead = racionalMail.result.read_brokers?.includes("racional") ?? false;
+      racionalMailsWait = (racionalMail.result.mails_waiting ?? 0) > 0;
     } else {
       // Mails that waited are sent again: what they lacked may be on file by now. Nothing else of a new
       // mail's follows: no read of the broker, no crawl, no wallet check (its two-read rule).
@@ -135,8 +137,8 @@ export async function runMailPoll(x: StepRunner, o: MailPollOptions): Promise<Ma
     else skipAtom(y, A.fintualAcciones, "apply", "no new document");
     if (solo || m.amSaved > 0) await runAtom(y, A.appleMailImport, "run");
     else skipAtom(y, A.appleMailImport, "run", "no new mail");
-    return { inboxRan, racionalRead, fintualMailImported };
-  }, { inboxRan: false, racionalRead: false, fintualMailImported: false });
+    return { inboxRan, racionalRead, racionalMailsWait, fintualMailImported };
+  }, { inboxRan: false, racionalRead: false, racionalMailsWait: false, fintualMailImported: false });
 
   // A transfer to or from the checking account is mailed the moment it is made; its movement is
   // written from the mail (the settles) until the bank's feed lists it.
@@ -205,6 +207,8 @@ export async function runMailPoll(x: StepRunner, o: MailPollOptions): Promise<Ma
     y.note(o.solo === "racional" ? "run by hand — fetching" : "e-mail reported new Racional activity — fetching");
     await runAtom(y, A.racionalFetch, "run", ...manualGapArgs(o.manual === true));
     const r = await runAtom(y, A.racionalMovements, "apply");
+    // A mail that waited may have what it lacked in the list just read (a portfolio's liquidation).
+    if ((await imports.done).racionalMailsWait) await runAtom(y, A.racionalEmails, "apply");
     return r.result.inserted ?? 0;
   }, 0);
 

@@ -196,6 +196,14 @@ paths:
   - A row that cannot be decoded is never sent and fails the step.
   - A deposit or withdrawal to a bank is never written from here. The mails usually booked it already
     (`markCashLegDuplicate`); otherwise it waits for mirror pairs.
+  - **The list creates the positions and the caja it states** (`racionalPortfolio.ts`): a fund a managed portfolio bought
+    and sold is in no trade mail and in no holdings read. Racional prints a Bolsa symbol bare, so the row's currency
+    decides the listing. A row nothing resolves is `held` with the rest of its «Retiro», never a problem: the others are
+    written, the read stays staged, and `ingest-notice:racional-held:racional` stands until it books.
+  - **A portfolio's purchase mail states pesos, never shares** (`racionalPortfolioPurchase.ts`). A fund's pesos book only with
+    the shares its whole liquidation sold, when the caja ending at exactly zero proves nothing else was traded; until
+    then the mail waits (`portfolio_shares_unstated`). Never size them from a price. The runners send the mails again
+    after the list, or a first poll ends without the purchase.
   - A portfolio liquidation looks like cash sent to a bank in the list, so every «Retiro» is opened. One that could not be
     opened blocks its read. 
 - **`broker.movements`: Fintual's dollar wallet** (`import:fintual-wallet`). No mail announces its monthly interest. Same day

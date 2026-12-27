@@ -16,6 +16,10 @@
  * listed without its share count that the ledger does not already hold, an unmapped kind) is
  * reported and fails the step while later reads still apply — until
  * 2026-09-27 one unopened row threw in planning and blocked everything behind it every night.
+ *
+ * **A row that lacks its account holds back only itself** (`held`): the position or caja the list states is
+ * created first (`racionalPortfolio.ts`), and a row whose instrument nothing resolves waits, with the rest of
+ * its own «Retiro», while the others are written. The read is not clean until it books, so it stays staged and is sent again.
  */
 import { minorAmountSql } from "./moneySql.js";
 import type {
@@ -30,6 +34,7 @@ import { brokerCleanThrough, recordBrokerCleanRead } from "./brokerReadCoverage.
 import { db } from "./db.js";
 import { insertMovement } from "./movementWrites.js";
 import { recordFlowEventTimeForMovement } from "./flows/flowEventTimes.js";
+import { ensureBrokerCashAccounts } from "./brokerAccountsFromMail.js";
 import { racionalCashAccountId, racionalEquityAccountId } from "./brokerAdapter.js";
 import {
   dividendMovementCurrency,
@@ -38,24 +43,10 @@ import {
   type MovementDividendDetailInput,
 } from "./movementDividendDetails.js";
 import { pesosOrDollars } from "./ingestCurrencies.js";
+import { ensureListedAccounts, portfolioCajaClpAccountId, type ListedInstrumentRegistration } from "./racionalPortfolio.js";
 
 type RacionalMovement = BrokerMovement;
 type RacionalScrapedDividend = BrokerDividend;
-
-/**
- * The CLP portafolio caja (`brokerage_cash__caja_*` leaf) — where Racional charges portfolio
- * commissions. Exactly one such account, else null (never guess which caja to charge).
- */
-export function portfolioCajaClpAccountId(): number | null {
-  const rows = db
-    .prepare(
-      `SELECT a.id FROM accounts a
-       JOIN asset_groups g ON g.id = a.asset_group_id
-       WHERE g.slug GLOB 'brokerage_cash__caja_*'`
-    )
-    .all() as { id: number }[];
-  return rows.length === 1 ? rows[0]!.id : null;
-}
 
 export type RacionalPlannedMovement = {
   source: RacionalMovement;
@@ -93,6 +84,8 @@ export type RacionalPlannedMovement = {
    * file: nothing from it is written and the watermark does not move past it.
    */
   blocked: string | null;
+  /** The row's account is not on file and could not be created: nothing is written for it, the other rows are. */
+  held?: string;
 };
 
 /**
@@ -153,6 +146,13 @@ export function planRacionalMovement(movement: RacionalMovement): RacionalPlanne
 
   // A trade or dividend without its instrument keeps only the leg it knows (Racional cash): the
   // row can still be recognised in the ledger, and is never written (`blocked`).
+  if (movement.ticker != null && (movement.kind === "buy" || movement.kind === "sell" || movement.kind === "dividend")) {
+    try {
+      racionalEquityAccountId(movement.ticker);
+    } catch (e) {
+      return { ...base, account_id: racionalCashAccountId(currency), held: e instanceof Error ? e.message : String(e) };
+    }
+  }
   const equityAccount = () => (movement.ticker ? racionalEquityAccountId(movement.ticker) : null);
   switch (movement.kind) {
     case "buy":
@@ -199,8 +199,7 @@ export function planRacionalMovement(movement: RacionalMovement): RacionalPlanne
             account_id: racionalCashAccountId("clp"),
             amount: -Math.abs(movement.amount),
             flow_kind: "cash_fee",
-            requires_manual:
-              "no single portafolio caja account to charge the comisión to — route it by hand",
+            held: "no single portafolio caja account to charge the comisión to",
           };
         }
         return {
@@ -248,7 +247,7 @@ export function planRacionalMovement(movement: RacionalMovement): RacionalPlanne
         return {
           ...base,
           to_account_id: racionalCashAccountId("clp"),
-          requires_manual: "no single portafolio caja account to return the money from — book the transfer by hand",
+          held: "no single portafolio caja account to return the money from",
         };
       }
       return { ...base, from_account_id: caja, to_account_id: racionalCashAccountId("clp") };
@@ -343,6 +342,7 @@ function markCashLegDuplicate(p: RacionalPlannedMovement, claimed: Set<number>):
 export function markDuplicates(planned: RacionalPlannedMovement[]): RacionalPlannedMovement[] {
   const claimedCashLegs = new Set<number>();
   return planned.map((p) => {
+    if (p.held != null) return p;
     if (p.source.kind === "deposit" || p.source.kind === "withdrawal") return markCashLegDuplicate(p, claimedCashLegs);
     // A transfer that knows only its Racional cash leg — the paying position of an unopened
     // dividend whose detail was never read, the instrument of a trade whose title named none — is
@@ -408,7 +408,7 @@ export type RacionalImportResult = {
  * and not held back anyway (a conflict, a cash leg left for mirror-pairs).
  */
 function blockedReason(p: RacionalPlannedMovement): string | null {
-  if (p.source.incomplete == null) return null;
+  if (p.source.incomplete == null || p.held != null) return null;
   if (p.duplicate_of != null || p.conflict != null) return null;
   // A cash leg left for mirror-pairs is held back anyway — except a «Retiro» the crawl never
   // opened: whether it is cash to a bank or a liquidated portfolio is exactly what its detail
@@ -425,14 +425,26 @@ function newestFirst(movements: readonly RacionalMovement[]): RacionalMovement[]
   return [...movements].sort((a, b) => b.occurred_at.localeCompare(a.occurred_at));
 }
 
+/** One list row decoded into several movements (`<row>#sell:<ticker>`, `<row>#caja`) is written whole or held whole. */
+function holdWholeRows(planned: readonly RacionalPlannedMovement[], unresolved: ReadonlyMap<string, string>): RacionalPlannedMovement[] {
+  const rowOf = (p: RacionalPlannedMovement) => (p.source.movement_id.includes("#") ? p.source.movement_id.split("#")[0]! : null);
+  const named = planned.map((p) => (p.held == null ? p : { ...p, held: unresolved.get(p.source.ticker?.trim().toUpperCase() ?? "") ?? p.held }));
+  const heldRows = new Map(named.flatMap((p) => (p.held != null && rowOf(p) != null ? [[rowOf(p)!, p.held] as const] : [])));
+  return named.map((p) => {
+    const row = rowOf(p);
+    const why = row == null ? undefined : heldRows.get(row);
+    return p.held != null || p.duplicate_of != null || why === undefined ? p : { ...p, held: `waits with the rest of its row: ${why}` };
+  });
+}
+
 /**
  * Plan a read's movements (no writes). Duplicate detection runs BEFORE anything is judged
  * incomplete: a trade listed without its share count that the ledger already holds is simply
- * present, and only one that would be written is `blocked`. Throws on a movement that cannot be
- * mapped at all (a ticker no account holds).
+ * present, and only one that would be written is `blocked`. A row whose account is not on file is
+ * `held`; `unresolved` says why its symbol got none.
  */
-export function planRacionalMovements(movements: readonly RacionalMovement[]): RacionalImportResult {
-  const planned = markDuplicates(newestFirst(movements).map(planRacionalMovement)).map((p) => ({
+export function planRacionalMovements(movements: readonly RacionalMovement[], unresolved: ReadonlyMap<string, string> = new Map()): RacionalImportResult {
+  const planned = holdWholeRows(markDuplicates(newestFirst(movements).map(planRacionalMovement)), unresolved).map((p) => ({
     ...p,
     blocked: p.blocked ?? blockedReason(p),
   }));
@@ -477,7 +489,7 @@ export function applyRacionalMovements(result: RacionalImportResult, sourceRef: 
     throw new Error(`${sourceRef} has ${blocked.length} movement(s) that cannot be written — it must not be applied`);
   }
   const toWrite = result.planned.filter(
-    (p) => p.duplicate_of == null && p.requires_manual == null && p.conflict == null
+    (p) => p.duplicate_of == null && p.requires_manual == null && p.conflict == null && p.held == null
   );
   const chronological = [...toWrite].reverse();
   const details: RacionalImportResult["details"] = [];
@@ -573,6 +585,7 @@ function plannedLegs(p: RacionalPlannedMovement): string {
 
 function movementState(p: RacionalPlannedMovement): { state: string; detail: string | null } {
   if (p.blocked) return { state: "blocked", detail: p.blocked };
+  if (p.held) return { state: "held", detail: p.held };
   if (p.conflict) return { state: "conflict", detail: p.conflict };
   if (p.duplicate_of != null) return { state: "duplicate", detail: `already in the ledger as movement ${p.duplicate_of}` };
   if (p.requires_manual) return { state: "manual", detail: p.requires_manual };
@@ -582,13 +595,42 @@ function movementState(p: RacionalPlannedMovement): { state: string; detail: str
   return { state: "new", detail: breakdown };
 }
 
+/** Undoes the accounts created for a list that turned out blocked; carries the plan out. */
+class BlockedList extends Error {
+  constructor(readonly plan: RacionalImportResult) {
+    super("the list is blocked");
+  }
+}
+
+type PlannedRead = { plan: RacionalImportResult; created: { name: string; account_id: number }[] };
+
+/** The read's plan once the accounts it states exist; a blocked list writes nothing, so it leaves no account either. */
+function createAccountsAndPlan(movements: readonly RacionalMovement[], registration: ListedInstrumentRegistration | null): PlannedRead {
+  try {
+    return db.transaction((): PlannedRead => {
+      const cash = ensureBrokerCashAccounts("racional", movements.map((m) => pesosOrDollars(m.currency, "broker.movements (racional)")));
+      const listed = ensureListedAccounts(movements, registration);
+      const plan = planRacionalMovements(movements, listed.unresolved);
+      if (plan.planned.some((p) => p.blocked != null)) throw new BlockedList(plan);
+      return { plan, created: [...cash, ...listed.created].map(({ name, account_id }) => ({ name, account_id })) };
+    })();
+  } catch (e) {
+    if (e instanceof BlockedList) return { plan: e.plan, created: [] };
+    throw e;
+  }
+}
+
 /**
- * Plan and write one read (a dry run is the ingest receiver's rollback): its movements (all or
- * nothing: one that must be written and cannot be blocks the list), each dividend row's gross /
- * withholding breakdown with it. A read applied with nothing to fix moves the coverage forward to
- * its `read_at`.
+ * Plan and write one read (a dry run is the ingest receiver's rollback): the accounts it states and no
+ * document created before, then its movements (one that must be written and cannot be blocks the list; one
+ * whose account is not on file is held alone), each dividend row's gross / withholding breakdown with it. A
+ * read applied with nothing to fix and nothing held moves the coverage forward to its `read_at`.
  */
-export function applyRacionalRead(payload: BrokerMovementsPayload, sourceRef: string): BrokerMovementsApplyDetails {
+export function applyRacionalRead(
+  payload: BrokerMovementsPayload,
+  sourceRef: string,
+  registration: ListedInstrumentRegistration | null = null
+): BrokerMovementsApplyDetails {
   const problems: string[] = [];
   const out: BrokerMovementsApplyDetails = {
     movements: [],
@@ -603,11 +645,17 @@ export function applyRacionalRead(payload: BrokerMovementsPayload, sourceRef: st
 
   let planned: RacionalImportResult | null = null;
   try {
-    planned = planRacionalMovements(payload.movements);
+    const read = createAccountsAndPlan(payload.movements, registration);
+    planned = read.plan;
+    if (read.created.length > 0) out.accounts_created = read.created;
   } catch (err) {
     problems.push(`movement list not imported: ${err instanceof Error ? err.message : String(err)}`);
   }
   if (planned) {
+    const held = planned.planned.filter((p) => p.held != null);
+    if (held.length > 0) {
+      out.held = held.map((p) => ({ occurred_on: p.source.occurred_on, kind: p.source.kind, ticker: p.source.ticker, reason: p.held! }));
+    }
     for (const p of planned.planned) {
       const { state, detail } = movementState(p);
       out.movements.push({
@@ -633,7 +681,7 @@ export function applyRacionalRead(payload: BrokerMovementsPayload, sourceRef: st
     }
   }
 
-  out.clean = problems.length === 0;
+  out.clean = problems.length === 0 && out.held === undefined;
   if (out.clean) recordBrokerCleanRead("racional", payload.read_at);
   out.clean_through = brokerCleanThrough("racional");
   return out;

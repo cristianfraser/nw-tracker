@@ -43,6 +43,7 @@ const CODE_LABELS: Record<NonNullable<BrokerNotificationPlanRow["code"]>, string
   goal_name_unconfirmed: "the goal's name may be another name of a tracked goal",
   checking_line_ambiguous: "several checking lines may be it",
   fund_name_unanswered: "no ticker on file for its company name — looked up, then asked in the app under «Needs attention»",
+  portfolio_shares_unstated: "a portfolio's purchase states no shares — it books once its liquidation proves them, or enter it by hand",
   fund_name_contradicted: "the ticker on file for its company name is contradicted — answer which it is in the app, under «Needs attention»",
 };
 
