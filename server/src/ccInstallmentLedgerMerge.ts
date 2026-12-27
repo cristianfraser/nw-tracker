@@ -8,6 +8,7 @@ import { db } from "./db.js";
 import { ccStatementSourceKindOf } from "./ccStatementSourceKind.js";
 import {
   applyCardLinePlanDetailed,
+  carryMerchantRule,
   planOneShotLinesSupersededByInstallmentPurchases,
   type CardLinePiecesDropped,
   type RefusedPlanMerge,
@@ -35,7 +36,7 @@ import {
 import { learnGroceryBranchesFromCardLines, type GroceryBranchLearningResult } from "./groceryBranchLearning.js";
 import { relinkCcTraspasoDeudaLinksForAccount } from "./ccTraspasoDeudaLinks.js";
 import { installmentPurchaseLedgerDedupeKey } from "./cards/purchases.js";
-import { assertPlanKeysOneCurrency } from "./ccExpenseCategories.js";
+import { assertPlanKeysOneCurrency, planPurchaseKey } from "./ccExpenseCategories.js";
 import { billingMonthForCcStatement } from "./cards/statementMonth.js";
 import {
   cardStatementKey,
@@ -211,6 +212,32 @@ function earliestPrintedClose(planId: number): number | null {
     .prepare(`SELECT DISTINCT statement_date FROM cc_installment_payments WHERE purchase_id = ? AND statement_date IS NOT NULL`)
     .all(planId) as { statement_date: string }[];
   return closes.length === 0 ? null : Math.min(...closes.map((c) => stmtSortKey(c.statement_date)));
+}
+
+type PlanNaming = Parameters<typeof planPurchaseKey>[1] & { flow_id: number | null; dedupe_key: string | null };
+
+function planNaming(planId: number): PlanNaming {
+  return db
+    .prepare(
+      `SELECT id, source, purchase_date, cuotas_totales, ${minorAmountSql("total_amount_minor", "currency")} AS total_amount, currency, merchant, twin_index, flow_id, dedupe_key
+       FROM cc_installment_purchases WHERE id = ?`
+    )
+    .get(planId) as PlanNaming;
+}
+
+/** A statement's plan now named by an older statement: its flow, that flow's key and evidence, and the shop's rule take the name. */
+function carryPlanName(accountId: number, before: PlanNaming, after: PlanNaming): void {
+  if (after.source !== "pdf" || after.flow_id == null) return;
+  db.prepare(`UPDATE flow_evidence SET document_key = ?, stated_description = ? WHERE source_table = 'cc_installment_purchases' AND source_row_id = ?`).run(
+    after.dedupe_key,
+    after.merchant,
+    after.id
+  );
+  if (after.merchant === before.merchant) return;
+  db.prepare(`UPDATE flows SET description = ? WHERE id = ?`).run(after.merchant, after.flow_id);
+  const [from, to] = [planPurchaseKey(accountId, before), planPurchaseKey(accountId, after)];
+  if (from !== to) db.prepare(`UPDATE flows SET legacy_key = ? WHERE id = ? AND legacy_key = ?`).run(to, after.flow_id, from);
+  carryMerchantRule(accountId, before.merchant, after.merchant);
 }
 
 /**
@@ -434,6 +461,7 @@ function mergeInstallmentLedgerInSession(
         const close = stmtSortKey(first.statement.close);
         const older = onFile != null && close < onFile;
         const samples = onFile == null || close <= onFile;
+        const before = older ? planNaming(pid) : null;
         db.prepare(
           `UPDATE cc_installment_purchases SET
              purchase_date = @purchase_date,
@@ -464,6 +492,7 @@ function mergeInstallmentLedgerInSession(
           parser_row_id_sample: first.line.document.line_id,
           source_pdf_sample: first.statement.document.trim() || null,
         });
+        if (before != null) carryPlanName(accountId, before, planNaming(pid));
         purchaseUpserts++;
       }
       touchedPlanIds.add(pid);
