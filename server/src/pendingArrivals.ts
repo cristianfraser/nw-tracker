@@ -10,21 +10,22 @@
  *   (`broker.notifications` `withdrawal_requested` in the home currency) and a stored dollar
  *   withdrawal request (`broker_withdrawal_requests`) each write one row, keyed by their mail
  *   (`UNIQUE (source, source_ref)`), so the whole staged set resent every run writes nothing twice
- *   and a resolved arrival never reopens. Accounts are resolved once, at write: the goal by the
+ *   and one a person or a mail closed never reopens. Accounts are resolved once, at write: the goal by the
  *   Fintual goal lookup, the destination by the account number the mail prints
  *   (`retiroDestinationAccount`) or Fintual's peso balance; one the app cannot resolve writes
  *   nothing and is reported for a person (`requires_manual`).
  * - **Landed by the movement that pays it, never by text.** A peso retiro lands on a
  *   `withdrawal_paid` transfer the same apply wrote, promoted or matched: same goal, destination
- *   and currency, the same pesos (within ±2 % only when the mail said the amount may vary), paid on
- *   or after the request day; one to one, oldest request first. A dollar request lands on its wire
- *   booking (`incoming_wire_bookings`).
+ *   and currency, the same pesos (within ±2 % only when the mail said the amount may vary), paid from
+ *   the request day to a week past the expected one (`MATCH_WINDOWS.withdrawal_request_payment`); one to one,
+ *   the payment nearest the expected day first, and all of them again on every apply, so the documents'
+ *   order decides nothing. A dollar request lands on its wire booking (`incoming_wire_bookings`).
  * - **Cancelled by the broker's mail** (goal + amount + request minute: exactly one arrival, else
  *   reported and nothing changed) **or by hand** (`POST /api/pending-arrivals/:id/cancel`). Nothing
  *   cancels a live arrival by time.
- * - **First import.** A request written for the first time whose expected day is more than
+ * - **History.** A request written for the first time whose expected day is more than
  *   {@link EXPIRED_AFTER_DAYS} days back and that nothing landed is stored `expired` (listed in the
- *   report, no notification): the historical requests of a resent mail set.
+ *   report, no notification): the historical requests of a resent mail set. Its payment lands it when it is read.
  * - **Late.** Past its expected day with nothing landed an arrival reads `late`; two Chile bank
  *   days past it one notification is raised (condition key `pending-arrival:<id>`), resolved when
  *   the arrival lands or is cancelled.
@@ -33,7 +34,7 @@ import { chileDayOfSqliteUtc } from "./sqliteUtc.js";
 import { minorAmountSql } from "./moneySql.js";
 import type { BrokerNotification, PendingArrivalsApplyReport } from "nw-tracker-contracts";
 import type { Money, PendingArrivalDto, PendingArrivalSource } from "nw-tracker-contracts/dto";
-import { addDaysIso } from "nw-tracker-contracts";
+import { addDaysIso, daysBetweenIso } from "nw-tracker-contracts";
 import { accountOrNull, fintualClpBalanceAccountId } from "./brokerAdapter.js";
 import { brokerNotificationIsBookable, isHomeCurrencyWithdrawalRequest } from "./brokerNotifications.js";
 import { chileWallClockAt } from "./chileDate.js";
@@ -41,6 +42,9 @@ import { db } from "./db.js";
 import { toMinorIn } from "./displayUnits.js";
 import { fintualGoalAccountId, retiroDestinationAccount } from "./fintualWithdrawalPairing.js";
 import { InputError } from "./inputError.js";
+import { pairOneToOne } from "./matching/pairing.js";
+import { MATCH_WINDOWS } from "./matching/windows.js";
+import { inStatedOrder } from "./movementStatedOrder.js";
 import { insertAppMessage, resolveAppMessages } from "./appMessages.js";
 import { nextChileBankDayYmd } from "./marketHolidays.js";
 
@@ -76,6 +80,7 @@ type ArrivalRow = {
   state: PendingArrivalState;
   landed_movement_id: number | null;
   cancel_message_id: string | null;
+  resolved_by: string | null;
 };
 
 type NewArrival = {
@@ -121,7 +126,7 @@ function insertArrival(a: NewArrival): number {
 function landArrival(id: number, movementId: number | null, by: "movement" | "wire_booking", report: PendingArrivalsApplyReport): void {
   db.prepare(
     `UPDATE pending_arrivals SET state = 'landed', landed_movement_id = ?, resolved_by = ?, resolved_at = datetime('now')
-     WHERE id = ? AND state = 'pending'`
+     WHERE id = ? AND (state IN ('pending', 'expired') OR landed_movement_id IS NULL)`
   ).run(movementId, by, id);
   report.landed.push({ id, movement_id: movementId });
   resolveAppMessages(pendingArrivalConditionKey(id));
@@ -184,49 +189,64 @@ function amountsMatch(arrival: Pick<ArrivalRow, "amount" | "amount_final">, paid
   return Math.abs(paid - arrival.amount) <= arrival.amount * VARYING_AMOUNT_TOLERANCE;
 }
 
+type PaidRetiro = { id: number; from_account_id: number | null; to_account_id: number | null; amount: number; currency: string; occurred_on: string };
+
 /**
- * Lands the pending Fintual peso arrivals on the paid retiros' transfers (`movementIds`: what the
- * apply wrote, promoted or matched for each `withdrawal_paid`). One to one, oldest request first,
- * each on the earliest fitting transfer no arrival holds.
+ * Pairs every Fintual peso request with the paid retiro that answers it, from nothing on each apply: a payment or a
+ * request read later may answer better than what an earlier apply had. `paidMovementIds` is what the apply wrote,
+ * promoted or matched for each `withdrawal_paid`; the payments already landed on stay candidates. One to one, the
+ * payment nearest the day the broker promised first. Returns the ids that lost their payment and have none now.
  */
-function landFintualRetiros(movementIds: readonly number[], report: PendingArrivalsApplyReport): void {
-  if (movementIds.length === 0) return;
-  const held = new Set(
-    (db.prepare(`SELECT landed_movement_id FROM pending_arrivals WHERE landed_movement_id IS NOT NULL`).all() as { landed_movement_id: number }[]).map(
-      (r) => r.landed_movement_id
+function landFintualRetiros(paidMovementIds: readonly number[], report: PendingArrivalsApplyReport): Set<number> {
+  // One whose movement was deleted has nothing to be judged by: it stays landed until a payment fits it again.
+  const arrivals = db
+    .prepare(
+      `SELECT *, ${minorAmountSql("amount_minor", "currency")} AS amount FROM pending_arrivals
+       WHERE source = 'fintual_mail' AND (state IN ('pending', 'expired') OR (state = 'landed' AND resolved_by = 'movement'))
+         AND source_ref NOT IN (SELECT message_id FROM broker_withdrawal_requests) ORDER BY requested_at, source_ref`
     )
+    .all() as ArrivalRow[];
+  const elsewhere = new Set(
+    (db.prepare(`SELECT landed_movement_id AS id FROM pending_arrivals WHERE landed_movement_id IS NOT NULL AND resolved_by <> 'movement'`).all() as { id: number }[]).map((r) => r.id)
   );
   const movement = db.prepare(`SELECT id, from_account_id, to_account_id, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, occurred_on FROM movements WHERE id = ?`);
-  const transfers = [...new Set(movementIds)]
-    .filter((id) => !held.has(id))
-    .map((id) => movement.get(id) as { id: number; from_account_id: number | null; to_account_id: number | null; amount: number; currency: string; occurred_on: string } | undefined)
-    .filter((m): m is NonNullable<typeof m> => m != null && m.from_account_id != null && m.to_account_id != null)
-    .sort((a, b) => a.occurred_on.localeCompare(b.occurred_on) || a.id - b.id);
-  const arrivals = db
-    .prepare(`SELECT *, ${minorAmountSql("amount_minor", "currency")} AS amount FROM pending_arrivals WHERE source = 'fintual_mail' AND state = 'pending' ORDER BY requested_at, id`)
-    .all() as ArrivalRow[];
-  const claimed = new Set<number>();
+  const ids = new Set([...paidMovementIds, ...arrivals.flatMap((a) => a.landed_movement_id ?? [])]);
+  const payments = inStatedOrder([...ids].filter((id) => !elsewhere.has(id)).flatMap((id) => (movement.get(id) as PaidRetiro | undefined) ?? []));
+
+  const daysOff = (a: ArrivalRow, m: PaidRetiro) => Math.abs(daysBetweenIso(a.expected_on, m.occurred_on));
+  const amountOff = (a: ArrivalRow, m: PaidRetiro) => Math.abs(m.amount - a.amount);
+  const { pairs } = pairOneToOne(arrivals, payments, {
+    strategy: "nearest_global",
+    accepts: (a, m) =>
+      m.from_account_id != null &&
+      m.from_account_id === a.from_account_id &&
+      m.to_account_id === a.to_account_id &&
+      m.currency === a.currency &&
+      m.occurred_on >= chileWallClockAt(new Date(a.requested_at)).ymd &&
+      m.occurred_on <= addDaysIso(a.expected_on, MATCH_WINDOWS.withdrawal_request_payment.daysAfter) &&
+      amountsMatch(a, m.amount),
+    distance: daysOff,
+    tieBreak: (x, y) => amountOff(x.left, x.right) - amountOff(y.left, y.right),
+  });
+  const paidBy = new Map(pairs.map((p) => [p.left.id, p.right.id]));
+  const lost = arrivals.filter((a) => a.landed_movement_id != null && a.landed_movement_id !== paidBy.get(a.id));
+  // All of them first: a movement lands one arrival, and two may trade theirs.
+  const reopen = db.prepare(
+    `UPDATE pending_arrivals SET state = 'pending', landed_movement_id = NULL, resolved_by = NULL, resolved_at = NULL, late_notified_at = NULL WHERE id = ?`
+  );
+  for (const a of lost) reopen.run(a.id);
   for (const a of arrivals) {
-    const requestDay = chileWallClockAt(new Date(a.requested_at)).ymd;
-    const hit = transfers.find(
-      (m) =>
-        !claimed.has(m.id) &&
-        m.from_account_id === a.from_account_id &&
-        m.to_account_id === a.to_account_id &&
-        m.currency === a.currency &&
-        m.occurred_on >= requestDay &&
-        amountsMatch(a, m.amount)
-    );
-    if (!hit) continue;
-    claimed.add(hit.id);
-    landArrival(a.id, hit.id, "movement", report);
+    const paid = paidBy.get(a.id);
+    if (paid != null && paid !== a.landed_movement_id) landArrival(a.id, paid, "movement", report);
   }
+  return new Set(lost.filter((a) => !paidBy.has(a.id)).map((a) => a.id));
 }
 
 /**
  * Fintual's «Solicitud de retiro cancelada»: the one arrival of that goal, amount and request
- * minute is cancelled. None, several or one already landed: reported, nothing changed. A resent
- * cancellation finds the arrival it already cancelled and changes nothing.
+ * minute is cancelled, also when a payment had landed it: a cancelled request is paid by nothing, so that
+ * payment is another request's. None or several: reported, nothing changed. A resent cancellation finds the
+ * arrival it already cancelled and changes nothing.
  */
 function cancelFromMails(notifications: readonly BrokerNotification[], report: PendingArrivalsApplyReport): void {
   const candidates = db.prepare(
@@ -244,7 +264,7 @@ function cancelFromMails(notifications: readonly BrokerNotification[], report: P
     const minute = isoUtc(n.requested_at!).slice(0, 16);
     const rows = (candidates.all(goal, n.currency, minute) as ArrivalRow[]).filter((r) => Math.round(r.amount) === Math.round(n.amount!));
     if (rows.some((r) => r.cancel_message_id === n.message_id)) continue;
-    const open = rows.filter((r) => (r.state === "pending" || r.state === "expired") && r.cancel_message_id == null);
+    const open = rows.filter((r) => r.cancel_message_id == null && (r.state !== "cancelled" && r.resolved_by !== "wire_booking"));
     if (open.length > 1) {
       unmatched(`${open.length} requests of ${n.amount} at ${n.requested_at} are on file`);
       continue;
@@ -255,7 +275,7 @@ function cancelFromMails(notifications: readonly BrokerNotification[], report: P
     }
     const a = open[0]!;
     db.prepare(
-      `UPDATE pending_arrivals SET state = 'cancelled', resolved_by = 'cancel_mail', cancel_message_id = ?, resolved_at = datetime('now')
+      `UPDATE pending_arrivals SET state = 'cancelled', resolved_by = 'cancel_mail', cancel_message_id = ?, landed_movement_id = NULL, resolved_at = datetime('now')
        WHERE id = ?`
     ).run(n.message_id, a.id);
     report.cancelled.push({ id: a.id, message_id: n.message_id });
@@ -263,8 +283,8 @@ function cancelFromMails(notifications: readonly BrokerNotification[], report: P
   }
 }
 
-/** First import: the arrivals written now whose expected day is long past and that nothing landed. */
-function expireFirstImport(writtenNow: ReadonlySet<number>, today: string, report: PendingArrivalsApplyReport): void {
+/** History: of the arrivals written now, or left without the payment they had, the ones whose expected day is long past. */
+function expireOldArrivals(writtenNow: ReadonlySet<number>, today: string, report: PendingArrivalsApplyReport): void {
   if (writtenNow.size === 0) return;
   const cutoff = addDaysIso(today, -EXPIRED_AFTER_DAYS);
   const row = db.prepare(`SELECT *, ${minorAmountSql("amount_minor", "currency")} AS amount FROM pending_arrivals WHERE id = ?`);
@@ -292,7 +312,7 @@ export function notifyLatePendingArrivals(today: string, report: PendingArrivals
   const rows = db
     .prepare(
       `SELECT p.*, ${minorAmountSql("p.amount_minor", "p.currency")} AS amount, a.name AS to_account_name FROM pending_arrivals p LEFT JOIN accounts a ON a.id = p.to_account_id
-       WHERE p.state = 'pending' AND p.late_notified_at IS NULL AND p.expected_on < ? ORDER BY p.expected_on, p.id`
+       WHERE p.state = 'pending' AND p.late_notified_at IS NULL AND p.expected_on < ? ORDER BY p.expected_on, p.requested_at, p.source_ref`
     )
     .all(today) as (ArrivalRow & { to_account_name: string | null })[];
   for (const a of rows) {
@@ -313,8 +333,8 @@ export function notifyLatePendingArrivals(today: string, report: PendingArrivals
 
 /**
  * Everything one `broker.notifications` apply of Fintual's mails does to the arrivals: write the
- * new peso requests, land them on the paid retiros' transfers (`paidMovementIds`), apply the
- * cancellation mails, expire what a first import found long past, notify what is late. Runs inside
+ * new peso requests, apply the cancellation mails, land the rest on the paid retiros' transfers
+ * (`paidMovementIds`), expire what a first import found long past, notify what is late. Runs inside
  * the apply's transaction (a dry run rolls it back). Writes nothing to `movements`.
  */
 export function applyFintualPendingArrivals(
@@ -324,9 +344,9 @@ export function applyFintualPendingArrivals(
   report: PendingArrivalsApplyReport = emptyPendingArrivalsReport()
 ): PendingArrivalsApplyReport {
   const writtenNow = writeFintualRetiroRequests(notifications, report);
-  landFintualRetiros(paidMovementIds, report);
   cancelFromMails(notifications, report);
-  expireFirstImport(writtenNow, today, report);
+  const unpaid = landFintualRetiros(paidMovementIds, report);
+  expireOldArrivals(new Set([...writtenNow, ...unpaid]), today, report);
   recordWritten(writtenNow, report);
   return report;
 }
@@ -390,9 +410,9 @@ export function recordWithdrawalRequestArrivals(
       writtenNow.add(id);
       row = existing.get("fintual_mail", r.message_id) as ArrivalRow;
     }
-    if (row.state === "pending" && r.booking != null) landArrival(row.id, r.booking.transfer_movement_id, "wire_booking", report);
+    if ((row.state === "pending" || row.state === "expired") && r.booking != null) landArrival(row.id, r.booking.transfer_movement_id, "wire_booking", report);
   }
-  expireFirstImport(writtenNow, today, report);
+  expireOldArrivals(writtenNow, today, report);
   recordWritten(writtenNow, report);
   return report;
 }
@@ -403,7 +423,7 @@ export function recordWithdrawalRequestArrivals(
  */
 export function listPendingArrivals(today: string): PendingArrivalDto[] {
   const rows = db
-    .prepare(`SELECT *, ${minorAmountSql("amount_minor", "currency")} AS amount FROM pending_arrivals WHERE state = 'pending' ORDER BY expected_on, requested_at, id`)
+    .prepare(`SELECT *, ${minorAmountSql("amount_minor", "currency")} AS amount FROM pending_arrivals WHERE state = 'pending' ORDER BY expected_on, requested_at, source_ref`)
     .all() as ArrivalRow[];
   return rows.map((a) => ({
     id: a.id,
@@ -458,7 +478,7 @@ export function listLandedArrivals(from: string, to: string): { arrivals: Landed
               ${minorAmountSql("m.counter_amount_minor", "m.counter_currency")} AS m_counter_amount, m.counter_currency AS m_counter_currency
          FROM pending_arrivals a JOIN movements m ON m.id = a.landed_movement_id
         WHERE a.state = 'landed' AND m.occurred_on BETWEEN ? AND ?
-        ORDER BY m.occurred_on, a.id`
+        ORDER BY m.occurred_on, a.requested_at, a.source_ref`
     )
     .all(from, to) as (ArrivalRow & {
     landed_on: string;

@@ -230,6 +230,15 @@ export const MATCH_WINDOWS = {
     unit: "days",
     amount: "none",
   },
+  withdrawal_request_payment: {
+    anchor: "peso withdrawal request's expected day",
+    candidate: "paid retiro",
+    daysBefore: 0,
+    daysAfter: 7,
+    unit: "days",
+    amount: "exact",
+    note: "a payment may also come before that day, from the day of the request; Fintual states the day it will pay and pays on it, so a week is a holiday stretch, as a dollar request's; within 2 % when the mail says the amount may vary",
+  },
   incoming_wire_notices: {
     anchor: "notice",
     candidate: "notice of the same wire",

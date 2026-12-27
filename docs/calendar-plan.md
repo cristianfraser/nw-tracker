@@ -275,10 +275,10 @@ Rules:
   arrives before its request (the resend order is not guaranteed) is kept until the request lands
   in the same batch or a later one.
 - **Resolved by the event that lands it, never by text.** When `applyFintualNotifications` writes,
-  promotes or matches a `withdrawal_paid` transfer, it resolves the oldest pending arrival of the
+  promotes or matches a `withdrawal_paid` transfer, it is paired with the arrival nearest its day of the
   same goal, destination and amount (to the peso; a balance retiro, `amount_final = 0`, within
-  ±2 %) requested on or before the pay day, one to one, and stores `landed_movement_id`. Twins pair
-  in request order.
+  ±2 %) requested on or before the pay day and due at most a week before it, one to one, and stores
+  `landed_movement_id`. All pairs are made again on every apply (`pendingArrivals.ts`).
 - **Dollars keep their table.** `broker_withdrawal_requests` stays as it is (the cost tracer and the
   wire booking read it). Storing a request also writes its `pending_arrivals` row (net amount,
   `expected_on = due_on`); `bookIncomingWires` resolves it with the booking's
