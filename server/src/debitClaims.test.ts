@@ -8,11 +8,14 @@ import { claimDebit } from "./flows/debitClaims.js";
 import { movementFlowId } from "./flows/flowIdentity.js";
 import { cardPaymentDebitConflict } from "./flows/mirrorLegFlows.js";
 import { loadFinalizedCheckingGastosLinesReadOnly } from "./flowsExpenses.js";
+import { loadDepositMatchCandidates } from "./checkingCartolaLoaders.js";
+import { markOutsideDeposits, unmarkOutsideDeposits } from "./flowsCheckingIncomeOverrides.js";
 import { classifyDepositsReconciliation } from "./flowsDepositsReconciliation.js";
 import { unlinkHandDeposit } from "./handDepositLinks.js";
 import { rolledBack } from "./ingestReceiver.js";
 import { convertMirrorPairs, MirrorPairConflictError } from "./movementMirrorConvert.js";
 import { listMirrorPairCandidates } from "./movementMirrorPairs.js";
+import { insertMovement } from "./movementWrites.js";
 import { stateListingFactsOfFixtures } from "./test/dailyListingFacts.js";
 
 /** Synthetic accounts in 2098, each case in a rolled-back transaction. */
@@ -171,5 +174,69 @@ describe("the mirrors panel", () => {
     const offer = listMirrorPairCandidates().find((c) => c.in.movement_id === later);
     expect([offer?.out.movement_id, offer?.out_alternatives, offer?.confidence]).toEqual([free, [], "high"]);
     expect(listMirrorPairCandidates().some((c) => c.out.movement_id === second)).toBe(false);
+  }));
+});
+
+describe("a deposit a person said someone else paid in, beside a debit they linked", () => {
+  const isCandidate = (id: number) => loadDepositMatchCandidates().some((c) => c.movement_id === id);
+  const offersOf = (id: number) => listMirrorPairCandidates().filter((c) => c.in.movement_id === id);
+
+  it("neither gets an automatic link or an offer, and unmarking makes the deposit a candidate again", world((w) => {
+    const [linked, both] = [debit(w.bank, "2098-11-01", X), deposit(w.savings, "2098-10-31", 2 * X)];
+    link(linked, both, X);
+    const byHand = [{ deposit: both, pesos: X, source: "manual" }];
+    const outside = deposit(w.savings, "2098-11-30", X);
+    markOutsideDeposits([outside], "parent_gift");
+
+    syncExpenseLinksNow();
+    settleAutomaticMirrorPairs();
+    expect(linksOf(linked)).toEqual(byHand);
+    expect(isCandidate(outside)).toBe(false);
+    expect(offersOf(outside)).toEqual([]);
+    expect(() => convertMirrorPairs([{ out_movement_id: linked, in_movement_id: outside }])).toThrow();
+    expect(classifyDepositsReconciliation().rows.find((d) => d.movement_id === outside)?.status).toBe("resolved_outside_deposit");
+
+    unmarkOutsideDeposits([outside]);
+    syncExpenseLinksNow();
+    expect(isCandidate(outside)).toBe(true);
+    expect(linksOf(linked)).toEqual(byHand);
+    expect(offersOf(outside).map((c) => [c.out.movement_id, c.blocked_reason])).toEqual([[linked, "linked_to_other_deposit"]]);
+  }));
+
+  it("no free debit of the month takes the marked one, filed as a deposit or not, and a twin is still found", world((w) => {
+    const { spare } = twoFundOne(w);
+    const free = debit(w.bank, "2098-11-20", X);
+    const outside = db.prepare(`SELECT id FROM movements WHERE account_id = ? AND occurred_on = '2098-11-30'`).pluck().get(w.savings) as number;
+    markOutsideDeposits([outside]);
+    syncExpenseLinksNow();
+    expect([linksOf(spare), linksOf(free)]).toEqual([[], []]);
+
+    const twin = deposit(w.savings, "2098-11-30", X);
+    syncExpenseLinksNow();
+    expect(linksOf(free)).toEqual([{ deposit: twin, pesos: X, source: "auto" }]);
+    unmarkOutsideDeposits([outside]);
+    expect(isCandidate(outside)).toBe(true);
+  }));
+
+  it("nor a debit of the next month filed as a deposit, which finds the twin", world((w) => {
+    const filed = debit(w.bank, "2098-12-05", X);
+    db.prepare(`INSERT INTO flow_categories (flow_id, portion, piece_seq, account_id, category_id) VALUES (?, 'gastos', -1, ?, ?)`).run(movementFlowId(filed), w.bank, getCcExpenseCategoryBySlug("deposits")!.id);
+    const outside = deposit(w.savings, "2098-11-30", X);
+    markOutsideDeposits([outside]);
+    syncExpenseLinksNow();
+    expect(linksOf(filed)).toEqual([]);
+    const twin = deposit(w.savings, "2098-11-30", X);
+    syncExpenseLinksNow();
+    expect(linksOf(filed)).toEqual([{ deposit: twin, pesos: X, source: "auto" }]);
+  }));
+
+  it("nor does a debit matched to a transfer into the account, which names no deposit row, land on it", world((w) => {
+    const other = account("cash_eqs__cuenta_ahorro_vivienda");
+    insertMovement({ fromAccountId: other, toAccountId: w.savings, amount: X, currency: "clp", occurredOn: "2098-11-30", note: "vitest debit claims" });
+    const outside = deposit(w.savings, "2098-11-30", X);
+    markOutsideDeposits([outside]);
+    const free = debit(w.bank, "2098-11-20", X);
+    syncExpenseLinksNow();
+    expect(linksOf(free)).toEqual([]);
   }));
 });

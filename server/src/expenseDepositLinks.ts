@@ -29,7 +29,7 @@ import {
   type DepositMatchCandidate,
 } from "./checkingCartolaLoaders.js";
 import { listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts.js";
-import { listOutsideDeposits } from "./outsideDeposits.js";
+import { listOutsideDeposits, savingsDepositOf } from "./outsideDeposits.js";
 import {
   MOVEMENT_AMOUNT_COLUMNS_SQL,
   MOVEMENT_CLP_LEG_SQL,
@@ -481,8 +481,13 @@ function upsertExpenseDepositLink(row: ExpenseDepositLinkRow): void {
   ).run(...targetParams(at), counterpart, ...figures);
 }
 
-/** Writes a link the app worked out, unless the deposits already linked to its debit leave it too few pesos. */
+/**
+ * Writes a link the app worked out, unless the deposits already linked to its debit leave it too few pesos, or its deposit
+ * is one a person said someone else paid in: the matcher is offered none, but a segment that names no row resolves by
+ * account, day and pesos, and may land on it.
+ */
 function linkIfDebitAllows(row: ExpenseDepositLinkRow): boolean {
+  if (savingsDepositOf(row.deposit_movement_id)?.funding === "outside") return false;
   const claim = { ...keyTarget(row.purchase_key, true), counterpartFlowId: movementFlowId(row.deposit_movement_id), paymentClp: row.payment_clp };
   if (!debitCanFund(claim)) return false;
   upsertExpenseDepositLink(row);
