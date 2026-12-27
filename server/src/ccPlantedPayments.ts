@@ -120,20 +120,21 @@ export function listPlantedPaymentLines(accountId: number): PlantedPaymentRow[] 
 }
 
 /**
- * Whether the statement that lists a payment made on `paidOn` is missing while a later one is on file.
+ * Whether the statement that lists a payment made on `paidOn` is missing while a later one of its currency is
+ * on file (another currency's says nothing of it: the two of one close can arrive apart).
  * What the card owes is reckoned from its last close, which already counts that payment: planted in the
  * open bucket it would be taken off a second time. A payment whose own statement is on file and does
  * not list it is another matter (the two disagree), and is planted.
  */
 export function paymentOnMissingStatement(accountId: number, currency: string, paidOn: string): boolean {
   const lastDay = lastPostingDayOf(paidOn);
-  const statements = listCcStatementsForAccount(accountId).filter((st) => isStatementSourceKind(st.source_kind));
+  const statements = listCcStatementsForAccount(accountId).filter((st) => isStatementSourceKind(st.source_kind) && st.currency === currency);
   if (!statements.some((st) => st.statement_date_iso >= lastDay)) return false;
   const billed = (day: string): boolean =>
     statements.some((st) => {
       // A statement that states no first day may be the one: then nothing is known to be missing.
       const from = parseDdMmYyToIso(st.period_from ?? "");
-      return st.currency === currency && (from == null || from <= day) && day <= st.statement_date_iso;
+      return (from == null || from <= day) && day <= st.statement_date_iso;
     });
   return !billed(paidOn) || !billed(lastDay);
 }

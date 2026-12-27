@@ -67,7 +67,9 @@ export function settleBucketsOfStatementsNotComing(accountId: number): CcBuckets
     out.removed_without_pair.push(...counted.map((p) => describeRemovedCardLine(p.line_id, "payment_not_on_statement", null)));
     applyCardLinePlan(accountId, { deleteLineIds: counted.map((p) => p.line_id), foldOntoPlans: [] });
     noteCardLineWritten(accountId);
+    notifyRemovedCardLinesWithFiled(accountId, out.removed_without_pair);
   }
+  const removedSoFar = out.removed_without_pair.length;
   const openBm = billingMonthForManualLedgerPurchase(accountId);
   if (openBm == null) return out;
 
@@ -88,7 +90,7 @@ export function settleBucketsOfStatementsNotComing(accountId: number): CcBuckets
       out.settled.push({ billing_month: month, currency, close: closedPeriod.to, evidence: evidenceOf(monthStatements) });
     }
   }
-  notifyRemovedCardLinesWithFiled(accountId, out.removed_without_pair);
+  notifyRemovedCardLinesWithFiled(accountId, out.removed_without_pair.slice(removedSoFar));
   return out;
 }
 

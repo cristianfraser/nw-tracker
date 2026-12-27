@@ -19,6 +19,7 @@ import { resolveMasterAccountIdForImportCardLast4 } from "./ccConsolidatedCards.
 import { importCheckingPartialMovements } from "./checkingPartialMovementsImport.js";
 import { bankPostedOn } from "./movementBankPostings.js";
 import { IngestRefusal } from "./ingestReceiver.js";
+import { recordManualCardPayment } from "./ccManualPayments.js";
 import { withCardLineSession } from "./cards/lineWriteSession.js";
 import { settleBucketsOfStatementsNotComing } from "./cards/bucketsNotComing.js";
 import { createTempCardMaster, deleteTempCardMaster } from "./test/tempCardMaster.js";
@@ -333,6 +334,36 @@ describe("santanderCcPaymentReceipts — synthesis from the receipt", () => {
       expect(cardLines(master, "PAGO", 111555, "clp")).toHaveLength(1);
     } finally {
       db.prepare(`DELETE FROM cc_statements WHERE id = ?`).run(statement);
+    }
+  });
+
+  it("takes away only the line a receipt planted, once, and only for a later statement of its currency", () => {
+    const master = masterId();
+    const receipt = CLP({ card_last4: TEMP_CARD, paid_on: "2026-08-07", amount_clp: 111666, paid_from_account_id: payer });
+    created.push(applyPaymentReceipt(receipt, "<vitest-synth-only@test>").movement_id!);
+    // The same day's payments of the bank's listing and of a person, and a receipt's line the listing already restated.
+    const line = (amount: number) => listingLineFromCardListingLine({ ...SANTANDER_FEED_PAGO_ROW, amount: -amount, raw_text: `07/08/2026 PAGO PAGO ${amount}` });
+    importCcListingLines(master, { lines: [line(111667)], errors: [] }, "cc_santander_fetch");
+    created.push(recordManualCardPayment({ from_account_id: payer, card_account_id: master, currency: "clp", amount: 111668, paid_on: "2026-08-07" }).transfer_movement_id);
+    created.push(applyPaymentReceipt({ ...receipt, amount_clp: 111669 }, "<vitest-synth-listed@test>").movement_id!);
+    importCcListingLines(master, { lines: [line(111669)], errors: [] }, "cc_santander_fetch");
+    const left = () => [111666, 111667, 111668, 111669].filter((amount) => cardLines(master, "PAGO", amount, "clp").length > 0);
+    const settle = () => withCardLineSession(master, "vitest", () => settleBucketsOfStatementsNotComing(master)).removed_without_pair.filter((r) => r.amount <= -111666);
+    const close = (currency: string) => {
+      const fields = { account_id: master, card_group: "vitest", source_pdf: `vitest-only-${currency}.pdf`, statement_date: "20/10/2026", period_from: "21/09/2026", period_to: "20/10/2026", layout: "compact", currency };
+      db.prepare(`INSERT INTO cc_statements (${Object.keys(fields).join(", ")}) VALUES (${Object.keys(fields).map((k) => `@${k}`).join(", ")})`).run(fields);
+    };
+    try {
+      expect(left()).toEqual([111666, 111667, 111668, 111669]);
+      close("usd");
+      settle();
+      expect(left()).toContain(111666);
+      close("clp");
+      expect(settle().map((r) => [r.amount, r.reason])).toEqual([[-111666, "payment_not_on_statement"]]);
+      expect(left()).toEqual([111667, 111668, 111669]);
+      expect(settle()).toEqual([]);
+    } finally {
+      db.prepare(`DELETE FROM cc_statements WHERE account_id = ? AND source_pdf LIKE 'vitest-only-%'`).run(master);
     }
   });
 
