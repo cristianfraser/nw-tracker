@@ -8,6 +8,6 @@ export function heldRowsNotices(held: NonNullable<BrokerMovementsApplyDetails["h
   const reasons = causes.length > 0 ? causes : [...new Set(held.map((h) => h.reason))];
   const text =
     `${held.length} Racional movement(s) not booked, the others were. ${reasons.join("; ")}. ` +
-    "Create the position or the caja under Panel → Accounts: they book on the next Racional read.";
+    "Create the position under Panel → Accounts, or the portfolio's caja as a peso cash account named «Caja portafolio Racional»: they book on the next Racional read.";
   return [{ subject: "racional", text: text.slice(0, INGEST_RUN_STEP_LINE_MAX) }];
 }

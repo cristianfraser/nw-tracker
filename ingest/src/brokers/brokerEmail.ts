@@ -237,8 +237,9 @@ export function parseFintualDollars(raw: string): number {
 
 /**
  * What Racional's portfolio purchase bought, from the body: «El detalle de la inversión en tu Portafolio <name>
- * … <TICKER> $<pesos> … Caja $<pesos> *Total* *$<pesos>*». Null when the staged text lacks the list; a list that
- * does not add up to the purchase throws. It prints no share count.
+ * … <TICKER> $<pesos> … Caja $<pesos> *Total* *$<pesos>*». It prints no share count. Null when the staged text lacks
+ * the list or the list does not add up to the purchase: the server then asks for the purchase by hand, and the
+ * other mails are imported.
  */
 function portfolioPurchaseLines(snippet: string, total: number): PortfolioPurchase | null {
   const list = /El detalle de la inversi[óo]n en tu Portafolio(.*?)\*?Total\*?\s*\*?\s*\$\s*([\d.]+)/is.exec(snippet);
@@ -251,10 +252,7 @@ function portfolioPurchaseLines(snippet: string, total: number): PortfolioPurcha
     else positions.push({ ticker: m[1]!, amount });
   }
   const sum = positions.reduce((s, p) => s + p.amount, cash);
-  if (positions.length === 0 || sum !== total || parseChileanNumber(list[2]!) !== total) {
-    throw new Error("Racional portfolio purchase mail: its list does not add up to the amount in the subject");
-  }
-  return { positions, cash };
+  return positions.length > 0 && sum === total && parseChileanNumber(list[2]!) === total ? { positions, cash } : null;
 }
 
 /** The first day on or after `fromYmd` whose day of the month is `day` («Se pagará el jueves 08»). */

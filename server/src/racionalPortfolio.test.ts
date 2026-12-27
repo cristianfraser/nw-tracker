@@ -235,6 +235,16 @@ describe("a managed portfolio's purchase mail", () => {
     }
   });
 
+  it("creates no caja for a purchase already on file whole", () => {
+    onFreshInstall(() => {
+      registerFund();
+      list([sale]);
+      insertMovement({ fromAccountId: racionalClp(), toAccountId: racionalEquityAccountId(FUND), amount: 1_000_000, currency: "clp", occurredOn: BOUGHT, note: "vitest hand", unitsDelta: 730, flowKind: "stock_buy" });
+      expect(states(mails([purchase()]))).toEqual([["duplicate", null, null]]);
+      expect(portfolioCajaClpAccountId()).toBeNull();
+    });
+  });
+
   it("asks a person when the body states no lines and nothing is on file", () => {
     onFreshInstall(() => {
       expect(states(mails([purchase(null)]))).toEqual([["manual", null, null]]);

@@ -156,11 +156,15 @@ function applyFintualNotifications(payload: BrokerNotificationsPayload): BrokerN
 function applyRacionalNotifications(payload: BrokerNotificationsPayload): BrokerNotificationsApplyDetails {
   const { broker, notifications } = payload;
   const accountsCreated = ensureBrokerCashAccountsStated(broker, notifications);
-  if (notifications.some((n) => n.kind === "portfolio_buy" && n.portfolio != null && n.portfolio.cash > 0)) {
+  let planned = settleAndPlanRacionalMails(notifications);
+  // A portfolio's purchase not on file whose caja is not either: the mail states it.
+  if (planned.some((p) => p.kind === "portfolio_cash" && p.to_account_id == null)) {
     const caja = ensurePortfolioCaja();
-    if (caja != null) accountsCreated.push(caja);
+    if (caja != null) {
+      accountsCreated.push(caja);
+      planned = settleAndPlanRacionalMails(notifications);
+    }
   }
-  const planned = settleAndPlanRacionalMails(notifications);
   const written = applyRacionalEmailMovements(planned).inserted;
   // A split notice records the split itself (`brokerSplitNotifications.ts`), not a movement.
   const splits = applyBrokerSplitNotifications(brokerAdapter(broker), notifications, true);

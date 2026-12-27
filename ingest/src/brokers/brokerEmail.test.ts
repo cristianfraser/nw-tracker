@@ -282,7 +282,7 @@ describe("brokerEmail", () => {
     const portfolio = { positions: [{ ticker: "ZZFUND", amount: 2955000 }], cash: 45000 };
     expect(listed("45.000").portfolio).toEqual(portfolio);
     expect(toBrokerNotification(listed("45.000")).portfolio).toEqual(portfolio);
-    expect(() => listed("44.000")).toThrow(/does not add up/);
+    expect(listed("44.000").portfolio).toBeNull();
 
     // Until 2026-09 the dividend mail named the instrument only: a nudge for the crawl.
     expect(

@@ -353,7 +353,7 @@ function planPortfolioBuy(event: BrokerNotification, taken: Set<number>): Racion
     for (const id of onFile) taken.add(id);
     return [{ ...whole, from_account_id: racionalClp, duplicate_of: onFile[0]!, ...(onFile.length > 1 ? { duplicate_parts: onFile } : {}) }];
   }
-  if (event.portfolio == null) return [{ ...whole, requires_manual: "the mail's body states neither the funds bought nor the caja — enter the purchase by hand" }];
+  if (event.portfolio == null) return [{ ...whole, requires_manual: "the mail's body gives no list of funds and caja that adds up to it — enter the purchase by hand" }];
   const rows = event.portfolio.positions.map((p): RacionalEmailPlannedMovement => {
     const bought = { ...row("portfolio_fund", p.amount, `compra ${p.ticker} del portafolio`), from_account_id: racionalClp, flow_kind: "stock_buy" };
     try {
