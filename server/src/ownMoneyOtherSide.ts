@@ -19,6 +19,11 @@ export type OtherSideCounts = {
   other_account_not_held: number;
   /** An account it may be on has a history gap the app states over those days, or before its first document. */
   other_side_history_missing: number;
+  /**
+   * A card payment that names no card, on days a card on file has statements for and they do not list it, and another
+   * card's documents do not cover: it may have paid that one, or a card the app does not hold.
+   */
+  maybe_a_card_not_held: number;
   /** No document of an account it may be on answers for those days, and nothing says which account it is. */
   other_side_not_covered: number;
   /** The document that would list it has not arrived yet. */
@@ -90,11 +95,16 @@ function historyStatedMissing(accountId: number, from: string, to: string): bool
   return (before != null && from < before) || inStatementGap(accountId, from, to);
 }
 
+/** Whether a move of `family` that may be on `others`, of which `open` lack the documents of its days, may have paid a card the app does not hold. */
+export function mayHavePaidCardNotHeld(family: string, others: readonly number[], open: readonly number[]): boolean {
+  return family === "card_payments" && open.length > 0 && open.length < others.length;
+}
+
 /**
  * What is on file of the other side of a move of `from`–`to` that may be on any of `others`. An account whose
  * documents stopped long before is not where it went, unless every one's did.
  */
-export function otherSideState(others: readonly number[], from: string, to: string, onFile: (accountId: number) => DaysOnFile): keyof OtherSideCounts {
+export function otherSideState(family: string, others: readonly number[], from: string, to: string, onFile: (accountId: number) => DaysOnFile): keyof OtherSideCounts {
   if (others.length === 0) return "other_account_not_held";
   if (others.some((id) => !onFile(id).cover(from, to) && historyStatedMissing(id, from, to))) return "other_side_history_missing";
   const states = others.map((id) => {
@@ -104,6 +114,8 @@ export function otherSideState(others: readonly number[], from: string, to: stri
     return daysBetweenIso(last, from) > LATE_DOCUMENT_RECENT_DAYS ? "stopped" : "later";
   });
   const reaching = states.filter((s) => s !== "stopped");
-  if (reaching.length === 0 || reaching.includes("missing")) return "other_side_not_covered";
+  if (reaching.length === 0 || reaching.includes("missing")) {
+    return mayHavePaidCardNotHeld(family, others, others.filter((_, i) => states[i] !== "covered")) ? "maybe_a_card_not_held" : "other_side_not_covered";
+  }
   return reaching.includes("later") ? "other_side_not_stated_yet" : "both_sides_on_file";
 }

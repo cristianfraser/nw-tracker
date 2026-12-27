@@ -171,13 +171,13 @@ export function ownMoneyPairing(kindOf: ReadonlyMap<number, string>): OwnMoneyPa
     (out[family] ??= {
       paired: 0,
       for_a_person: 0,
-      unpaired: { other_account_not_held: 0, other_side_history_missing: 0, other_side_not_covered: 0, other_side_not_stated_yet: 0, both_sides_on_file: 0 },
+      unpaired: { other_account_not_held: 0, other_side_history_missing: 0, maybe_a_card_not_held: 0, other_side_not_covered: 0, other_side_not_stated_yet: 0, both_sides_on_file: 0 },
     });
   for (const [family, n] of paired) countsOf(family).paired = n;
   const onFile = daysOnFileReader();
   for (const m of alone) {
     if (m.for_a_person) countsOf(m.family).for_a_person++;
-    else countsOf(m.family).unpaired[otherSideState(m.others, m.from, m.to, onFile)]++;
+    else countsOf(m.family).unpaired[otherSideState(m.family, m.others, m.from, m.to, onFile)]++;
   }
   return Object.fromEntries(Object.entries(out).sort(([a], [b]) => a.localeCompare(b)));
 }

@@ -18,7 +18,8 @@ kept fund-name lookups in Yahoo's. A site whose answers were kept (`rawReadings.
 free checking row could still be the other side of (`for_a_person`), and that have none (`unpaired`), split by what is on
 file of the other side: no such account, a history gap the app states over those days (between two statements, or before the
 first: `other_side_history_missing`), no document of those days and no such gap (`other_side_not_covered`: nothing says which
-account it is, or that it is one on file), one that has not arrived yet, or everything. A line between checking accounts counts when the app itself lists it (`oneSidedOwnTransfers.ts`).
+account it is, or that it is one on file), a card payment on days one card's statements cover without listing it
+(`maybe_a_card_not_held`: it may have paid another card on file, or one the app does not hold), one that has not arrived yet, or everything. A line between checking accounts counts when the app itself lists it (`oneSidedOwnTransfers.ts`).
 `both_sides_on_file` needs the documents of **every** account the line may mean, so a line that names none of several stays under
 missing history while one of them lacks those days. Compare it with the installation's own summary: an empty install that
 pairs less than the live one is a rule a person has been standing in for. The app's rules read the app's own database, so

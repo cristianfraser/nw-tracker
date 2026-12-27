@@ -10,6 +10,7 @@ import { insertMovement } from "./movementWrites.js";
 import { oneSidedOwnTransfers } from "./oneSidedOwnTransfers.js";
 import { ownMoneyPairing } from "./ownMoneyPairing.js";
 import { stateListingFactsOfFixtures } from "./test/dailyListingFacts.js";
+import { createTempCardMaster } from "./test/tempCardMaster.js";
 
 let seq = 0;
 const TO_VISTA = "Traspaso Internet a Cuenta Vista";
@@ -164,4 +165,19 @@ it("counts a card payment with no card line, and no payment of the overdraft lin
       line(bank, "1812-08-03", -62, "Traspaso Internet a Linea Credito");
     })
   ).toEqual({ "card_payments other_side_not_covered": 1 });
+});
+
+it("counts apart a card payment that the statements of one card on file do not list", () => {
+  expect(
+    adds(() => {
+      const { bank } = checkingPair();
+      const [covered, open] = ["7746", "7747"].map((last4) => createTempCardMaster({ issuer: "santander", last4, key: `own-money-${last4}` }));
+      const bill = db.prepare(
+        `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, period_from, period_to, currency) VALUES (?, 'A', 'vitest-own-money.pdf', ?, ?, ?, 'clp')`
+      );
+      bill.run(covered, "31/10/2013", "01/05/2013", "31/10/2013");
+      bill.run(open, "31/12/2013", "01/12/2013", "31/12/2013");
+      line(bank, "2013-08-02", -61, "PAGO TARJETA DE CREDITO");
+    })
+  ).toEqual({ "card_payments maybe_a_card_not_held": 1 });
 });

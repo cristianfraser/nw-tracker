@@ -10,7 +10,7 @@
  * A deposit whose own document names no paying account proves nothing about any one of them.
  *
  * Derived from what is on file and nothing else, so any arrival order ends the same. Worked out every night and at
- * boot; a document that reaches back past an account's mark has it worked out at once (`settleHistoryGapsOf`,
+ * boot; a document that reaches back past an account's mark has it worked out at once (`reportHistoryGapsAfterImport`,
  * `historyGapCondition.ts`).
  */
 import { accountEarlyHistory, type AccountEarlyHistory } from "./accountEarlyHistory.js";
@@ -18,7 +18,7 @@ import { accountKinds } from "./accountKindNames.js";
 import { cardBillingCurrency } from "./cards/cardCurrencies.js";
 import { listCreditCardMasterAccountIds } from "./creditCardTree.js";
 import { db } from "./db.js";
-import { cardDaysOnFile, daysOnFileReader, inStatementGap } from "./ownMoneyOtherSide.js";
+import { cardDaysOnFile, daysOnFileReader, inStatementGap, mayHavePaidCardNotHeld } from "./ownMoneyOtherSide.js";
 import { ownMoneyMoves } from "./ownMoneyPairing.js";
 import { ownRecordMissingBeforeDay } from "./positionOpeningView.js";
 
@@ -36,7 +36,7 @@ function wantedEarlyHistory(): Map<number, AccountEarlyHistory> {
     const open = move.others.filter((id) => !onFile(id).cover(move.from, move.to));
     if (open.some((id) => inStatementGap(id, move.from, move.to))) continue;
     // A payment's text names no card: one that the statements of a card on file would list, and do not, may have paid a card the app does not hold.
-    if (move.family === "card_payments" && open.length < move.others.length) continue;
+    if (mayHavePaidCardNotHeld(move.family, move.others, open)) continue;
     const later = open
       .flatMap((id) => {
         const first = onFile(id).first;
