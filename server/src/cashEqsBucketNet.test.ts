@@ -16,7 +16,7 @@ import { listAccountsForGroupTab } from "./valuationTimeseries.js";
 
 describe("cashNetOfLinkedCreditCards", () => {
   it("subtracts the linked cards' owed from cash", () => {
-    expect(cashNetOfLinkedCreditCards(24_403_210, 4_700_303)).toBe(19_702_907);
+    expect(cashNetOfLinkedCreditCards(24_000_000, 4_000_000)).toBe(20_000_000);
   });
 
   it("returns cash unchanged when the linked total is zero", () => {

@@ -20,8 +20,8 @@ describe("Fintual trade mails carry the fill price", () => {
   });
 
   it("leaves the price empty when the preview does not carry it", () => {
-    const buy = fill("Invertiste US $2,72 dólares en 0,004945455 acciones de State Street SPDR S&P 500 ETF Trust", "");
-    expect(buy).toMatchObject({ kind: "buy", amount: 2.72, price: null });
+    const buy = fill("Invertiste US $2,50 dólares en 0,005555555 acciones de State Street SPDR S&P 500 ETF Trust", "");
+    expect(buy).toMatchObject({ kind: "buy", amount: 2.5, price: null });
   });
 
   it("throws on a price that does not explain the trade", () => {

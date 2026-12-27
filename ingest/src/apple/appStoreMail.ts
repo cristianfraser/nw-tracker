@@ -233,7 +233,7 @@ function isNoise(line: string): boolean {
   return NOISE.has(line) || /^(Write a Review|Report a Problem)\b/.test(line);
 }
 
-/** «Cristian's iPhone SE», «Name's MacBook Pro» — the device an in-app purchase was made on. */
+/** «Ana's iPhone SE», «Name's MacBook Pro» — the device an in-app purchase was made on. */
 function isDeviceLine(line: string): boolean {
   return /['’]s (iPhone|iPad|iPod|Mac|MacBook|Apple Watch|Apple TV|Vision Pro)\b/.test(line);
 }

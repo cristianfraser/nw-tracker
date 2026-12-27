@@ -33,7 +33,7 @@ describe("movementBalanceCashAccounts", () => {
     expect(ids).toContain(vistaId);
     // A cartola withdrawal of its own on the cuenta vista: a plain purchase, so a gastos line.
     const note =
-      "import:cartola|2099-07|Agustinas|Compra ACME STORE|on:2099-07-03|amt:-4321|idx:9998811";
+      "import:cartola|2099-07|Principal|Compra ACME STORE|on:2099-07-03|amt:-4321|idx:9998811";
     const movementId = Number(
       db
         .prepare(

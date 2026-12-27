@@ -124,7 +124,7 @@ describe("checking import flow lists (inserted_flows / skipped_flows)", () => {
       description: "vitest-flow superseded",
       document_no: "",
     };
-    const officialNote = movementNote(periodMonth, "Agustinas", mv.description, "", {
+    const officialNote = movementNote(periodMonth, "Principal", mv.description, "", {
       occurredOn: mv.occurred_on,
       amountMinor: mv.amount_clp,
       cartolaIndex: 0,
@@ -166,14 +166,14 @@ describe("checking import flow lists (inserted_flows / skipped_flows)", () => {
       {
         occurred_on: "1799-07-05",
         amount_clp: -10_000,
-        branch: "Agustinas",
+        branch: "Principal",
         description: "vitest-flow cartola A",
         document_no: "",
       },
       {
         occurred_on: "1799-07-20",
         amount_clp: 4_000,
-        branch: "Agustinas",
+        branch: "Principal",
         description: "vitest-flow cartola B",
         document_no: "",
       },

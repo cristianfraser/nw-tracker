@@ -177,7 +177,7 @@ class NextBillingPeriodTest(unittest.TestCase):
         self.assertEqual(self._next(layout), ("25/08/2026", "24/09/2026"))
 
     def test_bci_layout_line_with_trailing_amount(self) -> None:
-        layout = "Próximo Período de Facturación      27/08/2026        26/09/2026        1.233.517\n"
+        layout = "Próximo Período de Facturación      27/08/2026        26/09/2026        1.200.000\n"
         self.assertEqual(self._next(layout), ("27/08/2026", "26/09/2026"))
 
     def test_split_label_in_pypdf_rendering(self) -> None:
@@ -198,13 +198,13 @@ class OperacionesShortfallTest(unittest.TestCase):
     def _full(self) -> str:
         return "\n".join(
             [
-                "MONTO FACTURADO A PAGAR (PERIODO ANTERIOR)                 $ 61.816",
-                "MONTO PAGADO PERIODO ANTERIOR                              $ -79.928",
-                "SALDO ADEUDADO FINAL PERIODO ANTERIOR                      $ -18.112",
-                "1. TOTAL OPERACIONES                                       $ 11.097",
-                "SANTIAGO        02/08/2036 TIENDA DEMO                     $ 2.217",
-                "SANTIAGO        03/08/2036 PAGO FACIL                      $ 8.880",
-                "MONTO TOTAL FACTURADO A PAGAR                              $ 92.862",
+                "MONTO FACTURADO A PAGAR (PERIODO ANTERIOR)                 $ 60.000",
+                "MONTO PAGADO PERIODO ANTERIOR                              $ -80.000",
+                "SALDO ADEUDADO FINAL PERIODO ANTERIOR                      $ -20.000",
+                "1. TOTAL OPERACIONES                                       $ 11.000",
+                "SANTIAGO        02/08/2036 TIENDA DEMO                     $ 2.000",
+                "SANTIAGO        03/08/2036 PAGO FACIL                      $ 9.000",
+                "MONTO TOTAL FACTURADO A PAGAR                              $ 91.000",
             ]
         )
 
@@ -215,14 +215,14 @@ class OperacionesShortfallTest(unittest.TestCase):
         return next(c for c in result.checks if c.code == "operaciones_shortfall")
 
     def test_a_dropped_charge_fails(self) -> None:
-        check = self._check([_row("TIENDA DEMO", "2217", "wide_master_simple", key="a")], self._full())
+        check = self._check([_row("TIENDA DEMO", "2000", "wide_master_simple", key="a")], self._full())
         self.assertFalse(check.ok)
-        self.assertEqual(check.delta, -8880.0)
+        self.assertEqual(check.delta, -9000.0)
 
     def test_every_printed_line_passes(self) -> None:
         rows = [
-            _row("TIENDA DEMO", "2217", "wide_master_simple", key="a"),
-            _row("PAGO FACIL", "8880", "wide_master_simple", key="b"),
+            _row("TIENDA DEMO", "2000", "wide_master_simple", key="a"),
+            _row("PAGO FACIL", "9000", "wide_master_simple", key="b"),
         ]
         self.assertTrue(self._check(rows, self._full()).ok)
 
@@ -234,19 +234,19 @@ class OperacionesShortfallTest(unittest.TestCase):
 
     def test_a_line_read_twice_fails(self) -> None:
         rows = [
-            _row("TIENDA DEMO", "2217", "wide_master_simple", key="a"),
-            _row("PAGO FACIL", "8880", "wide_master_simple", key="b"),
-            _row("PAGO FACIL", "8880", "compact_de_simple", key="b#dup1"),
+            _row("TIENDA DEMO", "2000", "wide_master_simple", key="a"),
+            _row("PAGO FACIL", "9000", "wide_master_simple", key="b"),
+            _row("PAGO FACIL", "9000", "compact_de_simple", key="b#dup1"),
         ]
         check = self._excess(rows)
         self.assertFalse(check.ok)
-        self.assertEqual(check.delta, 8880.0)
+        self.assertEqual(check.delta, 9000.0)
         self.assertTrue(self._check(rows, self._full()).ok)
 
     def test_a_refund_the_rules_set_aside_nets_back(self) -> None:
         rows = [
-            _row("TIENDA DEMO", "2217", "wide_master_simple", key="a"),
-            _row("PAGO FACIL", "8880", "wide_master_simple", key="b"),
+            _row("TIENDA DEMO", "2000", "wide_master_simple", key="a"),
+            _row("PAGO FACIL", "9000", "wide_master_simple", key="b"),
             _row("TIENDA EXTRA", "1000", "wide_master_simple", key="c"),
             _row("DEVOLUCION TIENDA", "-1000", "wide_master_simple", key="d"),
         ]
@@ -258,7 +258,7 @@ class OperacionesShortfallTest(unittest.TestCase):
         result = mod.reconcile_statement(
             self.SOURCE,
             {"currency": "clp"},
-            [_row("TIENDA DEMO", "2217", "wide_master_simple", key="a")],
+            [_row("TIENDA DEMO", "2000", "wide_master_simple", key="a")],
             flat,
             parse_clp,
             parse_usd,
@@ -359,12 +359,12 @@ class Section4CuotasTest(unittest.TestCase):
     SOURCE = "2036-08-24 estado de cuenta tarjeta 4141.pdf"
     FULL = "\n".join(
         [
-            "MONTO PAGADO PERIODO ANTERIOR                              $ -79.928",
+            "MONTO PAGADO PERIODO ANTERIOR                              $ -80.000",
             "2. PERIODO ACTUAL",
-            "1. TOTAL OPERACIONES                                       $ 2.217",
-            "SANTIAGO        02/08/2036 TIENDA DEMO                     $ 2.217",
+            "1. TOTAL OPERACIONES                                       $ 2.000",
+            "SANTIAGO        02/08/2036 TIENDA DEMO                     $ 2.000",
             "4. INFORMACION COMPRAS EN CUOTAS EN EL PERIODO             $ 30.000",
-            "MONTO TOTAL FACTURADO A PAGAR                              $ 2.217",
+            "MONTO TOTAL FACTURADO A PAGAR                              $ 2.000",
         ]
     )
 
@@ -382,10 +382,10 @@ class Section4CuotasTest(unittest.TestCase):
         return next(c for c in result.checks if c.code == "section4_cuotas")
 
     def test_the_announced_plan_matches(self) -> None:
-        self.assertTrue(self._check([_row("TIENDA DEMO", "2217", "wide_master_simple", key="a"), self._plan("p")]).ok)
+        self.assertTrue(self._check([_row("TIENDA DEMO", "2000", "wide_master_simple", key="a"), self._plan("p")]).ok)
 
     def test_a_doubled_announcement_row_fails(self) -> None:
-        check = self._check([_row("TIENDA DEMO", "2217", "wide_master_simple", key="a"), self._plan("p"), self._plan("p#dup1")])
+        check = self._check([_row("TIENDA DEMO", "2000", "wide_master_simple", key="a"), self._plan("p"), self._plan("p#dup1")])
         self.assertFalse(check.ok)
         self.assertEqual(check.delta, 30000.0)
 
@@ -489,8 +489,8 @@ class WithholdStatementsTest(unittest.TestCase):
         self.assertTrue(mod.reconcile_result_to_json(result)["withheld"])
 
     def test_a_reconcile_that_raises_withholds_only_its_statement_with_the_error(self) -> None:
-        full = "MONTO TOTAL FACTURADO A PAGAR $ 2.217"
-        rows = [_row("TIENDA DEMO", "2217", "", key="a")]
+        full = "MONTO TOTAL FACTURADO A PAGAR $ 2.000"
+        rows = [_row("TIENDA DEMO", "2000", "", key="a")]
         result = mod.reconcile_statement_or_withhold("2036-08-24 estado de cuenta tarjeta 4141.pdf", {"currency": "clp"}, rows, full, parse_clp, parse_usd, issuer=mod.ISSUER_SANTANDER, layout_text=full)
         self.assertTrue(result.withheld)
         self.assertFalse(result.ok)

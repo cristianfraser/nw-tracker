@@ -55,14 +55,14 @@ describe("accountPeriodMetricsFromMonthlyRows", () => {
   it("null delta_month on month rollover when there is no current-month row", () => {
     const m = accountPeriodMetricsFromMonthlyRows(
       [
-        perfRow({ as_of_date: "2026-05-31", nominal_pl: 2_371_544 }),
+        perfRow({ as_of_date: "2026-05-31", nominal_pl: 2_000_000 }),
         perfRow({ as_of_date: "2026-04-30", nominal_pl: 10 }),
       ],
       "2026-06-01"
     );
     expect(m.delta_month).toBeNull();
     expect(m.deposits_month).toBe(0);
-    expect(m.delta_total).toBe(2_371_554);
+    expect(m.delta_total).toBe(2_000_010);
   });
 
   it("year = the current calendar year's months summed, flows included", () => {

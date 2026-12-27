@@ -158,7 +158,7 @@ describe("breakdownForNavChild real_estate", () => {
     group_slug: "real_estate",
     group_label: "Inmuebles",
     bucket_slug: "property",
-    current_value: 144_818_228,
+    current_value: 144_000_000,
     deposits: 0,
     exclude_from_group_totals: 0,
   } as DashboardAccountRow;
@@ -168,7 +168,7 @@ describe("breakdownForNavChild real_estate", () => {
       accounts: [propertyRow],
       liabilities_breakdown: undefined,
       card_metrics_by_slug: {
-        real_estate: cardMetricsEntryFixture({ value: { members: 144_818_228 } }),
+        real_estate: cardMetricsEntryFixture({ value: { members: 144_000_000 } }),
       },
     });
     const labels = br?.lines?.map((l) => l.label) ?? [];
@@ -184,7 +184,7 @@ describe("breakdownForNavChild real_estate", () => {
       name: "Casa propia · Demo",
       category_slug: undefined,
       bucket_slug: "real_estate__property",
-      current_value: 27_110_948,
+      current_value: 27_000_000,
       loan_account_id: 13,
     } as DashboardAccountRow;
     // The server names the property's loan (`loan_account_id`).
@@ -194,7 +194,7 @@ describe("breakdownForNavChild real_estate", () => {
       group_slug: "liabilities__mortgage",
       group_label: "Mortgage",
       bucket_slug: "liabilities__mortgage",
-      current_value: 68_878_583,
+      current_value: 68_000_000,
       deposits: 0,
       exclude_from_group_totals: 0,
     } as DashboardAccountRow;
@@ -202,17 +202,17 @@ describe("breakdownForNavChild real_estate", () => {
       liabilities_breakdown: undefined,
       accounts: [demoProperty, demoMortgage],
       card_metrics_by_slug: {
-        real_estate: cardMetricsEntryFixture({ value: { members: 27_110_948 } }),
+        real_estate: cardMetricsEntryFixture({ value: { members: 27_000_000 } }),
       },
     });
     const lines = br?.lines ?? [];
     expect(lines).toHaveLength(3);
     expect(lines[0]?.label).toBe("Casa propia · Demo");
-    expect(lines[0]?.value).toBe(27_110_948);
+    expect(lines[0]?.value).toBe(27_000_000);
     expect(lines[1]?.label).toBe("valor");
-    expect(lines[1]?.value).toBe(27_110_948 + 68_878_583);
+    expect(lines[1]?.value).toBe(27_000_000 + 68_000_000);
     expect(lines[2]?.label).toBe("hipoteca");
-    expect(lines[2]?.value).toBe(68_878_583);
+    expect(lines[2]?.value).toBe(68_000_000);
   });
 
 });
@@ -274,11 +274,11 @@ describe("navParentMainValue", () => {
     const dash = {
       card_metrics_by_slug: {
         net_worth: cardMetricsEntryFixture({
-          value: { parent: 270_525_274 },
+          value: { parent: 270_000_000 },
         }),
       },
     };
-    expect(navParentMainValue(dash, netWorthNode)).toBe(270_525_274);
+    expect(navParentMainValue(dash, netWorthNode)).toBe(270_000_000);
   });
 
   it("parent metrics come from the served net_worth entry", () => {

@@ -29,7 +29,7 @@ function checkingPair(): { bank: number; vista: number } {
 }
 
 function line(accountId: number, day: string, amount: number, text = "Cargo"): number {
-  return insertMovement({ accountId, amount, currency: "clp", occurredOn: day, note: `import:cartola|${day.slice(0, 7)}|Agustinas|${text}|on:${day}|amt:${amount}|idx:${++seq}` });
+  return insertMovement({ accountId, amount, currency: "clp", occurredOn: day, note: `import:cartola|${day.slice(0, 7)}|Principal|${text}|on:${day}|amt:${amount}|idx:${++seq}` });
 }
 const row = (accountId: number, day: string, amount: number, flowKind: string | null = null) =>
   insertMovement({ accountId, amount, currency: "clp", occurredOn: day, note: `vitest-own-money ${++seq}`, flowKind });

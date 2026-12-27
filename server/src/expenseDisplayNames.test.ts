@@ -192,7 +192,7 @@ describe("text rules", () => {
 
 describe("merchant cleanup", () => {
   it("drops the bank's clutter and the processor prefix", () => {
-    expect(cleanBankMerchant("EXPRESS OLMO, SANTIAGO (T)")).toBe("EXPRESS OLMO");
+    expect(cleanBankMerchant("EXPRESS ALERCE, SANTIAGO (T)")).toBe("EXPRESS ALERCE");
     expect(cleanBankMerchant("ENEL                            COMPRAS P.A.T.")).toBe("ENEL");
     expect(cleanBankMerchant("0012345678 Transf. Ana P")).toBe("Transf. Ana P");
     expect(cleanBankMerchant("Agustinas Giro en Cajero Automático")).toBe("Giro en Cajero Automático");
@@ -223,7 +223,7 @@ describe("merchant cleanup", () => {
 });
 
 describe("link labels", () => {
-  const brands = brandsFromPayees(["Fogata Burger - Aurora", "El Fogon Bar (Olmo)", "Tres Tios - Burgers, Papas & Shakes"]);
+  const brands = brandsFromPayees(["Fogata Burger - Aurora", "El Fogon Bar (Alerce)", "Tres Tios - Burgers, Papas & Shakes"]);
 
   it("receipts: the payee, a branch in parentheses, never the processor", () => {
     expect(receiptLabel(receipt("uber_eats", "Fogata Burger - Aurora"), catalog, brands)?.text).toBe("Fogata Burger (Aurora)");
@@ -478,11 +478,11 @@ describe("a cartola's own transfer lines", () => {
     expenseLineDisplayNames({ source: "checking", merchant, account_id: 1 }, ctx).display_merchant ?? merchant;
 
   it("are named like a transfer mail's line, through the mail's counterparty label", () => {
-    expect(shown("0088274989 TRANSF A PEDRO PRUEBA SOTO")).toBe("Transf. a Pedro Prueba");
+    expect(shown("0111111111 TRANSF A PEDRO PRUEBA SOTO")).toBe("Transf. a Pedro Prueba");
     expect(shown("Transf. a ANA PRUEBA")).toBe("Transf. a Ana Prueba");
-    expect(shown("0156319643 TRANSF. JUAN PABLO PRUEBA SOTO")).toBe("Transf. de Juan Prueba");
+    expect(shown("0222222222 TRANSF. JUAN PABLO PRUEBA SOTO")).toBe("Transf. de Juan Prueba");
     expect(shown("Transf de PEREZ SOTO")).toBe("Transf. de Perez Soto");
-    expect(shown("0786453046 Transf. COMERCIAL PRUEBA S A")).toBe("Transf. de Comercial Prueba");
+    expect(shown("076000000K Transf. COMERCIAL PRUEBA S A")).toBe("Transf. de Comercial Prueba");
     // The same label a mail naming that counterparty gives.
     const mail = counterpartyLabel({ name: "JUAN PABLO PRUEBA SOTO", rut: null }, catalog, new Map());
     expect(shown("TRANSF. JUAN PABLO PRUEBA SOTO")).toBe(`Transf. de ${mail}`);
@@ -494,7 +494,7 @@ describe("a cartola's own transfer lines", () => {
     expect(cartolaTransferParty("0123456789 Transf. DIEGO PRUEBA")).toEqual({ direction: "in", name: "DIEGO PRUEBA", rut: null });
     expect(cartolaTransferParty("Transf. Internet a otro Bancos")).toBeNull();
     expect(cartolaTransferParty("Transf.Internet a 3o mismo Bco")).toBeNull();
-    expect(cartolaTransferParty("0107738622 TRANSF. C")).toBeNull();
+    expect(cartolaTransferParty("0000000001 TRANSF. C")).toBeNull();
     expect(cartolaTransferParty("Giro Nacional VD")).toBeNull();
   });
 
@@ -554,7 +554,7 @@ describe("a cartola's own transfer lines", () => {
 
   it("hand the same party to every reader: a mail's, the cartola's printed one, a «Traspaso a»", () => {
     const party = (merchant: string) => checkingTransferParty({ merchant, transfer_counterparty: undefined }, ctx);
-    expect(party("0088274989 TRANSF A PEDRO PRUEBA SOTO")).toEqual({ direction: "out", label: "Pedro Prueba" });
+    expect(party("0111111111 TRANSF A PEDRO PRUEBA SOTO")).toEqual({ direction: "out", label: "Pedro Prueba" });
     expect(party("Traspaso a Cuenta de Otro Banco")).toEqual({ direction: "out", label: "Cuenta de Otro Banco" });
     expect(party("Giro Nacional VD")).toBeNull();
     // A merchant the catalog knows is no transfer party.

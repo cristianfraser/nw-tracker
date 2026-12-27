@@ -182,7 +182,7 @@ describe("statement import vs open web-paste bucket", () => {
     if (accountId == null) return;
     wipe(accountId);
 
-    const rPaste = insertLines(accountId, { lines: [paste("2025-06-11", "TOKU *METLIFE HIPOTE", 866_733)], errors: [] });
+    const rPaste = insertLines(accountId, { lines: [paste("2025-06-11", "TOKU *METLIFE HIPOTE", 900_000)], errors: [] });
     expect(rPaste.inserted).toBe(1);
 
     const pdf = row({
@@ -192,7 +192,7 @@ describe("statement import vs open web-paste bucket", () => {
       period_to: "23/06/2025",
       pay_by: "10/07/2025",
       merchant: "TOKU *METLIFE HIPOTECAR,SANTIAGO",
-      amount_clp: "866733",
+      amount_clp: "900000",
       transaction_date: "11/06/2025",
       row_id: "pdf-fuzzy-1",
     });
@@ -210,7 +210,7 @@ describe("statement import vs open web-paste bucket", () => {
     if (accountId == null) return;
     wipe(accountId);
 
-    insertLines(accountId, { lines: [paste("2025-06-06", "EXPRESS OLMO, SANTIAGO", 18_640)], errors: [] });
+    insertLines(accountId, { lines: [paste("2025-06-06", "EXPRESS ALERCE, SANTIAGO", 18_640)], errors: [] });
 
     const pdf = row({
       source_pdf: "2025-06-23 estado de cuenta tarjeta 4141.pdf",
@@ -218,7 +218,7 @@ describe("statement import vs open web-paste bucket", () => {
       period_from: "24/05/2025",
       period_to: "23/06/2025",
       pay_by: "10/07/2025",
-      merchant: "EXPRESS OLMO, SANTIAGO",
+      merchant: "EXPRESS ALERCE, SANTIAGO",
       amount_clp: "18640",
       transaction_date: "06/06/2025",
       row_id: "pdf-key-1",
@@ -240,14 +240,14 @@ describe("statement import vs open web-paste bucket", () => {
       period_from: "24/05/2025",
       period_to: "23/06/2025",
       pay_by: "10/07/2025",
-      merchant: "EXPRESS OLMO, SANTIAGO",
+      merchant: "EXPRESS ALERCE, SANTIAGO",
       amount_clp: "18640",
       transaction_date: "06/06/2025",
       row_id: "pdf-rev-1",
     });
     importStatements(accountId, parsedStatements([pdf]));
 
-    const rPaste = insertLines(accountId, { lines: [paste("2025-06-06", "EXPRESS OLMO, SANTIAGO", 18_640)], errors: [] });
+    const rPaste = insertLines(accountId, { lines: [paste("2025-06-06", "EXPRESS ALERCE, SANTIAGO", 18_640)], errors: [] });
     expect(rPaste.inserted).toBe(0);
     expect(rPaste.skipped_duplicate).toBe(1);
   });

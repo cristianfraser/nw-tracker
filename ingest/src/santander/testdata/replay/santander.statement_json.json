@@ -1,7 +1,7 @@
 {
   "files": [
     {
-      "name": "441421403721-extracto-676-estadoCuentaNacional.json",
+      "name": "111100000006-extracto-676-estadoCuentaNacional.json",
       "body": {
         "METADATA": {
           "STATUS": "0",
@@ -18,7 +18,7 @@
               "RESPUESTA": {
                 "CodEnt": "5992",
                 "CentAlta": "6749",
-                "Cuenta": "441421403721",
+                "Cuenta": "111100000006",
                 "Pan": "045722#657174792",
                 "Nombre": "ZZFILLER VONTRIQ",
                 "Direccion": "                              ",
@@ -167,7 +167,7 @@
                   "TasaCompraCuotas": "0541300",
                   "TipoCuota": "00",
                   "MontoCuota": "0000000000",
-                  "Microfilm": "01621660004667669089085",
+                  "Microfilm": "01621660001111000000055",
                   "Glosa1": "                              ",
                   "Glosa2": "                              ",
                   "Ciudad": "ZZFILLER BLORPEX",
@@ -290,7 +290,7 @@
       }
     },
     {
-      "name": "441421403721-extracto-676-estadoCuentaInternacional.json",
+      "name": "111100000006-extracto-676-estadoCuentaInternacional.json",
       "body": {
         "METADATA": {
           "STATUS": "0",
@@ -307,7 +307,7 @@
               "RESPUESTA": {
                 "CodEnt": "1016",
                 "CentAlt": "4543",
-                "Cuenta": "441421403721",
+                "Cuenta": "111100000006",
                 "Pan": null,
                 "Nombre": null,
                 "Direccion": null,

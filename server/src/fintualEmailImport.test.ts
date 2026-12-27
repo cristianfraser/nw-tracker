@@ -19,19 +19,19 @@ import { brokerPlanRow } from "./brokerAdapter.js";
 /** A dividend and its reinvestment, the pair this whole connector was built to capture; the figures are invented. */
 const DIVIDEND = brokerNotification({
   kind: "dividend",
-  subject: "Recibiste un dividendo de SPY por 2,72 dólares",
+  subject: "Recibiste un dividendo de SPY por 2,50 dólares",
   occurred_at: "2025-08-06T06:00:00Z",
   ticker: "SPY",
-  amount: 2.72,
+  amount: 2.5,
   currency: "usd",
 });
 const REINVEST = brokerNotification({
   kind: "buy",
-  subject: "Invertiste US $2,72 dólares en 0,004945455 acciones de State Street SPDR S&P 500 ETF Trust",
+  subject: "Invertiste US $2,50 dólares en 0,005555555 acciones de State Street SPDR S&P 500 ETF Trust",
   occurred_at: "2025-08-06T13:30:00Z",
   fund_name: "State Street SPDR S&P 500 ETF Trust",
-  amount: 2.72,
-  units: "0.004945455",
+  amount: 2.5,
+  units: "0.005555555",
   currency: "usd",
 });
 
@@ -149,7 +149,7 @@ describe("fintualEmailImport", () => {
     expect(dividend.flow_kind).toBe("dividend_payout");
     expect(dividend.units_delta).toBeNull();
     expect(buy.flow_kind).toBe("stock_buy");
-    expect(buy.units_delta).toBe("0.004945455");
+    expect(buy.units_delta).toBe("0.005555555");
     expect(buy.occurred_on).toBe("2025-08-06");
   });
 
@@ -161,10 +161,10 @@ describe("fintualEmailImport", () => {
     const dividend = DIVIDEND;
     const otherBuy = brokerNotification({
       kind: "buy",
-      subject: "Invertiste US $2,72 dólares en 0,002 acciones de Invesco PHLX Semiconductor ETF",
+      subject: "Invertiste US $2,50 dólares en 0,002 acciones de Invesco PHLX Semiconductor ETF",
       occurred_at: "2025-08-06T14:00:00Z",
       fund_name: "Invesco PHLX Semiconductor ETF",
-      amount: 2.72,
+      amount: 2.5,
       units: "0.002",
       currency: "usd",
     });
@@ -350,7 +350,7 @@ describe("fintualEmailImport", () => {
     const [from, to] = [accounts[0]!.id, accounts[1]!.id];
     db.prepare(
       `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, note)
-       VALUES (?, ?, 272, 'usd', '2025-08-01', 'vitest-cert-dated')`
+       VALUES (?, ?, 250, 'usd', '2025-08-01', 'vitest-cert-dated')`
     ).run(from, to);
     created.push((db.prepare(`SELECT last_insert_rowid() AS id`).get() as { id: number }).id);
 
@@ -360,7 +360,7 @@ describe("fintualEmailImport", () => {
       from_account_id: from,
       to_account_id: to,
       account_id: null,
-      amount: 2.72,
+      amount: 2.5,
       currency: "usd",
       counter_amount: null,
       counter_currency: null,

@@ -107,7 +107,7 @@ describe("a recent-movements row the bank dated after the day the listing was re
       period_to: "1801-03-31",
       saldo_inicial_clp: 50_000,
       saldo_final_clp: 35_000,
-      movements: [{ occurred_on: "1801-03-16", amount_clp: -15_000, branch: "Agustinas", description: late.description, document_no: "" }],
+      movements: [{ occurred_on: "1801-03-16", amount_clp: -15_000, branch: "Principal", description: late.description, document_no: "" }],
       skipped: [],
       notes: [],
     };

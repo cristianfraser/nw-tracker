@@ -27,7 +27,7 @@ import { getCcExpenseCategoryBySlug } from "./ccExpenseCategories.js";
 const MONTH = "1805-04";
 const TAG = "VITEST KEEPROWS";
 
-const mv = (date: string, amount: number, what: string) => ({ date, branch: "Agustinas", description: `${TAG} ${what}`, document_no: "", amount });
+const mv = (date: string, amount: number, what: string) => ({ date, branch: "Principal", description: `${TAG} ${what}`, document_no: "", amount });
 
 /** A cartola of the month whose printed balances agree with the ledger as it stands (`agreeingCartolaBalances`). */
 function statement(movements: ReturnType<typeof mv>[], month = MONTH): BankAccountStatement {
@@ -256,6 +256,7 @@ describe("a checking cartola over the daily rows, through the cartola apply", ()
   }));
 
   it("a replaced month restates rows an older reader stored with the branch, spaces or document number elsewhere", inRollback(() => {
+    // «Agustinas» is the branch the shown names drop (`cleanBankMerchant`): another one would change them.
     const row = (date: string, amount: number, description: string, document_no = "") => ({ date, branch: "Agustinas", description, document_no, amount });
     // As the old PDF reader stored them: the SUCURSAL cell at the description's start, a run of
     // spaces, a document number glued to the description.
