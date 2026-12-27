@@ -137,10 +137,10 @@ describe("what the expense link sync reads", () => {
   });
 
   it("a route or a server task that writes what the sync pairs asks for it", () => {
-    const paired = new Set(["movements", "movement_mirror_pair_rejections", "loan_payments"]);
+    const paired = new Set(["movements", "movement_mirror_pair_rejections", "loan_payments", "cc_expense_generic_unique_merchants", "vendor_catalog"]);
     const asks = (n: ts.Node) => /\b(?:requestExpenseLinkSync|movementWrite|linkSyncingWrite|withCardLineSession|withSync|inTaskTransaction)\(/.test(n.getText());
-    // The conditions' families write only to measure, rolled back; a split found with a price settles rows of units and no money.
-    const apart = (n: ts.Node) => n.getSourceFile().fileName.includes("/conditionTriage/families/") || (ts.isFunctionDeclaration(n) && n.name?.text === "settleHolders");
+    // The conditions' families write only to measure, rolled back.
+    const apart = (n: ts.Node) => n.getSourceFile().fileName.includes("/conditionTriage/families/");
     const silent = (root: ts.Node) => (asks(root) ? [] : [...matching(code.reachedFrom(root, (n) => asks(n) || apart(n)), "INTO|UPDATE|DELETE FROM")].filter((t) => paired.has(t)));
     const roots = [...code.writingRoutes(), ["server tasks", code.named("ingestTasks.ts", "INGEST_TASKS")] as const];
     expect(roots.length).toBeGreaterThan(100);

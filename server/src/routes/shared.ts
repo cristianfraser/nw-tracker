@@ -6,8 +6,9 @@ import express from "express";
 import { parseEnvFlag } from "nw-tracker-contracts";
 import { parseRequestBody } from "nw-tracker-contracts/requests/issues";
 import type { z } from "zod";
+import { requestExpenseLinkSync, withExpenseLinkSyncDeferred } from "../expenseLinkSync.js";
 import { IngestServiceUnavailable } from "../ingestFeeder.js";
-import { InputError } from "../inputError.js";
+import { InputError, writeHandler } from "../inputError.js";
 import { isResolvablePortfolioGroupSlug } from "../portfolioGroupTree.js";
 import { db } from "../db.js";
 
@@ -15,6 +16,18 @@ export function accountIdFromReq(req: { params: { id?: string } }): number {
   const raw = Number(req.params.id);
   return Number.isFinite(raw) ? raw : NaN;
 }
+
+/**
+ * A write that can move an expense deposit link (an income mark, a refund, a bill, pieces,
+ * a manual expense, a name or a list the category rules read): the links re-sync once it is done — reading the lines never does.
+ */
+export const linkSyncingWrite = (fn: (req: express.Request, res: express.Response) => void): express.RequestHandler =>
+  writeHandler((req, res) =>
+    withExpenseLinkSyncDeferred(() => {
+      fn(req, res);
+      requestExpenseLinkSync();
+    })
+  );
 
 export function isKnownClassTabGroup(group: string): boolean {
   if (isResolvablePortfolioGroupSlug(group)) return true;
