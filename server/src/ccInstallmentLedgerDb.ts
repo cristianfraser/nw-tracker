@@ -21,6 +21,7 @@ import {
 import { derivedPayByIso, normalizeTransactionDateIso } from "./ccInstallmentPayBy.js";
 import { ccCuotaSplitForAccount, ccDerivedPayByRuleForAccount } from "./ccIssuerForAccount.js";
 import type { CcCuotaSplit } from "./ccIssuers.js";
+import { cardPlansKnownIn, openReplacement } from "./cards/cardReplacements.js";
 import { paymentStatementMonthYm, statementPeriodMonthFromParsedRow } from "./cards/statementMonth.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { listCcStatementsForAccount } from "./ccStatementsDb.js";
@@ -908,7 +909,7 @@ function loadCancelledInstallmentPurchaseIds(
 export function creditCardInstallmentPaymentsByBillingMonth(accountId: number, currency: string): Map<string, number> {
   if (planCount(accountId) === 0) return new Map();
   const { schedulePurchases, paymentsByPurchase } = loadLedgerPurchasesAndPayments(accountId, currency);
-  return scheduledPaymentsPlanDueByMonth(schedulePurchases, paymentsByPurchase, accountId);
+  return knownMonths(accountId, scheduledPaymentsPlanDueByMonth(schedulePurchases, paymentsByPurchase, accountId));
 }
 
 /**
@@ -918,7 +919,12 @@ export function creditCardInstallmentPaymentsByBillingMonth(accountId: number, c
 export function installmentRemainingByCalendarMonth(accountId: number, currency: string): Map<string, number> {
   if (planCount(accountId) === 0) return new Map();
   const { schedulePurchases, paymentsByPurchase } = loadLedgerPurchasesAndPayments(accountId, currency);
-  return scheduledTotalRemainingByMonth(schedulePurchases, paymentsByPurchase, accountId);
+  return knownMonths(accountId, scheduledTotalRemainingByMonth(schedulePurchases, paymentsByPurchase, accountId));
+}
+
+/** A plan's months without those a card that may have been replaced does not know (`cards/cardReplacements.ts`). */
+function knownMonths(accountId: number, byMonth: Map<string, number>): Map<string, number> {
+  return new Map([...byMonth].filter(([month]) => cardPlansKnownIn(accountId, month)));
 }
 
 /**
@@ -1040,8 +1046,9 @@ function installmentRemainderReader(accountId: number, purchasedThroughIso: stri
   return Object.assign(read, { unbilledMonths });
 }
 
-/** One stream's live outstanding installment principal (cupo utilizado en cuotas), in `currency`. */
+/** One stream's live outstanding installment principal (cupo utilizado en cuotas), in `currency`; null when it is not known. */
 export function liveCreditCardOutstanding(accountId: number, currency: string): number | null {
+  if (openReplacement(accountId) != null) return null;
   if (planCount(accountId) === 0) return null;
   const { schedulePurchases, paymentsByPurchase } = loadLedgerPurchasesAndPayments(accountId, currency);
   const nowYm = currentCalendarYm();
@@ -1095,7 +1102,7 @@ const PAY_BY_RULE_I18N_KEY = "account.creditCard.payByRule.ledger";
 function installmentHistoryMonthsFromLedgerData(
   purchasesRaw: PurchaseRow[],
   paymentsByPurchase: Map<number, PaymentRow[]>,
-  accountId?: number
+  accountId: number
 ): {
   month: string;
   remaining_balance: number;
@@ -1108,7 +1115,7 @@ function installmentHistoryMonthsFromLedgerData(
   const bounds = collectScheduleTimelineBounds(purchasesRaw, schedules);
   if (!bounds) return [];
 
-  return expandYearMonthsInclusive(bounds.minYm, bounds.maxYm).map((ym) => {
+  return expandYearMonthsInclusive(bounds.minYm, bounds.maxYm).filter((ym) => cardPlansKnownIn(accountId, ym)).map((ym) => {
     const remaining = remainingByMonth.get(ym) ?? 0;
     return {
       month: ym,
@@ -1139,7 +1146,8 @@ export type CcInstallmentsDbPayload = {
     ledger_remaining_installments: number;
   }[];
   totals: {
-    total_remaining_principal: number;
+    /** Null while the card's debt is not known (`cards/cardReplacements.ts`). */
+    total_remaining_principal: number | null;
     next_calendar_month_total: number | null;
     next_calendar_month: string | null;
   };
@@ -1164,7 +1172,7 @@ export type CcInstallmentStreamSchedule = {
    */
   months: (CcInstallmentCalendarMonthRow & { retired_on: string | null })[];
   installment_history_months: CcInstallmentsDbPayload["installment_history_months"];
-  total_remaining_principal: number;
+  total_remaining_principal: number | null;
 };
 
 /**
@@ -1298,6 +1306,7 @@ export function ccInstallmentsDbApiPayloadWithStreams(accountId: number): {
   );
   let total_remaining_principal = own.total_remaining_principal;
   for (const st of others) {
+    if (total_remaining_principal == null || st.total_remaining_principal == null) continue;
     total_remaining_principal = roundToCurrency(
       total_remaining_principal + toFrame(st, st.total_remaining_principal, currentFacturacion, "remaining principal"),
       frame
@@ -1562,6 +1571,7 @@ function streamInstallmentSchedule(accountId: number, currency: string): CcInsta
   );
 
   const months: CcInstallmentStreamSchedule["months"] = allPlanMonths
+    .filter((month) => cardPlansKnownIn(accountId, month))
     .map((month) => {
       // Listed in the «Compras activas» order, so the two tables read the plans the same way.
       const breakdown = sortCuotaLinesInActiveOrder(breakdownByMonth.get(month) ?? [], computed);
@@ -1639,6 +1649,6 @@ function streamInstallmentSchedule(accountId: number, currency: string): CcInsta
     hidden_cancelled_purchases,
     months,
     installment_history_months,
-    total_remaining_principal,
+    total_remaining_principal: openReplacement(accountId) == null ? total_remaining_principal : null,
   };
 }

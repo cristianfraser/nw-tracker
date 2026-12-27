@@ -24,6 +24,7 @@ import { chileCalendarTodayYmd } from "../chileDate.js";
 import { db } from "../db.js";
 import { dbStateMemo } from "../dbStateMemo.js";
 
+import { openReplacement } from "./cardReplacements.js";
 import { planCount } from "./purchases.js";
 import { cardPlanCurrencies } from "./cardCurrencies.js";
 import { addCalendarMonths } from "nw-tracker-contracts";
@@ -74,6 +75,8 @@ function lastImportedStatementBillingMonth(accountId: number): string | null {
  */
 export function cardStoppedBilling(accountId: number): boolean {
   return dbStateMemo("card_lifecycle_stopped_billing", accountId, () => {
+    // Its months go on, if at all, on the card that may have replaced it.
+    if (openReplacement(accountId) != null) return true;
     // A card with OUTSTANDING installment plans is still billing (cuotas ongoing), even when
     // its projected valuation tail reaches zero at payoff. A ledger whose plans are all
     // settled (e.g. a superseded card) must fall through to the tail heuristic — otherwise

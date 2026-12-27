@@ -298,7 +298,7 @@ function mergeInstallmentHistory(ledgers: CcLedgerResponse[]) {
 
 function mergeTotals(ledgers: CcLedgerResponse[]): CcInstallmentsTotals {
   const total_remaining_principal = ledgers.reduce(
-    (sum, l) => sum + l.totals.total_remaining_principal,
+    (sum, l) => sum + (l.totals.total_remaining_principal ?? 0),
     0
   );
   const byMonth = new Map<string, number>();
@@ -595,7 +595,7 @@ export function memberLedgerInUnit(ledger: CcLedgerResponse, unit: string, today
     months: [],
     by_currency: [],
     totals: {
-      total_remaining_principal: c.amount(ledger.totals.total_remaining_principal, today),
+      total_remaining_principal: c.nullable(ledger.totals.total_remaining_principal, today),
       next_calendar_month: ledger.totals.next_calendar_month,
       next_calendar_month_total: c.nullable(ledger.totals.next_calendar_month_total, today),
     },
@@ -820,7 +820,7 @@ function roundedToUnit(merged: CcLedgerResponse, unit: string): CcLedgerResponse
     ...merged,
     totals: {
       ...merged.totals,
-      total_remaining_principal: r(merged.totals.total_remaining_principal),
+      total_remaining_principal: rn(merged.totals.total_remaining_principal),
       next_calendar_month_total: rn(merged.totals.next_calendar_month_total),
     },
     facturaciones: merged.facturaciones?.map((f) => ({

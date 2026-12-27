@@ -9,7 +9,7 @@ import { demoWriteAllowedByPolicy } from "../demoWritePolicy.js";
 import { createTempCardMaster, deleteTempCardMaster } from "../test/tempCardMaster.js";
 import { registerCreditCardRoutes } from "./creditCard.js";
 
-/** `POST /api/credit-cards/join`: a person says the two cards of an open condition are one. */
+/** `POST /api/credit-cards/join` and `…/two-cards`: a person says whether the two cards of an open condition are one. */
 const OLDER = "7771";
 const NEWER = "7772";
 const KEY = `ingest-notice:card-account-split:${OLDER}-${NEWER}`;
@@ -44,8 +44,8 @@ afterAll(async () => {
   clearAggregationCache();
 });
 
-const join = async (body: unknown) => {
-  const res = await fetch(`${base}/api/credit-cards/join`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+const join = async (body: unknown, answer = "join") => {
+  const res = await fetch(`${base}/api/credit-cards/${answer}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   return { status: res.status, body: (await res.json()) as { error?: string; account_id?: number } };
 };
 
@@ -63,12 +63,17 @@ describe("POST /api/credit-cards/join", () => {
     expect(hasOpenAppMessage(KEY)).toBe(true);
     expect(db.prepare(`SELECT COUNT(*) AS n FROM accounts WHERE id IN (?, ?)`).get(older, newer)).toEqual({ n: 2 });
 
+    expect(await join({ older_last4: OLDER, newer_last4: NEWER }, "two-cards")).toMatchObject({ status: 200, body: { ok: true } });
+    expect(hasOpenAppMessage(KEY)).toBe(false);
+    expect((await join({ older_last4: OLDER, newer_last4: NEWER }, "two-cards")).status).toBe(404);
+    raiseConditionOnce(KEY, "Ingest notice: two accounts for one card", "vitest");
+
     db.prepare(`UPDATE cc_statements SET period_from = '22/04/2025', statement_date = '22/05/2025' WHERE id = ?`).run(overlapping);
     expect(await join({ older_last4: OLDER, newer_last4: NEWER })).toEqual({ status: 200, body: { account_id: older } });
     expect(hasOpenAppMessage(KEY)).toBe(false);
   });
 
   it("is refused on the demo", () => {
-    expect(demoWriteAllowedByPolicy("POST", "/api/credit-cards/join")).toBe(false);
+    for (const answer of ["join", "two-cards"]) expect(demoWriteAllowedByPolicy("POST", `/api/credit-cards/${answer}`)).toBe(false);
   });
 });

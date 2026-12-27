@@ -64,6 +64,8 @@ export type AccountDetailPageData = {
   openingBalance: CashOpeningBalanceDto | undefined;
   /** The row's «history missing» / «price history incomplete» days; null when the server states neither. */
   historyMarks: AccountHistoryMarks | null;
+  /** A card whose debt is not known (`DashboardAccountRow.owed_unknown`). */
+  owedUnknown: AccountHistoryMarks["owed_unknown"] | null;
   /** The checking page's head (server `checking_glance`): undefined while the bundle is not in, null on any other account. */
   checkingGlance: CheckingGlanceDto | null | undefined;
   /** The property / mortgage page (server `depto_glance`): undefined while the bundle is not in, null on any other account or a loan with no ledger rows. */
@@ -236,6 +238,7 @@ export function useAccountDetailPageData(): AccountDetailPageData {
     openingHolding,
     openingBalance,
     historyMarks,
+    owedUnknown: bundleRow?.owed_unknown ?? null,
     checkingGlance,
     deptoGlance,
     monthlyPerf,

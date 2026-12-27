@@ -6693,6 +6693,14 @@
         "es": "Valorada con las cartolas que la AFC envía por correo: el saldo no cambia entre una y otra, la última al {{day}}, y lo que entró o salió entremedio lleva la fecha de la cartola que lo muestra. Iniciar sesión en la AFC desde la configuración trae cada cotización y el valor exacto de cada día."
       }
     },
+    "owedUnknown": {
+      "rowMark": { "en": "debt unknown", "es": "deuda desconocida" },
+      "title": { "en": "What this card owes after {{day}} is not known", "es": "No se sabe cuánto se debe en esta tarjeta después del {{day}}" },
+      "hint": {
+        "en": "Card ·{{newer}} may have replaced this one and taken its last bill and its cuotas with it, and the statements that would say so are not on file. Until that is settled in «Needs attention», what this card owes after {{day}} counts in no total.",
+        "es": "La tarjeta ·{{newer}} puede haber reemplazado a esta y haberse llevado su última facturación y sus cuotas, y los estados de cuenta que lo dirían no están guardados. Mientras no se resuelva en «Requiere atención», lo que esta tarjeta debe después del {{day}} no cuenta en ningún total."
+      }
+    },
     "historyMissing": {
       "rowMark": { "en": "history missing", "es": "historia incompleta" },
       "before": { "en": "History before {{day}} is missing", "es": "Falta la historia anterior al {{day}}" },
@@ -14298,12 +14306,16 @@
       "es": "¿La tarjeta ·{{newer}} reemplazó a la ·{{older}}?"
     },
     "why": {
-      "en": "The statements that would say so are not on file, so each has its own account and the older one may show a debt the newer one already carries.",
-      "es": "Los estados de cuenta que lo dirían no están guardados, así que cada una tiene su propia cuenta y la antigua puede mostrar una deuda que la nueva ya incluye."
+      "en": "The statements that would say so are not on file, so each has its own account and what the older one owes after its last bill is not known: it counts in no total until you answer.",
+      "es": "Los estados de cuenta que lo dirían no están guardados, así que cada una tiene su propia cuenta y no se sabe cuánto se debe en la antigua después de su última facturación: no cuenta en ningún total hasta que respondas."
     },
     "yes": {
       "en": "Yes, ·{{older}} and ·{{newer}} are one card",
       "es": "Sí, ·{{older}} y ·{{newer}} son una sola tarjeta"
+    },
+    "no": {
+      "en": "No, they are two cards",
+      "es": "No, son dos tarjetas"
     },
     "confirm": {
       "en": "Join the two accounts",

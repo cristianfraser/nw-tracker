@@ -2277,6 +2277,11 @@
       "title": "Balance of the statement to {{day}}",
       "hint": "Valued from the statements the AFC mails: the balance stays the same from one to the next, the last one to {{day}}, and what entered or left in between is dated on the statement that prints it. Signing in to the AFC in the setup brings each contribution and the exact value of every day."
     },
+    "owedUnknown": {
+      "rowMark": "debt unknown",
+      "title": "What this card owes after {{day}} is not known",
+      "hint": "Card ·{{newer}} may have replaced this one and taken its last bill and its cuotas with it, and the statements that would say so are not on file. Until that is settled in «Needs attention», what this card owes after {{day}} counts in no total."
+    },
     "historyMissing": {
       "rowMark": "history missing",
       "before": "History before {{day}} is missing",
@@ -4798,8 +4803,9 @@
   },
   "cardSplit": {
     "question": "Did card ·{{newer}} replace card ·{{older}}?",
-    "why": "The statements that would say so are not on file, so each has its own account and the older one may show a debt the newer one already carries.",
+    "why": "The statements that would say so are not on file, so each has its own account and what the older one owes after its last bill is not known: it counts in no total until you answer.",
     "yes": "Yes, ·{{older}} and ·{{newer}} are one card",
+    "no": "No, they are two cards",
     "confirm": "Join the two accounts",
     "confirmHint": "Everything on the newer account moves to the older one, and the newer one goes. This cannot be undone.",
     "pending": "Joining…",

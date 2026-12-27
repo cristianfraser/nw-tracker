@@ -1138,6 +1138,8 @@ export const api = {
     j<import("./types").BrokerFundNameDto>("/api/broker-fund-names", { method: "PUT", body: JSON.stringify(body) }),
   /** Two card accounts a person says are one card. */
   joinCardAccounts: (body: CardAccountsJoin) => j<{ account_id: number }>("/api/credit-cards/join", { method: "POST", body: JSON.stringify(body) }),
+  /** Two card accounts a person says are two cards. */
+  keepCardsApart: (body: CardAccountsJoin) => j<{ ok: true }>("/api/credit-cards/two-cards", { method: "POST", body: JSON.stringify(body) }),
   usageReport: (days: import("./types").UsageReportWindow) =>
     j<import("./types").UsageReport>(`/api/usage/report?days=${days}`),
   usageEndpointTrend: (

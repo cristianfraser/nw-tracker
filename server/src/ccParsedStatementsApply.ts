@@ -11,7 +11,9 @@ import { insertAppMessage } from "./appMessages.js";
 import type { CcIssuerSlug } from "./ccIssuers.js";
 import { groupInstallmentLoanChains, statementKeysOf } from "./ccInstallmentLedgerMerge.js";
 import { cardAccountsForStatements, cardLast4OfStatement } from "./cards/documentAccount.js";
-import { cardIdleSettled } from "./cards/idleSettled.js";
+import { replaceOpenReplacements, saidToBeTwoCards } from "./cards/cardReplacements.js";
+import { noteCardLineFinancingLinks, withCardLineSession } from "./cards/lineWriteSession.js";
+import { cardOwesNothingToday } from "./cards/idleSettled.js";
 import { cardAccountsOfOneCard, cardsWithSeveralAccounts, issuerOfStatement, placeNewPlastics, unplaceablePlastics } from "./cards/newPlastics.js";
 import { joinCardAccounts } from "./cards/joinCardAccounts.js";
 import { replaceStatementLines } from "./cards/lineWrites.js";
@@ -119,7 +121,10 @@ export function importCardStatements(statements: readonly CardCanonicalStatement
     result = importInParts(statements, attempt);
   }
   // A card that may have been replaced matters until it is known to owe nothing: the newer one may hold its debt.
-  const split = cardAccountsOfOneCard(statements).filter((c) => c.proven || !cardIdleSettled(c.older_account_id));
+  const split = cardAccountsOfOneCard(statements).filter(
+    (c) => !saidToBeTwoCards(c.older_account_id, c.newer_account_id) && (c.proven || !cardOwesNothingToday(c.older_account_id))
+  );
+  for (const id of replaceOpenReplacements(split)) withCardLineSession(id, "a replacement in doubt", () => noteCardLineFinancingLinks(id));
   return { ...result, report: [...joins, ...result.report], ...(split.length > 0 ? { split_cards: split } : {}) };
 }
 

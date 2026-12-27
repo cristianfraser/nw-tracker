@@ -24,6 +24,7 @@ import { insertImportedAccount } from "../importedAccounts.js";
 import { seedLiabilitiesTree } from "../seedLiabilitiesTree.js";
 import { merchantStemForInstallmentDedupe } from "../ccInstallmentLineDedupe.js";
 import { installmentContractAmount, statementLineRefs } from "../ccInstallmentLedgerMerge.js";
+import { saidToBeTwoCards } from "./cardReplacements.js";
 import { cardAccountsForStatements, cardLast4OfStatement } from "./documentAccount.js";
 
 type Plastic = {
@@ -312,7 +313,7 @@ export type CardWithSeveralAccounts = { shown: string; accounts: number[]; doubt
 /**
  * The cards with more than one account, by the statements sent: a statement that links their plastics came after
  * the accounts were made. A join cannot be undone and moves whole accounts, so there is a doubt, and a person
- * decides, when a link between two of them is that both billed nothing, or when an account holds a
+ * decides, when a person said they are two, when a link between two of them is that both billed nothing, or when an account holds a
  * plastic the statements do not put on this card.
  */
 export function cardsWithSeveralAccounts(statements: readonly CardCanonicalStatement[]): CardWithSeveralAccounts[] {
@@ -325,13 +326,16 @@ export function cardsWithSeveralAccounts(statements: readonly CardCanonicalState
     const accounts = [...new Set(placed.map((p) => p.account))];
     if (accounts.length <= 1) return [];
     const weak = line.find((p) => uncertain.has(p));
+    const refused = accounts.some((x, i) => accounts.slice(i + 1).some((y) => saidToBeTwoCards(x, y)));
     const own = new Set(line.map((p) => p.last4));
     const other = accounts.flatMap(associatedCardLast4sForMaster).find((last4) => !own.has(last4));
-    const doubt = weak
-      ? `all that says ·${weak.last4} replaced another card is that both billed nothing`
-      : other
-        ? `one of them also holds ·${other}, which no statement puts on this card`
-        : null;
+    const doubt = refused
+      ? "a person said they are two cards"
+      : weak
+        ? `all that says ·${weak.last4} replaced another card is that both billed nothing`
+        : other
+          ? `one of them also holds ·${other}, which no statement puts on this card`
+          : null;
     return [{ shown: line.map((p) => `·${p.last4}`).join(" → "), accounts, doubt }];
   });
 }

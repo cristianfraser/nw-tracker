@@ -38,6 +38,7 @@ import {
   type CcOwedNative,
 } from "./ccBillingBalances.js";
 import { streamDebtPaymentsForAccount } from "./ccFacturacionStreamRate.js";
+import { cardOwedUnknownOn } from "./cards/cardReplacements.js";
 import { assertCardFrameIsHome, cardBillingCurrency, cardStreams } from "./cards/cardCurrencies.js";
 import { cacheKeyCcBillingPart } from "./cacheFamilies.js";
 import { getAggregationCached } from "./cacheRegistry.js";
@@ -133,13 +134,19 @@ function assertPesoValuationAnchors(accountId: number, where: string): void {
  * so a line or a plan is debt from its own day in its own currency; null before the opening and for
  * a card with nothing on file. A peso-frame card reads null before its first anchor: its readers
  * take the billing balance there (`creditCardBillingBalanceTotalClpAsOf`), which the walk from zero
- * does not reproduce (the home copy's cards move on the days before their first anchor).
+ * does not reproduce (the home copy's cards move on the days before their first anchor). Null too on a day
+ * whose debt is not known (`cards/cardReplacements.ts`).
  */
 export function ccOwedByCurrencyAtYmd(
   accountId: number,
   asOfYmd: string,
   opts?: { strictlyBefore?: boolean }
 ): CcOwedByCurrencyMark | null {
+  return cardOwedUnknownOn(accountId, asOfYmd) ? null : ccOwedOnFileAtYmd(accountId, asOfYmd, opts);
+}
+
+/** {@link ccOwedByCurrencyAtYmd} by what is on file, for a card that may have been replaced too: only to tell whether that matters. */
+export function ccOwedOnFileAtYmd(accountId: number, asOfYmd: string, opts?: { strictlyBefore?: boolean }): CcOwedByCurrencyMark | null {
   const strict = opts?.strictlyBefore ?? asOfYmd >= chileCalendarTodayYmd();
   const frame = cardBillingCurrency(accountId);
   const anchorDays = nativeAnchorDays(accountId);

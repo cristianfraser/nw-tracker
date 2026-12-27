@@ -13,6 +13,7 @@ import {
 import { accountProfileOptional, type AccountProfile } from "./accountProfile.js";
 import { equityChartZeroClpAtYmd, equityTodayNativeValue } from "./brokerageEquityMtm.js";
 import { liveDayConversionYmd } from "./liveDayAnchor.js";
+import { cardOwedUnknownOn } from "./cards/cardReplacements.js";
 import { checkingMovementBalanceLive } from "./checkingCartolaBalances.js";
 import { chileCalendarTodayYmd, chileWallClockAt } from "./chileDate.js";
 import { cardNativeValueInUnit } from "./cardValueInUnit.js";
@@ -194,6 +195,7 @@ function rawTodayValue(p: AccountProfile, today: string, now: Date | undefined):
         if (!Number.isFinite(owed.value_clp)) throw new Error(`card ${accountId} owes a non-finite amount today`);
         return clpRaw(owed, false);
       }
+      if (cardOwedUnknownOn(accountId, today)) return null;
       // No walk and no stored row (that read ends in the card's stored valuations): the billing total,
       // native in the card's billing frame.
       const billing = latestCreditCardBillingBalanceTotalFrameAndAsOfDate(accountId);

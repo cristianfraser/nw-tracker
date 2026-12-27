@@ -1,3 +1,4 @@
+import { openReplacement } from "./cards/cardReplacements.js";
 import {
   addToCcOwed,
   debtFrameFxDateIso,
@@ -1468,7 +1469,7 @@ function appendProjectedBillingDetailRows(
   /** Filled with each projected month's balance per stream when the card has more than its frame stream. */
   nativeOut: Map<string, CcOwedNative>
 ): CcBillingDetailStatementRow[] {
-  if (planCount(accountId) === 0 || existing.length === 0) {
+  if (planCount(accountId) === 0 || existing.length === 0 || openReplacement(accountId) != null) {
     return existing;
   }
 

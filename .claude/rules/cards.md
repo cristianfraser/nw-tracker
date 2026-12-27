@@ -351,6 +351,11 @@ paths:
   (`cardsWithSeveralAccounts`): not when all that links them is that both billed nothing, nor when an account holds
   another card's plastic. Two accounts that billed at once are never joined, not even by a person.
 - **A contract number is no such proof:** the bank has listed a plastic under another card's dormant contract.
+- **While two accounts may be one card and nothing settles it, what the older one owes after its last bill is not known**
+  (`cards/cardReplacements.ts`, `card_replacements`): every reader of owed or of plans to come answers null, not 0, so no
+  total counts it. A new reader asks `cardOwedUnknownOn` or `openReplacement`. The import's own question «does it still
+  owe?» reads the figures on file (`cardOwesNothingToday`), or a pair would open and close at every run. A person's «two
+  cards» is stored there too, and beats any later proof.
 - **Accounts proved one, or that a person says are one, are joined into the older plastic's** (`joinCardAccounts.ts`),
   and the next import must leave the ledger a full import writes. A new column that names an account moves by itself if
   it has a foreign key; without one it goes in `ACCOUNT_COLUMNS_WITHOUT_KEY`.

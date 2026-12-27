@@ -3,7 +3,7 @@
  * stopped billing and owes nothing. Apart from `lifecycle.ts` because what a card owes today is read
  * through the owed walk, which itself reads the card's lifecycle.
  */
-import { ccOwedByCurrencyAtYmd } from "../ccOwedWalk.js";
+import { ccOwedOnFileAtYmd } from "../ccOwedWalk.js";
 import { chileCalendarTodayYmd } from "../chileDate.js";
 import { dbStateMemo } from "../dbStateMemo.js";
 import { roundToCurrency } from "../displayUnits.js";
@@ -11,7 +11,7 @@ import { cardStoppedBilling } from "./lifecycle.js";
 
 /**
  * The card owes nothing today, as a positive finding: the per-currency owed walk
- * (`ccOwedByCurrencyAtYmd`, from the newest anchor on or before today — an anchor dated today
+ * (`ccOwedOnFileAtYmd`, from the newest anchor on or before today — an anchor dated today
  * counts) exists and every sub-balance it holds rounds to exactly zero in its own coin. A negative
  * sub-balance (the card in credit) is not zero. An unknown reading — no anchor on or before today,
  * or a walk with no sub-balance — is not «owes nothing»: the card stays in the nav.
@@ -21,8 +21,8 @@ import { cardStoppedBilling } from "./lifecycle.js";
  * bundle, which prices unpaid non-frame amounts at the live rate, and this runs inside
  * `dbStateMemo`, whose builds may read no live input.
  */
-function cardOwesNothingToday(accountId: number): boolean {
-  const mark = ccOwedByCurrencyAtYmd(accountId, chileCalendarTodayYmd(), { strictlyBefore: false });
+export function cardOwesNothingToday(accountId: number): boolean {
+  const mark = ccOwedOnFileAtYmd(accountId, chileCalendarTodayYmd(), { strictlyBefore: false });
   if (mark == null) return false;
   const subBalances = Object.entries(mark.owed);
   return subBalances.length > 0 && subBalances.every(([c, qty]) => roundToCurrency(qty, c) === 0);

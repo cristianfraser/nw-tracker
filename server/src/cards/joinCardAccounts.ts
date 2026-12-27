@@ -40,6 +40,7 @@ export const ACCOUNT_COLUMNS_WITHOUT_KEY = [
 
 /** Tables of a card's place in the app, or that this module writes itself: they do not move. */
 const NOT_MOVED = new Set([
+  "card_replacements",
   "credit_card_account_config",
   "liability_group_items",
   "portfolio_group_items",
@@ -241,6 +242,11 @@ function join(a: number, b: number): number {
     ).run(kept, gone);
     // The place a person gave the newer account in a group, unless the older one is there already.
     db.prepare(`UPDATE OR IGNORE portfolio_group_items SET account_id = ? WHERE account_id = ?`).run(kept, gone);
+    // What was asked or answered about the newer account and a third one holds for the joined card; about these two, nothing.
+    for (const column of ["older_account_id", "newer_account_id"]) {
+      db.prepare(`UPDATE OR IGNORE card_replacements SET ${column} = ? WHERE ${column} = ?`).run(kept, gone);
+    }
+    db.prepare(`DELETE FROM card_replacements WHERE older_account_id = newer_account_id`).run();
     repointMovementAccount(gone, kept);
     for (const { table, column } of accountColumns()) {
       db.prepare(`UPDATE "${table}" SET "${column}" = ? WHERE "${column}" = ?`).run(kept, gone);

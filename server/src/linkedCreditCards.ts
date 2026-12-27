@@ -4,6 +4,7 @@ import { groupAccountIds, nettedGroup } from "./navTreeModel.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { historyTierMemo, historyTrimByDay } from "./cacheRegistry.js";
 import { postCloseLiveBalanceAdjustmentFrame } from "./ccBillingBalances.js";
+import { cardOwedUnknownOn } from "./cards/cardReplacements.js";
 import { assertCardFrameIsHome, cardBillingCurrency } from "./cards/cardCurrencies.js";
 import { isHomeCurrency } from "./displayUnits.js";
 import { creditCardBillingBalanceTotalClpAsOf } from "./ccCreditCardValuations.js";
@@ -59,6 +60,7 @@ function linkedCreditCardBalanceTotalClpAsOf(
   todayYmd: string
 ): number | null {
   const masterId = master.account_id;
+  if (cardOwedUnknownOn(masterId, asOfYmd)) return null;
   if (asOfYmd >= todayYmd) {
     // Same funnel as the CC card itself (`latestCreditCardDisplayedBalance`): today is the
     // evidence walk, with the live billing formula only as its no-anchor fallback. Netting

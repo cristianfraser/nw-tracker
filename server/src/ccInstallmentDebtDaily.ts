@@ -14,6 +14,7 @@
  * purchase is its principal in the frame, and «saldo total» is the card's owed sub-balances valued in
  * the frame on the day ({@link cardOwedInFrameAtYmd}) — never its value in pesos.
  */
+import { cardOwedUnknownOn, openReplacement } from "./cards/cardReplacements.js";
 import { accountMarkClpAtYmd } from "./accountMarkClpAtYmd.js";
 import { billingDetailCacheForAccount } from "./ccBillingDetailCache.js";
 import {
@@ -248,7 +249,7 @@ function streamBalanceEventsInFrame(
  * no schedule. The frame stream's walk plus every other plan stream's sub-balance at each date's
  * rate, to the frame's coin — the rule a card's value follows for a one-shot purchase of that stream
  * too (its owed sub-balance at the date's rate, `cardOwedInFrameAtYmd`), so a plan and a one-shot
- * line of one stream are valued alike on every day.
+ * line of one stream are valued alike on every day. Null on a day the card's debt is not known.
  */
 export function ccInstallmentDebtDailyFrame(
   accountId: number,
@@ -256,10 +257,11 @@ export function ccInstallmentDebtDailyFrame(
 ): (number | null)[] | null {
   const loaded = ccInstallmentDebtEvents(accountId);
   if (loaded == null) return null;
-  const own = buildCcInstallmentDebtDailySeries(datesAsc, loaded.events, loaded.frame);
+  const own = buildCcInstallmentDebtDailySeries(datesAsc, loaded.events, loaded.frame).map((v, i) => (cardOwedUnknownOn(accountId, datesAsc[i]!) ? null : v));
   if (loaded.others.length === 0) return own;
   const others = loaded.others.map((o) => ({ currency: o.currency, series: buildCcInstallmentDebtDailySeries(datesAsc, o.events, o.currency) }));
   return datesAsc.map((d, i) => {
+    if (cardOwedUnknownOn(accountId, d)) return null;
     let v: number | null = own[i] ?? null;
     for (const o of others) {
       const q = o.series[i];
@@ -347,6 +349,8 @@ type CcPlanTailEvents = {
 };
 
 function ccPlanTailEvents(accountId: number): CcPlanTailEvents | null {
+  // Nothing to come is known of a card another may have replaced.
+  if (openReplacement(accountId) != null) return null;
   const loaded = ccInstallmentDebtEvents(accountId);
   if (loaded == null) return null;
   // The future has no rate: every other plan stream counts in the frame at today's (the tail's first

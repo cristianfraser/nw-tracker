@@ -564,7 +564,8 @@ export interface AccountCcInstallmentsResponse {
    */
   by_currency: { currency: string; months: CcInstallmentMonthRow[] }[];
   totals: {
-    total_remaining_principal: number;
+    /** Null while the card's debt is not known (`DashboardAccountRow.owed_unknown`). */
+    total_remaining_principal: number | null;
     next_calendar_month_total: number | null;
     next_calendar_month: string | null;
   };
