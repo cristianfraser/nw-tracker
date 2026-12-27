@@ -104,6 +104,28 @@ export function ensurePrimaryOpenBucketsBeside(accountId: number, documents: rea
   }
 }
 
+/** The card's open buckets with no line; `beside`: another currency's of the same month has one. */
+const selEmptyOpenBuckets = db.prepare(
+  `SELECT s.id, s.currency, EXISTS (
+     SELECT 1 FROM cc_statements b JOIN cc_statement_lines l ON l.statement_id = b.id
+     WHERE b.account_id = s.account_id AND b.source_kind = 'listing_open' AND b.statement_date = s.statement_date) AS beside
+   FROM cc_statements s WHERE s.account_id = ? AND s.source_kind = 'listing_open'
+     AND NOT EXISTS (SELECT 1 FROM cc_statement_lines l WHERE l.statement_id = s.id)`
+);
+const delStatement = db.prepare(`DELETE FROM cc_statements WHERE id = ?`);
+
+/**
+ * Deletes the card's open buckets left with no line, whichever step of a write emptied them: a bucket is dated
+ * on its month's config close, so an empty one is a facturación of nothing, up to a month ahead. The primary
+ * currency's stays beside a month's line in another one. Returns how many went.
+ */
+export function deleteEmptyOpenBuckets(accountId: number): number {
+  const empty = selEmptyOpenBuckets.all(accountId) as { id: number; currency: string; beside: 0 | 1 }[];
+  const gone = empty.filter((b) => !(b.beside === 1 && b.currency === cardPrimaryStatementCurrency(accountId)));
+  for (const b of gone) delStatement.run(b.id);
+  return gone.length;
+}
+
 /**
  * The bucket a line of bucket `bucketBm` belongs in when it is dated on/after the next cycle's first
  * day (`nextStart`): its own cycle, never before the open month (a stale bucket's line goes to the

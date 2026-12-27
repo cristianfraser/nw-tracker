@@ -144,7 +144,8 @@ paths:
   only a statement says which ones it billed. Whatever asks which cuotas were billed reads
   `lastPdfBillingMonthForAccount`; whatever asks which month is open reads `lastClosedBillingMonthForAccount`.
 - **One open bucket per card currency and month**, its name built and read only in `cards/openWebPasteSource.ts`. Create
-  one only when a line moves in: an empty one gives a retired card an open facturación every month.
+  one only when a line moves in: an empty one gives a retired card an open facturación every month, so a card write
+  ends by dropping the ones it emptied (`deleteEmptyOpenBuckets`).
 - **A statement settles its bucket by matching lines, never by a date window** (`planBucketSettlement`), and only the
   bucket of its own currency. A purchase inside the cycle that the bank did not bill is kept as annulled; one outside it
   moves to the open facturación. When several candidates fit, nothing is paired and the line is reported.

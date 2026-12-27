@@ -3,7 +3,7 @@ import { EMPTY_CARD_STATEMENT_HEADER, type CardCanonicalLine, type CardCanonical
 import { db } from "../db.js";
 import { toMinorIn } from "../displayUnits.js";
 import { createTempCardMaster, deleteTempCardMaster } from "../test/tempCardMaster.js";
-import { replaceStatementLines } from "./statementLinePlanApply.js";
+import { importStatementDocuments, replaceStatementLines } from "./statementLinePlanApply.js";
 import { insertLines } from "./lineWrites.js";
 import { openWebPasteSourcePdf, parseOpenWebPasteBucket } from "./openWebPasteSource.js";
 import { storedLineColumns } from "./statementStorage.js";
@@ -163,7 +163,8 @@ describe("one open bucket per card currency", () => {
     insertLines(accountId, { lines: [listing("2026-06-03", "CLOUD S1", 12.5, "usd")], errors: [] }, "cc_web_paste");
     const a = markAnnulledPurchaseManually(accountId, lineOn("CLOUD S1").id, "2026-06-09");
     expect(a).toMatchObject({ currency: "usd", amount: 12.5 });
-    expect(buckets().find((b) => b.currency === "usd")!.lines).toBe(0);
+    // Nothing is left in it: the write drops the bucket.
+    expect(buckets().find((b) => b.currency === "usd")).toBeUndefined();
   });
 
   it("a line is written only in its statement's currency", () => {
@@ -206,6 +207,56 @@ describe("one open bucket per card currency", () => {
     const before = db.prepare(`SELECT COUNT(*) AS n FROM cc_statements WHERE account_id = ?`).get(accountId);
     expect(() => replaceStatementLines(accountId, [mixed], { replaceStatementKeys: new Set() })).toThrow(/a line is in its statement's currency/);
     expect(db.prepare(`SELECT COUNT(*) AS n FROM cc_statements WHERE account_id = ?`).get(accountId)).toEqual(before);
+  });
+
+  /** June's peso statement, closing ten days after «today»'s month opened, billing one purchase. */
+  const juneStatement = (): CardCanonicalStatement => ({
+    document: "vitest-s1 2026-06-20 clp.pdf", card_group: "santander",
+    close: "20/06/2026", period_from: "21/05/2026", period_to: "20/06/2026",
+    pay_by: null, card_last4: LAST4, card_product: null, currency: "clp", layout: "compact",
+    header: { ...EMPTY_CARD_STATEMENT_HEADER, monto_facturado: 8_500 },
+    lines: [
+      {
+        kind: "card_purchase", transaction_date: "2026-06-02", posting_date: null, printed_transaction_date: null, printed_posting_date: null,
+        merchant: "FARMACIA S1", description: null, place: null, country: null, currency: "clp", amount: 8_500, origin_amount: null,
+        installment: null, origin_card_last4: null, cuota_purchase: null,
+        document: { line_id: "vitest-s1-june", dedupe_key: "vitest-s1-june", section: "compact", raw_text: null, duplicate_across_statements: false },
+      },
+    ],
+  });
+
+  it("a bucket its month's statement empties is gone, and the stored months are the ones of the statement alone", () => {
+    vi.setSystemTime(new Date("2026-06-25T15:00:00Z"));
+    const months = () =>
+      db.prepare(`SELECT billing_month, as_of_date, as_of_kind, metric, currency, amount FROM cc_billing_month_metrics WHERE account_id = ? ORDER BY 1, 2, 3, 4, 5`).all(accountId) as { as_of_date: string }[];
+    const purchase = () => insertLines(accountId, { lines: [listing("2026-06-02", "FARMACIA S1", 8_500)], errors: [] }, "cc_web_paste");
+    purchase();
+    expect(buckets().map((b) => b.lines)).toEqual([1]);
+    importStatementDocuments(accountId, [juneStatement()]);
+    expect(buckets()).toEqual([]);
+    const listedFirst = months();
+    expect(listedFirst.filter((m) => m.as_of_date > "2026-06-25")).toEqual([]);
+
+    deleteTempCardMaster(accountId);
+    accountId = createTempCardMaster({ issuer: "santander", last4: LAST4, key: "vitest-open-bucket-per-currency" });
+    db.prepare(
+      `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, period_from, period_to, card_last4, layout, currency)
+       VALUES (?, 'santander', 'vitest-s1 2026-05-20 clp.pdf', '20/05/2026', '21/04/2026', '20/05/2026', ?, 'compact', 'clp')`
+    ).run(accountId, LAST4);
+    importStatementDocuments(accountId, [juneStatement()]);
+    purchase();
+    expect(buckets()).toEqual([]);
+    expect(months()).toEqual(listedFirst);
+  });
+
+  it("an empty bucket an earlier version left goes with the card's next write", () => {
+    insertLines(accountId, { lines: [listing("2026-06-02", "FARMACIA S1", 8_500)], errors: [] }, "cc_web_paste");
+    db.prepare(
+      `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, card_last4, layout, currency) VALUES (?, 'santander', ?, '20/07/2026', ?, 'compact', 'clp')`
+    ).run(accountId, openWebPasteSourcePdf("2026-07", "clp"), LAST4);
+    expect(buckets()).toHaveLength(2);
+    insertLines(accountId, { lines: [listing("2026-06-04", "CAFE S1", 2_000)], errors: [] }, "cc_web_paste");
+    expect(buckets().map((b) => b.source_pdf)).toEqual([openWebPasteSourcePdf("2026-06", "clp")]);
   });
 });
 

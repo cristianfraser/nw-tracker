@@ -8,7 +8,7 @@
  *    find its evidence when the write ends, whichever step removed a line);
  * 2. every line removed goes through `applyCardLinePlan` (`ccCrossImportDedupe.ts`): its evidence
  *    date read BEFORE the delete, a line folded into a kept one handing it its flow, category
- *    override and merchant rule;
+ *    override and merchant rule; an open bucket the write left empty goes (`deleteEmptyOpenBuckets`);
  * 3. after the transaction, ONCE: the billing balances recomputed, then the valuations re-synced
  *    with the earliest evidence date the write touched (the contradicted daily stamps go with it);
  * 4. the follow-ups the write asked for (the facturado-financing links), and the expense deposit
@@ -32,7 +32,7 @@ import { requestExpenseLinkSync } from "../expenseLinkSync.js";
 // Registers the expense-link sync the finish asks for.
 import "../expenseAssignmentWrites.js";
 import { mergeListingStatements } from "../ccInstallmentLedgerMerge.js";
-import { ensurePrimaryOpenBucketsBeside } from "../ccOpenWebPasteRepair.js";
+import { deleteEmptyOpenBuckets, ensurePrimaryOpenBucketsBeside } from "../ccOpenWebPasteRepair.js";
 import type { CcImportFlowItem, SkippedCcImportFlowItem } from "../ccStatementsImport.js";
 import {
   creditCardMasterMetaForAccount,
@@ -56,6 +56,7 @@ import { isPlantedChargeSource, type PlantedSamePurchase } from "../ccPlantedCha
 import { accountProfileOptional } from "../accountProfile.js";
 import type { RetiredCardLineAdoption } from "../flows/flowAdoption.js";
 import {
+  noteCardLineWritten,
   registerCardLineWriteFrame,
   withCardLineSession,
   type CardLinePlan,
@@ -65,7 +66,12 @@ import {
 /** The funnel's frame (registered below; exported for the sequence test). */
 export const CARD_LINE_WRITE_FRAME: CardLineWriteFrame = {
   transaction: (accountId, what, body) =>
-    db.transaction(() => keepingCcPaymentEvidence(accountId, what, body))(),
+    db.transaction(() => {
+      const result = keepingCcPaymentEvidence(accountId, what, body);
+      // Last: a step may empty a bucket another one files a line in.
+      if (deleteEmptyOpenBuckets(accountId) > 0) noteCardLineWritten(accountId);
+      return result;
+    })(),
   finish(accountId, evidenceFromYmd, followUps) {
     // The balance snapshot first: the valuation points are read from the billing detail, which
     // takes its months from that snapshot.
