@@ -106,12 +106,14 @@ describe("a Fintual goal a mail names before anything else knows it", () => {
       // Known by name only, the year's fund-redemption estimate names it instead of leaving it out in silence.
       expect(fundGoalsNotEstimated(2097)).toEqual([{ accountId: goal, accountName: GOAL, firstDay: "2097-03-09" }]);
       expect(fundGoalsNotEstimated(2096)).toEqual([]);
-      const declared = declareFintualGoal({ goalId: GOAL_ID, name: "Vitest meta añeja", fundName: "Vitest Fund", publicSerie: 990511, apvRegime: null, categorySlug: "fintual_risky_norris", rnProxy: false });
-      // The colour an account declared from the start gets.
       const color = () => db.prepare(`SELECT color_rgb FROM accounts WHERE id = ?`).pluck().get(goal);
-      const carried = color();
-      expect(assignDefaultAccountColor(db, goal)).toBe(carried);
+      const colorByName = color();
+      const declared = declareFintualGoal({ goalId: GOAL_ID, name: "Vitest meta añeja", fundName: "Vitest Fund", publicSerie: 990511, apvRegime: null, categorySlug: "fintual_risky_norris", rnProxy: false });
       expect(declared).toMatchObject({ accountId: goal, importKey: `import:fintual|goal=${GOAL_ID}`, created: true });
+      // Its colour is the one of a goal declared from the start.
+      const colorDeclared = color();
+      expect(colorDeclared).not.toBe(colorByName);
+      expect(assignDefaultAccountColor(db, goal)).toBe(colorDeclared);
       expect((counts() as { accounts: number }).accounts).toBe(accounts);
       expect(accountWithRoleOptional("fintual_goal", GOAL_ID)).toBe(goal);
       expect(movements()).toEqual(before);

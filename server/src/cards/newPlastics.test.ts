@@ -233,14 +233,16 @@ describe("importCardStatements", () => {
   });
 
   it("gives a card the same key and colour whichever of its plastics came first", () => {
-    const identity = () => db.prepare(`SELECT import_key, color_rgb FROM accounts WHERE id = ?`).get(resolveMasterAccountIdForImportCardLast4("7702"));
-    importAll([...OLD, NEXT]);
+    const identity = () => db.prepare(`SELECT import_key, color_rgb FROM accounts WHERE id = ?`).get(resolveMasterAccountIdForImportCardLast4("7703")) as { import_key: string; color_rgb: string };
+    const newer = statement({ last4: "7703", from: "22/03/2025", close: "22/04/2025", before: 12000, billed: 13000 });
+    importAll([...OLD, newer]);
     const together = identity();
     deleteCreatedCards();
-    importAll([NEXT]);
+    importAll([newer]);
     const newerAlone = identity();
-    expect(newerAlone).not.toEqual(together);
-    importAll([...OLD, NEXT]);
+    expect(newerAlone.import_key).not.toBe(together.import_key);
+    expect(newerAlone.color_rgb).not.toBe(together.color_rgb);
+    importAll([...OLD, newer]);
     expect(identity()).toEqual(together);
   });
 
