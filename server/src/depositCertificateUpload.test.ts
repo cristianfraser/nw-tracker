@@ -97,13 +97,20 @@ describe("a deposit certificate uploaded on the deposit account's page", () => {
 
   it.each([
     { status: "applied", year: YEAR, periods: 2, rows_changed: 3, notices: [] },
-    { status: "held", year: YEAR, periods: 2, reason: "another amount" },
+    { status: "duplicate", year: YEAR, periods: 2 },
   ])("goes to the ingest service, and ends the missing notice of its year alone: $status", async (body) => {
     answer = { status: 200, body };
     expect(await upload()).toEqual({ status: 200, json: body });
     expect(seen).toEqual([{ path: "/deposit-certificates", body: { content_base64: Buffer.from("%PDF-synthetic").toString("base64") } }]);
     expect(hasOpenAppMessage(KEY)).toBe(false);
     expect(hasOpenAppMessage(OTHER_KEY)).toBe(true);
+  });
+
+  it("answers with the reason of one that was not imported, whose notice stands", async () => {
+    const body = { status: "held", year: YEAR, periods: 2, reason: "another amount" };
+    answer = { status: 200, body };
+    expect(await upload()).toEqual({ status: 200, json: body });
+    expect(hasOpenAppMessage(KEY)).toBe(true);
   });
 
   it("a file the service refuses is a 400 with its reason, and the notice stands", async () => {

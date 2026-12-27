@@ -27,7 +27,9 @@ import { ingestPython, pythonDir } from "../pythonEnv.js";
 
 /** The name carries the payload's version: a certificate sent before the bank's real interest was read is sent once more. */
 const LEDGER_KIND = "deposit-certificate-sent-v2";
-/** The income years a person handed the certificate in for. Apart from the site's own kind, which means the bank answered. */
+/** The income years the bank's site answered for (`santander/siteTaxCertificates.ts`). */
+export const SITE_YEAR_KIND = "site-deposit-certificate";
+/** The income years whose certificate was imported and did not come from the site: a person handed it in. */
 const UPLOADED_KIND = "uploaded-deposit-certificate";
 /** The certificate's codes for a term deposit (one per brand the bank had); the others are savings accounts, bonds and the like. */
 const DEPOSIT_ORIGINS = new Set(["03", "06", "07"]);
@@ -55,7 +57,14 @@ export function fileDepositCertificate(name: string, content: Buffer): string {
 export const recordCertificateYearUploaded = (year: number): void => recordDocument("santander", UPLOADED_KIND, String(year));
 export const certificateYearUploaded = (year: number): boolean => hasDocument("santander", UPLOADED_KIND, String(year));
 
-export const markDepositCertificateSent = (file: string): void => recordDocument("santander", LEDGER_KIND, path.basename(file));
+/**
+ * The server has the certificate: its file is not sent again, and its year is obtained. The year only counts from here,
+ * by whichever import took it: the night's, when the one of the upload did not.
+ */
+export function recordCertificateImported(file: string, year: number): void {
+  if (!hasDocument("santander", SITE_YEAR_KIND, String(year))) recordCertificateYearUploaded(year);
+  recordDocument("santander", LEDGER_KIND, path.basename(file));
+}
 
 /** One `deposit-certificate-pending` notice per certificate not taken, keyed by a hash of its file name. */
 export function pendingCertificateNotices(pending: readonly { file: string; reason: string }[]): { subject: string; text: string }[] {

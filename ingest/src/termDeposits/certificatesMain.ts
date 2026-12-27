@@ -12,7 +12,7 @@ import type { TermDepositCertificateApplied } from "nw-tracker-contracts";
 import { log } from "../log.js";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
 import { reportKeyedNotices, reportStepResult } from "../stepResult.js";
-import { appliedNotices, depositCertificatePayload, depositCertificatesToSend, markDepositCertificateSent, otherRowsNotice, pendingCertificateNotices, readDepositCertificates, sendDepositCertificates } from "./santanderCertificate.js";
+import { appliedNotices, depositCertificatePayload, depositCertificatesToSend, otherRowsNotice, pendingCertificateNotices, readDepositCertificates, recordCertificateImported, sendDepositCertificates } from "./santanderCertificate.js";
 
 const dryRun = process.argv.includes("--dry-run");
 
@@ -59,7 +59,7 @@ async function main(): Promise<number> {
       log(`    ${a.confirmed.length} deposit(s) the mails state too, ${a.only_in_certificate.length} only here`);
       notices.push(...appliedNotices(payload.year, a));
     }
-    if (!dryRun && o.kind === "final") markDepositCertificateSent(file);
+    if (!dryRun && o.kind === "final") recordCertificateImported(file, payload.year);
   }
   const standing = pendingCertificateNotices(pending);
   for (const line of [...problems, ...standing.map((n) => n.text), ...notices]) log(line);

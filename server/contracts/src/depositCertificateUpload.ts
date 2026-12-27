@@ -20,9 +20,9 @@ const filedCertificate = {
 };
 
 /**
- * What became of a certificate that reads: it is on file whatever the status. `applied`: imported now;
- * `duplicate`: the server had it; `held`: the server did not take it (`reason`), and the nightly import
- * sends it again.
+ * What became of a certificate that reads: its file is kept whatever the status. `applied`: imported now;
+ * `duplicate`: the server had it; `held`: the server did not take it (`reason`), the nightly import sends
+ * it again, and its year does not count as obtained until one is taken.
  */
 export const depositCertificateUploadAnswerSchema = z.discriminatedUnion("status", [
   z

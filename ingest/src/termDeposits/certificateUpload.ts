@@ -2,8 +2,9 @@
  * A deposit certificate a person hands in through the app (contracts `depositCertificateUpload.ts`),
  * for a year the bank's site did not give the nightly session. It takes the night's own path: the same
  * parser, the folder and name the organizer files it under, the same send. A file that does not read
- * leaves nothing behind. One that reads is filed first and counts as obtained whatever the server
- * says of it: the nightly import sends it again until it is taken, as one the session fetched.
+ * leaves nothing behind. One that reads is filed first, so the nightly import sends it again until the
+ * server takes it. Its year counts as obtained only then: until it is imported the session goes on
+ * asking the bank for it, and its missing notice stands.
  */
 import fs from "node:fs";
 import os from "node:os";
@@ -14,10 +15,9 @@ import {
   appliedNotices,
   depositCertificatePayload,
   fileDepositCertificate,
-  markDepositCertificateSent,
   otherRowsNotice,
   readDepositCertificates,
-  recordCertificateYearUploaded,
+  recordCertificateImported,
   sendDepositCertificates,
 } from "./santanderCertificate.js";
 
@@ -52,14 +52,13 @@ export async function uploadDepositCertificate(
 ): Promise<DepositCertificateUploadAnswer> {
   const { payload, otherRows, fileName, bytes } = readUpload(content);
   const file = fileDepositCertificate(fileName, bytes);
-  recordCertificateYearUploaded(payload.year);
   const { outcomes } = await sendDepositCertificates([{ file, payload }], client);
   const [outcome] = outcomes;
   if (!outcome) throw new Error(`${fileName}: the send gave no outcome`);
   const filed = { year: payload.year, periods: payload.periods.length };
   if (outcome.kind === "conflict" || outcome.kind === "failed") return { status: "held", ...filed, reason: outcome.message };
   if (outcome.kind === "retry") return { status: "held", ...filed, reason: outcome.result.message ?? "the server asked for it again" };
-  markDepositCertificateSent(file);
+  recordCertificateImported(file, payload.year);
   if (outcome.result.status === "duplicate") return { status: "duplicate", ...filed };
   const applied = outcome.result.details as TermDepositCertificateApplied;
   const other = otherRowsNotice(file, otherRows);

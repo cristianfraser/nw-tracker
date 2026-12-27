@@ -3,7 +3,7 @@ import type { ApiCall, Recorder } from "../capture.js";
 import { hasDocument, recordDocument, recordedKeys } from "../documentLedger.js";
 import { log, logStep } from "../log.js";
 import { reportKeyedNotices } from "../stepResult.js";
-import { certificateYearUploaded } from "../termDeposits/santanderCertificate.js";
+import { certificateYearUploaded, SITE_YEAR_KIND } from "../termDeposits/santanderCertificate.js";
 import { openRoute } from "./navigate.js";
 import { assertGatewayReached, pick, pickString } from "./payload.js";
 import { ENDPOINT, ROUTE, SELECTOR, TEXT } from "./routes.js";
@@ -23,7 +23,7 @@ import { browserGoneError, errorMessage } from "./stepSupport.js";
  * A year never obtained is not forgotten when it leaves the three-year window: every year asked for is
  * written in the ledger too, and stays wanted until it is obtained or the bank lists no certificate
  * for it. A view that does not offer the year has not said that. One a person uploaded in the app is
- * obtained too (`termDeposits/certificateUpload.ts`), recorded apart: the bank has not answered for it.
+ * obtained too once it is imported (`termDeposits/certificateUpload.ts`), recorded apart: the bank has not answered for it.
  *
  * The bank may redirect a call instead of answering it, for a while or (one year, 2026-12-25) at every
  * try; why is not known. A redirected list or file is asked for once more on the spot (by hand, a second
@@ -38,8 +38,7 @@ import { browserGoneError, errorMessage } from "./stepSupport.js";
  * budget leaves a year unasked for ever.
  */
 
-/** The document ledger's kinds, each keyed by income year: answered for, and asked for (the last asked at the end). */
-const LEDGER_KIND = "site-deposit-certificate";
+/** The document ledger's kind of the income years asked for, the last asked at the end; the ones answered for are `SITE_YEAR_KIND`. */
 const ASKED_KIND = "site-deposit-certificate-asked";
 /** As the cartolas' step: what is left waits for the next run. */
 const STEP_BUDGET_MS = 120_000;
@@ -60,7 +59,7 @@ export function certificateYearsWanted(today: string): number[] {
   const asked = recordedKeys("santander", ASKED_KIND).map(Number);
   const last = Number(today.slice(0, 4)) - 1;
   const neverAsked = Array.from({ length: YEARS_BACK }, (_, i) => last - i).filter((y) => !asked.includes(y));
-  return [...neverAsked, ...asked].filter((y) => !hasDocument("santander", LEDGER_KIND, String(y)) && !certificateYearUploaded(y));
+  return [...neverAsked, ...asked].filter((y) => !hasDocument("santander", SITE_YEAR_KIND, String(y)) && !certificateYearUploaded(y));
 }
 
 /** Whether «none» is the bank's last word on a year. */
@@ -214,7 +213,7 @@ export async function fetchTaxCertificates(page: Page, recorder: Recorder, opts:
     const line = `${year}: ${outcomeLine(outcome)}`;
     log(`  ${line}`);
     lines.push(line);
-    if (outcome.kind === "saved" || (outcome.kind === "none" && settled)) remember(LEDGER_KIND, year);
+    if (outcome.kind === "saved" || (outcome.kind === "none" && settled)) remember(SITE_YEAR_KIND, year);
     else if (settled) missing.set(year, outcome);
     else if (outcome.kind === "offline") failed(year, outcomeLine(outcome), { class: "transient", kind: "timeout" });
   }

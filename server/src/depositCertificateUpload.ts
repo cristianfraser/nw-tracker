@@ -22,7 +22,7 @@ export async function uploadDepositCertificate(accountId: number, content: Buffe
   if (!isTermDepositAccount(accountId)) throw new InputError(`Account ${accountId} holds no term deposits`);
   const res = await feederFetch(DEPOSIT_CERTIFICATES_FEEDER_PATH, { method: "POST", body: { content_base64: content.toString("base64") }, timeoutMs: TIMEOUT_MS });
   const answer = depositCertificateUploadAnswerSchema.parse(await feederAnswerJson(res, DEPOSIT_CERTIFICATES_FEEDER_PATH, depositCertificateRefusalSchema));
-  // On file whatever its status, so the session no longer asks for the year: its notice ends here and not at the next night.
-  resolveAppMessages(ingestNoticeConditionKey("deposit-certificate-missing", String(answer.year)));
+  // Imported, so the session no longer asks for the year: its notice ends here and not at the next night.
+  if (answer.status !== "held") resolveAppMessages(ingestNoticeConditionKey("deposit-certificate-missing", String(answer.year)));
   return answer;
 }

@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ingestKeyedNoticeSchema, ingestNoticeConditionKey } from "nw-tracker-contracts";
 import { ingestPython, pythonDir } from "../pythonEnv.js";
-import { depositCertificatePayload, depositCertificatesToSend, markDepositCertificateSent, pendingCertificateNotices, readDepositCertificates } from "./santanderCertificate.js";
+import { depositCertificatePayload, depositCertificatesToSend, pendingCertificateNotices, readDepositCertificates, recordCertificateImported } from "./santanderCertificate.js";
 
 describe("Santander's deposit certificates", () => {
   let dir = "";
@@ -32,7 +32,7 @@ describe("Santander's deposit certificates", () => {
     expect(payload.periods).toHaveLength(2);
     // Origin 02 is a savings account.
     expect(depositCertificatePayload({ ...c, rows: [{ ...c.rows[0]!, origin: "02" }, c.rows[1]!] })).toMatchObject({ otherRows: 1, payload: { periods: [{ start_on: "2023-11-02" }] } });
-    markDepositCertificateSent(file);
+    recordCertificateImported(file, 2023);
     expect(depositCertificatesToSend()).toEqual([]);
     expect(depositCertificatesToSend(true)).toEqual([file]);
     // Python writes the PDF and then reads it: over 5 s on the home server's gate.

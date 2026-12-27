@@ -6,10 +6,11 @@ import path from "node:path";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { depositCertificateUploadAnswerSchema, IngestRequestError, type IngestClient, type IngestResult } from "nw-tracker-contracts";
 import { ingestPython, pythonDir } from "../pythonEnv.js";
+import { recordDocument, recordedKeys } from "../documentLedger.js";
 import { certificateYearsWanted } from "../santander/siteTaxCertificates.js";
 import { createFeederServer } from "../service/feederServer.js";
 import { uploadDepositCertificate } from "./certificateUpload.js";
-import { depositCertificatesToSend } from "./santanderCertificate.js";
+import { depositCertificatesToSend, recordCertificateImported, SITE_YEAR_KIND } from "./santanderCertificate.js";
 
 /** Python writes and reads the PDFs: slow on the home server's gate. */
 const SLOW = 60_000;
@@ -123,12 +124,24 @@ describe("a deposit certificate uploaded in the app", () => {
   it.each([
     { why: "the server refuses it as a conflict", answer: result({ status: "conflict", message: "term_deposit:099: another amount" }), reason: "term_deposit:099: another amount" },
     { why: "the send fails", answer: new IngestRequestError(500, null, "the server broke"), reason: "the server broke" },
-  ])("is kept for the nightly import when $why", async ({ answer, reason }) => {
+  ])("is kept for the nightly import when $why, and its year is obtained only once that import takes it", async ({ answer, reason }) => {
     const { client } = server(answer);
     expect(await uploadDepositCertificate(pdfs.ours, client)).toMatchObject({ status: "held", year: 2023, periods: 2, reason: expect.stringContaining(reason) as string });
-    expect(depositCertificatesToSend().map((f) => path.basename(f))).toEqual([NAME]);
+    const waiting = depositCertificatesToSend();
+    expect(waiting.map((f) => path.basename(f))).toEqual([NAME]);
+    expect(certificateYearsWanted(TODAY)).toContain(2023);
+    expect(recordedKeys("santander", "uploaded-deposit-certificate")).toEqual([]);
+    // What the nightly import does with one the server took.
+    for (const file of waiting) recordCertificateImported(file, 2023);
+    expect(depositCertificatesToSend()).toEqual([]);
     expect(certificateYearsWanted(TODAY)).not.toContain(2023);
   }, SLOW);
+
+  it("a certificate the site gave stays recorded as the site's when it is imported", () => {
+    recordDocument("santander", SITE_YEAR_KIND, "2023");
+    recordCertificateImported(NAME, 2023);
+    expect(recordedKeys("santander", "uploaded-deposit-certificate")).toEqual([]);
+  });
 
   it("the service answers it over HTTP, and refuses what is not one, writing nothing", async () => {
     const { send, client } = server(applied);
