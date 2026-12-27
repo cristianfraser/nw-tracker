@@ -26,7 +26,7 @@ describe("mortgageCuotaLineCandidates", () => {
     const sheet = {
       cuota: "19",
       occurred_on: "2025-09-30",
-      pago_clp: 1_294_871,
+      pago_clp: 1_200_000,
     } as import("./deptoDividendosLedger.js").DeptoMortgageSheetRow;
     const lines: import("./expenseDepositLinks.js").GastosLineForExpenseDepositLink[] = [
       {
@@ -34,7 +34,7 @@ describe("mortgageCuotaLineCandidates", () => {
         account_id: 32,
         purchase_key: "line-pr:test",
         category_slug: "bills",
-        amount_clp: 1_294_871,
+        amount_clp: 1_200_000,
         amount_usd: null,
         purchase_notes: "",
         merchant: "METLIFE CHILE SEGUROS",
@@ -132,8 +132,8 @@ describe("expense deposit link aggregate split", () => {
       account_id: 32,
       purchase_key: "line-pr:metlife-cuota-27",
       deposit_movement_id: 99,
-      payment_clp: 3_406_435,
-      amortization_clp: 3_049_678,
+      payment_clp: 3_400_000,
+      amortization_clp: 3_000_000,
       depto_cuota: "27",
       depto_occurred_on: "2026-05-13",
       link_source: "auto",
@@ -147,7 +147,7 @@ describe("expense deposit link aggregate split", () => {
         purchase_month: "2026-05",
         occurred_on: "2026-05-25",
         purchase_on: "2026-05-13",
-        amount_clp: 3_406_435,
+        amount_clp: 3_400_000,
         merchant: "METLIFE CHILE SEGUROS",
         merchant_key: "METLIFE CHILE SEGUROS",
         category_slug: BILLS_CC_EXPENSE_SLUG,
@@ -155,17 +155,17 @@ describe("expense deposit link aggregate split", () => {
       }),
       expense_deposit_links: [expenseDepositLinkDto(linkRow)],
     };
-    expect(carryingClpForExpenseDepositLink(linkRow)).toBe(356_757);
+    expect(carryingClpForExpenseDepositLink(linkRow)).toBe(400_000);
 
     const { by_month, chart_monthly_by_category } = aggregateGastosFromLines(
       [line],
       [BILLS_CC_EXPENSE_SLUG, REAL_ESTATE_AMORTIZATION_CC_EXPENSE_SLUG]
     );
-    expect(by_month[0]?.gastos_mes).toBe(356_757);
-    expect(by_month[0]?.gastos_real_mes).toBe(3_406_435);
+    expect(by_month[0]?.gastos_mes).toBe(400_000);
+    expect(by_month[0]?.gastos_real_mes).toBe(3_400_000);
     const pt = chart_monthly_by_category[0]!;
-    expect(pt[BILLS_CC_EXPENSE_SLUG]).toBe(356_757);
-    expect(pt[REAL_ESTATE_AMORTIZATION_CC_EXPENSE_SLUG]).toBe(-3_049_678);
+    expect(pt[BILLS_CC_EXPENSE_SLUG]).toBe(400_000);
+    expect(pt[REAL_ESTATE_AMORTIZATION_CC_EXPENSE_SLUG]).toBe(-3_000_000);
   });
 });
 
@@ -178,7 +178,7 @@ describe("cuota 4 Jun 2024 MUTUARIA on card 4141", () => {
       purchase_key: MUTUARIA_4141_KEY,
       deposit_movement_id: 10462,
       payment_clp: 1_200_000,
-      amortization_clp: 913_661,
+      amortization_clp: 900_000,
       depto_cuota: "4",
       depto_occurred_on: "2024-06-17",
       link_source: "auto",
@@ -196,15 +196,15 @@ describe("cuota 4 Jun 2024 MUTUARIA on card 4141", () => {
       expense_deposit_links: [expenseDepositLinkDto(linkRow)],
     });
     expect(line.expense_deposit_links?.[0]?.depto_cuota).toBe("4");
-    expect(carryingClpForExpenseDepositLink(linkRow)).toBe(286_339);
+    expect(carryingClpForExpenseDepositLink(linkRow)).toBe(300_000);
 
     const { by_month, chart_monthly_by_category } = aggregateGastosFromLines(
       [line],
       [BILLS_CC_EXPENSE_SLUG, REAL_ESTATE_AMORTIZATION_CC_EXPENSE_SLUG]
     );
-    expect(by_month[0]?.gastos_mes).toBe(286_339);
+    expect(by_month[0]?.gastos_mes).toBe(300_000);
     const pt = chart_monthly_by_category[0]!;
-    expect(pt[BILLS_CC_EXPENSE_SLUG]).toBe(286_339);
-    expect(pt[REAL_ESTATE_AMORTIZATION_CC_EXPENSE_SLUG]).toBe(-913_661);
+    expect(pt[BILLS_CC_EXPENSE_SLUG]).toBe(300_000);
+    expect(pt[REAL_ESTATE_AMORTIZATION_CC_EXPENSE_SLUG]).toBe(-900_000);
   });
 });

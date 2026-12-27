@@ -172,7 +172,7 @@ describe("credit-card close evidence", () => {
       from: "23/07/2026",
       to: "25/08/2026",
       currency: "clp",
-      monto: 3_204_518,
+      monto: 3_200_000,
       nextFrom: "25/08/2026",
       nextTo: "24/09/2026",
     });
@@ -182,7 +182,7 @@ describe("credit-card close evidence", () => {
       from: "23/07/2026",
       to: "25/08/2026",
       currency: "usd",
-      monto: 412.35,
+      monto: 300.00,
     });
     learnCardContract({ issuer: "santander", number: BANK_ACCOUNT }, LAST4);
   });
@@ -257,7 +257,7 @@ describe("credit-card close evidence", () => {
       from: "25/08/2026",
       to: "24/09/2026",
       currency: "clp",
-      monto: 1_640_500,
+      monto: 1_500_500,
       nextFrom: "24/09/2026",
       nextTo: "24/10/2026",
     });
@@ -283,7 +283,7 @@ describe("credit-card close evidence", () => {
     const aug = insertStatement({ source: "import:web-paste|open|2026-08|clp", date: "20/08/2026", currency: "clp" });
     const sep = insertStatement({ source: "import:web-paste|open|2026-09|clp", date: "20/09/2026", currency: "clp" });
     const leftover = insertBucketLine(aug, "2026-08-10", "LEFTOVER VITEST", 3_000);
-    const september = insertBucketLine(sep, "2026-09-11", "PAYU VITEST", 11_870);
+    const september = insertBucketLine(sep, "2026-09-11", "PAYU VITEST", 12_000);
     expect(Object.fromEntries(facturacionMonthByStatementDate(accountId))).toEqual({
       "25/08/2026": "2026-08",
       "20/08/2026": "2026-10",
@@ -386,7 +386,7 @@ describe("credit-card close evidence", () => {
             listingLine("2026-09-22", "PENDIENTE VITEST", 7_000),
             listingLine("2026-09-25", "SWITCH VITEST", 15_900),
           ],
-          { date: "2026-09-24", clp: 1_640_500, usd: 438.70 }
+          { date: "2026-09-24", clp: 1_500_500, usd: 400.00 }
         ),
       ]),
       "card-movements-2026-09-25T15-55-26.json"
@@ -397,7 +397,7 @@ describe("credit-card close evidence", () => {
       close_iso: "2026-09-24",
       billing_month: "2026-09",
       status: "new",
-      saldo_inicial: { clp: 1_640_500, usd: 438.70 },
+      saldo_inicial: { clp: 1_500_500, usd: 400.00 },
       rows_billing_month: "2026-10",
       lines_moved_forward: 2,
     });
@@ -415,11 +415,11 @@ describe("credit-card close evidence", () => {
       close_date: "24/09/2026",
       close_date_iso: "2026-09-24",
       close_date_source: "feed",
-      facturado: 1_640_500,
-      facturado_other_streams: [{ currency: "usd", amount: 438.70 }],
+      facturado: 1_500_500,
+      facturado_other_streams: [{ currency: "usd", amount: 400.00 }],
       provisional_estimate_total: 15_000,
     });
-    expect(september.facturado_total).toBe(1_640_500 + (facturadoOtherStreamIn(september, "usd")!.billing_amount ?? 0));
+    expect(september.facturado_total).toBe(1_500_500 + (facturadoOtherStreamIn(september, "usd")!.billing_amount ?? 0));
     expect(facturadoOtherStreamIn(september, "usd")!.billing_amount).toBeGreaterThan(0);
     const october = facturaciones.find((f) => f.billing_month === "2026-10")!;
     expect(october).toMatchObject({ is_open_month: true, is_provisional_close: false, close_date_source: "estimated" });
@@ -435,13 +435,13 @@ describe("credit-card close evidence", () => {
     // The feed repeats the same close every day; a different figure for it is a contradiction.
     expect(recordFeedBillingClose(accountId, {
       close_iso: "2026-09-24",
-      saldo_inicial: { clp: 1_640_500, usd: 438.70 },
+      saldo_inicial: { clp: 1_500_500, usd: 400.00 },
       source_file: "repeat",
     }).status).toBe("seen");
     expect(() =>
       recordFeedBillingClose(accountId, {
         close_iso: "2026-09-24",
-        saldo_inicial: { clp: 1_640_000, usd: 438.70 },
+        saldo_inicial: { clp: 1_500_000, usd: 400.00 },
         source_file: "changed",
       })
     ).toThrow(/SALDO INICIAL .* changed/);
@@ -470,7 +470,7 @@ describe("credit-card close evidence", () => {
             listingLine("2026-09-24", "CLINICA VITEST", 2_400),
             listingLine("2026-09-24", "PENDIENTE VITEST", 7_000),
           ],
-          { date: "2026-08-25", clp: 3_204_518, usd: 412.35 }
+          { date: "2026-08-25", clp: 3_200_000, usd: 300.00 }
         ),
       ]),
       "card-movements-2026-09-25T00-30-00.json"
@@ -517,7 +517,7 @@ describe("credit-card close evidence", () => {
         listingCard(
           BANK_ACCOUNT,
           [listingLine("2026-09-24", "CLINICA VITEST", 2_400), listingLine("2026-09-24", "PENDIENTE VITEST", 7_000)],
-          { date: "2026-09-24", clp: 1_640_500, usd: 438.70 }
+          { date: "2026-09-24", clp: 1_500_500, usd: 400.00 }
         ),
       ]),
       "card-movements-2026-09-26T00-30-00.json"
@@ -674,7 +674,7 @@ describe("credit-card close evidence", () => {
       nextTo: "24/10/2026",
     });
     db.prepare(`UPDATE cc_statements SET monto_pagado_anterior_minor = ?, monto_pagado_anterior_date = ? WHERE id = ?`).run(
-      3_204_518,
+      3_200_000,
       "2026-09-10",
       sept
     );
@@ -1131,7 +1131,7 @@ describe("credit-card close evidence", () => {
 
   it("skips a pasted SALDO INICIAL row instead of importing the previous bill as a charge", () => {
     const { statements, skipped_saldo_inicial } = listingStatements(accountId, CARD_GROUP, LAST4, [
-      webLine("2026-09-24", "SALDO INICIAL", -1_640_500),
+      webLine("2026-09-24", "SALDO INICIAL", -1_500_500),
       webLine("2026-09-25", "SWITCH VITEST", -15_900),
     ]);
     expect(skipped_saldo_inicial).toHaveLength(1);
@@ -1307,7 +1307,7 @@ describe("credit-card close evidence", () => {
   it("flags a statement that disagrees with the feed's SALDO INICIAL for the same close", () => {
     recordFeedBillingClose(accountId, {
       close_iso: "2026-09-24",
-      saldo_inicial: { clp: 1_640_500, usd: null },
+      saldo_inicial: { clp: 1_500_500, usd: null },
       source_file: "feed",
     });
     expect(feedCloseStatementMismatches(accountId)).toEqual([]);
@@ -1317,10 +1317,10 @@ describe("credit-card close evidence", () => {
       from: "25/08/2026",
       to: "24/09/2026",
       currency: "clp",
-      monto: 1_640_000,
+      monto: 1_500_000,
     });
     expect(feedCloseStatementMismatches(accountId)).toEqual([
-      expect.stringMatching(/bills 1640000, the feed's SALDO INICIAL for that close is 1640500/),
+      expect.stringMatching(/bills 1500000, the feed's SALDO INICIAL for that close is 1500500/),
     ]);
   });
 });
