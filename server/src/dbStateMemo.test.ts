@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { db } from "./db.js";
-import { dbStateMemo } from "./dbStateMemo.js";
+import { dbStateMemo, historyOrTransactionMemo } from "./dbStateMemo.js";
 import { getLatestLiveFxQuoteRow } from "./liveMarketQuotesDb.js";
 
 describe("dbStateMemo", () => {
@@ -64,5 +64,22 @@ describe("dbStateMemo", () => {
 
   it("refuses a build that reads a live input", () => {
     expect(() => dbStateMemo("vitest.live", 1, () => getLatestLiveFxQuoteRow())).toThrow(/live input/);
+  });
+
+  it("a history memo is asked once inside a transaction too, sees its writes, and leaves nothing of it behind", () => {
+    const groups = () => (db.prepare(`SELECT COUNT(*) AS n FROM expense_groups`).get() as { n: number }).n;
+    let builds = 0;
+    const read = () => historyOrTransactionMemo("vitest.history_or_tx", 1, () => (++builds, groups()));
+    const before = groups();
+    expect([read(), read(), builds]).toEqual([before, before, 1]);
+    expect(() =>
+      db.transaction(() => {
+        expect([read(), read(), builds]).toEqual([before, before, 2]);
+        db.prepare(`INSERT INTO expense_groups (slug, label) VALUES ('vitest-history-or-tx', 'vitest')`).run();
+        expect([read(), read(), builds]).toEqual([before + 1, before + 1, 3]);
+        throw new Error("undo");
+      })()
+    ).toThrow("undo");
+    expect(read()).toBe(before);
   });
 });

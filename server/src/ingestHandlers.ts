@@ -20,7 +20,7 @@ import { applyBankTransferNotices } from "./bankTransferNotices.js";
 import { applyForeignBankStatements } from "./foreignAccountStatements.js";
 import { applyIncomingWires } from "./incomingWires.js";
 import { buildFlowsExpenseLines } from "./flowsExpenses.js";
-import { requestExpenseLinkSync, withExpenseLinkSyncDeferred } from "./expenseLinkSync.js";
+import { requestExpenseLinkSync, TABLES_LINK_SYNC_NEVER_READS, withExpenseLinkSyncDeferred } from "./expenseLinkSync.js";
 import { matchPaymentReceiptsToExpenseLines, storePaymentProcessorReceipts } from "./paymentProcessorReceipts.js";
 import { applyBankAccountStatements } from "./bankAccountStatementsApply.js";
 import { applyBrokerNotifications, settleBrokerCashOpenings, settleBrokerPositionOpenings } from "./brokerNotificationsApply.js";
@@ -307,10 +307,25 @@ const HANDLERS: IngestHandlerMap = {
   },
 };
 
+const lastChangeIdStmt = db.prepare(`SELECT COALESCE(MAX(id), 0) AS id FROM mark_input_changes`);
+const lastChangeId = (): number => (lastChangeIdStmt.get() as { id: number }).id;
+// By id, the few newest rows: left to itself the planner walks the whole log's source index for the DISTINCT.
+const tablesChangedSinceStmt = db.prepare(`SELECT DISTINCT source FROM mark_input_changes NOT INDEXED WHERE id > ?`);
+
 /**
- * Every applied document can move what an expense line pairs with (a checking movement, a deposit,
+ * Whether an apply that began at `before` logged writes, all of them to tables the link sync never reads.
+ * One that logged none does not count: it may have written an unlogged table the sync's conditions read.
+ */
+function wroteOnlyOutsideLinkSync(before: number): boolean {
+  const tables = tablesChangedSinceStmt.all(before) as { source: string }[];
+  return tables.length > 0 && tables.every((t) => TABLES_LINK_SYNC_NEVER_READS.has(t.source));
+}
+
+/**
+ * An applied document can move what an expense line pairs with (a checking movement, a deposit,
  * a payslip, a card line): the expense deposit links re-sync once, at the end of the handler —
- * inside the document's transaction, so a dry run rolls the sync back with the rest.
+ * inside the document's transaction, so a dry run rolls the sync back with the rest. The sync builds
+ * every expense line, so a document that only names what was bought (a receipt, a shipment) runs none.
  */
 function syncingExpenseLinks(handlers: IngestHandlerMap): IngestHandlerMap {
   const out: Record<string, IngestHandler<unknown>> = {};
@@ -319,8 +334,9 @@ function syncingExpenseLinks(handlers: IngestHandlerMap): IngestHandlerMap {
       ...handler,
       apply: (ctx) =>
         withExpenseLinkSyncDeferred(() => {
+          const before = lastChangeId();
           const result = handler.apply(ctx);
-          requestExpenseLinkSync();
+          if (!wroteOnlyOutsideLinkSync(before)) requestExpenseLinkSync();
           return result;
         }),
     };
@@ -334,7 +350,6 @@ function syncingExpenseLinks(handlers: IngestHandlerMap): IngestHandlerMap {
  * paid (it can turn a reading to one charge, `pickUtilityBillCharge`).
  */
 const BILL_CHARGE_SOURCES = ["movements", "cc_statement_lines", "cc_installment_purchases", "movement_transfer_notices"] as const;
-const lastChangeIdStmt = db.prepare(`SELECT COALESCE(MAX(id), 0) AS id FROM mark_input_changes`);
 const chargeChangedSinceStmt = db.prepare(
   `SELECT 1 AS hit FROM mark_input_changes WHERE id > ? AND source IN (${BILL_CHARGE_SOURCES.map(() => "?").join(", ")}) LIMIT 1`
 );
@@ -358,7 +373,7 @@ export function settlingUtilityBills(handlers: IngestHandlerMap): IngestHandlerM
     out[name] = {
       ...handler,
       apply: (ctx) => {
-        const before = (lastChangeIdStmt.get() as { id: number }).id;
+        const before = lastChangeId();
         const result = handler.apply(ctx);
         if (chargeChangedSinceStmt.get(before, ...BILL_CHARGE_SOURCES) == null) return result;
         const settled = settleUtilityBills().bills.filter(

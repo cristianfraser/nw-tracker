@@ -11,6 +11,20 @@
  * `expenseAssignmentWrites.ts` registers it instead. Asking with none registered throws.
  */
 
+/**
+ * Logged tables the sync never reads: what only names or describes an expense line (its receipts, its
+ * shipment, a promotion), attached to the lines after the steps the sync takes them from. An ingest
+ * document that logged writes of these alone asks for no sync (`ingestHandlers.ts`): on a first import
+ * hundreds of receipts each rebuilt every expense line to change no link. A table is listed only once a build
+ * with it hidden passes (`ingestExpenseLinkSync.test.ts`), and never a table written beside an unlogged
+ * one the sync reads (a lender's readings).
+ */
+export const TABLES_LINK_SYNC_NEVER_READS: ReadonlySet<string> = new Set([
+  "merchant_document_sources", "merchant_receipts", "merchant_receipt_items", "merchant_subscription_notices",
+  "payment_processor_receipts", "payment_receipt_charges", "grocery_receipts", "grocery_receipt_items",
+  "purchase_orders", "purchase_stores", "shipments", "shipment_date_readings", "card_promotions",
+]);
+
 type SyncInPieces = (between: () => Promise<void>) => Promise<void>;
 
 let sync: (() => void) | null = null;
