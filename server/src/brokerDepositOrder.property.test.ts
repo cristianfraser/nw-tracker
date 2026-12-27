@@ -308,6 +308,11 @@ describe("deposits to a broker and the bank's lines", () => {
     const beside = expectOneLedger([goal, charge, opened, { what: "cartola" }, { what: "line", day: 1, double: false, named: false }]);
     expect(beside.ledger).toHaveLength(2);
     expect(pair(beside).sort()).toEqual([10.3457, null]);
+    // The expenses had linked the charge to the goal by its pesos while no document said what it was.
+    after([goal, charge, opened].map((doc, n) => ({ doc, n })), () => {
+      syncExpenseLinksNow();
+      expect(db.prepare(`SELECT COUNT(*) FROM flow_links k JOIN movements m ON m.flow_id IN (k.flow_id, k.counterpart_flow_id) WHERE m.occurred_on LIKE '2097-03-%'`).pluck().get()).toBe(0);
+    });
     for (const left of [alone, beside]) expect(left.waiting).not.toContainEqual(expect.objectContaining({ family: "deposit-line-tie:" }));
   });
 

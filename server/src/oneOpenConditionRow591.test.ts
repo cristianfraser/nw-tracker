@@ -1,9 +1,9 @@
 import Database from "better-sqlite3";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { runOneOpenConditionRow584 } from "./migrationHooks/oneOpenConditionRow584.js";
+import { runOneOpenConditionRow591 } from "./migrationHooks/oneOpenConditionRow591.js";
 
-it("migration 584 leaves one open row per key, the oldest with the newest text, and refuses a second", () => {
+it("migration 591 leaves one open row per key, the oldest with the newest text, and refuses a second", () => {
   const dbi = new Database(":memory:");
   dbi.exec(`
     CREATE TABLE app_messages (id INTEGER PRIMARY KEY, kind TEXT, created_at TEXT DEFAULT (datetime('now')), title TEXT, body TEXT, read_at TEXT, job_id INTEGER, condition_key TEXT, resolved_at TEXT);
@@ -19,7 +19,7 @@ it("migration 584 leaves one open row per key, the oldest with the newest text, 
     INSERT INTO condition_findings VALUES (1, 2, 3), (2, 1, 1);
   `);
   // As the runner splits it: comments out, then on every semicolon.
-  dbi.exec(readFileSync(new URL("../migrations/584_one_open_condition_row.sql", import.meta.url), "utf8").replace(/--[^\n]*/g, ""));
+  dbi.exec(readFileSync(new URL("../migrations/591_one_open_condition_row.sql", import.meta.url), "utf8").replace(/--[^\n]*/g, ""));
 
   expect(dbi.prepare(`SELECT id, kind, created_at, body, read_at, job_id, condition_key, raised_count, first_raised_at FROM app_messages ORDER BY id`).raw().all()).toEqual([
     [1, "notification", "2097-01-01", "over", "2097-01-02", 1, "zz:a", 1, null],
@@ -34,8 +34,8 @@ it("migration 584 leaves one open row per key, the oldest with the newest text, 
   expect(raise("zz:b")).toThrow(/UNIQUE/);
   expect(raise(null)).not.toThrow();
 
-  // The code of before 584, after a rollback: it raises with a plain insert.
-  runOneOpenConditionRow584(dbi);
+  // The code of before 591, after a rollback: it raises with a plain insert.
+  runOneOpenConditionRow591(dbi);
   raise("zz:b")();
   expect(dbi.prepare(`SELECT id, kind, body, condition_key FROM app_messages WHERE body = 'alone' OR condition_key = 'zz:b' ORDER BY id`).raw().all()).toEqual([
     [5, "log", "alone", null],

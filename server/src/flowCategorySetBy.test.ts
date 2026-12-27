@@ -9,7 +9,7 @@ import { rolledBack } from "./ingestReceiver.js";
 import { insertMovement } from "./movementWrites.js";
 
 describe("who filed a category", () => {
-  it("migration 585 takes as the app's own only what it files by itself, with no other sign of a person", () => {
+  it("migration 592 takes as the app's own only what it files by itself, with no other sign of a person", () => {
     const dbi = new Database(":memory:");
     dbi.exec(`
       CREATE TABLE cc_expense_categories (id INTEGER PRIMARY KEY, slug TEXT);
@@ -28,7 +28,7 @@ describe("who filed a category", () => {
       INSERT INTO flow_links VALUES (5, 'funded_deposit', 'auto'), (9, 'funded_deposit', 'manual');
       INSERT INTO flow_parts VALUES (8, 'spending'), (10, 'bank_fee');
     `);
-    dbi.exec(readFileSync(new URL("../migrations/585_flow_category_set_by.sql", import.meta.url), "utf8").replace(/--[^\n]*/g, ""));
+    dbi.exec(readFileSync(new URL("../migrations/592_flow_category_set_by.sql", import.meta.url), "utf8").replace(/--[^\n]*/g, ""));
     expect(dbi.prepare(`SELECT flow_id FROM flow_categories WHERE set_by = 'automatic' ORDER BY flow_id`).pluck().all()).toEqual([1, 3, 5, 10]);
   });
 

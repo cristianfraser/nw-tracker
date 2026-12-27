@@ -176,7 +176,8 @@ paths:
     is `deposit-line-tie:<movement>` too), or the split's own mail waits for a person.
   - **What makes a line no candidate must hold for a line on file and for one a document is bringing**, so it reads what
     the bank printed (`brokerMoneyLines.ts`), never a pair the line has or not yet, as a card's payment. Only a person's
-    answer may say more, and none is taken back: a category (`set_by`), a link, a confirmed or a refused pair.
+    answer may say more, and none is taken back: a category (`set_by`), a link, a confirmed or a refused pair. The
+    capital-markets desk's charges are all left out, its money orders too: one that paid a broker is a person's to pair.
   - **Equal rows of one listing are as many movements**, so a reader that joins pages must not repeat a row.
   - **Equals are ordered by what they state** (mail day and Message-ID, line day), never by id or by their place in a batch.
   - **A retiro is written with no bank credit only while the bank's documents do not cover its days**: past that it is

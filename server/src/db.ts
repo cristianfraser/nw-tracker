@@ -32,8 +32,8 @@ import { runSavingsRowKinds555 } from "./migrationHooks/savingsRowKinds555.js";
 import { runFintualGoals484 } from "./migrationHooks/fintualGoals484.js";
 import { runCashWithdrawals582 } from "./migrationHooks/cashWithdrawals582.js";
 import { runWithdrawalAnswers583 } from "./migrationHooks/withdrawalAnswers583.js";
-import { runOneOpenConditionRow584 } from "./migrationHooks/oneOpenConditionRow584.js";
-import { runFlowCategorySetBy585 } from "./migrationHooks/flowCategorySetBy585.js";
+import { runOneOpenConditionRow591 } from "./migrationHooks/oneOpenConditionRow591.js";
+import { runFlowCategorySetBy592 } from "./migrationHooks/flowCategorySetBy592.js";
 import { runEquitySplitNotices580 } from "./migrationHooks/equitySplitNotices580.js";
 import { runPositionOpeningHoldings486 } from "./migrationHooks/positionOpeningHoldings486.js";
 import { runAutomaticMirrorPairs501 } from "./migrationHooks/automaticMirrorPairs501.js";
@@ -218,8 +218,8 @@ const POST_MIGRATION_HOOKS: Record<string, (dbi: DatabaseType) => void> = {
   "580_equity_split_notices.sql": runEquitySplitNotices580,
   "582_flow_cash_withdrawals.sql": runCashWithdrawals582,
   "583_flow_withdrawal_answers.sql": runWithdrawalAnswers583,
-  "584_one_open_condition_row.sql": runOneOpenConditionRow584,
-  "585_flow_category_set_by.sql": runFlowCategorySetBy585,
+  "591_one_open_condition_row.sql": runOneOpenConditionRow591,
+  "592_flow_category_set_by.sql": runFlowCategorySetBy592,
 };
 
 /**
