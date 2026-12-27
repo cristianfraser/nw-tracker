@@ -511,7 +511,7 @@ export function ccHistorialLinesAtMonthEndsFrame(
   // unknown count stays flat after every plan has settled).
   const tail = dates.some((d) => d > todayYmd) ? ccInstallmentPlanTailFrameForAccounts(accountIds, frame, todayYmd) : null;
   const tailByDate = new Map((tail ?? []).map((p) => [p.as_of_date, p] as const));
-  return historialMonthLinesFromDaily({
+  const lines = historialMonthLinesFromDaily({
     frame,
     months,
     dates,
@@ -527,6 +527,8 @@ export function ccHistorialLinesAtMonthEndsFrame(
     },
     tailBalanceOn: (d) => tailByDate.get(d)?.balance ?? null,
   });
+  // No line at all makes the chart draw the bills' own balances: right for a card with no daily data, not for one whose debt is not known.
+  return lines ?? (accountIds.some((id) => openReplacement(id) != null) ? new Map(months.map((m) => [m, { balance: null, plan_debt: null }])) : null);
 }
 
 /**

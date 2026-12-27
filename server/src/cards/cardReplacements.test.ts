@@ -84,6 +84,7 @@ describe("a card another may have replaced", () => {
     const page = creditCardInstallmentsResponse(older);
     expect(page.totals).toMatchObject({ total_remaining_principal: null, next_calendar_month_total: null });
     expect(page.months).toEqual([]);
+    expect(page.historial_chart).toMatchObject([{ month: "2025-02", balance_total: null, cupo_en_cuotas: null }]);
     expect(page.billing_detail_by_month!.map((r) => r.billing_month)).toEqual(["2025-02"]);
     expect(buildDashboardCcUpcomingPayments().months.flatMap((m) => m.payments).filter((p) => p.account_id === older)).toEqual([]);
     const lanes = ccGroupLanesResponse(CREDIT_CARD_GROUP_SLUG, "clp");
@@ -112,6 +113,18 @@ describe("a card another may have replaced", () => {
     expect(openReplacement(account_id)).toBeNull();
     expect(accountTodayValue(account_id)).not.toBeNull();
     expect(db.prepare(`SELECT COUNT(*) AS n FROM card_replacements`).get()).toEqual({ n: 0 });
+  });
+
+  it("is joined by a proof that arrives later, and its debt is known again", () => {
+    importAll([FEBRUARY, MAY]);
+    const older = idOf(OLDER);
+    expect(accountTodayValue(older)).toBeNull();
+    // March's bill of the new plastic carries February's close on.
+    const details = importAll([FEBRUARY, bill(NEWER, "22/02/2025", "22/03/2025", 1, "5000"), MAY]);
+    expect(details.split_cards).toBeUndefined();
+    expect(idOf(NEWER)).toBe(older);
+    expect(openReplacement(older)).toBeNull();
+    expect(accountTodayValue(older)).not.toBeNull();
   });
 
   it("a proof on paper does not join two cards a person said are two", () => {
