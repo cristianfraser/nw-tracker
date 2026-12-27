@@ -60,7 +60,7 @@ function createAccount(name: string, groupSlug = "cash_eqs__cuenta_corriente"): 
 const mv = (day: string, amount: number, what: string): ParsedCheckingMovement => ({
   occurred_on: day,
   amount_clp: amount,
-  branch: "Agustinas",
+  branch: "Principal",
   description: `${TAG} ${what}`,
   document_no: "",
 });

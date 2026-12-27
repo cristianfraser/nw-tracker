@@ -433,7 +433,7 @@ describe("ccStatementImportReconcile", () => {
         row_id: "op-a",
       }),
       line({
-        amount: -33_269,
+        amount: -30_000,
         merchant: "GLASS LIDER.CL (T)",
         parser_layout: "bci_lider_cargos",
         dedupe_key: "c-nota",
@@ -447,7 +447,7 @@ describe("ccStatementImportReconcile", () => {
         row_id: "c-impto",
       }),
       line({
-        amount: -427_738,
+        amount: -400_000,
         merchant: "PAGO",
         parser_layout: "bci_lider_cargos",
         dedupe_key: "c-pago",
@@ -455,7 +455,7 @@ describe("ccStatementImportReconcile", () => {
       }),
     ];
     const result = reconcileRows("2026-06", rows, {
-      monto_facturado: 250_000 - 33_269 + 811,
+      monto_facturado: 250_000 - 30_000 + 811,
       compras_cargos: null,
       source_pdf: "2026-06-26 estado de cuenta tarjeta 4343.pdf",
       pdf_total_operaciones: 250_000,

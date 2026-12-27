@@ -38,7 +38,7 @@ it("two the cartola restated are not written again by a later listing", () => {
     send(2);
     importCheckingCartola(checkingAccountId(), {
       source_file: "vitest-twins.xlsx", period_month: "2097-05", period_from: "2097-05-01", period_to: "2097-05-31",
-      saldo_inicial_clp: 10_000_000, saldo_final_clp: 10_000_000 + 2 * twin.amount_clp, movements: [twin, twin].map((t) => ({ ...t, branch: "Agustinas" })), skipped: [], notes: [],
+      saldo_inicial_clp: 10_000_000, saldo_final_clp: 10_000_000 + 2 * twin.amount_clp, movements: [twin, twin].map((t) => ({ ...t, branch: "Principal" })), skipped: [], notes: [],
     });
     expect(ids()).toHaveLength(2);
     expect(send(2).inserted).toBe(0);

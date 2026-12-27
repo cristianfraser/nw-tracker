@@ -27,7 +27,7 @@ const fixtureKeys: string[] = [];
 function cartolaNoteFor(occurredOn: string, amountClp: number, description: string, idx: number): string {
   const month = occurredOn.slice(0, 7);
   return (
-    `import:cartola|${month}|Agustinas|${description}` +
+    `import:cartola|${month}|Principal|${description}` +
     `|on:${occurredOn}|amt:${amountClp}|idx:${idx}`
   );
 }

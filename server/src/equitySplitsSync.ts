@@ -8,6 +8,7 @@ import { invalidateMarketDataAggregations } from "./cacheRegistry.js";
 import { chileWallClockAt } from "./chileDate.js";
 import type { YahooSplit } from "./equityYahooEod.js";
 import { recordEquitySplit } from "./equitySplits.js";
+import { movementWrite } from "./movementWrites.js";
 import { reportPositionOpeningsOfTicker } from "./positionOpeningCondition.js";
 
 /** Records every split in `splits` due by now; true when anything was written. Throws on a ratio that disagrees with a recorded one. */
@@ -16,7 +17,7 @@ export function recordYahooSplits(ticker: string, splits: readonly YahooSplit[],
   let wrote = false;
   for (const s of splits) {
     if (s.ex_date > today) continue;
-    const out = recordEquitySplit({ ticker, ...s, source: "yahoo" }, now);
+    const out = movementWrite(() => recordEquitySplit({ ticker, ...s, source: "yahoo" }, now));
     if (out.status === "recorded" || out.ledger.some((r) => r.status !== "present")) {
       wrote = true;
       console.log(

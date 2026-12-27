@@ -52,7 +52,7 @@ describe("splitCuentaVistaCartolaByCalendarMonth", () => {
         {
           occurred_on: "2024-04-07",
           amount_clp: -600_000,
-          branch: "Agustinas",
+          branch: "Principal",
           description: "Transf a INMOBILIARIA Y CONSTR",
           document_no: "5058802",
         },

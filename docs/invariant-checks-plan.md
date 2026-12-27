@@ -45,7 +45,7 @@ Read against the code on 2026-12-15:
 
 **Fintual's figure:** `stocksPositionsV2.positions[].shares` per symbol (`ingest/src/fintual/positions.ts`,
 decoded to a plain decimal string, up to 9 decimals; trade mails also print 9 decimals, e.g.
-«0,004945455 acciones»).
+«0,005555555 acciones»).
 
 **The app's figure: the units of the stock at Fintual.** One account holds a ticker across every broker,
 so the app's figure is not the account's units but its **Fintual group**: `equityBrokerHoldings(accountId,
@@ -501,7 +501,7 @@ below in these ways:
     disbursement carry the UF move and interest (demo: 483.780 pesos on the second loan's first
     month). A card's first row carries its whole cost since its opening, so a card opened late in a
     month puts that month's cost in the next row while its days keep it in its own month (demo: the
-    euro card opened on 2025-05-25, its May cost 8.257 pesos in June's row). Both cost sides agree
+    euro card opened on 2025-05-25, its May cost 8.xxx pesos in June's row). Both cost sides agree
     (`ccFinancingCostByDateInUnit` summed over the days = `ccFinancingCostBetweenInUnit`).
 - **Probe results** (per-account and per-group, test person and demo person, CLP / USD / EUR): every
   account and every group agrees to 1e-9 outside a debt member's first months. With the Pasivos

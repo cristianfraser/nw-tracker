@@ -1,4 +1,5 @@
 /** Account CRUD, colors, portfolio groups, detail bundle, monthly performance. Split verbatim from index.ts; paths unchanged. */
+import { movementWrite } from "../movementWrites.js";
 import express from "express";
 import { accountBucketSlug, placeAccount, removeAccountPlacement } from "../accountPlacement.js";
 import { isResolvablePortfolioGroupSlug } from "../portfolioGroupTree.js";
@@ -421,7 +422,7 @@ app.put("/api/accounts/:id/checking-ledger-anchor", writeHandler((req, res) => {
   }
   const body = parseBody(checkingLedgerAnchorPutSchema, req);
   if (body.clear === true) {
-    clearCheckingLedgerAnchor(accountId);
+    movementWrite(() => clearCheckingLedgerAnchor(accountId));
     res.json({
       ledger_anchor: null,
       cartola_derived_anchor: getCheckingCartolaMonths(accountId)?.cartola_derived_anchor ?? null,
@@ -429,10 +430,10 @@ app.put("/api/accounts/:id/checking-ledger-anchor", writeHandler((req, res) => {
     return;
   }
   // The schema states both when `clear` is not set.
-  const saved = upsertCheckingLedgerAnchor(accountId, {
+  const saved = movementWrite(() => upsertCheckingLedgerAnchor(accountId, {
     amount_clp: Math.round(body.amount_clp!),
     occurred_on: body.occurred_on!,
-  });
+  }));
   if (!saved) {
     res.status(400).json({ error: "no cartola saldo final to anchor against" });
     return;
@@ -448,12 +449,12 @@ app.put("/api/accounts/:id/checking-ledger-anchor", writeHandler((req, res) => {
     const accountId = accountIdFromReq(req);
     if (!Number.isFinite(accountId) || accountId <= 0) throw new InputError("invalid account id");
     const body = parseBody(positionOpeningHoldingPutSchema, req);
-    supplyPositionOpeningByHand(accountId, {
+    movementWrite(() => supplyPositionOpeningByHand(accountId, {
       units: body.units,
       acquired_on: body.acquired_on,
       cost: body.cost ?? null,
       cost_currency: body.cost != null ? positionOpeningCurrency(accountId) : null,
-    });
+    }));
     reportPositionOpeningsOfAccount(accountId);
     res.json({ opening_holding: positionOpeningHoldingDto(accountId) });
   }));
@@ -461,7 +462,7 @@ app.put("/api/accounts/:id/checking-ledger-anchor", writeHandler((req, res) => {
   app.delete("/api/accounts/:id/opening-holding", writeHandler((req, res) => {
     const accountId = accountIdFromReq(req);
     if (!Number.isFinite(accountId) || accountId <= 0) throw new InputError("invalid account id");
-    removePositionOpeningByHand(accountId);
+    movementWrite(() => removePositionOpeningByHand(accountId));
     reportPositionOpeningsOfAccount(accountId);
     res.json({ opening_holding: positionOpeningHoldingDto(accountId) });
   }));
@@ -471,7 +472,7 @@ app.put("/api/accounts/:id/checking-ledger-anchor", writeHandler((req, res) => {
     const accountId = accountIdFromReq(req);
     if (!Number.isFinite(accountId) || accountId <= 0) throw new InputError("invalid account id");
     const body = parseBody(cashOpeningBalancePutSchema, req);
-    supplyCashOpeningByHand(accountId, { amount: body.amount, acquired_on: body.acquired_on ?? null, cost: body.cost ?? null });
+    movementWrite(() => supplyCashOpeningByHand(accountId, { amount: body.amount, acquired_on: body.acquired_on ?? null, cost: body.cost ?? null }));
     reportCashOpeningsOfAccount(accountId);
     res.json({ opening_balance: cashOpeningBalanceDto(accountId) });
   }));
@@ -479,7 +480,7 @@ app.put("/api/accounts/:id/checking-ledger-anchor", writeHandler((req, res) => {
   app.delete("/api/accounts/:id/opening-balance", writeHandler((req, res) => {
     const accountId = accountIdFromReq(req);
     if (!Number.isFinite(accountId) || accountId <= 0) throw new InputError("invalid account id");
-    removeCashOpeningByHand(accountId);
+    movementWrite(() => removeCashOpeningByHand(accountId));
     reportCashOpeningsOfAccount(accountId);
     res.json({ opening_balance: cashOpeningBalanceDto(accountId) });
   }));

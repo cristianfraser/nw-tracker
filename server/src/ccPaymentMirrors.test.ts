@@ -1,11 +1,12 @@
 import { minorAmountSql } from "./moneySql.js";
 import { loadMergedDepositInflowEventsBankDated } from "./accountDeposits.js";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { listStreamPaymentEventsForAccount } from "./ccCuotaRetirement.js";
 import { ccPaymentPairingsWithoutEvidence } from "./ccPaymentMirrorEvidence.js";
 import { convertCcPaymentMirrors, listCcPaymentMirrorCandidates } from "./ccPaymentMirrors.js";
 import { db } from "./db.js";
+import { registerExpenseLinkSync } from "./expenseLinkSync.js";
 import { toMinorIn } from "./displayUnits.js";
 import { netDepositFlowBetween } from "./flowsDeposits.js";
 import { undoMirrorConversion } from "./movementMirrorConvert.js";
@@ -331,6 +332,8 @@ describe("convertCcPaymentMirrors", () => {
     // What the user filed on the debit is the payment's.
     setFlowNote(checkingId, checkingMovementPurchaseKey(lineCand.out.movement_id), "vitest pago note");
     setCcExpensePurchaseBigGroup({ purchaseKey: checkingMovementPurchaseKey(lineCand.out.movement_id), groupSlug: BIG_GROUP });
+    const sync = vi.fn();
+    registerExpenseLinkSync(sync);
     const { converted } = convertCcPaymentMirrors([
       {
         out_movement_id: lineCand.out.movement_id,
@@ -338,6 +341,9 @@ describe("convertCcPaymentMirrors", () => {
       },
     ]);
     expect(converted).toHaveLength(1);
+    // The nightly task converts with no document after it to sync the expense links.
+    expect(sync).toHaveBeenCalledTimes(1);
+    registerExpenseLinkSync(() => undefined);
     // The payment keeps the moment the debit reached the ledger («Últimos movimientos» order).
     expect(stampOfMovement(converted[0]!.transfer_movement_id)).toEqual(debitStamp);
     const transferKey = checkingMovementPurchaseKey(converted[0]!.transfer_movement_id);

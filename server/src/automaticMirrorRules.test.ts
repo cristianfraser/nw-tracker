@@ -72,7 +72,7 @@ const world = (fn: (w: World) => void) => () => {
 };
 
 const line = (day: string, amount: number, description: string, document_no = ""): ParsedCheckingMovement => ({
-  occurred_on: day, amount_clp: amount, branch: "Agustinas", description, document_no,
+  occurred_on: day, amount_clp: amount, branch: "Principal", description, document_no,
 });
 /** A month's cartola. */
 function cartola(accountId: number, movements: ParsedCheckingMovement[], month = "1809-02"): void {

@@ -46,7 +46,7 @@ function insertCartolaMovement(
 ): number {
   const month = occurredOn.slice(0, 7);
   const note =
-    `import:cartola|${month}|Agustinas|${description}` +
+    `import:cartola|${month}|Principal|${description}` +
     `|on:${occurredOn}|amt:${amountClp}|idx:${idx}`;
   const ins = db
     .prepare(

@@ -1,6 +1,6 @@
 import { minorAmountSql } from "./moneySql.js";
 import type { CcStatementSourceKind } from "./ccStatementSourceKind.js";
-import { historyTierMemo } from "./cacheRegistry.js";
+import { historyOrTransactionMemo } from "./dbStateMemo.js";
 import { db } from "./db.js";
 import { billingMonthForCcStatement } from "./cards/statementMonth.js";
 import { parseDdMmYyToIso } from "nw-tracker-contracts";
@@ -82,13 +82,9 @@ export function ccStatementRowCount(accountId: number): number {
  * rows.
  */
 export function listCcStatementsForAccount(accountId: number): readonly CcStatementRow[] {
-  const memo = historyTierMemo<number, readonly CcStatementRow[]>("cc_statements_by_account");
-  let rows = memo.get(accountId);
-  if (!rows) {
-    rows = Object.freeze(listCcStatementsForAccountUncached(accountId).map((r) => Object.freeze(r)));
-    memo.set(accountId, rows);
-  }
-  return rows;
+  return historyOrTransactionMemo("cc_statements_by_account", accountId, () =>
+    Object.freeze(listCcStatementsForAccountUncached(accountId).map((r) => Object.freeze(r)))
+  );
 }
 
 function listCcStatementsForAccountUncached(accountId: number): CcStatementRow[] {

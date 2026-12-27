@@ -1,11 +1,13 @@
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 import express from "express";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { hasOpenAppMessage } from "../appMessages.js";
 import { cashOpeningBalance, settleCashOpening } from "../cashOpeningBalances.js";
 import { reportCashOpenings } from "../cashOpeningCondition.js";
 import { db } from "../db.js";
+import { registerExpenseLinkSync } from "../expenseLinkSync.js";
+import { syncExpenseLinksInPieces, syncExpenseLinksNow } from "../expenseAssignmentWrites.js";
 import { demoWriteAllowedByPolicy } from "../demoWritePolicy.js";
 import { registerAccountsRoutes } from "./accounts.js";
 
@@ -49,6 +51,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await new Promise<void>((resolve) => server.close(() => resolve()));
+  registerExpenseLinkSync(syncExpenseLinksNow, syncExpenseLinksInPieces);
   db.prepare(`DELETE FROM cash_opening_balances WHERE account_id = ?`).run(cash);
   db.prepare(`DELETE FROM movements WHERE ? IN (account_id, from_account_id, to_account_id)`).run(cash);
   db.prepare(`DELETE FROM account_roles WHERE account_id = ?`).run(cash);
@@ -86,9 +89,14 @@ describe("the «balance held before» form's routes", () => {
     expect(cashOpeningBalance(cash)).toMatchObject({ basis: "implied", amount: 90, manual_amount: null });
   });
 
-  it("stores the entry with its day and cost and ends the condition, then removes it and raises it again", async () => {
+  it("stores the entry with its day and cost and ends the condition, then removes it and raises it again, the expense links synced after each", async () => {
+    const sync = vi.fn();
+    registerExpenseLinkSync(sync);
+    expect((await call("PUT", cash, { amount: -1 })).status).toBe(400);
+    expect(sync).toHaveBeenCalledTimes(0);
     const saved = await call("PUT", cash, { amount: 120, acquired_on: "2098-06-01", cost: 108_000 });
     expect(saved.status).toBe(200);
+    expect(sync).toHaveBeenCalledTimes(1);
     expect(saved.body.opening_balance).toMatchObject({
       first_day: "2098-06-01",
       missing: false,
@@ -101,6 +109,7 @@ describe("the «balance held before» form's routes", () => {
     expect(hasOpenAppMessage(KEY)).toBe(false);
     const removed = await call("DELETE", cash);
     expect(removed.status).toBe(200);
+    expect(sync).toHaveBeenCalledTimes(2);
     expect(removed.body.opening_balance).toMatchObject({ missing: true, basis: "implied", amount: { value: 90, currency: "usd" }, cost_known: false, by_hand: null });
     expect(hasOpenAppMessage(KEY)).toBe(true);
   });

@@ -430,7 +430,7 @@ describe("a bank leg's listing facts through a conversion and its undo", () => {
         period_to: "2026-03-31",
         saldo_inicial_clp: 0,
         saldo_final_clp: listing.amount_clp,
-        movements: [{ occurred_on: "2026-03-09", amount_clp: listing.amount_clp, branch: "Agustinas", description: "Traspaso Vitest Mirrorconv", document_no: "" }],
+        movements: [{ occurred_on: "2026-03-09", amount_clp: listing.amount_clp, branch: "Principal", description: "Traspaso Vitest Mirrorconv", document_no: "" }],
         skipped: [],
         notes: [],
       };

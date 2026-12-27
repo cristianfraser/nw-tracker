@@ -70,7 +70,7 @@ describe("a checking cartola over the daily rows", () => {
       period_to: "1802-03-31",
       saldo_inicial_clp: 100_000,
       saldo_final_clp: 100_000 + rows.reduce((s, r) => s + r.amount_clp, 0),
-      movements: rows.map((r) => ({ ...r, branch: "Agustinas", document_no: "" })),
+      movements: rows.map((r) => ({ ...r, branch: "Principal", document_no: "" })),
       skipped: [],
       notes: [],
     });

@@ -58,7 +58,7 @@ const world = (fn: (w: { bank: number; wallet: number; fund: number }) => void) 
 /** A cartola's line of `sign` × {@link AMOUNT}. */
 function bankLine(accountId: number, day: string, text: string, sign: 1 | -1): number {
   const amount = sign * AMOUNT;
-  const note = `import:cartola|${day.slice(0, 7)}|Agustinas|${text}|on:${day}|amt:${amount}|idx:${++seq}`;
+  const note = `import:cartola|${day.slice(0, 7)}|Principal|${text}|on:${day}|amt:${amount}|idx:${++seq}`;
   const id = insertMovement({ accountId, amount, currency: "clp", occurredOn: day, note });
   stateListingFactsOfFixtures();
   return id;

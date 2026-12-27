@@ -293,7 +293,7 @@ describe("term deposit documents", () => {
   /** The capital-markets desk's charge that opened the deposit, on a checking account. */
   const charge = (occurredOn: string) => {
     const documentNo = NUMBER.slice(-7);
-    extraMovements.push(insertMovement({ accountId: checkingAccountId(), amount: -1_000_000, currency: "clp", occurredOn, note: `import:cartola|2024-03|Agustinas|Cargo Mercado Capitales|on:${occurredOn}|amt:-1000000|doc:${documentNo}|idx:7` }));
+    extraMovements.push(insertMovement({ accountId: checkingAccountId(), amount: -1_000_000, currency: "clp", occurredOn, note: `import:cartola|2024-03|Principal|Cargo Mercado Capitales|on:${occurredOn}|amt:-1000000|doc:${documentNo}|idx:7` }));
     stateListingFactsOfFixtures();
   };
   const balance = (id: number, day: string) =>

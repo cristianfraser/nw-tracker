@@ -39,11 +39,11 @@ export function liderMasterAccountId(dayIso: string): number | null {
  * A ledger line for the same day and the exact same signed amount, whatever its merchant text.
  *
  * The regular dedupe keys off (merchant, amount, date), which is right when both sides render the
- * merchant the same way — and the fetched CSV does match the PDF convention (`EXPRESS OLMO,
- * SANTIAGO` vs the statement's `EXPRESS OLMO, SANTIAGO (T)`, whose suffix the BCI normalizer
+ * merchant the same way — and the fetched CSV does match the PDF convention (`EXPRESS ALERCE,
+ * SANTIAGO` vs the statement's `EXPRESS ALERCE, SANTIAGO (T)`, whose suffix the BCI normalizer
  * strips). What it cannot match is a hand-pasted line for the same purchase copied from a view
  * that names the merchant differently: a charge can sit in the open bucket as
- * «SUPERMERCADO PLAZA OLMO LTDA.» while this feed calls it «EXPRESS OLMO, SANTIAGO».
+ * «SUPERMERCADO PLAZA ALERCE LTDA.» while this feed calls it «EXPRESS ALERCE, SANTIAGO».
  *
  * Same card, same day, same exact peso amount is overwhelmingly the same purchase, so the feed
  * yields to whatever is already recorded. The cost of being wrong is bounded and self-correcting:

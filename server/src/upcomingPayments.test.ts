@@ -170,7 +170,7 @@ describe("mortgageUpcomingItems", () => {
 });
 
 describe("hoaUpcomingItems", () => {
-  const place = { id: 3, label: "Olmo", route_path: "/flows/expenses/real_estate/olmo", color_rgb: "90,120,150" };
+  const place = { id: 3, label: "Alerce", route_path: "/flows/expenses/real_estate/alerce", color_rgb: "90,120,150" };
   const statements = [
     { bill_month: "2026-09", due_on: "2026-10-20", amount: 90_000, settled: true },
     { bill_month: "2026-10", due_on: "2026-11-20", amount: 95_000, settled: false },
@@ -197,7 +197,7 @@ describe("hoaUpcomingItems", () => {
 });
 
 describe("contribucionesUpcomingItems", () => {
-  const place = { id: 3, label: "Olmo", route_path: "/flows/expenses/real_estate/olmo", color_rgb: "90,120,150" };
+  const place = { id: 3, label: "Alerce", route_path: "/flows/expenses/real_estate/alerce", color_rgb: "90,120,150" };
   const lastYear = [
     { spent_on: "2025-04-30", amount: 90_000 },
     { spent_on: "2025-06-30", amount: 90_000 },

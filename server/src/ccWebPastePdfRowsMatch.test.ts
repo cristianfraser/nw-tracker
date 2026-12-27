@@ -28,12 +28,12 @@ describe("reconcilePurchaseRowsMatch", () => {
   it("matches EXPRESS PLAZA L web-paste to RECAUDACION EX PLAZA LYON PDF", () => {
     const pdf = row({
       merchant: "RECAUDACION EX PLAZA LYON",
-      amount: 427_738,
+      amount: 400_000,
       from_web_paste: false,
     });
     const web = row({
       merchant: "EXPRESS PLAZA L",
-      amount: 427_738,
+      amount: 400_000,
       from_web_paste: true,
       transaction_date: "20/06/2026",
     });

@@ -296,10 +296,10 @@ describe("aggregateGastosFromLines", () => {
       expense_month: "2026-08",
       billing_month: "2026-08",
       purchase_month: "2026-08",
-      amount_clp: 866_733,
+      amount_clp: 900_000,
       category_slug: "bills",
       gastos_scope: "total_only",
-      expense_deposit_links: [mortgageLink(866_733, 524_244, 342_489)],
+      expense_deposit_links: [mortgageLink(900_000, 540_000, 360_000)],
     });
     const slices = ["2026-09", "2026-10", "2026-11"].map((month, k) =>
       ccLine({
@@ -309,18 +309,18 @@ describe("aggregateGastosFromLines", () => {
         purchase_month: month,
         nro_cuota_current: k + 1,
         nro_cuota_total: 3,
-        amount_clp: 288_911,
+        amount_clp: 300_000,
         category_slug: "bills",
         gastos_scope: "split_only",
-        expense_deposit_links: [mortgageLink(288_911, 174_748, 114_163)],
+        expense_deposit_links: [mortgageLink(300_000, 180_000, 120_000)],
       })
     );
     const lines = [financed, ...slices];
 
     for (const mode of ["split", "total"] as const) {
       const agg = aggregateGastosFromLines(lines, ["bills"], mode);
-      expect(agg.total).toBe(342_489);
-      expect(agg.total_real).toBe(866_733);
+      expect(agg.total).toBe(360_000);
+      expect(agg.total_real).toBe(900_000);
       expect(agg.total).toBe(agg.by_month.reduce((sum, m) => sum + m.gastos_mes, 0));
     }
   });
@@ -348,7 +348,7 @@ describe("aggregateGastosFromLines — linked mortgage deposits", () => {
       purchase_month: "2026-05",
       occurred_on: "2026-05-25",
       purchase_on: "2026-05-13",
-      amount_clp: 3_406_435,
+      amount_clp: 3_400_000,
       merchant: "METLIFE CHILE SEGUROS",
       merchant_key: "METLIFE CHILE SEGUROS",
       category_slug: BILLS_CC_EXPENSE_SLUG,
@@ -356,9 +356,9 @@ describe("aggregateGastosFromLines — linked mortgage deposits", () => {
       expense_deposit_links: [
         {
           deposit_movement_id: 99,
-          payment_clp: 3_406_435,
-          amortization_clp: 3_049_678,
-          carrying_clp: 356_757,
+          payment_clp: 3_400_000,
+          amortization_clp: 3_000_000,
+          carrying_clp: 400_000,
           depto_cuota: "27",
           depto_occurred_on: "2026-05-13",
           link_source: "auto",
@@ -370,15 +370,15 @@ describe("aggregateGastosFromLines — linked mortgage deposits", () => {
       [line],
       [BILLS_CC_EXPENSE_SLUG, REAL_ESTATE_AMORTIZATION_CC_EXPENSE_SLUG]
     );
-    expect(by_month[0]?.gastos_mes).toBe(356_757);
-    expect(by_month[0]?.gastos_real_mes).toBe(3_406_435);
+    expect(by_month[0]?.gastos_mes).toBe(400_000);
+    expect(by_month[0]?.gastos_real_mes).toBe(3_400_000);
     const pt = chart_monthly_by_category[0]!;
-    expect(pt[BILLS_CC_EXPENSE_SLUG]).toBe(356_757);
-    expect(pt[REAL_ESTATE_AMORTIZATION_CC_EXPENSE_SLUG]).toBe(-3_049_678);
+    expect(pt[BILLS_CC_EXPENSE_SLUG]).toBe(400_000);
+    expect(pt[REAL_ESTATE_AMORTIZATION_CC_EXPENSE_SLUG]).toBe(-3_000_000);
     // Carrying + principal (drawn below the axis) = the payment.
     expect(
       Number(pt[BILLS_CC_EXPENSE_SLUG]) - Number(pt[REAL_ESTATE_AMORTIZATION_CC_EXPENSE_SLUG])
-    ).toBe(3_406_435);
+    ).toBe(3_400_000);
   });
 
   it("converts mortgage carrying to USD by CLP share in USD display", () => {

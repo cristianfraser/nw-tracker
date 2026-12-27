@@ -4,12 +4,12 @@
  * always `incoming`. Two layouts, read off every mail since 2024:
  *
  *  - «Transferencias de Fondos de <sender>» (2024 on): «Le informamos que <sender> le ha
- *    transferido $31.417 , el día 07 de octubre de 2026 … Rut 11.111.111-1 Cuenta 12345678 Banco
- *    Banco Santander Fecha 07/10/2026 Monto $31.417 ID TEF_… Mensaje seguro auto Sigue estos…»
+ *    transferido $30.000 , el día 07 de octubre de 2030 … Rut 11.111.111-1 Cuenta 12345678 Banco
+ *    Banco Santander Fecha 07/10/2030 Monto $30.000 ID TEF_… Mensaje seguro auto Sigue estos…»
  *  - «Aviso de transferencia de fondos» (2024): «nuestro(a) cliente <sender> ha efectuado una
- *    transferencia de fondos a tu cuenta … Fecha 09/01/2024 Asunto motivo de prueba Datos de
+ *    transferencia de fondos a tu cuenta … Fecha 09/01/2030 Asunto motivo de prueba Datos de
  *    destinatario Nombre y Apellido … Rut 11111111-1 Email … Banco Banco Santander Cuenta destino
- *    Cuenta Corriente 00-000-12345-67 Monto $64.300 Número de comprobante TEF… Fecha y Hora: …»
+ *    Cuenta Corriente 00-000-12345-67 Monto $60.000 Número de comprobante TEF… Fecha y Hora: …»
  *
  * The Rut and account a mail prints are the RECIPIENT's; the sender is named only. Any other
  * subject from this sender decodes to null; a transfer mail missing a field throws.

@@ -7,17 +7,17 @@
  *
  * - `latam`: a purchase — a ticket, or extras added to a trip. Layouts:
  *   «Confirmacion de compra» (compras@bo.lan.com, 2018–2021: «Tu código de reserva es: X …
- *   Pasajeros: … Precio $ 370.242 (CLP) Itinerario …»), «E-Ticket Confirmation» (sales@bo.lan.com,
+ *   Pasajeros: … Precio $ 300.000 (CLP) Itinerario …»), «E-Ticket Confirmation» (sales@bo.lan.com,
  *   the same in English, priced in dollars, no itinerary), «Confirmación compra»
- *   (info@mail.latam.com / info@info.latam.com, 2021–2023: «Nº de Orden: … Total $262563.00», the
- *   route in a sentence, or «El pago de tus adicionales … Total CLP $76888.00») and «Ya compraste tu
- *   viaje a X» (2025 on: order, booking code, itinerary, passengers, «Total: CLP 2.082.830», or
- *   «Total: Millas 9.240 + CLP 78.412» for a ticket paid partly in miles). «Informacion de tu
+ *   (info@mail.latam.com / info@info.latam.com, 2021–2023: «Nº de Orden: … Total $250000.00», the
+ *   route in a sentence, or «El pago de tus adicionales … Total CLP $70000.00») and «Ya compraste tu
+ *   viaje a X» (2025 on: order, booking code, itinerary, passengers, «Total: CLP 2.000.000», or
+ *   «Total: Millas 9.000 + CLP 70.000» for a ticket paid partly in miles). «Informacion de tu
  *   compra» (compras@bo.latam.com, 2021) states nothing in its text — the purchase is in a PDF the
  *   archive does not keep — so it decodes to null.
  * - `latam_change`: a ticket change, which may charge a fare difference: «Tu cambio de pasaje está
- *   listo.» (2021: the new itinerary, «Total Pagado: $724 (CLP)»), «Tu cambio está listo» (2025:
- *   «Total CLP $217.982»). «Tu cambio se realizó con éxito» states no payment and decodes to null,
+ *   listo.» (2021: the new itinerary, «Total Pagado: $700 (CLP)»), «Tu cambio está listo» (2025:
+ *   «Total CLP $200.000»). «Tu cambio se realizó con éxito» states no payment and decodes to null,
  *   as does a change whose total is 0.
  *
  * None of them prints the time of the purchase: each is mailed the moment it goes through, so it is
@@ -41,8 +41,8 @@ function fail(mail: ArchivedMail, why: string): never {
 }
 
 /**
- * Whole pesos as LATAM prints them: grouped («370.242», «2.082.830»), ungrouped («724») or with
- * zero cents («76888.00»). Two digits after the mark are cents, three a thousands group.
+ * Whole pesos as LATAM prints them: grouped («300.000», «2.000.000»), ungrouped («700») or with
+ * zero cents («70000.00»). Two digits after the mark are cents, three a thousands group.
  */
 function latamPesos(s: string, mail: ArchivedMail): number {
   const m = /^(\d{1,3}(?:\.\d{3})+|\d+)(?:[.,](\d{2}))?$/.exec(s);
@@ -154,7 +154,7 @@ function decodeBoPurchase(mail: ArchivedMail, t: string): ProcessorReceipt {
 
 // ─── 2021–2023: «Confirmación compra» ────────────────────────────────────────
 
-/** «Total $262563.00», «Total CLP $76888.00», «Total 164250 millas + $66.949». */
+/** «Total $250000.00», «Total CLP $70000.00», «Total 164250 millas + $66.949». */
 const ORDER_TOTAL = /\bTotal (?:([\d.]+) millas \+ )?(CLP |USD )?\$ ?([\d.,]+)/;
 
 function decodeOrderPurchase(mail: ArchivedMail, t: string): ProcessorReceipt {

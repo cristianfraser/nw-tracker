@@ -44,7 +44,7 @@ const broker = (w: World, day: string, amount: number, flowKind: string | null =
   insertMovement({ accountId: w.goal, amount, currency: "clp", occurredOn: day, note: "vitest named lines", unitsDelta: flowKind === FLOW_KIND_OPENING_BALANCE ? null : amount > 0 ? 1.5 : -1.5, flowKind });
 const bankLine = (w: World, day: string, amount: number, description = `${rut("fintual")} Transf.`) =>
   withFixtureFacts(
-    insertMovement({ accountId: w.bank, amount, currency: "clp", occurredOn: day, note: `import:cartola|${day.slice(0, 7)}|Agustinas|${description}|on:${day}|amt:${amount}|idx:${++seq}` })
+    insertMovement({ accountId: w.bank, amount, currency: "clp", occurredOn: day, note: `import:cartola|${day.slice(0, 7)}|Principal|${description}|on:${day}|amt:${amount}|idx:${++seq}` })
   );
 const found = (w: World) => listBrokerNamedLines().filter((l) => l.account_id === w.bank).map((l) => [l.movement_id, l.reason]);
 const onPage = (w: World) => classifyDepositsReconciliation().broker_lines.filter((l) => l.account_id === w.bank).map((l) => l.movement_id);

@@ -31,8 +31,9 @@ import { signedClpDeltaForAccountMovement, type MovementTransferRow } from "./mo
 import { accountsWithRecordedSplits, settleSplitRows, type StockSplitLedgerRow } from "./stockSplitRows.js";
 
 /**
- * Runs an import's movement writes; the expense deposit links re-sync once when it ends — unless it
- * wrote nothing (a document already on file as it states), which leaves every link as it was.
+ * Runs the movement writes of an import, a settle or a person's answer; the expense deposit links
+ * re-sync once when it ends — unless it wrote nothing (a document already on file as it states),
+ * which leaves every link as it was.
  */
 export function movementWrite<T>(body: () => T): T {
   const changes = () => (db.prepare(`SELECT total_changes() AS n`).get() as { n: number }).n;

@@ -10,6 +10,30 @@
  * the expense lines from what they import, so importing it here would close an import cycle;
  * `expenseAssignmentWrites.ts` registers it instead. Asking with none registered throws.
  */
+import type { IngestKindName } from "nw-tracker-contracts";
+
+/**
+ * Logged tables the sync never reads: what only names or describes an expense line (its receipts, its
+ * shipment, a promotion), attached to the lines after the steps the sync takes them from. An ingest
+ * document of a kind in {@link KINDS_THAT_MAY_SKIP_LINK_SYNC} that logged writes of these alone asks for
+ * no sync (`ingestHandlers.ts`): on a first import hundreds of receipts each rebuilt every expense line
+ * to change no link. `expenseLinkSyncReads.test.ts` fails on a table some code under the sync names.
+ */
+export const TABLES_LINK_SYNC_NEVER_READS: ReadonlySet<string> = new Set([
+  "merchant_document_sources", "merchant_receipts", "merchant_receipt_items", "merchant_subscription_notices",
+  "payment_processor_receipts", "payment_receipt_charges", "grocery_receipts", "grocery_receipt_items",
+  "purchase_orders", "purchase_stores", "shipments", "shipment_date_readings", "card_promotions",
+]);
+
+/**
+ * The kinds whose document may skip the sync. The change log cannot show a write of an unlogged table, so
+ * the skip is for kinds whose handlers write none that the sync reads, their own conditions aside: held by
+ * `expenseLinkSyncReads.test.ts`. Any other kind syncs whatever it logged.
+ */
+export const KINDS_THAT_MAY_SKIP_LINK_SYNC: ReadonlySet<IngestKindName> = new Set<IngestKindName>([
+  "merchant.purchase_document", "payment.processor_receipts", "store.receipt",
+  "purchase.shipments", "shipment.tracking", "card.promotions",
+]);
 
 type SyncInPieces = (between: () => Promise<void>) => Promise<void>;
 

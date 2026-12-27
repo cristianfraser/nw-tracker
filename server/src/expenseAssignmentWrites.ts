@@ -33,6 +33,7 @@ import { planOfConvertedLine } from "./cards/purchases.js";
 import { endSettledDepositTies } from "./depositLineTies.js";
 import { anyDepositLinkOnPurchase, syncExpenseDepositLinksFromGastosLines } from "./expenseDepositLinks.js";
 import { expenseLinesForDepositLinkSync, expenseLinesForDepositLinkSyncInPieces } from "./flowsExpenses.js";
+import { depositsTheirMailDecides } from "./brokerMailTransfers.js";
 import { changeLogHeadId } from "./markInputChanges.js";
 import { settleWithdrawalAnswerConditions } from "./withdrawalAnswers.js";
 import { registerExpenseLinkSync, requestExpenseLinkSync } from "./expenseLinkSync.js";
@@ -110,7 +111,8 @@ type AssignOpts = {
  * - A general rule reaches the checking lines of its vendor: it matters when it files, or filed, under
  *   `deposits`. A specific rule is applied after the lines the sync reads.
  * - A checking line's own category decides whether its automatic deposit match stands. An «Único» one
- *   that counts as spending leaves an unlinked line unlinked; a merchant's rule leaves the line's own
+ *   that counts as spending leaves an unlinked line unlinked, unless it is a line a broker's deposit waits
+ *   for (that deposit is then open to the other lines); a merchant's rule leaves the line's own
  *   category as it was unless there was one to take away.
  */
 function categoryChangeCanMoveDepositLinks(
@@ -120,7 +122,9 @@ function categoryChangeCanMoveDepositLinks(
   if (opts.categorySlug === DEPOSITS_CC_EXPENSE_SLUG) return true;
   if (anyDepositLinkOnPurchase([target.purchaseKey, ...target.siblingPurchaseKeys], target.lineCategoryRowIds)) return true;
   if (target.source === "checking") {
-    if (opts.unique) return opts.categorySlug == null || isCcExpenseTotalsExcludedSlug(opts.categorySlug);
+    if (opts.unique) {
+      return opts.categorySlug == null || isCcExpenseTotalsExcludedSlug(opts.categorySlug) || depositsTheirMailDecides().size > 0;
+    }
     if ([target.purchaseKey, ...target.siblingPurchaseKeys].some((key) => getFlowCategory(target.accountId, key))) return true;
   }
   return !opts.unique && opts.ruleLink == null && generalRuleFilesUnder(target.merchantKey, DEPOSITS_CC_EXPENSE_SLUG);

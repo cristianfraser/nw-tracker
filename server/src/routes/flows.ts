@@ -12,7 +12,6 @@ import { assertDemoManualExpenseDescription } from "../demoWritePolicy.js";
 import express from "express";
 import { buildRequestInputsUnlessCached } from "../requestInputs.js";
 import { InputError, writeHandler } from "../inputError.js";
-import { requestExpenseLinkSync, withExpenseLinkSyncDeferred } from "../expenseLinkSync.js";
 import { buildPayrollBreakdown } from "../payrollBreakdown.js";
 import { buildPayslipChecks } from "../payslipChecks.js";
 import { db } from "../db.js";
@@ -44,7 +43,7 @@ import {
   outsideDepositsMarkSchema,
   outsideDepositsUndoSchema,
 } from "nw-tracker-contracts/requests/flows";
-import { parseBody } from "./shared.js";
+import { linkSyncingWrite, parseBody } from "./shared.js";
 import { confirmCapitalReturn, confirmCashWithdrawal, removeCashDeposit, undoCapitalReturn } from "../capitalReturnAnswers.js";
 import { confirmDepositLine } from "../depositLineTies.js";
 import { buildDepositsReconciliationPagePayload, cashDepositSearch } from "../flowsDepositsReconciliation.js";
@@ -109,18 +108,6 @@ import {
   updateRealEstateExpenseConsumption,
 } from "../realEstateExpenseMatching.js";
 import { requestDisplayUnit, roundToCurrency } from "../displayUnits.js";
-
-/**
- * A write that can move an expense deposit link (an income mark, a refund, pieces, a manual
- * expense): the links re-sync once it is done — reading the lines never does.
- */
-const linkSyncingWrite = (fn: (req: express.Request, res: express.Response) => void): express.RequestHandler =>
-  writeHandler((req, res) =>
-    withExpenseLinkSyncDeferred(() => {
-      fn(req, res);
-      requestExpenseLinkSync();
-    })
-  );
 
 export function registerFlowsRoutes(app: express.Express): void {
 app.get("/api/flows/deposits", (req, res) => {
@@ -249,7 +236,7 @@ app.get("/api/income", (req, res) => {
   });
 });
 
-app.patch("/api/work-earnings/:id", writeHandler((req, res) => {
+app.patch("/api/work-earnings/:id", linkSyncingWrite((req, res) => {
   const id = Number(req.params.id);
   if (!Number.isFinite(id) || id <= 0) {
     res.status(400).json({ error: "invalid id" });
@@ -495,13 +482,13 @@ app.get("/api/flows/expenses/real-estate/candidates", (req, res) => {
   res.json({ candidates: listRealEstateLinkCandidates(expenseEntryId) });
 });
 
-app.put("/api/flows/expenses/real-estate/links", writeHandler((req, res) => {
+app.put("/api/flows/expenses/real-estate/links", linkSyncingWrite((req, res) => {
   const body = parseBody(realEstateLinkPutSchema, req);
   const link = manualLinkRealEstateExpense(body.expense_entry_id, body.purchase_key);
   res.json(link);
 }));
 
-app.delete("/api/flows/expenses/real-estate/links/:expenseEntryId", writeHandler((req, res) => {
+app.delete("/api/flows/expenses/real-estate/links/:expenseEntryId", linkSyncingWrite((req, res) => {
   const expenseEntryId = Number(req.params.expenseEntryId);
   if (!Number.isFinite(expenseEntryId) || expenseEntryId <= 0) {
     res.status(400).json({ error: "invalid expense entry id" });
@@ -559,7 +546,7 @@ app.get("/api/flows/expenses/real-estate/property-accounts", (_req, res) => {
   res.json({ accounts: listPropertyAccounts() });
 });
 
-app.post("/api/flows/expenses/real-estate/assign", writeHandler((req, res) => {
+app.post("/api/flows/expenses/real-estate/assign", linkSyncingWrite((req, res) => {
   const body = parseBody(realEstateAssignSchema, req);
   const result = assignPurchaseToRealEstateExpense({
     purchaseKey: body.purchase_key,
@@ -606,7 +593,7 @@ app.patch("/api/flows/expenses/real-estate/entries/:expenseEntryId/consumption",
   res.status(204).send();
 }));
 
-app.delete("/api/flows/expenses/real-estate/entries/:expenseEntryId", writeHandler((req, res) => {
+app.delete("/api/flows/expenses/real-estate/entries/:expenseEntryId", linkSyncingWrite((req, res) => {
   const expenseEntryId = Number(req.params.expenseEntryId);
   if (!Number.isFinite(expenseEntryId) || expenseEntryId <= 0) {
     res.status(400).json({ error: "invalid expense entry id" });
@@ -629,7 +616,7 @@ app.patch("/api/flows/expenses/purchase-notes", writeHandler((req, res) => {
   res.json({ account_id: accountId, purchase_key: purchaseKey, notes: result.notes });
 }));
 
-app.post("/api/flows/expenses/vendor-branch-choice", writeHandler((req, res) => {
+app.post("/api/flows/expenses/vendor-branch-choice", linkSyncingWrite((req, res) => {
   const { key, display } = parseBody(vendorBranchChoiceSchema, req);
   saveVendorBranchChoice(key, display);
   res.json({ ok: true });
@@ -692,12 +679,12 @@ app.get("/api/flows/expenses/refund-candidates", writeHandler((req, res) => {
   );
 }));
 
-app.put("/api/flows/expenses/refund-links", writeHandler((req, res) => {
+app.put("/api/flows/expenses/refund-links", linkSyncingWrite((req, res) => {
   const body = parseBody(refundLinkPutSchema, req);
   res.json(linkCardRefund({ accountId: body.account_id, lineId: body.line_id, purchaseLineId: body.purchase_line_id }));
 }));
 
-app.delete("/api/flows/expenses/refund-links", writeHandler((req, res) => {
+app.delete("/api/flows/expenses/refund-links", linkSyncingWrite((req, res) => {
   unlinkCardRefund({
     accountId: positiveIntParam("account_id", req.query.account_id),
     lineId: positiveIntParam("line_id", req.query.line_id),

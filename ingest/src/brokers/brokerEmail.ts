@@ -441,7 +441,7 @@ function fintualSharesSaleFromSnippet(m: RegExpExecArray, snippet: string): Part
 /**
  * Racional's snippet: "Acciones compradas 25 Precio promedio US$50 Monto comprado
  * US$1250". The Margin-era template renders BOTH table column headers before each value
- * ("Acciones compradas Acciones vendidas 12.40518672 … Monto comprado Monto vendido US$6202.59")
+ * ("Acciones compradas Acciones vendidas 12.5 … Monto comprado Monto vendido US$6250")
  * — the subject («Invertiste en …» / «Vendiste …») is what says whether the single value is the
  * buy or the sale column. The sale mail uses the same template (first seen 2026-11-23).
  */
@@ -469,7 +469,7 @@ export function subjectNamesMoney(subject: string): boolean {
 
 const FINTUAL_MATCHERS: Matcher[] = [
   {
-    // "Recibiste un dividendo de SPY por 2,72 dólares" (template until 2026-08) — and, since
+    // "Recibiste un dividendo de SPY por 2,50 dólares" (template until 2026-08) — and, since
     // 2026-09, just "Recibiste un dividendo de VTBBB": the amount moved to the
     // body («Recibiste un dividendo de VTBBB por US $6,80 y lo asignamos a tu cuenta»). Without
     // an amount anywhere the event stays a transaction but incomplete (a nudge), never silent.
@@ -491,7 +491,7 @@ const FINTUAL_MATCHERS: Matcher[] = [
     },
   },
   {
-    // "Invertiste US $2,72 dólares en 0,004945455 acciones de State Street SPDR S&P 500 ETF Trust"
+    // "Invertiste US $2,50 dólares en 0,005555555 acciones de State Street SPDR S&P 500 ETF Trust"
     kind: "buy",
     is_transaction: true,
     re: /^Invertiste (?:US \$\s*)?([\d.,]+) d[óo]lares en ([\d.,]+) acciones de (.+)$/i,
@@ -536,7 +536,7 @@ const FINTUAL_MATCHERS: Matcher[] = [
     },
   },
   {
-    // "Invertiremos US $2,72 de tus dólares en …" — the order, not the fill. Not a movement:
+    // "Invertiremos US $2,50 de tus dólares en …" — the order, not the fill. Not a movement:
     // the matching "Invertiste" arrives when it executes, and counting both would double.
     kind: "order_placed",
     is_transaction: false,

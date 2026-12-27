@@ -36,7 +36,7 @@ const world = (fn: (w: World) => void) => () => {
   }
 };
 const line = (day: string, amount: number, description = "Transf. Internet a otro Bancos"): ParsedCheckingMovement => ({
-  occurred_on: day, amount_clp: amount, branch: "Agustinas", description, document_no: "",
+  occurred_on: day, amount_clp: amount, branch: "Principal", description, document_no: "",
 });
 /** Consecutive monthly cartolas of the account, their balances running on; a month left out is a gap of `lost` pesos. */
 function cartolas(accountId: number, months: Record<string, ParsedCheckingMovement[]>, lost = 0): void {
