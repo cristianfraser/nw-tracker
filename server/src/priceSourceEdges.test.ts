@@ -12,7 +12,7 @@ import { liveQuotesMaxAgeMs } from "./liveMarketQuotesConfig.js";
 import { setLiveQuoteExpiriesHandledUntilForTest } from "./liveQuoteExpiry.js";
 import { setSessionEdgesHandledUntilForTest } from "./marketSessionEdges.js";
 import { marketLocalInstant, marketSessionTimes, priorMarketSessionYmd, requireMarket, type MarketId } from "./marketSession.js";
-import { deleteAccountMovementsByNote, insertMovement } from "./movementWrites.js";
+import { deleteMovements, insertMovement } from "./movementWrites.js";
 import type { NavValueMapNodeDto } from "./navValueMap.js";
 import { declareTestInstrument } from "./test/instrumentFixtures.js";
 import { snapshotTables } from "./test/snapshotTables.js";
@@ -131,7 +131,7 @@ afterEach(() => {
 afterAll(() => {
   for (const id of accountByMarket.values()) {
     removeAccountPlacement(id);
-    deleteAccountMovementsByNote(id, NOTE);
+    deleteMovements(db.prepare(`SELECT id FROM movements WHERE account_id = ?`).pluck().all(id) as number[]);
     db.prepare(`DELETE FROM accounts WHERE id = ?`).run(id);
   }
   for (const { ticker } of Object.values(INSTRUMENTS)) {

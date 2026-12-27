@@ -12,7 +12,7 @@ import { chileHolidaysCoveredFromYear } from "./marketHolidays.js";
 import { importCheckingPartialMovements } from "./checkingPartialMovementsImport.js";
 import { bankPostedOn } from "./movementBankPostings.js";
 import type { PartialBankMovement } from "./checkingPartialMovementsImport.js";
-import { stateFixtureDocuments } from "./test/dailyListingFacts.js";
+import { stateListingFactsOfFixtures } from "./test/dailyListingFacts.js";
 
 const NOTE = "vitest-transfer-dedup";
 const A_NAME = "vitest-dedup-checking";
@@ -185,7 +185,7 @@ describe("reverse dedup: transfer created after the bank row was imported", () =
         )
         .run(checkingId, "import:cartola-partial|2026-07-06|6000000|TRASPASO").lastInsertRowid
     );
-    stateFixtureDocuments();
+    stateListingFactsOfFixtures();
 
     // Something the user hung off the bank row (a refund mark) must survive the row.
     const bankFlow = (db.prepare(`SELECT flow_id FROM movements WHERE id = ?`).get(bankId) as { flow_id: number }).flow_id;
@@ -212,7 +212,7 @@ describe("reverse dedup: transfer created after the bank row was imported", () =
         .prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, 1234567, 'clp', '2026-07-15', ?)`)
         .run(checkingId, "import:cartola-partial|2026-07-15|1234567|OTRO").lastInsertRowid
     );
-    stateFixtureDocuments();
+    stateListingFactsOfFixtures();
     const transferId = insertTransfer(1_234_567, "2026-07-03");
     const res = supersedeImportedCheckingRowsForTransfer(transferId, brokerageId, checkingId, 1_234_567, "2026-07-03");
     expect(res.removed_ids).not.toContain(bankId);

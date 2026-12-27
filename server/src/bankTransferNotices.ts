@@ -49,7 +49,7 @@ import { storeOnce } from "./ingestReceiver.js";
 import { listOverdueTransferNoticeMovements } from "./transferNoticeMovements.js";
 import { bankDateMatchesTransferDate } from "./checkingTransferLegReconcile.js";
 import { deleteMovements, insertMovement } from "./movementWrites.js";
-import { stateMovementDescription } from "./movementListingFacts.js";
+import { bankLineOf, stateMovementDescription } from "./movementListingFacts.js";
 import { BANK_POSTED_ON_SQL, BANK_POSTING_JOIN_SQL, bankPostedOn, recordBankPosting, redateMovementKeepingBankDay, type OccurredOnBasis } from "./movementBankPostings.js";
 import { foldListedRowIntoConfirmed } from "./checkingCartolaRestate.js";
 import { claimTransferLegForBankRow } from "./checkingTransferLegReconcile.js";
@@ -500,7 +500,7 @@ function foldListedRowIntoMailTransfer(transferId: number, accountId: number, si
   ).filter((r) => bankDateMatchesTransferDate(r.bank_day, mailDay));
   if (rows.length !== 1) return null;
   const row = rows[0]!;
-  claimTransferLegForBankRow(transferId, accountId, row.bank_day);
+  claimTransferLegForBankRow(transferId, accountId, row.bank_day, bankLineOf(row.id, db));
   confirmTransferNoticeMovementForTransferLeg(transferId, row.bank_day, "ultimos_xlsx", row.description ?? "");
   foldListedRowIntoConfirmed(row.id, transferId, accountId);
   deleteMovements([row.id]);

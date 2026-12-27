@@ -35,7 +35,9 @@ import {
   mirrorLegListingOf,
   restoreMirrorLegListing,
   type MirrorLegListing,
+  bankLineOf,
 } from "./movementListingFacts.js";
+import { stateBankLineOfRows } from "./transferBankLine.js";
 import { listMirrorPairCandidates, mirrorLegIsMonthPrecision, resolveMirrorPairRef } from "./movementMirrorPairs.js";
 import { accountKindSlugForAccountId } from "./accountBucket.js";
 import { type MovementAmountFields } from "./movementAmounts.js";
@@ -234,6 +236,7 @@ function convertPairs(pairs: MirrorPairRef[], offered: (ref: MirrorPairRef) => b
         note,
         unitsDelta: transferUnits,
       });
+      stateBankLineOfRows(transferId, { from: bankLineOf(out.id, db), to: bankLineOf(inn.id, db) }, db);
       const [outEvidence, inEvidence] = [movementEvidenceOf(out.id, db), movementEvidenceOf(inn.id, db)];
       insMirrorMerge.run(
         transferId,

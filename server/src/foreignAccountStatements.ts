@@ -36,6 +36,7 @@ import { settleIncomingWires } from "./incomingWires.js";
 import { MATCH_WINDOWS } from "./matching/windows.js";
 import { deleteMovements, insertBankForeignMovement, insertMovement, movementWrite } from "./movementWrites.js";
 import { FLOW_KIND_OPENING_BALANCE } from "./movementFlowType.js";
+import type { BankListingFacts } from "./movementListingFacts.js";
 
 type Account = { accountId: number; currency: string };
 type FileLog = BankAccountForeignStatementsApplyDetails["files"][number];
@@ -260,15 +261,17 @@ function importStatement(account: Account, s: ForeignBankStatement): { imported:
     const day = days[i]!;
     for (const mv of d.movements) {
       let id = findForeignAccountRow(accountId, currency, day, mv.amount, consumed);
-      if (id != null) claimTransferLegForBankRow(id, accountId, day);
+      const note = movementNote(month, mv.branch, mv.description, mv.document_no, { occurredOn: day, amountMinor: toMinorIn(mv.amount, currency), cartolaIndex: position });
+      const listed: BankListingFacts = { bank_day: day, description: mv.description.slice(0, 180).trim(), document_no: mv.document_no, period_month: month, branch: mv.branch, position };
+      if (id != null) claimTransferLegForBankRow(id, accountId, day, { documentKey: note, listed });
       else {
         id = insertBankForeignMovement({
           accountId,
           amount: mv.amount,
           currency,
           occurredOn: day,
-          note: movementNote(month, mv.branch, mv.description, mv.document_no, { occurredOn: day, amountMinor: toMinorIn(mv.amount, currency), cartolaIndex: position }),
-          listed: { bank_day: day, description: mv.description.slice(0, 180).trim(), document_no: mv.document_no, period_month: month, branch: mv.branch, position },
+          note,
+          listed,
         });
         imported++;
       }

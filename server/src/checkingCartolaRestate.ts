@@ -25,7 +25,7 @@ import { minorAmountSql } from "./moneySql.js";
 import type { Database } from "better-sqlite3";
 import { db } from "./db.js";
 import { checkingCartolaPurchaseKeyOf } from "./checkingCartolaParse.js";
-import { insertMovementEvidence } from "./flows/movementEvidence.js";
+import { insertMovementEvidence, movementEvidenceOf, stateMovementEvidence } from "./flows/movementEvidence.js";
 import { keepEvidenceAsHistory } from "./flows/flowEvidence.js";
 import { expenseKeyParts, flowIdForKey, mergeFlowInto } from "./flows/flowIdentity.js";
 import { BANK_POSTED_ON_SQL, BANK_POSTING_JOIN_SQL, occurredOnBasis, recordBankPosting } from "./movementBankPostings.js";
@@ -73,7 +73,8 @@ export type CartolaRestate = {
  */
 export function restateMovementFromCartola(r: CartolaRestate, dbHandle: Database = db): boolean {
   const row = bankRow(r.movementId, r.accountId, dbHandle);
-  if (row.kind !== "daily_listing" && row.kind !== "cartola") {
+  const fromMail = row.kind === "mail_notice" || row.kind === "mail_rebuilt";
+  if (row.kind !== "daily_listing" && row.kind !== "cartola" && !fromMail) {
     throw new Error(`movement ${r.movementId}: a ${row.kind ?? "kind-less"} row is no bank listing's to restate`);
   }
   if (row.currency !== "clp" || row.amount !== r.amount) { // convention-ok: a Santander cartola lists pesos
@@ -81,9 +82,11 @@ export function restateMovementFromCartola(r: CartolaRestate, dbHandle: Database
   }
   if (r.listed.period_month == null) throw new Error(`movement ${r.movementId}: a cartola restate names its month`);
   if (row.kind === "cartola" && alreadyThisCartolaRow(r, dbHandle)) return false;
-  keepEvidenceAsHistory(dbHandle, "movements", r.movementId);
+  const cartola = { kind: "cartola", documentKey: r.note } as const;
+  // A mail's statement stays in the mail's own tables, as it does when the cartola came first.
+  if (!fromMail) keepEvidenceAsHistory(dbHandle, "movements", r.movementId);
   restateBankRowDocument(r.movementId, { note: r.note, flowKind: r.flowKind }, dbHandle);
-  insertMovementEvidence(r.movementId, { kind: "cartola", documentKey: r.note }, dbHandle);
+  (fromMail ? stateMovementEvidence : insertMovementEvidence)(r.movementId, cartola, dbHandle);
   recordBankListingFacts(r.movementId, r.listed, dbHandle);
   // The cartola's day is the bank's posting day; the row's own day (a receipt's, a fetch day) stays.
   recordBankPosting(r.movementId, r.accountId, r.listed.bank_day, dbHandle, occurredOnBasis(r.movementId, r.accountId, dbHandle));
@@ -101,8 +104,8 @@ export function restateMovementFromCartola(r: CartolaRestate, dbHandle: Database
 }
 
 function alreadyThisCartolaRow(r: CartolaRestate, dbHandle: Database): boolean {
-  const m = dbHandle.prepare(`SELECT note, flow_kind FROM movements WHERE id = ?`).get(r.movementId) as { note: string | null; flow_kind: string | null };
-  if (m.note !== r.note || (m.flow_kind ?? null) !== (r.flowKind ?? null)) return false;
+  const m = dbHandle.prepare(`SELECT flow_kind FROM movements WHERE id = ?`).get(r.movementId) as { flow_kind: string | null };
+  if (movementEvidenceOf(r.movementId, dbHandle).documentKey !== r.note || (m.flow_kind ?? null) !== (r.flowKind ?? null)) return false;
   const f = listedFactsOfMovement(r.movementId, dbHandle);
   const posted = (dbHandle.prepare(`SELECT ${BANK_POSTED_ON_SQL} AS d FROM movements m ${BANK_POSTING_JOIN_SQL} WHERE m.id = ?`).get(r.accountId, r.movementId) as { d: string }).d;
   return (

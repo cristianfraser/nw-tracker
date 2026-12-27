@@ -79,7 +79,7 @@ const ledger = (accountId: number): Row[] =>
         WHERE m.account_id = ? ORDER BY m.occurred_on, m.amount_minor, m.id`
     )
     .all(accountId) as Row[];
-const statementRows = (accountId: number) => ledger(accountId).filter((r) => r.part != null).map((r) => [r.day, r.part, r.amount]);
+const statementRows = (accountId: number) => ledger(accountId).filter((r) => r.part != null && r.part !== "true_up").map((r) => [r.day, r.part, r.amount]);
 const valueOn = (accountId: number, day: string): number | null => accountMarkClpAtYmd(accountId, day)?.value_clp ?? null;
 const rowIds = (accountId: number) => ({
   movements: db.prepare(`SELECT id, units_delta FROM movements WHERE account_id = ? ORDER BY id`).all(accountId),

@@ -25,9 +25,8 @@
  * statements' balances (`unemploymentFundStatements.ts`); the first certificate turns it into this
  * ledger, and the statements keep only what the certificate does not reach (`applyStatements`).
  *
- * Identity is the note key (`AFC cotización — período YYYY-MM (pago YYYY-MM-DD)`,
- * `AFC ajuste cartola — saldo YYYY-MM-DD`, one per printed saldo day), the same convention the bank importers
- * use; re-imports are idempotent and a changed printed amount is reported as a mismatch, never
+ * A contribution is known by the month it paid (`pension_contribution_periods`) and its day, a true-up
+ * by its day (`unemployment_fund_statement_movements`, one per printed saldo day); re-imports are idempotent and a changed printed amount is reported as a mismatch, never
  * overwritten.
  */
 import { minorAmountSql } from "./moneySql.js";
@@ -51,7 +50,9 @@ import {
   ensureUnemploymentFundAccount,
   findUnemploymentFundAccountId,
   outflowsOnFile,
+  recordStatementMovement,
   statementMovements,
+  type StatementMovement,
   statementValuations,
   storedStatements,
   storeStatement,
@@ -106,14 +107,10 @@ export function groupAfcContributions(legs: readonly AfcCotizacionLeg[]): AfcCon
   return [...byKey.values()].sort((a, b) => a.pay_ymd.localeCompare(b.pay_ymd) || a.period_ym.localeCompare(b.period_ym));
 }
 
-export function afcContributionNoteKey(period_ym: string, pay_ymd: string): string {
-  return `AFC cotización — período ${period_ym} (pago ${pay_ymd})`;
-}
-
 function afcContributionNote(c: AfcContribution): string {
   const legs = c.legs.map((l) => `${l.amount_clp}`).join(" + ");
   const employer = c.employer ? ` · ${c.employer}` : "";
-  return `${afcContributionNoteKey(c.period_ym, c.pay_ymd)}${employer} · legs ${legs}`;
+  return `AFC cotización — período ${c.period_ym} (pago ${c.pay_ymd})${employer} · legs ${legs}`;
 }
 
 export type AfcMovementRow = {
@@ -123,7 +120,8 @@ export type AfcMovementRow = {
   currency: string;
   units_delta: number | null;
   flow_kind: string | null;
-  note: string | null;
+  /** The month a contribution of the certificate paid; null for any other row. */
+  period_ym: string | null;
   account_id: number | null;
   from_account_id: number | null;
   to_account_id: number | null;
@@ -132,7 +130,8 @@ export type AfcMovementRow = {
 function listAccountMovements(accountId: number): AfcMovementRow[] {
   return db
     .prepare(
-      `SELECT id, occurred_on, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, units_delta, flow_kind, note, account_id, from_account_id, to_account_id
+      `SELECT id, occurred_on, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, units_delta, flow_kind,
+              (SELECT MIN(p.period_month) FROM pension_contribution_periods p WHERE p.movement_id = movements.id) AS period_ym, account_id, from_account_id, to_account_id
        FROM movements
        WHERE account_id = ? OR from_account_id = ? OR to_account_id = ?
        ORDER BY date(occurred_on), id`
@@ -170,12 +169,16 @@ export function planAfcCertImport(accountId: number, cert: AfcCotizacionesCertif
   const existing = listAccountMovements(accountId);
   const singleLeg = existing.filter((m) => m.account_id === accountId);
   const items: AfcCertPlanItem[] = [];
-  for (const c of groupAfcContributions(cert.legs)) {
+  const contributions = groupAfcContributions(cert.legs);
+  const paidOn = new Set(contributions.map((c) => `${c.period_ym}|${c.pay_ymd}`));
+  for (const c of contributions) {
     const px = requirePx(seriesKey, c.pay_ymd);
     const units = round4(c.amount_clp / px);
-    const key = afcContributionNoteKey(c.period_ym, c.pay_ymd);
-    const match = singleLeg.filter((m) => (m.note ?? "").startsWith(key));
-    if (match.length > 1) throw new Error(`afc: ${match.length} movements carry the key «${key}»`);
+    // Its row pays its month on its day; one of the month on a day the certificate pays nothing for was moved since.
+    const ofMonth = singleLeg.filter((m) => m.period_ym === c.period_ym);
+    const onDay = ofMonth.filter((m) => m.occurred_on === c.pay_ymd);
+    const match = onDay.length > 0 ? onDay : ofMonth.filter((m) => !paidOn.has(`${c.period_ym}|${m.occurred_on}`));
+    if (match.length > 1) throw new Error(`afc: ${match.length} movements pay ${c.period_ym} on ${c.pay_ymd}`);
     const m = match[0];
     if (!m) {
       items.push({ contribution: c, px, units, status: "insert", existing_id: null });
@@ -235,8 +238,6 @@ export function applyAfcCertImport(plan: AfcCertPlan): AfcCertApplyResult {
       } else if (it.status === "mismatch") {
         out.mismatches += 1;
       }
-      // A contribution already on file records its month too (rows written before the table).
-      if (it.existing_id != null && it.status !== "mismatch") recordContributionPeriods(it.existing_id, [it.contribution.period_ym]);
     }
   })();
   return out;
@@ -333,11 +334,6 @@ export function applyAfcWithdrawalUnits(items: readonly AfcWithdrawalPlanItem[])
  * three a year had been giving a boundary two rows, «inicial» from one and «final» from the
  * other).
  */
-export function afcCartolaTrueUpNoteKey(dayYmd: string): string {
-  return `AFC ajuste cartola — saldo ${dayYmd}`;
-}
-
-
 export type AfcTrueUp = {
   day_ymd: string;
   saldo_clp: number;
@@ -353,11 +349,8 @@ export type AfcTrueUp = {
   status: "insert" | "update" | "unchanged" | "none" | "delete";
 };
 
-function trueUpRowFor(accountId: number, dayYmd: string): AfcMovementRow | null {
-  const rows = db
-    .prepare(`SELECT id, occurred_on, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, units_delta, flow_kind, note, account_id, from_account_id, to_account_id
-              FROM movements WHERE account_id = ? AND note LIKE ? ORDER BY id`)
-    .all(accountId, `${afcCartolaTrueUpNoteKey(dayYmd)} %`) as AfcMovementRow[];
+function trueUpRowFor(accountId: number, dayYmd: string): StatementMovement | null {
+  const rows = statementMovements(accountId).filter((m) => m.part === "true_up" && m.day === dayYmd);
   if (rows.length > 1) throw new Error(`afc: ${rows.length} true-up rows carry the saldo of ${dayYmd}`);
   return rows[0] ?? null;
 }
@@ -367,13 +360,13 @@ export function planAfcTrueUp(accountId: number, day: string, saldo: number): Af
   const px = requirePx(requireAfcSeriesKey(accountId), day);
   const target = round4(saldo / px);
   const existing = trueUpRowFor(accountId, day);
-  const ledger = round4(afpCuotasCumulativeThroughDate(accountId, day) - (existing?.units_delta ?? 0));
+  const ledger = round4(afpCuotasCumulativeThroughDate(accountId, day) - (existing?.units ?? 0));
   const units = round4(target - ledger);
   const amount = Math.round(units * px);
   let status: AfcTrueUp["status"];
   if (Math.abs(amount) < 1) status = existing ? "delete" : "none";
   else if (!existing) status = "insert";
-  else if (Math.abs((existing.units_delta ?? 0) - units) > 0.00005 || Math.round(existing.amount) !== amount) status = "update";
+  else if (Math.abs((existing.units ?? 0) - units) > 0.00005 || Math.round(existing.amount) !== amount) status = "update";
   else status = "unchanged";
   return {
     day_ymd: day,
@@ -390,9 +383,10 @@ export function planAfcTrueUp(accountId: number, day: string, saldo: number): Af
 }
 
 export function applyAfcTrueUp(accountId: number, t: AfcTrueUp): void {
-  const note = `${afcCartolaTrueUpNoteKey(t.day_ymd)} · saldo $${t.saldo_clp} ÷ ${t.px} = ${t.target_units} cuotas vs ledger ${t.ledger_units}`;
+  const note = `AFC ajuste cartola — saldo ${t.day_ymd} · saldo $${t.saldo_clp} ÷ ${t.px} = ${t.target_units} cuotas vs ledger ${t.ledger_units}`;
   if (t.status === "insert") {
-    insertMovement({ accountId, amount: t.amount_clp, currency: HOME_CURRENCY, occurredOn: t.day_ymd, note, unitsDelta: t.units, flowKind: t.flow_kind });
+    const id = insertMovement({ accountId, amount: t.amount_clp, currency: HOME_CURRENCY, occurredOn: t.day_ymd, note, unitsDelta: t.units, flowKind: t.flow_kind });
+    recordStatementMovement(id, "true_up");
   } else if (t.status === "update") {
     restateMovementUnits(t.existing_id!, { amount: t.amount_clp, unitsDelta: t.units, flowKind: t.flow_kind, note });
   } else if (t.status === "delete") {
@@ -409,7 +403,7 @@ type CertificateSpan = { rows: { day: string; amount: number }[]; first_day: str
 
 function certificateSpan(accountId: number): CertificateSpan {
   const rows = listAccountMovements(accountId)
-    .filter((m) => m.account_id === accountId && (m.note ?? "").startsWith("AFC cotización — período"))
+    .filter((m) => m.account_id === accountId && m.period_ym != null)
     .map((m) => ({ day: m.occurred_on, amount: Math.round(m.amount) }));
   if (rows.length === 0) return null;
   return { rows, first_day: rows[0]!.day, first_month: monthKeyFromYmd(rows[0]!.day), last_month: monthKeyFromYmd(rows.at(-1)!.day) };

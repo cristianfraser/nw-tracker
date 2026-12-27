@@ -52,7 +52,10 @@ export type BrokerNamedLine = {
   waits_on: number[];
 };
 
-/** The first and last day of each broker's history on file; a broker with none has no entry. */
+/**
+ * The first and last day of each broker's history on file; a broker with none has no entry. A transfer paired with
+ * a movement of the broker counts, though its evidence is the bank line that lists it (`transferBankLine.ts`).
+ */
 function brokerHistories(brokers: ReadonlySet<BrokerSlug>): Map<BrokerSlug, { first: string; last: string }> {
   const out = new Map<BrokerSlug, { first: string; last: string }>();
   for (const broker of brokers) {
@@ -62,7 +65,7 @@ function brokerHistories(brokers: ReadonlySet<BrokerSlug>): Map<BrokerSlug, { fi
         `SELECT MIN(m.occurred_on) AS first, MAX(m.occurred_on) AS last FROM movements m
          WHERE (m.account_id IN (${accounts}) OR m.from_account_id IN (${accounts}) OR m.to_account_id IN (${accounts}))
            AND COALESCE(m.flow_kind, '') NOT IN ('${FLOW_KIND_OPENING_BALANCE}', '${FLOW_KIND_OPENING_UNITS}')
-           AND NOT COALESCE(${movementSourceKindInSql("m", CHECKING_LISTED_SOURCE_KINDS)}, 0)`
+           AND (${movementSourceKindInSql("m", ["cartola", "daily_listing"])} AND m.account_id IS NULL OR NOT COALESCE(${movementSourceKindInSql("m", CHECKING_LISTED_SOURCE_KINDS)}, 0))`
       )
       .get() as { first: string | null; last: string | null };
     if (span.first != null && span.last != null) out.set(broker, { first: span.first, last: span.last });

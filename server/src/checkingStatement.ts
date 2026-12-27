@@ -47,14 +47,14 @@ import { foreignCashBalanceAt } from "./foreignCashAccounts.js";
 import { isOptionFlowKind } from "./optionFlowKinds.js";
 import type { CurrencyCode } from "./rates.js";
 import { accountFlowRows, type FlowsApiRow } from "./flowsApi.js";
-import { checkingMovementBalanceAtMonthEnd, checkingMovementBalanceLive, isCheckingLedgerAnchorNote } from "./checkingCartolaBalances.js";
+import { checkingMovementBalanceAtMonthEnd, checkingMovementBalanceLive } from "./checkingCartolaBalances.js";
 import { loadCartolaImportsByMonth } from "./checkingCartolaMonthSummary.js";
 import { cachedFlowsIncome } from "./flowsOverview.js";
 import { kindSlugForAccount } from "./portfolioGroupTree.js";
 import { transferCounterpartiesByMovementSide } from "./bankTransferNotices.js";
 import { checkingMovementShownName, checkingTransferParty, loadDisplayNameContext } from "./expenseDisplayNames.js";
 import { shownNameSearchText } from "./expenseShownName.js";
-import { isEnteredWithoutNote, movementDescription } from "./bankRowFacts.js";
+import { isEnteredWithoutNote, isLedgerAnchorRow, movementDescription } from "./bankRowFacts.js";
 import {
   listMovementRowsForAccount,
   signedClpDeltaForAccountMovement,
@@ -234,7 +234,7 @@ function loadLedger(accountId: number, withNames = true): Ledger {
     if (movement == null) throw new Error(`checking statement: movement ${r.id} on account ${accountId} has no ledger row`);
     const amount = ledgerDelta(movement);
     balance = addStoredIn(balance, amount, currency);
-    if (cartola && isCheckingLedgerAnchorNote(r.note)) {
+    if (cartola && isLedgerAnchorRow(r.id)) {
       if (rows.length > 0 || opening != null) {
         throw new Error(`checking statement: account ${accountId}'s ledger anchor ${r.id} is not its first movement`);
       }

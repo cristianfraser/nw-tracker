@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { toMinorIn } from "./displayUnits.js";
 import { db } from "./db.js";
+import { stateListingFactsOfFixtures } from "./test/dailyListingFacts.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { checkingLedgerAnchorNote } from "./checkingCartolaBalances.js";
 import { CHECKING_PAGE_KIND_SLUGS } from "nw-tracker-contracts/dto/apiConstants";
@@ -39,6 +40,7 @@ beforeAll(() => {
   single.run(accountId, -30, "2021-01-10", NOTE, "cash_fee");
   transfer.run(accountId, otherId, 200, "2021-02-03", NOTE, null);
   transfer.run(accountId, otherId, 100, "2021-02-04", NOTE, "pago_tarjeta");
+  stateListingFactsOfFixtures();
   db.prepare(
     `INSERT INTO checking_cartola_imports (account_id, period_month, source_file, movement_count, saldo_final_clp, saldo_inicial_clp, period_from, period_to)
      VALUES (?, '2021-01', 'vitest-2021-01.pdf', 2, 1470, 1000, '2021-01-01', '2021-01-31')`

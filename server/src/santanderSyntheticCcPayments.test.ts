@@ -576,7 +576,7 @@ describe("a receipt with no debit on file", () => {
         },
       ],
     });
-    const credit = insertMovement({ accountId: a.id, amount: AMOUNT, currency: "clp", occurredOn: "2026-07-31", note: "vitest transfer notice" });
+    const credit = insertMovement({ accountId: a.id, amount: AMOUNT, currency: "clp", occurredOn: "2026-07-31", note: "vitest transfer notice", evidence: { kind: "mail_rebuilt", documentKey: null } });
     db.prepare(`INSERT INTO transfer_notice_movements (message_id, movement_id, account_id, amount, notice_date) VALUES (?, ?, ?, ?, '2026-07-31')`).run(messageId, credit, a.id, AMOUNT);
     expect(balances(a, ["2026-07-31"])).toEqual([["2026-07-31", 1_000_500 + AMOUNT, 1_000_500]]);
     expect(statement(a, "2026-07", "2026-06-30", "2026-07-31", 1_000_500, [["2026-07-10", 700]])).toEqual(["imported"]);

@@ -139,14 +139,17 @@ const joined = () => ({
   differences: db.prepare(`SELECT t.amount_minor AS pesos, r.amount_minor AS rest FROM term_deposit_differences d JOIN movements t ON t.id = d.transfer_movement_id JOIN movements r ON r.id = d.row_movement_id WHERE t.occurred_on LIKE '2097-03-%'`).all(),
 });
 
-/** Every movement of the month on checking and on the broker's accounts, without its id. */
+/** Every movement of the month on checking and on the broker's accounts, with the document its evidence states, without its id. Of two lines
+ * that print the same, which became the transfer says nothing: a key is read without its place among them. */
 const ledger = () =>
   db
     .prepare(
       `SELECT occurred_on AS day, amount_minor AS pesos, account_id AS alone, from_account_id AS f, to_account_id AS t, units_delta AS units, flow_kind AS kind,
-              (SELECT f.kind FROM flows f WHERE f.id = movements.flow_id) AS flow
-       FROM movements WHERE occurred_on LIKE '2097-03-%' AND COALESCE(note, '') NOT LIKE 'import:cartola|anchor|%' AND COALESCE(flow_kind, '') NOT IN ('opening_balance', 'history_gap')
-       ORDER BY 1, 2, 3, 4, 5, 6, 7`
+              (SELECT f.kind FROM flows f WHERE f.id = movements.flow_id) AS flow,
+              e.source_kind AS document, rtrim(e.document_key, '0123456789') AS document_key, e.authority, e.stated_on, e.stated_amount_minor AS stated_pesos, e.stated_period, e.stated_document_no,
+              IIF(e.source_kind = 'manual', NULL, e.stated_description) AS stated_text
+       FROM movements JOIN flow_evidence e ON e.source_table = 'movements' AND e.source_row_id = movements.id WHERE occurred_on LIKE '2097-03-%' AND COALESCE(note, '') NOT LIKE 'import:cartola|anchor|%' AND COALESCE(flow_kind, '') NOT IN ('opening_balance', 'history_gap')
+       ORDER BY 1, 2, 3, 4, 5, 6, 7, document, document_key`
     )
     .all();
 

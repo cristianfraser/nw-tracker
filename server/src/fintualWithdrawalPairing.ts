@@ -9,7 +9,6 @@ import { bankPostedOn, recordBankPosting } from "./movementBankPostings.js";
 import { db } from "./db.js";
 import { movementNotHistoryGapSql } from "./bankHistoryGaps.js";
 import { fintualGoalAccountsNamed } from "./fintualNamedGoals.js";
-import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 import { groupsThatFit } from "./matching/groupsThatFit.js";
 import { mirrorEligibleInflowsOf } from "./movementMirrorPairs.js";
 import { promoteSingleLegToTransfer } from "./movementWrites.js";
@@ -215,7 +214,7 @@ export function promoteBankCreditToTransfer(
     fromAccountId,
     toAccountId,
     note,
-    evidence: APP_EVIDENCE,
+    evidence: "kept",
     unitsDelta,
     occurredOn,
   });

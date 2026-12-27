@@ -30,7 +30,8 @@ import { readFileSync } from "node:fs";
 import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
 import { db } from "../db.js";
 import { assignDefaultAccountColor } from "../defaultColors.js";
-import { bankListingEvidence, insertMovement } from "../movementWrites.js";
+import { bankListingEvidence } from "../movementListingFacts.js";
+import { insertMovement } from "../movementWrites.js";
 import { recordBankListingFacts } from "../movementListingFacts.js";
 import { createPanelAccount } from "../createPanelAccount.js";
 import { assignOptionContract } from "../optionAssignment.js";
@@ -135,6 +136,7 @@ import { resetDemoDatabaseToPristine, saveDemoPristineCopy } from "../demoWritab
 import fs from "node:fs";
 import { toMinorIn } from "../displayUnits.js";
 import { NYSE, isMarketTradingDay } from "../marketSession.js";
+import { movementDescription } from "../bankRowFacts.js";
 
 /** Passes of the life simulation before the April settlements must agree with the tax module. */
 const MAX_TAX_PASSES = 6;
@@ -508,7 +510,7 @@ function writeUsStatementRows(ledger: Ledger, ids: Map<Acct, number>): void {
         occurredOn: r.date,
         note: r.note,
         flowKind: r.amount > 0 ? "fx_purchase" : "withdrawal",
-        evidence: bankListingEvidence(r.listed, r.note),
+        evidence: bankListingEvidence({ documentKey: r.note, listed: r.listed }),
       });
       // What the statement prints, on the row's evidence, as the cartola import states it.
       recordBankListingFacts(movementId, r.listed, db);
@@ -646,9 +648,10 @@ function writePlaces(person: Person, ids: Map<Acct, number>): void {
 
 /** The single-leg checking movement the bank printed `description` on for `clp` that day. */
 function checkingMovementFor(checkingId: number, day: Ymd, clp: number, description: string): number {
-  const rows = db
-    .prepare(`SELECT id FROM movements WHERE account_id = ? AND occurred_on = ? AND ${minorAmountSql("amount_minor", "currency")} = ? AND note LIKE ?`)
-    .all(checkingId, day, clp, `%${description}%`) as { id: number }[];
+  const ofDay = db
+    .prepare(`SELECT id FROM movements WHERE account_id = ? AND occurred_on = ? AND ${minorAmountSql("amount_minor", "currency")} = ?`)
+    .all(checkingId, day, clp) as { id: number }[];
+  const rows = ofDay.filter((r) => movementDescription(r.id).includes(description));
   if (rows.length !== 1) throw new Error(`demo: ${rows.length} checking movements for «${description}» ${clp} on ${day}`);
   return rows[0]!.id;
 }

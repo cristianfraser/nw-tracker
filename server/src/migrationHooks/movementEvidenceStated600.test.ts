@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { db } from "../db.js";
-import { currentFlowInsertTriggerSql, MOVEMENT_NOTE_TRIGGER_SQL } from "../flows/flowTriggerSpecs.js";
+import { currentFlowInsertTriggerSql, MOVEMENT_EVIDENCE_TRIGGER_SQL } from "../flows/flowTriggerSpecs.js";
 import { rolledBack } from "../ingestReceiver.js";
 import { insertMovement } from "../movementWrites.js";
 import { runMovementEvidenceStated600 } from "./movementEvidenceStated600.js";
@@ -20,9 +20,15 @@ it("migration 600 reads each kept leg's document from its note once, and leaves 
     const card = transfer();
     const line = db.prepare(`SELECT MIN(id) FROM cc_statement_lines`).pluck().get();
     merge.run(card, "typed by hand", null, line, "import:cartola|1809-01|a label");
+    // A transfer matched to its bank line states the line, whichever document wrote it.
+    const matched = transfer();
+    db.prepare(
+      `INSERT INTO broker_transfer_lines (movement_id, account_id, broker, mail_day, first_day, last_day, bank_day, stored_day, description, document_no)
+       VALUES (?, ?, 'fintual', '1809-01-02', '1809-01-01', '1809-01-05', '1809-01-03', '1809-01-03', 'VITEST | LINE', '77')`
+    ).run(matched, from);
     // A row whose note and evidence disagree keeps the evidence.
     const stated = insertMovement({ accountId: from!, amount: 1, currency: "clp", occurredOn: "1809-01-02", note: "import:cartola|x", evidence: { kind: "mail_notice", documentKey: null } });
-    const evidence = () => db.prepare(`SELECT * FROM flow_evidence WHERE source_table = 'movements' ORDER BY id`).all();
+    const evidence = () => db.prepare(`SELECT * FROM flow_evidence WHERE source_table = 'movements' AND source_row_id <> ? ORDER BY id`).all(matched);
     const triggers = () => db.prepare(`SELECT name FROM sqlite_master WHERE type = 'trigger' AND tbl_name = 'movements' ORDER BY rowid`).pluck().all();
     const before = { evidence: evidence(), triggers: triggers() };
 
@@ -35,8 +41,14 @@ it("migration 600 reads each kept leg's document from its note once, and leaves 
     expect(kept(card)).toEqual({ o: "manual", ok: null, i: null, ik: null });
     expect({ evidence: evidence(), triggers: triggers() }).toEqual(before);
     expect(db.prepare(`SELECT source_kind FROM flow_evidence WHERE source_table = 'movements' AND source_row_id = ?`).pluck().get(stated)).toBe("mail_notice");
+    expect(
+      db.prepare(`SELECT source_kind, document_key, authority, stated_on, stated_amount_minor, stated_description, stated_document_no, stated_period FROM flow_evidence WHERE source_table = 'movements' AND source_row_id = ?`).get(matched)
+    ).toEqual({
+      source_kind: "daily_listing", document_key: "import:cartola-partial|1809-01-03|-100|VITEST / LINE|doc:77", authority: 2, stated_on: "1809-01-03",
+      stated_amount_minor: -100, stated_description: "VITEST | LINE", stated_document_no: "77", stated_period: null,
+    });
     const sql = (name: string) => db.prepare(`SELECT sql FROM sqlite_master WHERE name = ?`).pluck().get(name);
     expect(sql("flow_movements_ai")).toBe(currentFlowInsertTriggerSql("movements"));
-    expect(sql("flow_movements_evidence_au")).toBe(MOVEMENT_NOTE_TRIGGER_SQL);
+    expect(sql("flow_movements_evidence_au")).toBe(MOVEMENT_EVIDENCE_TRIGGER_SQL);
   });
 });

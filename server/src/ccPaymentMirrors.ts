@@ -48,7 +48,8 @@ import {
 } from "./ccPaymentMirrorEvidence.js";
 import { db } from "./db.js";
 import { deleteMovements, insertMovement, movementWrite } from "./movementWrites.js";
-import { listedFactsOfMovement, mirrorLegListingColumns, mirrorLegListingOf } from "./movementListingFacts.js";
+import { bankLineOf, listedFactsOfMovement, mirrorLegListingColumns, mirrorLegListingOf } from "./movementListingFacts.js";
+import { stateBankLineOfRows } from "./transferBankLine.js";
 import { MOVEMENT_CLP_LEG_SQL, requireMovementClp, type MovementAmountFields } from "./movementAmounts.js";
 import { FLOW_KIND_PAGO_TARJETA } from "./movementFlowType.js";
 import { MATCH_WINDOWS } from "./matching/windows.js";
@@ -56,6 +57,7 @@ import { rankByDistance } from "./matching/pairing.js";
 import { convertCurrency } from "./rates.js";
 import { streamPaymentAmountLabel } from "./ccPaymentMirrorEvidence.js";
 import { InputError } from "./inputError.js";
+import { movementDescription } from "./bankRowFacts.js";
 
 /**
  * Checking legs of USD-debt payments («Egreso por Compra de Divisas»). Cross-currency, so the
@@ -308,11 +310,11 @@ export function foreignPaymentEvidenceNoPesoDebitPays(): (CcPaymentEvidence & { 
 export function divisasDebitCouldPay(currency: string, amount: number, fits: (day: string) => boolean): boolean {
   const debits = db
     .prepare(
-      `SELECT m.occurred_on, m.note, ABS(${MOVEMENT_CLP_LEG_SQL}) AS clp FROM movements m
+      `SELECT m.id, m.occurred_on, ABS(${MOVEMENT_CLP_LEG_SQL}) AS clp FROM movements m
        WHERE m.account_id IS NOT NULL AND m.flow_kind IS NULL AND ${MOVEMENT_CLP_LEG_SQL} < 0`
     )
-    .all() as { occurred_on: string; note: string | null; clp: number }[];
-  return debits.some((m) => DIVISAS_DESC_RE.test(m.note ?? "") && fits(m.occurred_on) && impliedRateFits(currency, m.clp / amount, m.occurred_on));
+    .all() as { id: number; occurred_on: string; clp: number }[];
+  return debits.some((m) => DIVISAS_DESC_RE.test(movementDescription(m.id)) && fits(m.occurred_on) && impliedRateFits(currency, m.clp / amount, m.occurred_on));
 }
 
 function impliedRateFits(currency: string, implied: number, day: string): boolean {
@@ -345,8 +347,7 @@ export function listCcPaymentMirrorCandidates(): CcPaymentMirrorCandidate[] {
   const outs = movements.filter(
     (m) =>
       checkingIds.has(m.account_id) &&
-      m.note != null &&
-      (checkingTextPaysCard(m.note) || (KHIPU_TRANSFER_DESC_RE.test(m.note) && !paysOverdraftLine(m.note)))
+      (checkingTextPaysCard(movementDescription(m.id)) || (KHIPU_TRANSFER_DESC_RE.test(movementDescription(m.id)) && !paysOverdraftLine(movementDescription(m.id))))
   );
 
   const evidence = unclaimedCcPaymentEvidence();
@@ -372,7 +373,7 @@ export function listCcPaymentMirrorCandidates(): CcPaymentMirrorCandidate[] {
   for (const out of outs) {
     // A single-leg checking debit with a negative peso leg (the query's filter): a peso movement.
     const amount = Math.round(Math.abs(requireMovementClp(out, "card payment debit")));
-    const isDivisas = DIVISAS_DESC_RE.test(out.note ?? "");
+    const isDivisas = DIVISAS_DESC_RE.test(movementDescription(out.id));
     // A divisas debit bought some foreign currency: it pairs with the card's abono in THAT
     // currency, at an implied rate inside the band around the currency's own rate that day.
     const pool = isDivisas
@@ -494,6 +495,7 @@ export function convertCcPaymentMirrors(refs: CcPaymentMirrorRef[]): {
         note,
         flowKind: FLOW_KIND_PAGO_TARJETA,
       });
+      stateBankLineOfRows(transferId, { from: bankLineOf(cand.out.movement_id, db), to: null }, db);
       const outEvidence = movementEvidenceOf(cand.out.movement_id, db);
       insMerge.run(
         transferId,

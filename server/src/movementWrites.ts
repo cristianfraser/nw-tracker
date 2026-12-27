@@ -26,10 +26,12 @@ import { requestExpenseLinkSync, withExpenseLinkSyncDeferred } from "./expenseLi
 import { adoptRetiredMovementFlow, type RetiredMovementAdoption } from "./flows/flowAdoption.js";
 import { movementKindSql } from "./flows/flowTriggerSpecs.js";
 import { recordMovementFlowFirstSeen } from "./flows/flowFirstSeen.js";
-import { movementEvidenceOf, stateMovementEvidence, type MovementEvidence } from "./flows/movementEvidence.js";
-import { recordBankListingFacts, type BankListingFacts } from "./movementListingFacts.js";
+import { stateMovementEvidence, type MovementEvidence } from "./flows/movementEvidence.js";
+import { bankListingEvidence, recordBankListingFacts, type BankListingFacts } from "./movementListingFacts.js";
+import { signListedAmount } from "./transferBankLine.js";
 import { signedClpDeltaForAccountMovement, type MovementTransferRow } from "./movementTransfer.js";
 import { accountsWithRecordedSplits, settleSplitRows, type StockSplitLedgerRow } from "./stockSplitRows.js";
+import { movementSourceKindSql } from "./flows/flowEvidence.js";
 
 /**
  * Runs the movement writes of an import, a settle or a person's answer; the expense deposit links
@@ -214,11 +216,6 @@ function insertMovementRow(row: MovementInsert, dbHandle: Database): number {
   return id;
 }
 
-/** The document of a row a bank listing writes: `documentKey` is the row's identity in it. */
-export function bankListingEvidence(listed: BankListingFacts, documentKey: string): MovementEvidence {
-  return { kind: listed.period_month != null ? "cartola" : "daily_listing", documentKey };
-}
-
 /**
  * A single-leg peso row a bank document lists (cartola, «últimos movimientos», a paste). Returns its
  * id. Its evidence states what the listing printed (`listed`, `movementListingFacts.ts`). A row whose
@@ -232,7 +229,7 @@ export function insertBankPesoMovement(
   adoptions?: NonNullable<RetiredMovementAdoption>[]
 ): number {
   const id = insertMovement(
-    { accountId: row.accountId, amount: row.amount, currency: HOME_CURRENCY, occurredOn: row.occurredOn, note: row.note, flowKind: row.flowKind, evidence: bankListingEvidence(row.listed, row.note) },
+    { accountId: row.accountId, amount: row.amount, currency: HOME_CURRENCY, occurredOn: row.occurredOn, note: row.note, flowKind: row.flowKind, evidence: bankListingEvidence({ documentKey: row.note, listed: row.listed }) },
     dbHandle
   );
   recordBankListingFacts(id, row.listed, dbHandle);
@@ -250,7 +247,7 @@ export function insertBankForeignMovement(
   dbHandle: Database = db
 ): number {
   const id = insertMovement(
-    { accountId: row.accountId, amount: Math.abs(row.amount), currency: row.currency, occurredOn: row.occurredOn, note: row.note, flowKind: row.amount > 0 ? "deposit" : "withdrawal", evidence: bankListingEvidence(row.listed, row.note) },
+    { accountId: row.accountId, amount: Math.abs(row.amount), currency: row.currency, occurredOn: row.occurredOn, note: row.note, flowKind: row.amount > 0 ? "deposit" : "withdrawal", evidence: bankListingEvidence({ documentKey: row.note, listed: row.listed }) },
     dbHandle
   );
   recordBankListingFacts(id, row.listed, dbHandle);
@@ -403,12 +400,6 @@ export function deleteFixMovements(findingId: number, dbHandle: Database = db): 
   return deleteMovements(ids, dbHandle);
 }
 
-/** Deletes the account's single-leg rows whose note matches a LIKE pattern; returns how many went. */
-export function deleteAccountMovementsByNote(accountId: number, noteLike: string, dbHandle: Database = db): number {
-  const ids = dbHandle.prepare(`SELECT id FROM movements WHERE account_id = ? AND note LIKE ?`).pluck().all(accountId, noteLike) as number[];
-  return deleteMovements(ids, dbHandle);
-}
-
 /** Sets the units a row moves (a ledger row re-priced from its document). */
 export function setMovementUnits(movementId: number, unitsDelta: number | null, dbHandle: Database = db): void {
   withSplitRowsSettled(touchedBy([movementId], dbHandle), dbHandle, () => {
@@ -491,10 +482,7 @@ export function promoteSingleLegToTransfer(
     fromAccountId: number;
     toAccountId: number;
     note: string | null;
-    /**
-     * `kept`: the row is still the line its document wrote. Else the document the transfer is written
-     * from. Either way what a bank listing printed on it goes: it is no longer that account's row.
-     */
+    /** `kept`: the row is still the line its document wrote, with what that printed. Else the document the transfer is written from. */
     evidence: MovementEvidence | "kept";
     unitsDelta: number | string | null;
     occurredOn: string | null;
@@ -507,7 +495,7 @@ export function promoteSingleLegToTransfer(
   },
   dbHandle: Database = db
 ): boolean {
-  const { currency } = (dbHandle.prepare(`SELECT currency FROM movements WHERE id = ?`).get(movementId) as { currency: string } | undefined) ?? {};
+  const { currency, account_id: own } = (dbHandle.prepare(`SELECT currency, account_id FROM movements WHERE id = ?`).get(movementId) as { currency: string; account_id: number | null } | undefined) ?? {};
   if (currency === undefined) return false;
   const before = touchedBy([movementId], dbHandle, row.occurredOn);
   const changes = withSplitRowsSettled({ accounts: [...before.accounts, row.fromAccountId, row.toAccountId], days: before.days }, dbHandle, () => dbHandle
@@ -519,7 +507,8 @@ export function promoteSingleLegToTransfer(
     )
     .run(row.fromAccountId, row.toAccountId, row.amount === undefined ? null : toMinorIn(row.amount, currency), row.note, row.unitsDelta, row.counterUnitsDelta ?? null, row.occurredOn, row.flowKind !== undefined ? 1 : 0, row.flowKind ?? null, movementId).changes);
   if (changes !== 1) return false;
-  stateMovementEvidence(movementId, row.evidence === "kept" ? movementEvidenceOf(movementId, dbHandle) : row.evidence, dbHandle);
+  if (row.evidence !== "kept") stateMovementEvidence(movementId, row.evidence, dbHandle);
+  else if (own != null) signListedAmount(movementId, own === row.fromAccountId ? "from" : "to", dbHandle);
   settleFlowKind(movementId, dbHandle);
   return true;
 }
@@ -556,8 +545,11 @@ export function restateMovementDay(movementId: number, occurredOn: string, dbHan
   });
 }
 
-/** The note prefix of a cash cartola account's ledger anchor (`checkingCartolaBalances.ts`). */
-export const LEDGER_ANCHOR_NOTE_PREFIX = "import:cartola|anchor|";
+/**
+ * The row of `movements` that is its account's ledger anchor (`checkingCartolaBalances.ts`). A foreign account's
+ * opening balance is evidence of the same kind, and its statements place it.
+ */
+export const LEDGER_ANCHOR_SQL = `(currency = '${HOME_CURRENCY}' AND ${movementSourceKindSql("movements")} = 'cartola_anchor')`;
 
 /**
  * Keeps the account's ledger anchor its first movement when a row the bank filed after the anchor
@@ -567,6 +559,6 @@ export const LEDGER_ANCHOR_NOTE_PREFIX = "import:cartola|anchor|";
  */
 export function moveLedgerAnchorBefore(accountId: number, row: { occurredOn: string; bankPostedOn: string }, dbHandle: Database = db): void {
   dbHandle
-    .prepare(`UPDATE movements SET occurred_on = ? WHERE account_id = ? AND note LIKE ? AND occurred_on >= ? AND occurred_on < ?`)
-    .run(addDaysIso(row.occurredOn, -1), accountId, `${LEDGER_ANCHOR_NOTE_PREFIX}%`, row.occurredOn, row.bankPostedOn);
+    .prepare(`UPDATE movements SET occurred_on = ? WHERE account_id = ? AND ${LEDGER_ANCHOR_SQL} AND occurred_on >= ? AND occurred_on < ?`)
+    .run(addDaysIso(row.occurredOn, -1), accountId, row.occurredOn, row.bankPostedOn);
 }

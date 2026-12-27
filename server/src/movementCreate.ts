@@ -7,7 +7,6 @@ import { savingsRowKindFields } from "nw-tracker-contracts/dto/savingsRows";
 import type { MovementCreateBody } from "nw-tracker-contracts/requests/movements";
 import { accountRowForId } from "./accountRowForMovement.js";
 import { accountBucketKindSlug } from "./accountBucket.js";
-import { isCheckingLedgerAnchorNote } from "./checkingCartolaBalances.js";
 import { guardCheckingLedgerWrite, type CheckingLedgerDrift } from "./checkingLedgerWriteGuard.js";
 import { supersedeForeignStatementRows } from "./foreignAccountRows.js";
 import { supersedeImportedCheckingRowsForTransfer } from "./checkingTransferLegReconcile.js";
@@ -138,8 +137,7 @@ export function createMovementForAccount(accountId: number, input: MovementCreat
     return { ok: true, id, write: write({ ...validated, flow_kind }), body: { id, units_delta, flow_kind, ...(interest_part != null ? { interest_part } : {}) } };
   }
   const insert = () => insertMovement({ accountId, amount, currency, occurredOn: occurred_on, note, unitsDelta: units_delta });
-  // The anchor row itself is not judged against the anchor; any other movement on a cash cartola
-  // account is refused when it changes a balance a cartola on file states.
-  const { result: id, drift } = isCheckingLedgerAnchorNote(note) ? { result: insert(), drift: [] } : guardCheckingLedgerWrite([accountId], occurred_on, insert);
+  // A movement on a cash cartola account is refused when it changes a balance a cartola on file states.
+  const { result: id, drift } = guardCheckingLedgerWrite([accountId], occurred_on, insert);
   return { ok: true, id, write: write({ ...validated, flow_kind: null }), body: { id, units_delta, ...driftField(drift) } };
 }
