@@ -177,7 +177,13 @@ function applyRacionalNotifications(payload: BrokerNotificationsPayload): Broker
     fetch: racionalFetchDecision(
       notifications,
       brokerCleanThrough("racional"),
-      racionalComisionCrawlDue()
+      racionalComisionCrawlDue(),
+      // A month after a portfolio's sale nothing else may ask for the list, and only its read shows that nothing followed.
+      planned.flatMap((p) =>
+        p.list_read_needed_from != null && p.list_read_needed_from <= chileCalendarTodayYmd()
+          ? [`the portfolio bought on ${p.occurred_on} was sold: a read of the list from ${p.list_read_needed_from} on proves its shares`]
+          : []
+      )
     ),
     overdue_synthetic_retiros: [],
     usd_withdrawals: null,

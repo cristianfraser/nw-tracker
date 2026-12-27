@@ -36,14 +36,13 @@ export type BrokerMailReview = {
   failures: string[];
 };
 
-const CODE_LABELS: Record<NonNullable<BrokerNotificationPlanRow["code"]>, string> = {
+const CODE_LABELS: Record<Exclude<NonNullable<BrokerNotificationPlanRow["code"]>, "portfolio_shares_unstated">, string> = {
   undeclared_account: "an account it names is not on file",
   position_history_missing: "the position's earlier history is not on file",
   goal_name_ambiguous: "two goals share the name",
   goal_name_unconfirmed: "the goal's name may be another name of a tracked goal",
   checking_line_ambiguous: "several checking lines may be it",
   fund_name_unanswered: "no ticker on file for its company name — looked up, then asked in the app under «Needs attention»",
-  portfolio_shares_unstated: "a portfolio's purchase states no shares — it books once its liquidation proves them, or enter it by hand",
   fund_name_contradicted: "the ticker on file for its company name is contradicted — answer which it is in the app, under «Needs attention»",
 };
 
@@ -59,7 +58,7 @@ export function reviewBrokerImport(details: BrokerNotificationsApplyDetails): Br
       review.failures.push(rowLine(r));
       continue;
     }
-    if (r.state !== "manual") continue;
+    if (r.state !== "manual" || r.code === "portfolio_shares_unstated") continue; // its own notice (`racional/portfolioShares.ts`)
     const waits = r.code != null && BROKER_PLAN_WAITING_CODES.includes(r.code);
     (waits ? review.waiting : review.person).push({
       label: `${r.kind}: ${r.code ? CODE_LABELS[r.code] : "could not be booked as it stands"}`,

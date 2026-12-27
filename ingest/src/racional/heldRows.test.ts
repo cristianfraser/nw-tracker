@@ -10,6 +10,8 @@ describe("heldRowsNotices", () => {
     ]);
     expect(rest).toEqual([]);
     expect(notice?.subject).toBe("racional");
+    // The rows, not the reason: a provider's error of the day must not raise a closed notice again.
+    expect(notice?.facts).toEqual(["2098-10-20 portfolio_cash_withdrawal", "2098-10-20 sell ZZFUND"]);
     expect(notice?.text).toMatch(/^2 Racional movement\(s\) not booked/);
     expect(notice?.text.match(/no account holds ZZFUND/g)).toHaveLength(1);
   });

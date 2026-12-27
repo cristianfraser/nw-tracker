@@ -49,6 +49,8 @@ import { reportKeyedNotices, reportStepResult } from "../stepResult.js";
 import { brokerImportExitCode, brokerMailReviewNotices, brokerMailReviewSubject, reviewBrokerImport } from "./brokerMailReview.js";
 import { brokerNotificationsFromScan, unclassifiedFromScan } from "./brokerEmail.js";
 import { recordMailsWaiting, rowsWaiting } from "./mailsWaiting.js";
+import { portfolioSharesNotices, unsizedPurchases } from "../racional/portfolioShares.js";
+import { listStagedRacionalReads } from "../racional/stagedReads.js";
 import { readStagedBrokerEmails } from "./stagedScans.js";
 import { logWireBookings } from "../wires/incomingWiresStep.js";
 import { sendWithLookups } from "./tickerLookup.js";
@@ -102,7 +104,14 @@ async function main(): Promise<number> {
   if (apply) {
     const waiting = rowsWaiting(details.planned);
     recordMailsWaiting(broker, waiting);
-    reportStepResult({ mails_waiting: waiting });
+    // A portfolio's purchase is not kept in that state: only the crawl's list can end its wait, so the runner sends the
+    // mails again after a list, and the mail poll does not import on every run while the portfolio is held.
+    const unsized = unsizedPurchases(details.planned);
+    reportStepResult({ mails_waiting: waiting + unsized.length });
+    if (broker === "racional") {
+      reportStepResult({ racional_lists_staged: listStagedRacionalReads().length });
+      reportKeyedNotices("racional-portfolio-shares", portfolioSharesNotices(unsized));
+    }
   }
   for (const a of details.accounts_created ?? []) {
     console.log(`  ${apply ? "created" : "would create"} the account «${a.name}» (${a.import_key}): a mail states it and none was on file`);

@@ -89,7 +89,8 @@ export type RacionalFetchDecision = {
 export function racionalFetchDecision(
   notifications: readonly BrokerNotification[],
   cleanCrawlAt: string | null,
-  comision: { due: boolean; reason: string | null }
+  comision: { due: boolean; reason: string | null },
+  alsoNeeded: readonly string[] = []
 ): RacionalFetchDecision {
   const nudges = notifications.filter((n) => !brokerNotificationIsBookable(n));
   const covered = cleanCrawlAt == null ? null : Date.parse(cleanCrawlAt);
@@ -97,5 +98,6 @@ export function racionalFetchDecision(
   const open = nudges.filter((n) => covered == null || Date.parse(n.occurred_at) >= covered);
   const reasons = open.map((n) => `${notificationChileYmd(n)} ${n.kind}: ${n.subject}`);
   if (comision.due && comision.reason) reasons.push(comision.reason);
+  reasons.push(...alsoNeeded);
   return { needed: reasons.length > 0, reasons, nudges: nudges.length, answered: nudges.length - open.length };
 }

@@ -502,7 +502,7 @@ export async function runSourcesPoll(x: StepRunner, o: SourcesPollOptions): Prom
         await runAtom(y, A.fintualPositions, "dry");
         await runAtom(y, A.fintualEmails, "dry");
         await runAtom(y, A.racionalEmails, "dry");
-        return { racionalRead: false, racionalMailsWait: false };
+        return { racionalRead: false, racionalMailsWait: false, racionalListStaged: false };
       }
       await runAtom(y, A.brokerCheck, "run");
       await runAtom(y, A.fintualPositions, "apply");
@@ -514,8 +514,9 @@ export async function runSourcesPoll(x: StepRunner, o: SourcesPollOptions): Prom
       return {
         racionalRead: racionalMail.result.read_brokers?.includes("racional") ?? false,
         racionalMailsWait: (racionalMail.result.mails_waiting ?? 0) > 0,
+        racionalListStaged: (racionalMail.result.racional_lists_staged ?? 0) > 0,
       };
-    }, { racionalRead: false, racionalMailsWait: false });
+    }, { racionalRead: false, racionalMailsWait: false, racionalListStaged: false });
 
     // Racional, only when the broker mail asked for it.
     const racional = unit("racional", [brokerImports], async (y) => {
@@ -529,6 +530,8 @@ export async function runSourcesPoll(x: StepRunner, o: SourcesPollOptions): Prom
         if ((await brokerImports.done).racionalMailsWait) await runAtom(y, A.racionalEmails, "apply");
       } else {
         skipAtom(y, A.racionalFetch, "run", "no e-mail said anything moved");
+        // A list with a held row books it once its account is on file: sent again without another crawl.
+        if ((await brokerImports.done).racionalListStaged) await runAtom(y, A.racionalMovements, "apply");
       }
     });
 

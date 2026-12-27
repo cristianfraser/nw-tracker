@@ -11,8 +11,9 @@
  * the same ledger whichever came first.
  */
 import type { BrokerNotification } from "nw-tracker-contracts";
-import { daysBetweenIso } from "nw-tracker-contracts/formats/dates";
+import { addDaysIso, chileDayOf, daysBetweenIso } from "nw-tracker-contracts/formats/dates";
 import { BROKER_SETTLEMENT_WINDOW_DAYS } from "./brokerAdapter.js";
+import { brokerCleanThrough } from "./brokerReadCoverage.js";
 import { db } from "./db.js";
 import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
 import { toMinorIn } from "./displayUnits.js";
@@ -66,13 +67,34 @@ const stmtRowsOf = db.prepare(
    FROM movements WHERE account_id = @id OR from_account_id = @id OR to_account_id = @id ORDER BY occurred_on, id`
 );
 
+/** Longer than the time between two monthly commissions. */
+export const PORTFOLIO_ENDED_AFTER_DAYS = 35;
+
+/** Whether Racional's list was read with nothing left to fix on `day` or later. */
+function listReadCleanSince(day: string): boolean {
+  const readThrough = brokerCleanThrough("racional");
+  return readThrough != null && chileDayOf(new Date(readThrough)) >= day;
+}
+
+/** The shares proven, or the day from which a read of Racional's list would prove them (all else holds). */
+export type PurchaseSharesProof = { shares: string } | { list_read_needed_from: string };
+
+/** Whether no liquidation will ever prove the shares of these purchases: which bought how many is stated nowhere. */
+export function portfolioSharesNeverProven(purchases: readonly BrokerNotification[]): boolean {
+  return purchases.length !== 1 || purchases[0]!.portfolio?.positions.length !== 1;
+}
+
 /**
  * The shares a portfolio purchase bought, when the documents prove they are the ones its liquidation sold;
  * else null. All of it must hold:
  * - it is the only portfolio purchase Racional's mails state, and it bought one fund;
  * - the fund's only movement is one sale into Racional CLP, on or after the purchase, with no split between;
  * - the caja got this purchase's pesos, then only commissions, and gave the rest back on the day of that sale,
- *   which leaves it at exactly zero: any other trade of the portfolio would have moved it.
+ *   which leaves it at exactly zero: any other trade of the portfolio would have moved it;
+ * - Racional's own list was read whole a commission month past the sale ({@link PORTFOLIO_ENDED_AFTER_DAYS}).
+ *   No document says a sale was of everything, but a portfolio that still held shares is charged again within
+ *   the month, and a row of it after the sale breaks the rule above. The same read lists a split, and one that
+ *   is not on file blocks the list, so «no split recorded» is then «no split».
  */
 export function provenPurchaseShares(o: {
   purchases: readonly BrokerNotification[];
@@ -82,7 +104,7 @@ export function provenPurchaseShares(o: {
   cajaId: number;
   /** The purchase's own caja row when it is on file. */
   cajaRowId: number | null;
-}): string | null {
+}): PurchaseSharesProof | null {
   const only = o.purchases.length === 1 ? o.purchases[0] : undefined;
   if (only?.portfolio == null || only.portfolio.positions.length !== 1 || !(only.portfolio.cash > 0)) return null;
   const position = (stmtRowsOf.all({ id: o.positionId }) as LedgerRow[]).filter((r) => r.flow_kind !== FLOW_KIND_OPENING_UNITS);
@@ -102,5 +124,7 @@ export function provenPurchaseShares(o: {
       returned += 1;
     } else return null;
   }
-  return returned === 1 && left === 0 ? String(sale.units_delta) : null;
+  if (returned !== 1 || left !== 0) return null;
+  const endedFrom = addDaysIso(sale.occurred_on, PORTFOLIO_ENDED_AFTER_DAYS);
+  return listReadCleanSince(endedFrom) ? { shares: String(sale.units_delta) } : { list_read_needed_from: endedFrom };
 }

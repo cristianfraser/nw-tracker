@@ -263,7 +263,7 @@ export type BrokerNotificationPlanRow = {
    * cannot say which of several lines (or of several mails) is which. `fund_name_unanswered`: a trade of a company
    * name no ticker is on file for, asked in the app. `fund_name_contradicted`: the broker prints that name beside another
    * ticker than the one on file. `portfolio_shares_unstated`: a managed portfolio's purchase, whose mail states a fund's
-   * pesos and not its shares, until the portfolio's liquidation proves them. The first two and the last wait for the install
+   * pesos and not its shares, until the portfolio's liquidation proves them: it has a notice of its own. The first two wait for the install
    * ({@link BROKER_PLAN_WAITING_CODES}); the others, and a `manual` row with no code, need a person.
    */
   code?: "position_history_missing" | "undeclared_account" | "goal_name_ambiguous" | "goal_name_unconfirmed" | "checking_line_ambiguous" | "fund_name_unanswered" | "fund_name_contradicted" | "portfolio_shares_unstated";
@@ -272,7 +272,7 @@ export type BrokerNotificationPlanRow = {
 };
 
 /** The refusals that end by themselves once the install has what the mail needs: nobody is asked to act on them. */
-export const BROKER_PLAN_WAITING_CODES: readonly NonNullable<BrokerNotificationPlanRow["code"]>[] = ["position_history_missing", "undeclared_account", "portfolio_shares_unstated"];
+export const BROKER_PLAN_WAITING_CODES: readonly NonNullable<BrokerNotificationPlanRow["code"]>[] = ["position_history_missing", "undeclared_account"];
 
 /** The refusals a person ends by answering in the app: the mails are sent again until then, since nothing tells the feeder. */
 export const BROKER_PLAN_ANSWERED_CODES: readonly NonNullable<BrokerNotificationPlanRow["code"]>[] = ["fund_name_unanswered", "fund_name_contradicted"];

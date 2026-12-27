@@ -53,7 +53,7 @@ import type { BrokerNotification } from "nw-tracker-contracts";
 import type { BrokerPlanRefusalCode } from "./brokerAccountsFromMail.js";
 import { notificationChileYmd } from "./brokerNotifications.js";
 import { ensureRacionalPosition, portfolioCajaClpAccountId, racionalNewPositionBucket } from "./racionalPortfolio.js";
-import { portfolioPurchaseOnFile, provenPurchaseShares } from "./racionalPortfolioPurchase.js";
+import { portfolioPurchaseOnFile, portfolioSharesNeverProven, provenPurchaseShares } from "./racionalPortfolioPurchase.js";
 import { matchConversionsOnFile, matchDepositsOnFile, matchPartsOnFile, onFileAmbiguousReason, type OnFileVerdict } from "./brokerMoneyOnFile.js";
 import { resettleOpenBankHistoryGaps } from "./bankHistoryGaps.js";
 import { planUntilNothingReleased } from "./brokerLineRelease.js";
@@ -92,6 +92,8 @@ export type RacionalEmailPlannedMovement = {
   requires_manual: string | null;
   /** The typed refusal of a row left for later (`BrokerNotificationPlanRow.code`). */
   code?: BrokerPlanRefusalCode;
+  /** A portfolio's fund whose sale is on file: the day from which a read of Racional's list proves its shares. */
+  list_read_needed_from?: string;
   /** A deposit: the last day a plain checking line dated after the mail may be it (`brokerDepositCheckingLines.ts`). */
   checking_line_window_end?: string;
   /** A deposit's mail day, when it takes its line's day. */
@@ -379,7 +381,7 @@ function withPortfolioShares(rows: readonly RacionalEmailPlannedMovement[]): Rac
   return rows.map((r) => {
     if (r.kind !== "portfolio_fund" || r.duplicate_of != null || r.requires_manual != null) return r;
     const cash = rows.find((c) => c.kind === "portfolio_cash" && c.source === r.source && c.requires_manual == null);
-    const shares =
+    const proof =
       r.to_account_id == null || r.from_account_id == null || cash?.to_account_id == null
         ? null
         : provenPurchaseShares({
@@ -390,11 +392,14 @@ function withPortfolioShares(rows: readonly RacionalEmailPlannedMovement[]): Rac
             cajaId: cash.to_account_id,
             cajaRowId: cash.duplicate_of,
           });
-    if (shares != null) return { ...r, units_delta: shares, note: `${r.note}: ${shares} acciones, las que vendió su liquidación` };
+    if (proof != null && "shares" in proof) return { ...r, units_delta: proof.shares, note: `${r.note}: ${proof.shares} acciones, las que vendió su liquidación` };
     return {
       ...r,
+      ...(proof != null ? { list_read_needed_from: proof.list_read_needed_from } : {}),
       code: "portfolio_shares_unstated" as const,
-      requires_manual: "the mail states the pesos and not the shares: it books by itself once the portfolio's liquidation proves them, or enter the purchase by hand",
+      requires_manual: portfolioSharesNeverProven(purchases)
+        ? "the mail states the pesos and not the shares, and with several purchases or funds no sale proves which bought how many: enter the purchase by hand"
+        : "the mail states the pesos and not the shares: it books by itself about a month after the whole portfolio is sold, or enter the purchase by hand",
     };
   });
 }

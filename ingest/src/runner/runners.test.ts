@@ -618,6 +618,15 @@ describe("manual runs skip the preventive guards", () => {
     }
   });
 
+  it("the daily poll sends a Racional list with a held row again without a crawl", async () => {
+    for (const [racional_lists_staged, sends] of [[1, 1], [0, 0]] as const) {
+      const { x, calls } = fakeRunner({ "import:racional-emails": { read_brokers: [], racional_lists_staged } });
+      await runSourcesPoll(x, NIGHTLY);
+      expect(calls.filter((c) => c === "import:racional-movements --apply")).toHaveLength(sends);
+      expect(calls.some((c) => c.startsWith("fetch:racional"))).toBe(false);
+    }
+  });
+
   it("a manual hourly MetLife read lifts the fetcher's gap", async () => {
     for (const manual of [false, true]) {
       const { x, calls } = fakeRunner();
