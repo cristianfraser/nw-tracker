@@ -152,7 +152,7 @@ export function assignExpenseCategory(target: ExpenseCategoryTarget, given: Assi
   const delLine = db.prepare(`DELETE FROM cc_expense_line_categories WHERE statement_line_id = ?`);
   const delUnique = { run: (account: number, key: string) => deleteFlowCategory(account, key) };
   const upsertUnique = {
-    run: (account: number, key: string, category: number | null) => putFlowCategory(account, key, category, "replace"),
+    run: (account: number, key: string, category: number | null) => putFlowCategory(account, key, category, "replace", "person"),
   };
   db.transaction(() => {
     for (const lineId of target.lineCategoryRowIds) delLine.run(lineId);

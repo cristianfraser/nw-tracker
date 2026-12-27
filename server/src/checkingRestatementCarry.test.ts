@@ -141,7 +141,7 @@ describe("a cartola month imported again in other text", () => {
     rule(`${TAG} FERIA`, "food");
     applyBankAccountStatements(payload(statement([mv(`${MONTH}-12`, -4_000, `${TAG} FERIA`)])));
     const row = shown().get(`${TAG} FERIA`)!;
-    putFlowCategory(checkingAccountId(), checkingGastosMovementPurchaseKey(row.id), categoryId("hobbies"), "replace");
+    putFlowCategory(checkingAccountId(), checkingGastosMovementPurchaseKey(row.id), categoryId("hobbies"), "replace", "person");
     expect(shown().get(`${TAG} FERIA`)!.categories).toEqual(["hobbies (own)"]);
     const details = importAgain([mv(`${MONTH}-12`, -4_000, `${TAG} FERIA LIBRE`)]);
     expect(details.files.map((f) => f.status)).toEqual(["imported"]);

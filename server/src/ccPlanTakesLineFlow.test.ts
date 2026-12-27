@@ -81,7 +81,7 @@ function stamp(lineId: number, on: string): void {
 /** Files a category, a note and a big group on a line, as the Expenses page does (by its key). */
 function fileOnLine(lineId: number, categoryId: number, note: string, group: string | null): void {
   const key = resolveCcExpensePurchaseKey(lineId);
-  putFlowCategory(accountId, key, categoryId, "replace");
+  putFlowCategory(accountId, key, categoryId, "replace", "person");
   setFlowNote(accountId, key, note);
   if (group) setCcExpensePurchaseBigGroup({ purchaseKey: key, groupSlug: group });
 }

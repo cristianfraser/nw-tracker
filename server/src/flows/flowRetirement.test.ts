@@ -34,7 +34,7 @@ describe("flow retirement (migration 290)", () => {
     fixtureMovement(ID);
     const key = checkingMovementPurchaseKey(ID);
     const category = (db.prepare(`SELECT id FROM cc_expense_categories ORDER BY id LIMIT 1`).get() as { id: number }).id;
-    putFlowCategory(1, key, category, "replace");
+    putFlowCategory(1, key, category, "replace", "person");
     const oldFlow = flowOf(ID);
     expect(flowRow(oldFlow)?.legacy_key).toBe(key);
 

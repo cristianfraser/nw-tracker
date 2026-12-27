@@ -507,7 +507,7 @@ export function writeCapitalLinks(fit: Pick<LedgerFit, "row" | "debits" | "fees"
     ).run({ flow: d.flowId, deposit: fit.row.depositFlowId, account: d.accountId, paid: d.amount - fee, cuota: fit.row.cuota, on: fit.row.occurredOn, source });
     db.prepare(`DELETE FROM flow_parts WHERE flow_id = ? AND kind = 'bank_fee'`).run(d.flowId);
     if (fee > 0) db.prepare(`INSERT INTO flow_parts (flow_id, seq, kind, amount_minor) VALUES (?, 0, 'bank_fee', ?)`).run(d.flowId, toMinorIn(fee, DEPTO_PAYMENT_CURRENCY));
-    putFlowCategory(d.accountId, d.purchaseKey, deposits.id, source === "manual" ? "replace" : "coalesce");
+    putFlowCategory(d.accountId, d.purchaseKey, deposits.id, source === "manual" ? "replace" : "coalesce", source === "manual" ? "person" : "automatic");
   }
 }
 

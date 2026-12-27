@@ -252,7 +252,8 @@ const insLineCat = db.prepare(
 );
 
 const upsertUniqueCat = {
-  run: (account: number, key: string, category: number | null) => putFlowCategory(account, key, category, "replace"),
+  /** The category goes from the plan a person entered. */
+  run: (account: number, key: string, category: number | null) => putFlowCategory(account, key, category, "replace", "person"),
 };
 
 function purchaseIsoFromLineFields(transaction_date: string | null, posting_date: string | null): string | null {
