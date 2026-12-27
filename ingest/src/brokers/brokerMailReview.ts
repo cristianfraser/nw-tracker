@@ -5,8 +5,8 @@
  * Three recorded states, none of them a failure: the step passes on them, and together they are
  * the broker's ONE notice (`ingest-notice:broker-mail-review:<broker>`), with a count and a list,
  * until a run finds none:
- *  - `person`: a mail the server could not book without someone deciding (a `manual` row: an
- *    company name the app asks the ticker of, two checking lines a deposit may be, …), a mail whose template is known and
+ *  - `person`: a mail the server could not book without someone deciding (a `manual` row: a
+ *    company name still looked up or already asked about (`brokerFundNames.ts` in the server), two checking lines a deposit may be, …), a mail whose template is known and
  *    whose body states no amount, a retiro request or cancellation that names nothing on file;
  *  - `waiting`: a mail that books on the first import after the installation has what it lacks
  *    (`BROKER_PLAN_WAITING_CODES`: no checking account on file, a position's earlier history);
@@ -42,7 +42,7 @@ const CODE_LABELS: Record<Exclude<NonNullable<BrokerNotificationPlanRow["code"]>
   goal_name_ambiguous: "two goals share the name",
   goal_name_unconfirmed: "the goal's name may be another name of a tracked goal",
   checking_line_ambiguous: "several checking lines may be it",
-  fund_name_unanswered: "no ticker on file for its company name — looked up, then asked in the app under «Needs attention»",
+  fund_name_unanswered: "no ticker on file for its company name — looked up by itself, again if a lookup fails; nothing to do unless the app asks which it is, under «Needs attention»",
   fund_name_contradicted: "the ticker on file for its company name is contradicted — answer which it is in the app, under «Needs attention»",
 };
 

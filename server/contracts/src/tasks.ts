@@ -59,7 +59,8 @@ export const ingestTaskRequestSchema = z
     recheck: z.boolean().default(false),
     /**
      * `cc_bank_cupo_check`: judge again only this bank's latest reading (an issuer slug: the bank the
-     * run just read); every other bank's latest reading is judged once, when it is new. A reading is
+     * run just read); every other bank's latest reading is judged when it is new, and later only an
+     * account balance that differed, which ends if the ledger has come to agree with it. A reading is
      * compared with the ledger as it stood when it was taken: judged again hours later, it meets
      * purchases the bank had not listed yet.
      */

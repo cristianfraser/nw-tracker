@@ -9,6 +9,7 @@ import { resolveMasterAccountIdForImportCardLast4 } from "../ccConsolidatedCards
 import { clearAggregationCache } from "../cacheRegistry.js";
 import { listCreditCardMasterAccountIds } from "../creditCardTree.js";
 import { db } from "../db.js";
+import { updateAccountColorRgb } from "../entityColors.js";
 import { parsedStatements } from "../test/parsedStatementRecords.js";
 import { deleteTempCardMaster } from "../test/tempCardMaster.js";
 
@@ -230,6 +231,33 @@ describe("importCardStatements", () => {
     const later = importAll([...OLD, dollars, NEXT]);
     expect(later.held).toBeUndefined();
     expect(resolveMasterAccountIdForImportCardLast4("7702")).toBe(resolveMasterAccountIdForImportCardLast4("7701"));
+  });
+
+  it("gives a card the same key and colour whichever of its plastics came first", () => {
+    const identity = () => db.prepare(`SELECT import_key, color_rgb FROM accounts WHERE id = ?`).get(resolveMasterAccountIdForImportCardLast4("7703")) as { import_key: string; color_rgb: string };
+    const newer = statement({ last4: "7703", from: "22/03/2025", close: "22/04/2025", before: 12000, billed: 13000 });
+    importAll([...OLD, newer]);
+    const together = identity();
+    deleteCreatedCards();
+    importAll([newer]);
+    const newerAlone = identity();
+    expect(newerAlone.import_key).not.toBe(together.import_key);
+    expect(newerAlone.color_rgb).not.toBe(together.color_rgb);
+    importAll([...OLD, newer]);
+    expect(identity()).toEqual(together);
+  });
+
+  it("keeps the colour a person gave a card a document re-keys, also when it is the default itself", () => {
+    const newer = statement({ last4: "7703", from: "22/03/2025", close: "22/04/2025", before: 12000, billed: 13000 });
+    importAll([newer]);
+    const card = resolveMasterAccountIdForImportCardLast4("7703");
+    if (card == null) throw new Error("no card for the synthetic plastic");
+    const stored = () => db.prepare(`SELECT import_key, color_rgb FROM accounts WHERE id = ?`).get(card) as { import_key: string; color_rgb: string };
+    const before = stored();
+    updateAccountColorRgb(card, before.color_rgb);
+    importAll([...OLD, newer]);
+    expect(stored().import_key).not.toBe(before.import_key);
+    expect(stored().color_rgb).toBe(before.color_rgb);
   });
 
   it("joins two accounts that a statement arriving late proves to be one card, and keeps what a person filed on them", () => {

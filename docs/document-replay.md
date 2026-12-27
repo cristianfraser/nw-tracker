@@ -15,8 +15,13 @@ replay's command lines load `stepPreload.ts`, which puts the captured mails in t
 kept fund-name lookups in Yahoo's. A site whose answers were kept (`rawReadings.ts`) is read with its command's own `--stored`.
 
 `own_money_pairing` counts, by family, the owner's moves between two accounts that are one transfer or linked, that a
-free checking row could still be the other side of (`for_a_person`), and that have none. Compare it with the installation's
-own summary: an empty install that pairs less than the live one is a rule a person has been standing in for.
+free checking row could still be the other side of (`for_a_person`), and that have none (`unpaired`), split by what is on
+file of the other side: no such account, no document of those days (a history gap, or before its first statement), one that has
+not arrived yet, or everything. A line between checking accounts counts when the app itself lists it (`oneSidedOwnTransfers.ts`).
+`both_sides_on_file` needs the documents of **every** account the line may mean, so a line that names none of several stays under
+missing history while one of them lacks those days. Compare it with the installation's own summary: an empty install that
+pairs less than the live one is a rule a person has been standing in for. The app's rules read the app's own database, so
+the summary computes this on a copy, brought up to this version's schema and deleted after.
 
 The summary holds counts and kinds only; a name (a file no rule takes, a host reached for) goes to the screen. The work folder holds personal documents and is deleted at the
 end unless `--keep` is given.

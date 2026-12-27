@@ -22,7 +22,7 @@ import { placeAccount } from "./accountPlacement.js";
 import { assetGroupBySlug } from "./assetGroupTree.js";
 import { raiseConditionOnce, resolveAppMessages } from "./appMessages.js";
 import { db } from "./db.js";
-import { assignDefaultAccountColor } from "./defaultColors.js";
+import { assignDefaultAccountColor, keepingDefaultAccountColor } from "./defaultColors.js";
 import { goalIdsByInvestmentName } from "./fintualCertV2.js";
 import { fintualGoalById, fintualGoalImportKeySql, fintualGoalKeyedImportKey, foldFintualGoalName, type FintualGoal } from "./fintualGoals.js";
 import { assetGroupIdForImportKind } from "./portfolioGroupTree.js";
@@ -242,7 +242,7 @@ export function bindFintualNamedGoalAccount(goalId: string, name: string, namesa
     return "ambiguous";
   }
   const key = fintualGoalKeyedImportKey(goalId);
-  db.prepare(`UPDATE accounts SET import_key = ?, notes = ? WHERE id = ?`).run(key, key, row.id);
+  keepingDefaultAccountColor(db, row.id, () => db.prepare(`UPDATE accounts SET import_key = ?, notes = ? WHERE id = ?`).run(key, key, row.id));
   resolveAppMessages(fintualGoalNameConditionKey(name));
   return row.id;
 }
