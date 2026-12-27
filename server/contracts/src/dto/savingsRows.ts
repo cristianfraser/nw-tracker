@@ -1,4 +1,4 @@
-import type { IncomeKind } from "./flows.js";
+import type { IncomeKind, OutsideDepositState } from "./flows.js";
 
 /**
  * What a row of a savings account can be, as a person picks it: one list for the add form, the row edit and
@@ -31,12 +31,6 @@ export function savingsRowKindOf(flowKind: string | null, interestPart: string |
   return SAVINGS_ROW_KINDS.find((k) => FIELDS[k].flow_kind === flowKind && FIELDS[k].interest_part === interestPart) ?? null;
 }
 
-/**
- * Who paid a deposit in: a debit of the person's own linked to it, the tax office, someone else (a person said so),
- * or nothing on file says.
- */
-export type SavingsDepositFunding = "own_debit" | "tax_refund" | "outside" | "unknown";
-
 /** A row of the account itself, not a transfer with another account. */
 export type SavingsLedgerRow = {
   movement_id: number;
@@ -46,8 +40,7 @@ export type SavingsLedgerRow = {
   currency: string;
   note: string | null;
   kind: SavingsRowKind | null;
-  /** Null on a row that is no deposit. */
-  funding: SavingsDepositFunding | null;
+  outside_deposit: OutsideDepositState;
   /** What a person said of a deposit someone else paid in: its income kind (null: unclassified), or a refund of spending. */
   outside: { income_kind: IncomeKind | null; refund: boolean } | null;
 };

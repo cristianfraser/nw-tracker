@@ -45,13 +45,13 @@ import {
   listForeignCheckingMovements,
   loadNetWorthCapitalReturnLedgerOutflows,
 } from "./checkingCartolaLoaders.js";
-import { savingsDepositsByMovement } from "./outsideDeposits.js";
+import { outsideDepositState, savingsDepositsByMovement } from "./outsideDeposits.js";
 import { listCashWithdrawals } from "./cashWithdrawals.js";
 import { handReturnLinks } from "./handReturnLinks.js";
 import { oneSidedOwnTransfers } from "./oneSidedOwnTransfers.js";
 import { movementDescription } from "./bankRowFacts.js";
 import { loadCapitalReturnClaimsAndOffers, type CashDepositChoices } from "./flowsCheckingInflows.js";
-import type { CashDepositSearchPayload } from "nw-tracker-contracts/dto/flows";
+import type { CashDepositSearchPayload, OutsideDepositState } from "nw-tracker-contracts/dto/flows";
 import { OPTION_UNITS_FLOW_KINDS } from "./optionFlowKinds.js";
 import {
   clearFxConversionWarnings,
@@ -84,7 +84,7 @@ export type DepositReconciliationRow = {
   native?: { currency: string; amount: number };
   status: DepositReconciliationStatus;
   /** Whether a person may say, or said, that someone else paid it in (`outsideDeposits.ts`). */
-  outside_deposit: "can_mark" | "marked" | null;
+  outside_deposit: OutsideDepositState;
 };
 
 const DEPOSIT_RECONCILIATION_STATUSES: readonly DepositReconciliationStatus[] = [
@@ -397,7 +397,6 @@ export function resolveInternalNetWorthTransfers(
   });
   for (const p of pairs) {
     p.left.status = "resolved_internal_transfer";
-    p.left.outside_deposit = null;
     p.right.status = "resolved_internal_transfer";
     p.right.offers = [];
     p.right.cash_credits = null;
@@ -529,7 +528,7 @@ export function classifyDepositsReconciliation(): DepositReconciliationLedger {
       amount_usd,
       ...(foreign != null ? { native: foreign } : {}),
       status,
-      outside_deposit: status === "resolved_outside_deposit" ? "marked" : savingsDeposit != null && UNLINKED_STATUSES.has(status) ? "can_mark" : null,
+      outside_deposit: outsideDepositState(savingsDeposit),
     });
   }
 

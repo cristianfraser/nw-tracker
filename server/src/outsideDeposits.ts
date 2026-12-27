@@ -16,11 +16,14 @@ import { db } from "./db.js";
 import { HOUSING_SAVINGS_KIND } from "./monthPrecisionAccountKinds.js";
 import { minorAmountSql } from "./moneySql.js";
 import { HOME_CURRENCY } from "./displayUnits.js";
-import type { SavingsDepositFunding } from "nw-tracker-contracts/dto/savingsRows";
+import type { OutsideDepositState } from "nw-tracker-contracts/dto/flows";
 
 /** Subquery over a movement `m`: a person classified it as income, so it is no leg of a transfer between own accounts. */
 export const CLASSIFIED_AS_INCOME_SQL = `SELECT 1 FROM flow_income_overrides o
   WHERE o.flow_id = m.flow_id AND o.is_excluded = 0 AND (o.income_kind IS NOT NULL OR o.force_include = 1)`;
+
+/** Who paid a deposit in: an own debit linked to it, the tax office, someone else (a person said so), or nothing on file says. */
+type SavingsDepositFunding = "own_debit" | "tax_refund" | "outside" | "unknown";
 
 export type SavingsDeposit = { movement_id: number; account_id: number; occurred_on: string; amount_clp: number; funding: SavingsDepositFunding };
 
@@ -33,6 +36,12 @@ const SAVINGS_DEPOSITS_SQL = `SELECT m.id AS movement_id, m.account_id, m.occurr
   WHERE m.account_id IS NOT NULL AND m.flow_kind = 'deposit' AND m.currency = '${HOME_CURRENCY}' AND m.amount_minor > 0`;
 
 const onSavingsAccount = (d: SavingsDeposit) => accountKindSlugForAccountId(d.account_id) === HOUSING_SAVINGS_KIND;
+
+/** What the pages offer on a row, by the rule the writers enforce: only a deposit nothing on file explains can be marked. */
+export function outsideDepositState(deposit: SavingsDeposit | undefined): OutsideDepositState {
+  if (deposit?.funding === "outside") return "marked";
+  return deposit?.funding === "unknown" ? "can_mark" : null;
+}
 
 /** The savings deposit a movement is; null for any other row. */
 export function savingsDepositOf(movementId: number): SavingsDeposit | null {

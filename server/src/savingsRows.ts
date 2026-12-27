@@ -29,7 +29,7 @@ import { InputError } from "./inputError.js";
 import { minorAmountSql } from "./moneySql.js";
 import { HOUSING_SAVINGS_KIND } from "./monthPrecisionAccountKinds.js";
 import { insertMovement, movementWrite, restateMovementKind } from "./movementWrites.js";
-import { savingsDepositsByMovement } from "./outsideDeposits.js";
+import { outsideDepositState, savingsDepositsByMovement } from "./outsideDeposits.js";
 
 export type InterestPart = "interest" | "inflation_adjustment";
 
@@ -74,11 +74,11 @@ function rowsOf(accountId: number): SavingsLedgerRow[] {
        FROM movements m LEFT JOIN movement_interest_parts p ON p.movement_id = m.id LEFT JOIN flow_income_overrides o ON o.flow_id = m.flow_id
        WHERE m.account_id = ? ORDER BY m.occurred_on DESC, m.id DESC`
     )
-    .all(accountId) as (Omit<SavingsLedgerRow, "kind" | "funding" | "outside"> & { flow_kind: string | null; part: string | null; income_kind: IncomeKind | null; refund: number })[];
+    .all(accountId) as (Omit<SavingsLedgerRow, "kind" | "outside_deposit" | "outside"> & { flow_kind: string | null; part: string | null; income_kind: IncomeKind | null; refund: number })[];
   const deposits = savingsDepositsByMovement();
   return rows.map(({ flow_kind, part, income_kind, refund, ...r }) => {
-    const funding = deposits.get(r.movement_id)?.funding ?? null;
-    return { ...r, kind: savingsRowKindOf(flow_kind, part), funding, outside: funding === "outside" ? { income_kind, refund: refund === 1 } : null };
+    const outside_deposit = outsideDepositState(deposits.get(r.movement_id));
+    return { ...r, kind: savingsRowKindOf(flow_kind, part), outside_deposit, outside: outside_deposit === "marked" ? { income_kind, refund: refund === 1 } : null };
   });
 }
 
@@ -106,7 +106,7 @@ export function setSavingsRowKind(accountId: number, movementId: number, kind: S
   if (flow_kind !== "deposit" && funded.get(movementId) != null) {
     throw new InputError(`movement ${movementId} is linked by hand to the bank debit that paid it, so it is a deposit: remove that link first`, 409);
   }
-  if (flow_kind !== "deposit" && row.funding === "outside") {
+  if (flow_kind !== "deposit" && row.outside_deposit === "marked") {
     throw new InputError(`a person said someone else paid movement ${movementId} in, so it is a deposit: take that back first`, 409);
   }
   const answered = db.prepare(`SELECT EXISTS (SELECT 1 FROM flow_cash_withdrawals c WHERE c.flow_id = m.flow_id) OR EXISTS (SELECT 1 FROM flow_links l WHERE l.kind = 'funded_deposit' AND l.link_source = 'manual' AND l.flow_id = m.flow_id) FROM movements m WHERE m.id = ?`);

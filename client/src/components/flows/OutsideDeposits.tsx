@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@crfrsr/ui";
+import type { OutsideDepositState } from "nw-tracker-contracts/dto/flows";
 import type { OutsideDepositsMark } from "nw-tracker-contracts/requests/flows";
 import { api } from "../../api";
 import { DEMO_EDITS_LIMITED } from "../../demoEdits";
@@ -50,7 +51,7 @@ export function useOutsideDeposits() {
 export type OutsideDepositsControl = ReturnType<typeof useOutsideDeposits>;
 
 /** A row's part: the tick on a deposit no debit of one's own paid, or the way back on one already marked. */
-export function OutsideDepositAnswer({ movementId, state, control }: { movementId: number; state: "can_mark" | "marked" | null; control: OutsideDepositsControl }) {
+export function OutsideDepositAnswer({ movementId, state, control }: { movementId: number; state: OutsideDepositState; control: OutsideDepositsControl }) {
   const { t } = useTranslation();
   if (state == null || DEMO_EDITS_LIMITED) return null;
   if (state === "marked") {

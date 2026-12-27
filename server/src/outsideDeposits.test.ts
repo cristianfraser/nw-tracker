@@ -114,13 +114,13 @@ describe("a savings deposit someone else paid in", () => {
     expect(income().lines.find((l) => l.movement_id === id)).toMatchObject({ account_id: account, received_on: DAY, amount_clp: AMOUNT });
     expect(income().income_kind_by_movement_id[id]).toBe("parent_gift");
     expect(statusOf(id)).toEqual(["resolved_outside_deposit", "marked"]);
-    expect(rowOf(id)).toMatchObject({ kind: "deposit", funding: "outside", outside: { income_kind: "parent_gift", refund: false } });
+    expect(rowOf(id)).toMatchObject({ kind: "deposit", outside_deposit: "marked", outside: { income_kind: "parent_gift", refund: false } });
 
     expect(await undo([id])).toEqual({ status: 200, json: { unmarked: 1 } });
     expect(overview()).toEqual(before);
     expect(income().lines.some((l) => l.movement_id === id)).toBe(false);
     expect(statusOf(id)?.[1]).toBe("can_mark");
-    expect(rowOf(id)).toMatchObject({ funding: "unknown", outside: null });
+    expect(rowOf(id)).toMatchObject({ outside_deposit: "can_mark", outside: null });
   }, 120_000);
 
   it("stays capital of the account: value, deposits and returns do not move", async () => {
@@ -133,6 +133,7 @@ describe("a savings deposit someone else paid in", () => {
     };
     const before = read();
     expect(before.deposits).toBe(AMOUNT);
+    expect(before.returns?.monthly.length).toBeGreaterThan(0);
     await mark([id]);
     expect(read()).toEqual(before);
   });
@@ -167,7 +168,7 @@ describe("a savings deposit someone else paid in", () => {
     // Out of income is the same as not paid by someone else: nothing of the mark is left.
     await send("POST", `${path}/refund`, {});
     expect((await send("PATCH", path, { excluded: true })).status).toBe(200);
-    expect(rowOf(id)).toMatchObject({ funding: "unknown", outside: null });
+    expect(rowOf(id)).toMatchObject({ outside_deposit: "can_mark", outside: null });
     expect(income().excluded_lines.some((l) => l.movement_id === id)).toBe(false);
     expect(income().refund_lines.some((l) => l.movement_id === id)).toBe(false);
   }, 120_000);
@@ -176,12 +177,12 @@ describe("a savings deposit someone else paid in", () => {
     const ids = [deposit(), deposit(AMOUNT + 1)];
     const interest = insertSavingsRow({ accountId: account, amount: 90, currency: "clp", occurredOn: DAY, note: null }, "interest");
     expect((await mark([...ids, interest])).status).toBe(400);
-    expect(ids.map((id) => rowOf(id)?.funding)).toEqual(["unknown", "unknown"]);
+    expect(ids.map((id) => rowOf(id)?.outside_deposit)).toEqual(["can_mark", "can_mark"]);
     expect((await mark([])).status).toBe(400);
     expect((await mark(ids, "rent")).status).toBe(400);
     expect((await mark(ids)).json).toEqual({ marked: 2 });
     expect((await undo([...ids, interest])).status).toBe(400);
-    expect(ids.map((id) => rowOf(id)?.funding)).toEqual(["outside", "outside"]);
+    expect(ids.map((id) => rowOf(id)?.outside_deposit)).toEqual(["marked", "marked"]);
     expect((await undo(ids)).json).toEqual({ unmarked: 2 });
     expect((await undo(ids)).status).toBe(409);
   });
@@ -201,11 +202,23 @@ describe("a savings deposit someone else paid in", () => {
     expect(() => setSavingsRowKind(account, id, "interest")).toThrow(/someone else paid/);
     await undo([id]);
     setSavingsRowKind(account, id, "interest");
-    expect(rowOf(id)?.funding).toBeNull();
+    expect(rowOf(id)?.outside_deposit).toBeNull();
   });
 });
 
 describe("a marked deposit and the debits of one's own", () => {
+  it("a deposit only guessed to be a transfer from another own account can be marked, on both pages alike", async () => {
+    const other = Number(
+      db.prepare(`INSERT INTO accounts (name, asset_group_id) SELECT 'vitest other', asset_group_id FROM accounts WHERE id = ?`).run(account).lastInsertRowid
+    );
+    insertSavingsRow({ accountId: other, amount: -AMOUNT, currency: "clp", occurredOn: DAY, note: null }, "withdrawal");
+    const id = deposit();
+    expect(statusOf(id)).toEqual(["resolved_internal_transfer", "can_mark"]);
+    expect(rowOf(id)?.outside_deposit).toBe("can_mark");
+    expect((await mark([id])).status).toBe(200);
+    expect(statusOf(id)).toEqual(["resolved_outside_deposit", "marked"]);
+  });
+
   it("a deposit linked to a debit cannot be marked", async () => {
     const [out, id] = [wire(), deposit()];
     syncExpenseLinksNow();
@@ -213,7 +226,7 @@ describe("a marked deposit and the debits of one's own", () => {
     expect(statusOf(id)).toEqual(["linked", null]);
     expect(await mark([id])).toMatchObject({ status: 409 });
     expect((await send("PATCH", `/movements/${id}`, { income_kind: "parent_gift" })).status).toBe(409);
-    expect(rowOf(id)).toMatchObject({ funding: "own_debit", outside: null });
+    expect(rowOf(id)).toMatchObject({ outside_deposit: null, outside: null });
     expect(out).toBeGreaterThan(0);
   });
 
@@ -226,7 +239,7 @@ describe("a marked deposit and the debits of one's own", () => {
     expect(loadDepositMatchCandidates().some((c) => c.movement_id === id)).toBe(false);
     expect(listMirrorPairCandidates().some((c) => c.in.movement_id === id || c.in_alternatives.some((a) => a.leg.movement_id === id))).toBe(false);
     expect(() => convertMirrorPairs([{ out_movement_id: out, in_movement_id: id }])).toThrow(MirrorConvertStaleError);
-    expect(rowOf(id)?.funding).toBe("outside");
+    expect(rowOf(id)?.outside_deposit).toBe("marked");
     // Undone, the debit finds it.
     await undo([id]);
     expect(linksTo(id)).toBe(1);

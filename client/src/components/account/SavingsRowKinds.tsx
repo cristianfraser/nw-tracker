@@ -86,15 +86,11 @@ export function SavingsRowKinds({ accountId }: { accountId: number }) {
             value={r.kind ?? ""}
             kinds={savingsRowKindsForAmount(r.amount)}
             label={t("accountDetail.bookLedger.rowKind.label")}
-            disabled={save.isPending || r.funding === "outside"}
+            disabled={save.isPending || r.outside_deposit === "marked"}
             onChange={(kind) => save.mutate({ movementId: r.movement_id, kind })}
           />
           {kindOf(r)}
-          <OutsideDepositAnswer
-            movementId={r.movement_id}
-            state={r.funding === "outside" ? "marked" : r.funding === "unknown" ? "can_mark" : null}
-            control={outside}
-          />
+          <OutsideDepositAnswer movementId={r.movement_id} state={r.outside_deposit} control={outside} />
           <span className="muted">{r.note}</span>
         </li>
       ))}
