@@ -428,7 +428,9 @@ export function CreditCardGlance({ accountId, glance }: { accountId: number; gla
         <div className={styles.foot}>
           {prev == null ? null : prev.incomplete && prev.owed.length === 0 ? (
             <>
-              {formatMonthShortLabel(prev.billing_month)} <FacturadoIncompleteMark />
+              {formatMonthShortLabel(prev.billing_month)}{" "}
+              {prev.total !== 0 ? <span className="mono">{formatMoney({ value: prev.total, currency: billing })} </span> : null}
+              <FacturadoIncompleteMark />
             </>
           ) : prev.paid ? (
             <>

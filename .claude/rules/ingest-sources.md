@@ -877,8 +877,8 @@ paths:
     step; what could be imported stays. `cc_statement_reconcile.py` makes the same comparisons as the gate: change both together.
   - **What a missing statement leaves unknown is not an error.** A traspaso leg without its other currency's statement
     stays unlinked, and a foreign payment of a facturación not on file is shown at its day's rate (`rate_source: "day"`).
-    A closed month with no statement in the card's frame has no total and no bar, not the other currencies' part: it is
-    served `facturado_incomplete`, and a group or a year that adds it up says so. Never read its null total as 0.
+    A closed month with no statement in the card's frame keeps the part known and is served `facturado_incomplete`, as is
+    a group or a year that adds it up. Missing means no such statement on file, never a null total: one may state none.
     With both statements on file, a leg missing still refuses.
   - **A statement with no printed total is held to its successor**: its printed opening balance plus its lines must be
     the opening balance the next statement prints, to the coin (`cards/statementChain.ts`, `cc_statement_chain.py`,

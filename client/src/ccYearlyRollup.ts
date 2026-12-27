@@ -47,8 +47,8 @@ function groupByYearAsc<T>(rows: readonly T[], ymOf: (row: T) => string): Map<st
  * open/projected months reports null facturado and carries the full-year estimate in
  * `cuota_a_pagar_next_mes` (closed facturado + each unclosed month's cuota-a-pagar —
  * the same substitution the monthly rows render as `≈`). `projected` only when the
- * whole year is plan-only, so the default page still lands on the current year. A month whose bill
- * is not known (`facturado_incomplete`) adds nothing and marks its year.
+ * whole year is plan-only, so the default page still lands on the current year. A month whose
+ * statement is not on file (`facturado_incomplete`) adds the part known and marks its year.
  */
 export function rollupCcBillingDetailYearly(
   rows: readonly CcBillingDetailMonthDto[]

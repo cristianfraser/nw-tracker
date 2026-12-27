@@ -28,7 +28,7 @@ export interface CcBillingDetailMonthDto {
   projected?: boolean;
   /** Closed at the bank, statement not imported yet (server `isProvisionallyClosedBillingMonth`). */
   provisional?: boolean;
-  /** A statement of the month is not on file: `total_facturado` is null, or a group's without that card's bill. */
+  /** Closed, and its statement in the card's billing currency is not on file: `total_facturado` is the part known. */
   facturado_incomplete?: true;
 }
 
@@ -50,7 +50,7 @@ export type CcUpcomingPaymentRowDto = {
   owed: Record<string, number>;
   /** The facturación's total in the card's billing frame (its non-frame parts at the facturación's rate). */
   billed: Money;
-  /** Its statement in the billing frame is not on file: `amount`, `owed` and `billed` are the other currencies' part. */
+  /** Its statement in the billing frame is not on file: `amount`, `owed` and `billed` are the part known. */
   incomplete?: true;
   /** Its pay-by has passed with something still owed. */
   overdue: boolean;
@@ -315,6 +315,8 @@ export interface CcFacturacionDto {
   streams: CcFacturacionStreamDto[];
   /** Every stream's facturado in the frame (Σ `streams[].billing_amount`). */
   facturado_total: number | null;
+  /** Closed, and its statement in the frame (a group: a member's) is not on file: the figures are the part known. */
+  facturado_incomplete?: true;
   /** Every stream's billed cuotas in the frame. */
   cuota_a_pagar: number | null;
   /**
@@ -500,7 +502,7 @@ export type CcFacturadoBarSegments = {
   /** …and each stream's amount in its currency, for the tooltip (null: nothing billed in another stream). */
   other_streams: { currency: string; amount: number }[] | null;
   facturado_total: number | null;
-  /** A statement of the month is not on file: no bar, or a group's without that card's bill. */
+  /** A statement of the month is not on file: the figures are the part known. */
   facturado_incomplete?: true;
 };
 
@@ -644,7 +646,7 @@ export type CcGlanceDto = {
     billing_month: string;
     /** In the billing currency. */
     total: number;
-    /** Its statement in the billing currency is not on file: `total` and `owed` are the other currencies' part, and `paid` says nothing. */
+    /** Its statement in the billing currency is not on file: `total` and `owed` are the part known, and `paid` is about that part. */
     incomplete?: true;
     paid: boolean;
     /** What it still owes per currency (owed currencies only, billing first); empty when paid. */

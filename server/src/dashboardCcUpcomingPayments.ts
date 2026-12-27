@@ -1,7 +1,7 @@
 import { openFacturacionCredits } from "./ccBillingBalances.js";
 import { billingDetailCacheForAccount } from "./ccBillingDetailCache.js";
 import { cardStoppedBilling } from "./cards/lifecycle.js";
-import { facturacionBillUnknown, facturadoOtherStreamIn, facturacionNetByStream, type CcFacturacionRow } from "./ccBillingViews.js";
+import { facturadoOtherStreamIn, facturacionNetByStream, type CcFacturacionRow } from "./ccBillingViews.js";
 import { listCcPaymentEvidenceRows } from "./ccPaymentMirrorEvidence.js";
 import { streamDebtPaymentsForAccount } from "./ccFacturacionStreamRate.js";
 import { cardBillingCurrency, cardStreams } from "./cards/cardCurrencies.js";
@@ -36,7 +36,7 @@ export type CcUpcomingPaymentRow = {
   owed: Record<string, number>;
   /** The facturación's total in the card's frame (its other streams at their rate), as its facturaciones row shows it. */
   billed: number;
-  /** Its statement in the frame is not on file: `amount`, `owed` and `billed` are the other streams' part. */
+  /** Its statement in the frame is not on file: `amount`, `owed` and `billed` are the part known. */
   incomplete?: true;
   /** Its pay-by has passed with something still owed. */
   overdue: boolean;
@@ -90,11 +90,6 @@ function paidAfter(payments: readonly CcCardPayment[] | undefined, closeIso: str
   let sum = 0;
   for (const p of payments ?? []) if (p.date_iso > closeIso) sum += p.amount;
   return sum;
-}
-
-/** What a facturación billed outside the card's frame, in it: all that is known of one whose total is not. */
-export function otherStreamsTotal(f: CcFacturacionRow): number {
-  return f.facturado_other_streams.reduce((sum, e) => sum + (e.billing_amount ?? 0), 0);
 }
 
 /** The other streams a row of the card can owe in (any currency but its frame): its rows' entries, its payments' and credits'. */
@@ -186,8 +181,8 @@ export function upcomingPaymentRows(
       currency: frame,
       amount: roundToCurrency(amount, frame),
       owed,
-      billed: roundToCurrency(f.facturado_total ?? otherStreamsTotal(f), frame),
-      ...(facturacionBillUnknown(f, f.facturado) ? { incomplete: true as const } : {}),
+      billed: roundToCurrency(f.facturado_total ?? 0, frame),
+      ...(f.facturado_incomplete ? { incomplete: true as const } : {}),
       overdue: f.pay_by_iso < todayYmd,
       is_open_month: f.is_open_month,
       is_provisional_close: f.is_provisional_close,

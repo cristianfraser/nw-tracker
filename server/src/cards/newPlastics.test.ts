@@ -266,7 +266,7 @@ describe("importCardStatements", () => {
     }
   });
 
-  it("serves a card whose peso statement of a month is not on file: that month's bill is unknown, its cuota keeps its month", () => {
+  it("serves a card whose peso statement of a month is not on file: that month shows the part known and says so, its cuota keeps its month", () => {
     const plan = { count: 3, total: 15000 };
     const pesos = (from: string, close: string, number: number) => statement({ last4: "7701", from, close, before: 0, billed: 5000, cuota: { number, ...plan } });
     const dollars = statement({ last4: "7701", from: "22/02/2025", close: "22/03/2025", before: 0, billed: 10, usd: true });
@@ -277,26 +277,47 @@ describe("importCardStatements", () => {
     ]);
     const card = creditCardInstallmentsResponse(id);
     const march = card.facturaciones!.find((f) => f.billing_month === "2025-03")!;
-    expect(march).toMatchObject({ facturado_total: null, cuota_a_pagar: 5000 });
+    const part = march.streams.find((st) => st.currency === "usd")!.billing_amount!;
+    expect(march).toMatchObject({ facturado_total: part, facturado_incomplete: true, cuota_a_pagar: 5000 });
+    expect(part).toBeGreaterThan(0);
     expect(march.streams.map((st) => [st.currency, st.facturado])).toEqual([["clp", null], ["usd", 10]]);
-    expect(card.facturaciones!.find((f) => f.billing_month === "2025-04")!.facturado_total).toBe(5000);
+    const april = card.facturaciones!.find((f) => f.billing_month === "2025-04")!;
+    expect([april.facturado_total, april.facturado_incomplete]).toEqual([5000, undefined]);
     for (const unit of ["clp", "usd"]) {
       const points = memberHistorialInUnit(card, unit, "2025-06-01");
-      expect([unit, points.find((p) => p.month === "2025-03")]).toEqual([unit, expect.objectContaining({ facturado_total: null, facturado_incomplete: true })]);
+      expect([unit, points.find((p) => p.month === "2025-03")]).toEqual([unit, expect.objectContaining({ facturado_total: unit === "usd" ? 10 : part, facturado_incomplete: true })]);
     }
-    expect(card.billing_detail_by_month!.find((d) => d.billing_month === "2025-03")).toMatchObject({ total_facturado: null, facturado_incomplete: true });
+    const detalle = card.billing_detail_by_month!.find((d) => d.billing_month === "2025-03")!;
+    expect(detalle.facturado_incomplete).toBe(true);
+    expect(detalle.total_facturado).toBeGreaterThan(0);
     // A group adds up the cards it knows and says one is missing.
     const known = { ...card, facturaciones: card.facturaciones!.filter((f) => f.billing_month !== "2025-03") };
     const complete = {
       ...known,
-      facturaciones: [...known.facturaciones, { ...march, facturado_total: 7000, streams: march.streams.map((s) => ({ ...s, facturado: s.currency === "clp" ? 7000 : null, billing_amount: s.currency === "clp" ? 7000 : null })) }],
+      facturaciones: [...known.facturaciones, { ...march, facturado_incomplete: undefined, facturado_total: 7000, streams: march.streams.map((s) => ({ ...s, facturado: s.currency === "clp" ? 7000 : null, billing_amount: s.currency === "clp" ? 7000 : null })) }],
       billing_detail_by_month: card.billing_detail_by_month!.map(({ facturado_incomplete: _i, ...d }) => (d.billing_month === "2025-03" ? { ...d, total_facturado: 7000 } : d)),
-      historial_chart: card.historial_chart!.map(({ facturado_incomplete: _i, ...p }) => (p.month === "2025-03" ? { ...p, facturado_rest: 7000, facturado_total: 7000 } : p)),
+      historial_chart: card.historial_chart!.map(({ facturado_incomplete: _i, ...p }) => (p.month === "2025-03" ? { ...p, facturado_rest: 7000, other_streams_total: null, other_streams: null, facturado_total: 7000 } : p)),
     };
     const group = mergeMembersInUnit([card, complete], "clp", "2025-06-01");
-    expect(group.historial_chart!.find((p) => p.month === "2025-03")).toMatchObject({ facturado_total: 7000, facturado_incomplete: true });
-    expect(group.billing_detail_by_month!.find((d) => d.billing_month === "2025-03")).toMatchObject({ total_facturado: 7000, facturado_incomplete: true });
+    expect(group.historial_chart!.find((p) => p.month === "2025-03")).toMatchObject({ facturado_total: 7000 + part, facturado_incomplete: true });
+    expect(group.facturaciones!.find((f) => f.billing_month === "2025-03")).toMatchObject({ facturado_total: 7000 + part, facturado_incomplete: true });
+    expect(group.billing_detail_by_month!.find((d) => d.billing_month === "2025-03")).toMatchObject({ total_facturado: 7000 + detalle.total_facturado!, facturado_incomplete: true });
     expect(group.historial_chart!.find((p) => p.month === "2025-04")!.facturado_incomplete).toBeUndefined();
     expect(ccBilledCuotasIdentity(id).filter((m) => m.unexplained !== 0)).toEqual([]);
+  });
+
+  it("does not take a peso statement on file that states no total for one that is missing", () => {
+    const close = { last4: "7701", from: "22/02/2025", close: "22/03/2025", before: 0 };
+    importAll([statement({ ...close, billed: 5000 }), statement({ ...close, billed: 10, usd: true })]);
+    const id = resolveMasterAccountIdForImportCardLast4("7701")!;
+    const pesos = db.prepare(`SELECT id FROM cc_statements WHERE account_id = ? AND currency = 'clp'`).get(id) as { id: number };
+    db.prepare(`DELETE FROM cc_statement_lines WHERE statement_id = ?`).run(pesos.id);
+    db.prepare(`UPDATE cc_statements SET monto_facturado_minor = NULL WHERE id = ?`).run(pesos.id);
+    const card = creditCardInstallmentsResponse(id);
+    const row = card.facturaciones!.find((f) => f.billing_month === "2025-03")!;
+    expect(row.streams.map((st) => [st.currency, st.facturado])).toEqual([["clp", null], ["usd", 10]]);
+    expect(row.facturado_total).toBeGreaterThan(0);
+    const marked = [...card.facturaciones!, ...card.billing_detail_by_month!, ...card.historial_chart!].filter((r) => r.facturado_incomplete);
+    expect(marked).toEqual([]);
   });
 });

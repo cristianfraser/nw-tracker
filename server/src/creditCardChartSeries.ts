@@ -28,7 +28,7 @@ export type CcFacturadoBarSegments = {
   other_streams: CcStreamBarAmount[] | null;
   /** Σ of the three frame segments — the tooltip's total. */
   facturado_total: number | null;
-  /** A statement of the month is not on file: no bar, or a group's without that card's bill. */
+  /** A statement of the month is not on file: the figures are the part known. */
   facturado_incomplete?: true;
 };
 
@@ -44,16 +44,13 @@ export type CcFacturacionBarPoint = CcFacturadoBarSegments & { as_of_date: strin
 /** One other stream's amount in a bar, in its currency. */
 export type CcStreamBarAmount = { currency: string; amount: number };
 
-export const NO_BAR: CcFacturadoBarSegments = {
+const NO_BAR: CcFacturadoBarSegments = {
   facturado_cuotas: null,
   facturado_rest: null,
   other_streams_total: null,
   other_streams: null,
   facturado_total: null,
 };
-
-/** The bar of a month whose bill is unknown: a statement of it is not on file. */
-export const UNKNOWN_BAR: CcFacturadoBarSegments = { ...NO_BAR, facturado_incomplete: true };
 
 function sumNullable(a: number | null, b: number | null): number | null {
   if (a == null && b == null) return null;
@@ -176,17 +173,17 @@ function barForMonth(
   hist: HistMonthPoint | undefined
 ): CcFacturadoBarSegments {
   if (fact) {
-    // The frame's statement is not on file: the month's bill is unknown, and a bar of the other
-    // streams alone would read as all of it.
-    if (fact.unknown) {
-      if (fact.facturado_total != null) throw new Error(`Historial ${month}: a total of ${fact.facturado_total} without the frame's statement`);
-      return UNKNOWN_BAR;
+    if (fact.frame_cuotas != null && fact.frame_facturado == null && !fact.incomplete) {
+      throw new Error(`Historial ${month}: ${fact.frame_cuotas} of cuotas billed with no facturado in the card's billing frame to hold them`);
     }
-    return withTotal({
-      facturado_cuotas: fact.cuotas,
-      facturado_rest: fact.frame_facturado != null ? fact.frame_facturado - (fact.frame_cuotas ?? 0) : null,
-      ...otherStreamBarFields(fact),
-    });
+    return {
+      ...withTotal({
+        facturado_cuotas: fact.cuotas,
+        facturado_rest: fact.frame_facturado != null ? fact.frame_facturado - (fact.frame_cuotas ?? 0) : null,
+        ...otherStreamBarFields(fact),
+      }),
+      ...(fact.incomplete ? { facturado_incomplete: true as const } : {}),
+    };
   }
   if (detalle?.total_facturado != null) {
     // Billing detail knows the month but facturaciones do not: an open month no line has landed
@@ -348,7 +345,7 @@ export function overlayBillingDetailMonthLines(
  * that billed that month — ·3333 closes ~the 24th and ·6666 ~the 26th, and two thin stacks two
  * days apart read as two facturaciones. A card with no bar in a month lends neither pesos nor a
  * date, so a card the plan only projects there cannot move a billed month's stack onto its
- * estimated close; one whose bill is unknown only marks the others' stack incomplete. The same per-card monthly series feeds the monthly bars, so a facturación
+ * estimated close; one with nothing known of its bill only marks the others' stack incomplete. The same per-card monthly series feeds the monthly bars, so a facturación
  * reads the same numbers in both grains; a card alone keeps its own closes.
  */
 export function facturacionBarsOnMonthCloseDates(

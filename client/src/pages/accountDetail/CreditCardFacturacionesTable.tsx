@@ -18,6 +18,7 @@ import type {
 } from "../../types";
 import { PaginatedTable, useClientPagination } from "../../components/ui/PaginatedTable";
 import { ColumnTable, type TableColumn } from "../../components/ui/ColumnTable";
+import { FacturadoIncompleteMark } from "../../components/credit-card/FacturadoIncompleteMark";
 import { Tooltip } from "../../components/ui/Tooltip";
 import { Button } from "@crfrsr/ui";
 import { CreditCardFacturacionModalSections } from "../../components/credit-card/CreditCardFacturacionModalSections";
@@ -97,6 +98,17 @@ function ProvisionalMark({ row, billingCurrency }: { row: CcFacturacionDto; bill
     <Tooltip content={`${t("accountDetail.creditCard.provisionalCloseHint")}${estimate}`}>
       <span className="muted">*</span>
     </Tooltip>
+  );
+}
+
+/** The row's total; one whose statement in the billing currency is not on file is the part known, and says so. */
+function FacturadoTotal({ row, billingCurrency }: { row: CcFacturacionDto; billingCurrency: string }) {
+  if (!row.facturado_incomplete) return <>{formatOrDash(row.facturado_total, cardBillingFormatter(billingCurrency))}</>;
+  return (
+    <>
+      {row.facturado_total != null ? `${formatCardBilling(row.facturado_total, billingCurrency)} ` : null}
+      <FacturadoIncompleteMark />
+    </>
   );
 }
 
@@ -225,6 +237,7 @@ export function CreditCardFacturacionesTable({
       {selected.facturado_total != null ? (
         <> · {t("account.creditCard.colFacturadoTotal")}: {formatOrDash(selected.facturado_total, cardBillingFormatter(billingCurrency))}</>
       ) : null}
+      {selected.facturado_incomplete ? <> <FacturadoIncompleteMark /></> : null}
     </>
   ) : null;
 
@@ -294,6 +307,7 @@ export function CreditCardFacturacionesTable({
     },
     ...facturacionStreamColumns(billingCurrency, t),
     pesos("facturadoTotal", t("account.creditCard.colFacturadoTotal"), (row) => row.facturado_total, {
+      cell: (row) => <FacturadoTotal row={row} billingCurrency={billingCurrency} />,
       // The card has always read the page's own key (same copy as the header's).
       label: t("accountDetail.creditCard.colFacturadoTotal"),
     }),

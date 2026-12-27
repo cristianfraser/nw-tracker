@@ -43,6 +43,7 @@ import { ymCompare } from "./calendarMonth.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { derivedPayByIso, resolveInstallmentPayByIso } from "./ccInstallmentPayBy.js";
 import { ccDerivedPayByRuleForAccount } from "./ccIssuerForAccount.js";
+import { isStatementSourceKind } from "./ccStatementSourceKind.js";
 import type { CcStatementRow } from "./ccStatementsDb.js";
 import type { CcInstallmentMonthRow } from "./cards/planTypes.js";
 import { ddMmYyyyFromIso, parseDdMmYyToIso, addCalendarMonths } from "nw-tracker-contracts";
@@ -83,7 +84,7 @@ export type CcBillingDetailStatementRow = {
    * estimate. Statement-framed like a closed month so the next month's roll starts from it.
    */
   provisional?: boolean;
-  /** A statement of the month is not on file: `total_facturado` is null, or a group's without that card's bill. */
+  /** Closed with no statement in the card's frame on file ({@link frameStatementMissing}): `total_facturado` is the part known. */
   facturado_incomplete?: true;
 };
 
@@ -121,8 +122,9 @@ export type CcFacturacionRow = {
    * with its value in the billing currency and the rate it shows at (docs/any-currency-plan.md C3).
    */
   facturado_other_streams: CcFacturadoOtherStream[];
-  /** Null too on a closed month whose statement in the frame is not on file. */
   facturado_total: number | null;
+  /** Closed with no statement in the frame on file ({@link frameStatementMissing}): the row's figures are the part known. */
+  facturado_incomplete?: true;
   cuota_a_pagar: number | null;
   /**
    * «Deuda en cuotas» in the statement frame: the plan cuotas not yet billed after this
@@ -438,8 +440,8 @@ export type CcFacturacionServedRow = Omit<CcFacturacionRow, "facturado" | "factu
 export type CcFacturacionBarParts = {
   billing_month: string;
   facturado_total: number | null;
-  /** {@link facturacionBillUnknown}: no bar is drawn. */
-  unknown?: boolean;
+  /** The row's `facturado_incomplete`: the bar is the part known. */
+  incomplete?: boolean;
   /** Σ of every stream's `billing_amount` (nulls as 0): the total of a row that states none. */
   streams_total: number;
   frame_facturado: number | null;
@@ -497,7 +499,7 @@ export function facturacionBarPartsOf(accountId: number, frame: string, row: CcF
   const parts: CcFacturacionBarParts = {
     billing_month: row.billing_month,
     facturado_total: row.facturado_total,
-    unknown: facturacionBillUnknown(row, row.facturado),
+    incomplete: row.facturado_incomplete === true,
     streams_total: streamsTotal,
     frame_facturado: row.facturado,
     frame_cuotas: rc.frameCuota > 0 ? rc.frameCuota : null,
@@ -1328,10 +1330,7 @@ function buildBillingDetailByMonthInner(
       facturadoNative = nativeOf(open.net);
     }
 
-    // Closed with no statement in the frame: what it billed is unknown, not the other streams' part of it
-    // (the balance keeps that part, which is owed). `applyFacturacionStreamRates` says the same of its row.
-    const incomplete = hasPdfClose && fromStatement != null && !fromStatement.byStream.has(frame);
-    if (incomplete) totalFacturado = null;
+    const incomplete = hasPdfClose && slot != null && frameStatementMissing(frame, slot);
 
     // The open month is `manual` with or without its bucket or snapshot row; without either it is
     // as of today, the day the snapshot writer would stamp it.
@@ -1563,12 +1562,13 @@ function appendProjectedBillingDetailRows(
   return projected.length > 0 ? [...existing, ...projected] : existing;
 }
 
-/** A closed facturación with no statement in the card's frame (`facturado`: its frame stream's): what it billed is not known. */
-export function facturacionBillUnknown(
-  row: Pick<CcFacturacionRow, "is_open_month" | "is_provisional_close" | "is_next_cycle">,
-  facturado: number | null
-): boolean {
-  return facturado == null && !row.is_open_month && !row.is_provisional_close && !row.is_next_cycle;
+/**
+ * Whether a closed month's statement in the card's frame, which every facturación prints, is not on
+ * file. Read from the statements, never from a null total: a statement on file may state none.
+ */
+function frameStatementMissing(frame: string, slot: CcStatementSlotByCurrency): boolean {
+  const inFrame = slot.get(frame);
+  return inFrame == null || !isStatementSourceKind(inFrame.source_kind);
 }
 
 /**
@@ -1612,11 +1612,6 @@ function applyFacturacionStreamRates(accountId: number, rows: CcFacturacionRow[]
       if (currency !== frame) total = roundToCurrency(total + facturacionRowStreamCuotaInFrame(accountId, row, currency, c, frame), frame);
     }
     row.cuota_a_pagar = total > 0 ? total : null;
-  }
-  // Closed with no statement in the frame, which every facturación prints: it is not on file, so what the
-  // month billed is unknown, not the other streams' part of it.
-  for (const row of rows) {
-    if (facturacionBillUnknown(row, row.facturado)) row.facturado_total = null;
   }
 }
 
@@ -1803,6 +1798,7 @@ function buildFacturacionesInner(
       facturado,
       facturado_other_streams: facturadoOtherStreamEntries(accountId, billedOtherStreams),
       facturado_total: facturadoTotal,
+      ...(frameStatementMissing(frame, slot) ? { facturado_incomplete: true as const } : {}),
       cuota_a_pagar: cuotaAPagar,
       deuda_en_cuotas: deudaEnCuotas(billingMonth),
       is_open_month: false,

@@ -17,7 +17,6 @@ import {
 } from "./creditCardInstallments.js";
 import {
   buildCcHistorialChartSeries,
-  UNKNOWN_BAR,
   overlayBillingDetailMonthLines,
   type CcFacturadoBarSegments,
   type CcHistorialChartOptions,
@@ -27,7 +26,7 @@ import {
 import { ccHistorialLinesAtMonthEndsInUnit } from "./ccInstallmentDebtDaily.js";
 import { ccLedgerMonthEndIso } from "./ccInstallmentLedgerDb.js";
 import { roundToCurrency, sumInCurrency } from "./displayUnits.js";
-import { facturacionBillUnknown, facturacionDeudaFrameByStream } from "./ccBillingViews.js";
+import { facturacionDeudaFrameByStream } from "./ccBillingViews.js";
 import { planStreamAmountInFrame } from "./cards/planStreamFrame.js";
 import { convertCurrency } from "./rates.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
@@ -137,6 +136,7 @@ const FACTURACION_ROW_FIELDS = new Set<string>([
   "pay_by_source",
   "streams",
   "facturado_total",
+  "facturado_incomplete",
   "cuota_a_pagar",
   "deuda_en_cuotas",
   "is_open_month",
@@ -165,6 +165,7 @@ function mergeFacturacionRow(prev: CcFacturacionServedRow, row: CcFacturacionSer
     pay_by_source: prev.pay_by != null ? prev.pay_by_source : row.pay_by_source,
     streams: mergeStreams(prev.streams, row.streams),
     facturado_total: sumNullable(prev.facturado_total, row.facturado_total),
+    ...(prev.facturado_incomplete || row.facturado_incomplete ? { facturado_incomplete: true as const } : {}),
     cuota_a_pagar: sumNullable(prev.cuota_a_pagar, row.cuota_a_pagar),
     deuda_en_cuotas: sumNullable(prev.deuda_en_cuotas, row.deuda_en_cuotas),
     is_open_month: prev.is_open_month || row.is_open_month,
@@ -211,7 +212,7 @@ function mergedTotalFacturado(
   b: CcBillingDetailStatementRow
 ): number | null {
   if (a.total_facturado == null && b.total_facturado == null) return null;
-  // A card whose bill is unknown adds nothing (its cuotas would read as its bill): the row says it is incomplete.
+  // A card with nothing known of its bill adds nothing (its cuotas would read as its bill): the row says it is incomplete.
   const part = (r: CcBillingDetailStatementRow) => r.total_facturado ?? (r.facturado_incomplete ? 0 : r.cuota_a_pagar_next_mes);
   return part(a) + part(b);
 }
@@ -460,7 +461,7 @@ function groupBarParts(row: CcFacturacionServedRow, unit: string): CcFacturacion
   return {
     billing_month: row.billing_month,
     facturado_total: row.facturado_total,
-    unknown: facturacionBillUnknown(row, own?.facturado ?? null),
+    incomplete: row.facturado_incomplete === true,
     streams_total: sumInCurrency(row.streams.map((st) => st.billing_amount ?? 0), unit),
     frame_facturado: own?.facturado ?? null,
     frame_cuotas: own?.cuota_a_pagar ?? null,
@@ -769,14 +770,12 @@ function memberFacturacionInUnit(
     other_streams_total: otherParts.length > 0 ? sumInCurrency(otherParts, unit) : null,
   };
   const present = [segments.facturado_cuotas, segments.facturado_rest, segments.other_streams_total].filter((v): v is number => v != null);
-  // The frame's statement is not on file: the month's bill is unknown, so no bar (`barForMonth`).
-  const bar: CcFacturadoBarSegments = facturacionBillUnknown(f, own.facturado)
-    ? UNKNOWN_BAR
-    : {
-        ...segments,
-        other_streams: otherAmounts.length > 0 ? otherAmounts : null,
-        facturado_total: present.length > 0 ? sumInCurrency(present, unit) : null,
-      };
+  const bar: CcFacturadoBarSegments = {
+    ...segments,
+    other_streams: otherAmounts.length > 0 ? otherAmounts : null,
+    facturado_total: present.length > 0 ? sumInCurrency(present, unit) : null,
+    ...(f.facturado_incomplete ? { facturado_incomplete: true as const } : {}),
+  };
   if (facturado_total != null && (bar.facturado_total ?? 0) !== facturado_total) {
     throw new Error(`${ctx}: its bar adds up to ${bar.facturado_total} in ${unit}, its row bills ${facturado_total}`);
   }

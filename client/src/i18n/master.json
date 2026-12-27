@@ -6323,8 +6323,8 @@
         "es": "incompleto"
       },
       "facturadoIncompleteHint": {
-        "en": "A statement that closed in this period is not on file: what it billed is not known and is not in this figure.",
-        "es": "Falta un estado de cuenta que cerró en este período: lo que cobró no se sabe y no está en esta cifra."
+        "en": "A statement that closed in this period is not on file: this figure may leave out what it billed.",
+        "es": "Falta un estado de cuenta que cerró en este período: esta cifra puede dejar fuera lo que cobró."
       },
       "provisionalCloseHint": {
         "en": "Closed at the bank, statement not imported yet. The facturado is the bank's billed total (the card feed's SALDO INICIAL) when the feed saw the close, otherwise the app's estimate.",
