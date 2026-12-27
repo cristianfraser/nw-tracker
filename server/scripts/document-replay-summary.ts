@@ -10,7 +10,8 @@ import os from "node:os";
 import path from "node:path";
 import Database from "better-sqlite3";
 import { DOCUMENT_REPLAY_RESULT_PREFIX } from "nw-tracker-contracts";
-import { accountKinds, documentReplaySummary, documentTableDigests } from "../src/documentReplaySummary.js";
+import { accountKinds } from "../src/accountKindNames.js";
+import { documentReplaySummary, documentTableDigests } from "../src/documentReplaySummary.js";
 import type { OwnMoneyPairing } from "../src/ownMoneyPairing.js";
 
 const file = process.argv.find((a) => a.startsWith("--db="))?.slice("--db=".length);
@@ -32,6 +33,9 @@ async function pairingOnCopy(source: Database.Database): Promise<OwnMoneyPairing
     process.env.NW_TRACKER_TEST_DB = copy;
     const { db } = await import("../src/db.js");
     if (db.name !== copy) throw new Error("the app opened another database than the copy to count");
+    // The gaps this version states, as its server does when it starts on that database.
+    const { settleHistoryGaps } = await import("../src/historyGapCondition.js");
+    settleHistoryGaps();
     const { ownMoneyPairing } = await import("../src/ownMoneyPairing.js");
     const pairing = ownMoneyPairing(accountKinds(db));
     db.close();

@@ -1,4 +1,6 @@
+import type { StatementGapSpanDto } from "nw-tracker-contracts/dto/creditCard";
 import { openReplacement } from "./cards/cardReplacements.js";
+import { cardStatementGapSpans } from "./cards/cardStatementGaps.js";
 import { cardBillingCurrency } from "./cards/cardCurrencies.js";
 import { markJsonResponseCacheable } from "./jsonResponse.js";
 import { cacheKeyCcLedgerAccount } from "./cacheFamilies.js";
@@ -153,6 +155,8 @@ export type CcInstallmentsResponseBase = {
   open_billing_month?: string | null;
   associated_card_last4s?: string[];
   historial_chart?: CcHistorialChartPoint[];
+  /** The days no statement of the card answers for (`cards/cardStatementGaps.ts`); absent when there is none. */
+  statement_gaps?: StatementGapSpanDto[];
   /** Tracked proxy tickers for this response. */
   proxy_tickers?: string[];
   /** Per-facturación aggregated proxy earnings. */
@@ -260,6 +264,7 @@ function buildCreditCardInstallmentsResponse(
   // this once per master).
   const bundle = billingDetailCacheForAccount(accountId);
 
+  const statement_gaps = cardStatementGapSpans([accountId]);
   if (bundle.payload != null) {
     // The cuota payload (months, totals, debt after, active purchases) is plan amounts: frame
     // amounts by definition, each plan row stating the frame.
@@ -310,6 +315,7 @@ function buildCreditCardInstallmentsResponse(
       cupo: ccCupoSnapshotForAccount(accountId, frame, billingDetail, open_billing_month),
       pending_cuota_purchases: pendingCuotaPurchaseLines(accountId),
       historial_chart,
+      ...(statement_gaps.length > 0 ? { statement_gaps } : {}),
       ...(proxy == null ? {} : { proxy_tickers: tickers, facturacion_proxy: proxy.facturacionProxy }),
     };
   }
@@ -356,6 +362,7 @@ function buildCreditCardInstallmentsResponse(
       cupo: ccCupoSnapshotForAccount(accountId, frame, billingDetail, open_billing_month),
       pending_cuota_purchases: pendingCuotaPurchaseLines(accountId),
       historial_chart,
+      ...(statement_gaps.length > 0 ? { statement_gaps } : {}),
     };
   }
 

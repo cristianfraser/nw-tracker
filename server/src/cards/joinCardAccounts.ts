@@ -26,6 +26,7 @@ import { buildExpenseKey, parseExpenseKey, type ExpenseKey } from "../expenseKey
 import { mergeFlowInto } from "../flows/flowIdentity.js";
 import { minorAmountSql } from "../moneySql.js";
 import { repointMovementAccount } from "../movementWrites.js";
+import { historyGapsConditionKey } from "../historyGapCondition.js";
 import { seedLiabilitiesTree } from "../seedLiabilitiesTree.js";
 import { noteCardLineFinancingLinks, withCardLineSession } from "./lineWriteSession.js";
 import { installmentPurchaseLedgerDedupeKey } from "./purchases.js";
@@ -115,6 +116,9 @@ function dropDerived(accountId: number): void {
     for (const key of [...openAppMessageKeys(prefix), ...acknowledgedConditionKeys(prefix)]) resolveAppMessages(key);
   }
   resolveAppMessages(cardPaymentTieKey(accountId));
+  resolveAppMessages(historyGapsConditionKey(accountId));
+  db.prepare(`DELETE FROM card_statement_gaps WHERE account_id = ?`).run(accountId);
+  db.prepare(`DELETE FROM account_early_history WHERE account_id = ?`).run(accountId);
   db.prepare(`DELETE FROM late_document_notifications WHERE account_id = ?`).run(accountId);
   db.prepare(`DELETE FROM valuations WHERE account_id = ? AND as_of_date IN (SELECT as_of_date FROM cc_owed_anchors WHERE account_id = ?)`).run(accountId, accountId);
   db.prepare(`DELETE FROM cc_owed_anchors WHERE account_id = ?`).run(accountId);

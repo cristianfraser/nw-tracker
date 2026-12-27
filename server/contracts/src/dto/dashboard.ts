@@ -1,6 +1,6 @@
 import type { DTO_SCHEMA_VERSIONS } from "./schemaVersions.js";
 import type { AccountPositionSnapshot, FxConversionWarning, DisplayUnitCode } from "./core.js";
-import type { CcFacturadoBarSegments } from "./creditCard.js";
+import type { CardOwedUnknownDto, CcFacturadoBarSegments, StatementGapSpanDto } from "./creditCard.js";
 import type { OffHoursSession } from "./market.js";
 import type { ValuationIncompleteBlockDto } from "./valuationIncomplete.js";
 
@@ -57,17 +57,21 @@ export interface DashboardAccountRow {
   chart_inactive?: boolean;
   /** When 1, listed in nav/charts but omitted from bucket totals, class Total, NW cash bucket. */
   exclude_from_group_totals?: number;
-  /** A position held before its first document, while nothing states the earlier shares: that first document's day. Absent otherwise. */
+  /**
+   * An account whose history starts after it did: a position held before its first document while nothing states the
+   * earlier shares, or a bank account or card other accounts prove was moving money (`accountEarlyHistory.ts`). The
+   * first document's day. Absent otherwise.
+   */
   history_missing_before?: string;
   /** A stock whose stored prices do not reach back to its first movement yet (the next end-of-day sync loads them): that movement's day. Absent otherwise. */
   price_history_missing_from?: string;
   /** An account whose value is the balance its last mailed statement printed: that balance's day (`unemploymentFundStatements.ts`). Absent otherwise. */
   valued_from_statements_on?: string;
   /**
-   * A card another one may have replaced, while nothing says whether it did (`cards/cardReplacements.ts`): what it owes after
-   * the day `after`, its last bill's, is not known, so its value is null and no total counts it. Absent otherwise.
+   * A card whose debt after the day `after`, a bill's, is not known, so its value is null and no total counts it. Absent
+   * otherwise. Why (`cards/cardReplacements.ts`): another card may have replaced it, or statements of it are missing.
    */
-  owed_unknown?: { after: string; newer_last4: string };
+  owed_unknown?: CardOwedUnknownDto;
   /** True when any linked global sync source is currently stale. */
   sync_stale?: boolean;
   /** Set when today's value is an off-hours trade's price (the off-hours setting); absent otherwise. */
@@ -464,6 +468,8 @@ export interface ValuationTimeseriesResponse {
   reference_coverage?: ProportionalSeriesBlockDto;
   /** Pasivos: the same chart as amounts (present with `reference_coverage`). */
   reference_coverage_amounts?: CoverageAmountsBlockDto;
+  /** Pasivos: the days the total owed lacks a card's debt; absent when no card has a statement gap. */
+  reference_coverage_gaps?: StatementGapSpanDto[];
 }
 
 /** One NYSE-session point of `GET /api/dashboard/overview-daily` (values in the request unit). */
@@ -544,6 +550,8 @@ export interface DailySeriesResponse {
   reference_coverage?: ProportionalSeriesBlockDto;
   /** Pasivos: the day-grain twin of the monthly `reference_coverage_amounts`. */
   reference_coverage_amounts?: CoverageAmountsBlockDto;
+  /** Pasivos: as the monthly `reference_coverage_gaps`. */
+  reference_coverage_gaps?: StatementGapSpanDto[];
   /**
    * CC scopes only: the currency of the `cc_*` block — the card's billing frame for a card's own
    * page (whatever unit the series is asked in), the series' unit for a Pasivos / credit-card group
@@ -569,6 +577,8 @@ export interface DailySeriesResponse {
    * grid — an open month closing after the plan tail).
    */
   cc_facturacion_bars?: (CcFacturadoBarSegments & { as_of_date: string })[];
+  /** CC scopes only: the days no statement of one of the scope's cards answers for; absent when there is none. */
+  cc_statement_gaps?: StatementGapSpanDto[];
   /** Σ of account `deposits_acum` per day (`__group_dep_total` line). */
   deposits_acum_total?: number[];
   /**

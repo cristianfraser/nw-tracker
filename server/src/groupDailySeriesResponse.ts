@@ -25,7 +25,7 @@ import { getNavChartGroupNodeBySlug } from "./navTree.js";
 import { chartHostSlugForValuationGroup, listReferenceGroupsForChartHost } from "./portfolioGroupReference.js";
 import { buildProportionalFromValueArrays } from "./proportionalSeries.js";
 import { coverageDebtBuckets } from "./coverageDebtBuckets.js";
-import { buildCoverageAmounts, buildReferenceCoverage, sumAlignedValues } from "./referenceCoverage.js";
+import { buildCoverageAmounts, buildReferenceCoverage, referenceCoverageGaps, sumAlignedValues } from "./referenceCoverage.js";
 import type { TsUnit } from "./valuationTimeseries.js";
 
 /**
@@ -170,6 +170,7 @@ function buildGroupDailySeriesResponse(portfolioGroup: string, unit: TsUnit, day
     ...(proportional ? { proportional } : {}),
     ...(referenceCoverage ? { reference_coverage: referenceCoverage } : {}),
     ...(referenceCoverageAmounts ? { reference_coverage_amounts: referenceCoverageAmounts } : {}),
+    ...(referenceCoverage ? referenceCoverageGaps(liabilityLines.map((l) => l.account_id)) : {}),
   };
   const bucketLines = (bucketPlan: ChartBucketPlan | null) => {
     if (!bucketPlan) return null;

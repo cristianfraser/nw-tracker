@@ -5,37 +5,24 @@
  *
  *  - `paired`: one transfer with a checking account, or a row with a deposit link;
  *  - `for_a_person`: still a row alone, while a checking row nobody explains has its pesos the other way near its day;
- *  - `unpaired`: a row alone, and no such checking row, by what is on file of the other side ({@link otherSideState}).
+ *  - `unpaired`: a row alone, and no such checking row, by what is on file of the other side (`ownMoneyOtherSide.ts`).
  *
  * In pesos only. Left out, since no bank line is expected: a row whose kind says it is something else, one a person
  * classified as income (a savings deposit someone else paid in, a credit that is no own money), a deposit
  * renewed the same day, contributions to pension and unemployment funds (a payroll's), and coins (bought from the
  * broker's cash). Paying the overdraft line is no card payment (`checkingTextPaysCard`), as for the pairs.
  */
-import { addDaysIso, daysBetweenIso, LATE_DOCUMENT_RECENT_DAYS, monthEndUtcYmd } from "nw-tracker-contracts";
-import { accountKindSlugForAccountId } from "./accountBucket.js";
-import { CARTOLA_CHECKING_KIND_SLUGS } from "./accountRoles.js";
-import { bankDocumentsCover, bankDocumentsSettledThrough } from "./bankDataCoverage.js";
-import { normalizeTransactionDateIso } from "./ccInstallmentPayBy.js";
+import { addDaysIso, daysBetweenIso, monthEndUtcYmd } from "nw-tracker-contracts";
 import { checkingTextPaysCard } from "./ccPaymentLines.js";
 import { listCreditCardMasterAccountIds } from "./creditCardTree.js";
 import { db } from "./db.js";
 import { MATCH_WINDOWS } from "./matching/windows.js";
 import { listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts.js";
 import { oneSidedOwnTransfers } from "./oneSidedOwnTransfers.js";
+import { daysOnFileReader, otherSideState, type OtherSideCounts } from "./ownMoneyOtherSide.js";
 import { unpairedTermDeposits } from "./termDepositPairs.js";
 
-export type UnpairedCounts = {
-  /** The app holds no account it could be on. */
-  other_account_not_held: number;
-  /** An account it may be on has no document for those days: a history gap, or before its first statement. */
-  other_side_history_missing: number;
-  /** The document that would list it has not arrived yet. */
-  other_side_not_stated_yet: number;
-  /** Every account it may be on has its documents for those days: nothing is left to wait for. */
-  both_sides_on_file: number;
-};
-export type PairingCounts = { paired: number; for_a_person: number; unpaired: UnpairedCounts };
+export type PairingCounts = { paired: number; for_a_person: number; unpaired: OtherSideCounts };
 export type OwnMoneyPairing = Record<string, PairingCounts>;
 
 const CHECKING: ReadonlySet<string> = new Set(["cash_eqs__cuenta_corriente", "cash_eqs__cuenta_vista", "cash_eqs__checking_accounts"]);
@@ -56,56 +43,6 @@ function familyOf(kind: string, into: boolean): string | null {
   return null;
 }
 
-/** The days one account's documents answer for: whether they cover a span, and the last day any of them states. */
-type DaysOnFile = { cover: (from: string, to: string) => boolean; last: string | null };
-
-function cardDaysOnFile(cardId: number): DaysOnFile {
-  const spans = (db.prepare(`SELECT DISTINCT period_from, period_to FROM cc_statements WHERE account_id = ? AND period_from IS NOT NULL AND period_to IS NOT NULL`).all(cardId) as { period_from: string; period_to: string }[])
-    .map((p) => ({ first: normalizeTransactionDateIso(p.period_from), last: normalizeTransactionDateIso(p.period_to) }))
-    // A printed day that does not read answers for no day.
-    .filter((s): s is { first: string; last: string } => s.first != null && s.last != null)
-    .sort((a, b) => a.first.localeCompare(b.first));
-  return {
-    cover: (from, to) => {
-      let unknownFrom = from;
-      for (const s of spans) {
-        if (s.first > unknownFrom) break;
-        if (s.last >= unknownFrom) unknownFrom = addDaysIso(s.last, 1);
-      }
-      return unknownFrom > to;
-    },
-    last: spans.reduce<string | null>((max, s) => (max == null || s.last > max ? s.last : max), null),
-  };
-}
-
-function daysOnFile(accountId: number): DaysOnFile {
-  const kind = accountKindSlugForAccountId(accountId) ?? "";
-  if (CARTOLA_CHECKING_KIND_SLUGS.has(kind)) {
-    return { cover: (from, to) => bankDocumentsCover(accountId, from, to), last: bankDocumentsSettledThrough(accountId) };
-  }
-  if (kind === "credit_card") return cardDaysOnFile(accountId);
-  // No document of any other account says which days it answers for: known from its first movement on.
-  const first = db.prepare(`SELECT MIN(occurred_on) FROM movements WHERE ? IN (account_id, from_account_id, to_account_id)`).pluck().get(accountId) as string | null;
-  return { cover: (from) => first != null && first <= from, last: null };
-}
-
-/**
- * What is on file of the other side of a move of `from`–`to` that may be on any of `others`. An account whose
- * documents stopped long before is not where it went, unless every one's did.
- */
-function otherSideState(others: readonly number[], from: string, to: string, onFile: (accountId: number) => DaysOnFile): keyof UnpairedCounts {
-  if (others.length === 0) return "other_account_not_held";
-  const states = others.map((id) => {
-    const { cover, last } = onFile(id);
-    if (cover(from, to)) return "covered";
-    if (last == null || to <= last || !(from > last || cover(from, last))) return "missing";
-    return daysBetweenIso(last, from) > LATE_DOCUMENT_RECENT_DAYS ? "stopped" : "later";
-  });
-  const reaching = states.filter((s) => s !== "stopped");
-  if (reaching.length === 0 || reaching.includes("missing")) return "other_side_history_missing";
-  return reaching.includes("later") ? "other_side_not_stated_yet" : "both_sides_on_file";
-}
-
 type Row = {
   id: number;
   account_id: number | null;
@@ -120,8 +57,23 @@ type Row = {
 /** A row of one account, its pesos signed for it. */
 type Line = { account_id: number; occurred_on: string; amount: number };
 
-/** `kindOf`: each account's kind (`accountKinds`, documentReplaySummary.ts). */
-export function ownMoneyPairing(kindOf: ReadonlyMap<number, string>): OwnMoneyPairing {
+/** A move with one side on file. */
+export type AloneMove = {
+  family: string;
+  /** The day it is dated, and the days its other side may be on. */
+  day: string;
+  from: string;
+  to: string;
+  /** The own accounts the other side may be on. */
+  others: readonly number[];
+  /** The bank's line says it is one of them: it names the account, or pays a card. */
+  names_account: boolean;
+  /** A checking row nobody explains has its pesos the other way near its day. */
+  for_a_person: boolean;
+};
+
+/** Every move of the owner's own money: how many are known to be one move by family, and each one still alone. `kindOf`: `accountKinds`. */
+export function ownMoneyMoves(kindOf: ReadonlyMap<number, string>): { paired: Map<string, number>; alone: AloneMove[] } {
   const rows = db
     .prepare(
       `SELECT m.id, m.account_id, m.from_account_id, m.to_account_id, m.occurred_on, m.amount_minor AS amount, m.flow_kind,
@@ -132,19 +84,9 @@ export function ownMoneyPairing(kindOf: ReadonlyMap<number, string>): OwnMoneyPa
     )
     .all() as Row[];
   const kind = (id: number | null): string => (id == null ? "" : (kindOf.get(id) ?? ""));
-  const out: OwnMoneyPairing = {};
-  const countsOf = (family: string): PairingCounts =>
-    (out[family] ??= {
-      paired: 0,
-      for_a_person: 0,
-      unpaired: { other_account_not_held: 0, other_side_history_missing: 0, other_side_not_stated_yet: 0, both_sides_on_file: 0 },
-    });
-  const known = new Map<number, DaysOnFile>();
-  const onFile = (id: number): DaysOnFile => {
-    const days = known.get(id) ?? daysOnFile(id);
-    known.set(id, days);
-    return days;
-  };
+  const paired = new Map<string, number>();
+  const pair = (family: string) => void paired.set(family, (paired.get(family) ?? 0) + 1);
+  const alone: AloneMove[] = [];
 
   // A row with no kind is signed; one that states it is a savings account's or a broker's.
   const plain = rows.flatMap((r) =>
@@ -169,10 +111,9 @@ export function ownMoneyPairing(kindOf: ReadonlyMap<number, string>): OwnMoneyPa
     if (kind(r.account_id) === HOUSING_SAVINGS) return [`${r.occurred_on.slice(0, 7)}-01`, monthEndUtcYmd(r.occurred_on.slice(0, 7))];
     return r.amount < 0 ? [r.occurred_on, addDaysIso(r.occurred_on, MAX_DAYS_APART)] : [addDaysIso(r.occurred_on, -MAX_DAYS_APART), r.occurred_on];
   };
-  const addAlone = (family: string, r: Line, others: readonly number[]) => {
-    const counts = countsOf(family);
-    if (opposite(r, freeChecking)) counts.for_a_person++;
-    else counts.unpaired[otherSideState(others, ...window(r), onFile)]++;
+  const addAlone = (family: string, r: Line, others: readonly number[], what: Pick<AloneMove, "names_account" | "for_a_person">) => {
+    const [from, to] = window(r);
+    alone.push({ family, day: r.occurred_on, from, to, others, ...what });
   };
 
   // Bank lines that name an own account.
@@ -184,10 +125,9 @@ export function ownMoneyPairing(kindOf: ReadonlyMap<number, string>): OwnMoneyPa
     if (!CHECKING.has(kind(l.account_id))) continue;
     named.add(l.movement_id);
     const line = { account_id: l.account_id, occurred_on: l.occurred_on, amount: l.amount_clp };
-    if (!depositLines.has(l.movement_id)) addAlone("between_checking_accounts", line, l.others);
+    if (!depositLines.has(l.movement_id)) addAlone("between_checking_accounts", line, l.others, { names_account: true, for_a_person: opposite(line, freeChecking) });
     else if (!opposite(line, freeDeposits)) {
-      const counts = countsOf(l.amount_clp < 0 ? "term_deposit_openings" : "term_deposit_payouts");
-      counts.unpaired[otherSideState(l.others, ...window(line), onFile)]++;
+      addAlone(l.amount_clp < 0 ? "term_deposit_openings" : "term_deposit_payouts", line, l.others, { names_account: false, for_a_person: false });
     }
   }
 
@@ -198,23 +138,43 @@ export function ownMoneyPairing(kindOf: ReadonlyMap<number, string>): OwnMoneyPa
     if (CHECKING.has(kind(r.account_id))) {
       if (r.linked === 1 || r.text == null || named.has(r.id) || r.amount >= 0 || !checkingTextPaysCard(r.text)) continue;
       const { daysBefore, daysAfter } = MATCH_WINDOWS.payment_mirror;
-      countsOf("card_payments").unpaired[otherSideState(cards, addDaysIso(r.occurred_on, -daysBefore), addDaysIso(r.occurred_on, daysAfter), onFile)]++;
+      const [from, to] = [addDaysIso(r.occurred_on, -daysBefore), addDaysIso(r.occurred_on, daysAfter)];
+      alone.push({ family: "card_payments", day: r.occurred_on, from, to, others: cards, names_account: true, for_a_person: false });
       continue;
     }
     const family = familyOf(kind(r.account_id), r.amount > 0);
     if (family == null || (kind(r.account_id) === TERM_DEPOSIT && depositRows.has(`${r.account_id}|${r.occurred_on}|${-r.amount}`))) continue;
-    if (r.linked === 1) countsOf(family).paired++;
-    else addAlone(family, r, checking);
+    if (r.linked === 1) pair(family);
+    else addAlone(family, r, checking, { names_account: false, for_a_person: opposite(r, freeChecking) });
   }
   for (const r of rows) {
     if (r.from_account_id == null || r.to_account_id == null) continue;
     const [from, to] = [kind(r.from_account_id), kind(r.to_account_id)];
-    if (CHECKING.has(from) && CHECKING.has(to)) countsOf("between_checking_accounts").paired++;
-    else if (CHECKING.has(from) && to === CARD) countsOf("card_payments").paired++;
+    if (CHECKING.has(from) && CHECKING.has(to)) pair("between_checking_accounts");
+    else if (CHECKING.has(from) && to === CARD) pair("card_payments");
     else if (CHECKING.has(from) || CHECKING.has(to)) {
       const family = familyOf(CHECKING.has(from) ? to : from, CHECKING.has(from));
-      if (family != null) countsOf(family).paired++;
+      if (family != null) pair(family);
     }
+  }
+  return { paired, alone };
+}
+
+/** {@link ownMoneyMoves} as counts. */
+export function ownMoneyPairing(kindOf: ReadonlyMap<number, string>): OwnMoneyPairing {
+  const { paired, alone } = ownMoneyMoves(kindOf);
+  const out: OwnMoneyPairing = {};
+  const countsOf = (family: string): PairingCounts =>
+    (out[family] ??= {
+      paired: 0,
+      for_a_person: 0,
+      unpaired: { other_account_not_held: 0, other_side_history_missing: 0, other_side_not_covered: 0, other_side_not_stated_yet: 0, both_sides_on_file: 0 },
+    });
+  for (const [family, n] of paired) countsOf(family).paired = n;
+  const onFile = daysOnFileReader();
+  for (const m of alone) {
+    if (m.for_a_person) countsOf(m.family).for_a_person++;
+    else countsOf(m.family).unpaired[otherSideState(m.others, m.from, m.to, onFile)]++;
   }
   return Object.fromEntries(Object.entries(out).sort(([a], [b]) => a.localeCompare(b)));
 }

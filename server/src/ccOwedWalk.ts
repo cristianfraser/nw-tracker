@@ -284,7 +284,7 @@ export function ccRevaluationCostByDate(accountId: number, unit: CurrencyCode): 
   const today = chileCalendarTodayYmd();
   const past = pastRevaluation(accountId, unit, today);
   const out = new Map(past.byDate);
-  if (past.lastPast != null) {
+  if (past.lastPast != null && !cardOwedUnknownOn(accountId, today) && !cardOwedUnknownOn(accountId, past.lastPastDay!)) {
     const cur: CcOwedNative = ccOwedByCurrencyAtYmd(accountId, today)?.owed ?? emptyCcOwed(cardBillingCurrency(accountId));
     const term = revaluationTerm(unit, past.lastPast, cur, past.lastPastDay!, today, past.paymentsByDay.get(today));
     if (term != null && term !== 0) out.set(today, term);
@@ -477,6 +477,8 @@ function buildRevaluation(accountId: number, unit: CurrencyCode, today: string):
   for (let i = 1; i < owedByDay.length; i++) {
     const prev = owedByDay[i - 1]!;
     const cur = owedByDay[i]!;
+    // A debt that is not known on either day has no revaluation between them.
+    if (cardOwedUnknownOn(accountId, cur.day) || cardOwedUnknownOn(accountId, prev.day)) continue;
     const term = revaluationTerm(unit, prev.owed, cur.owed, prev.day, cur.day, paymentsByDay.get(cur.day));
     if (term != null && term !== 0) byDate.set(cur.day, term);
   }

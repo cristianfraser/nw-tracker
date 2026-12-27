@@ -143,6 +143,7 @@ export function CreditCardHistorialSurface({
           period={prefs.period}
           // Day mode draws the daily payload's CC block, in the currency it states (held across a switch).
           billingCurrency={isDaily && dailyRows != null && daily.data != null ? ccBlockCurrency(daily.data) : ccLedger.billing_currency}
+          statementGaps={isDaily ? daily.data?.cc_statement_gaps : ccLedger.statement_gaps}
           loading={loading || (isDaily && (dailyRows == null || daily.loading))}
         />
       )}

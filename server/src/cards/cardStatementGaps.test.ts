@@ -1,0 +1,183 @@
+/** Billing months of a card with no statement on file: which are gaps, what the card owes meanwhile, and who hears. Invented card. */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { CardCanonicalStatement } from "nw-tracker-contracts";
+import { accountTodayValue } from "../accountTodayValue.js";
+import { hasOpenAppMessage, resolveAppMessagesByHand, unreadNotificationCount } from "../appMessages.js";
+import { clearAggregationCache } from "../cacheRegistry.js";
+import { resolveMasterAccountIdForImportCardLast4 } from "../ccConsolidatedCards.js";
+import { ccGroupLanesResponse } from "../ccGroupLanes.js";
+import { ccOwedByCurrencyAtYmd, ccRevaluationCostByDate } from "../ccOwedWalk.js";
+import { importCardStatements } from "../ccParsedStatementsApply.js";
+import { creditCardInstallmentsResponse } from "../creditCardInstallments.js";
+import { buildDashboardAccountRow } from "../dashboardAccounts.js";
+import { db } from "../db.js";
+import { historyGapsConditionKey, settleHistoryGaps } from "../historyGapCondition.js";
+import { CREDIT_CARD_GROUP_SLUG } from "../navTreeModel.js";
+import { deleteTempCardMaster } from "../test/tempCardMaster.js";
+import { parsedStatements } from "../test/parsedStatementRecords.js";
+import { cardStatementGaps, cardStatementGapSpans, cardStatementGapsOf, type GapStatement } from "./cardStatementGaps.js";
+
+const LAST4 = "7741";
+const card = () => resolveMasterAccountIdForImportCardLast4(LAST4)!;
+const key = () => historyGapsConditionKey(card());
+
+function bill(month: string, before: string, opts: { usd?: boolean; amount?: number; cuota?: number } = {}): CardCanonicalStatement {
+  const dmy = (ym: string) => `22/${ym.slice(5)}/${ym.slice(0, 4)}`;
+  const id = `vitest-card-gap|${opts.usd ? "usd" : "clp"}|${month}`;
+  const amount = opts.amount ?? 4000;
+  const money: Record<string, string> = opts.usd ? { currency: "usd", amount_usd: String(amount), amount_clp: "" } : { currency: "clp", amount_clp: String(amount) };
+  return parsedStatements([
+    {
+      card_group: "A", source_pdf: `${month}-22 estado de cuenta ${opts.usd ? "USD " : ""}tarjeta ${LAST4}.pdf`,
+      statement_date: dmy(month), period_from: dmy(before), period_to: dmy(month), card_last4: LAST4, card_product: "MASTER",
+      parser_layout: opts.usd ? "usd_international" : "wide_master_simple",
+      transaction_date: dmy(month), merchant: "VITEST CARD GAP", dedupe_key: id, canonical_row_id: id, ...money,
+      statement_monto_facturado: String(amount),
+      statement_deuda_total: String(amount),
+      // A plan has the card's values worked out from its statements.
+      ...(opts.cuota != null
+        ? { transaction_date: "15/01/2025", installment_flag: "true", nro_cuota_current: String(opts.cuota), nro_cuota_total: "6", valor_cuota_mensual_clp: String(amount), monto_total_a_pagar_clp: String(6 * amount) }
+        : {}),
+    },
+  ])[0]!;
+}
+const cuota = (month: string, before: string, n: number) => bill(month, before, { cuota: n });
+const importAll = (statements: CardCanonicalStatement[]) => {
+  db.transaction(() => importCardStatements(statements))();
+  clearAggregationCache();
+};
+const [JAN, FEB, MAR, APR, MAY] = [bill("2025-01", "2024-12"), bill("2025-02", "2025-01"), bill("2025-03", "2025-02"), bill("2025-04", "2025-03"), bill("2025-05", "2025-04")];
+const at = (iso: string) => {
+  vi.setSystemTime(new Date(`${iso}T15:00:00Z`));
+  clearAggregationCache();
+};
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-06-03T15:00:00Z") });
+  clearAggregationCache();
+});
+afterEach(() => {
+  const id = resolveMasterAccountIdForImportCardLast4(LAST4);
+  if (id != null) {
+    db.prepare(`DELETE FROM app_messages WHERE condition_key = ?`).run(historyGapsConditionKey(id));
+    db.prepare(`DELETE FROM condition_facts WHERE condition_key = ?`).run(historyGapsConditionKey(id));
+    deleteTempCardMaster(id);
+  }
+  vi.useRealTimers();
+  clearAggregationCache();
+});
+
+const PERIODS: Record<string, [string, string]> = { "2025-01": ["2024-12-23", "2025-01-22"], "2025-02": ["2025-01-23", "2025-02-22"], "2025-03": ["2025-02-23", "2025-03-22"], "2025-04": ["2025-03-23", "2025-04-22"], "2025-05": ["2025-04-23", "2025-05-22"] };
+const stated = (month: string, over: Partial<GapStatement> = {}): GapStatement => ({
+  currency: "usd", billing_month: month, period: { from: PERIODS[month]![0], to: PERIODS[month]![1] }, closing: 5, previous: 5, previous_paid: 0, ...over,
+});
+const months = (statements: GapStatement[], frame = "clp", others: string[] = []) =>
+  cardStatementGapsOf(statements, frame, { otherCurrencyMonths: new Set(others), knownFrom: (g) => g.to_day }).map((g) => [g.first_missing_month, g.last_missing_month]);
+
+describe("which months are missing", () => {
+  it("reads the printed periods, whatever the order, with the days repeated or an overlap", () => {
+    expect(months([stated("2025-02"), stated("2025-01"), stated("2025-03", { period: { from: "2025-02-20", to: "2025-03-22" } })])).toEqual([]);
+    expect(months([stated("2025-04"), stated("2025-01")])).toEqual([["2025-02", "2025-03"]]);
+    // A cycle that moved leaves days and no month between.
+    expect(months([stated("2025-01"), stated("2025-02", { period: { from: "2025-01-29", to: "2025-02-26" } })])).toEqual([]);
+    // A statement with no printed period answers for its month.
+    expect(months([stated("2025-01"), stated("2025-02", { period: null }), stated("2025-03")])).toEqual([]);
+  });
+
+  it("raises nothing for a month its neighbours prove had no bill", () => {
+    const zero = { closing: 0, previous: 0 };
+    expect(months([stated("2025-01", zero), stated("2025-03", zero)])).toEqual([]);
+    // Equal balances, or a payment of a bill in between, prove none.
+    expect(months([stated("2025-01"), stated("2025-03")])).toEqual([["2025-02", "2025-02"]]);
+    expect(months([stated("2025-01", zero), stated("2025-03", { ...zero, previous_paid: -5 })])).toEqual([["2025-02", "2025-02"]]);
+    // Several months: only where the card was billed in its own currency in each.
+    expect(months([stated("2025-01", zero), stated("2025-04", zero)], "clp", ["2025-02", "2025-03"])).toEqual([]);
+    expect(months([stated("2025-01", zero), stated("2025-04", zero)], "clp", ["2025-02"])).toEqual([["2025-02", "2025-03"]]);
+    expect(months([stated("2025-01", zero), stated("2025-04", zero)], "usd", ["2025-02", "2025-03"])).toEqual([["2025-02", "2025-03"]]);
+  });
+});
+
+describe("the gaps on file", () => {
+  const gaps = () => cardStatementGaps(card()).map(({ currency, first_missing_month, last_missing_month, from_day, to_day }) => [currency, first_missing_month, last_missing_month, from_day, to_day]);
+
+  it("are the same whatever order the statements arrive in, and go when the missing ones come", () => {
+    const twins = ["2025-01", "2025-02", "2025-03", "2025-04", "2025-05"].map((m, i) => bill(m, i === 0 ? "2024-12" : `2025-0${i}`, { usd: true, amount: 7 }));
+    const wanted = [["clp", "2025-02", "2025-04", "2025-01-23", "2025-04-21"]];
+    importAll([JAN, MAY, ...twins]);
+    expect(gaps()).toEqual(wanted);
+    deleteTempCardMaster(card());
+    clearAggregationCache();
+    importAll([MAY]);
+    expect(gaps()).toEqual([]);
+    importAll([MAY, ...twins]);
+    importAll([MAY, ...twins, JAN]);
+    expect(gaps()).toEqual(wanted);
+
+    importAll([JAN, MAR, MAY, ...twins]);
+    expect(gaps().map((g) => g.slice(0, 3))).toEqual([["clp", "2025-02", "2025-02"], ["clp", "2025-04", "2025-04"]]);
+    expect(hasOpenAppMessage(key())).toBe(true);
+    importAll([JAN, FEB, MAR, APR, MAY, ...twins]);
+    expect(gaps()).toEqual([]);
+    expect(hasOpenAppMessage(key())).toBe(false);
+  });
+});
+
+describe("what the card owes in a gap", () => {
+  it("is not known until a later bill states it, in the value, the series, the rows and the charts", () => {
+    importAll([cuota("2025-01", "2024-12", 1), cuota("2025-02", "2025-01", 2), cuota("2025-05", "2025-04", 5), cuota("2025-06", "2025-05", 6)]);
+    const id = card();
+    const owed = (day: string) => ccOwedByCurrencyAtYmd(id, day)?.owed.clp ?? null;
+    expect(cardStatementGaps(id)).toMatchObject([{ from_day: "2025-02-23", to_day: "2025-04-21", known_from: "2025-05-31" }]);
+    expect(["2025-02-22", "2025-02-23", "2025-04-30", "2025-05-30", "2025-05-31"].map((d) => owed(d) == null)).toEqual([false, true, true, true, false]);
+    // Nothing in it, nor its two edges, counts as profit or loss.
+    for (const unit of ["clp", "usd"]) {
+      expect([...ccRevaluationCostByDate(id, unit).keys()].filter((d) => d >= "2025-02-23" && d <= "2025-05-31")).toEqual([]);
+    }
+    const page = creditCardInstallmentsResponse(id);
+    expect(page.statement_gaps).toEqual([{ from: "2025-02-23", to: "2025-05-30" }]);
+    expect(page.historial_chart!.filter((p) => p.month >= "2025-02" && p.month <= "2025-05").map((p) => [p.month, p.balance_total == null])).toEqual([
+      ["2025-02", true], ["2025-03", true], ["2025-04", true], ["2025-05", false],
+    ]);
+    expect(cardStatementGapSpans([id, id])).toEqual(page.statement_gaps);
+  });
+
+  it("is not known today while the gap reaches today, and the row and the lanes say which months", () => {
+    at("2025-05-26");
+    importAll([cuota("2025-01", "2024-12", 1), cuota("2025-02", "2025-01", 2), cuota("2025-05", "2025-04", 5)]);
+    const why = { after: "2025-02-22", first_missing_month: "2025-03", last_missing_month: "2025-04" };
+    expect(accountTodayValue(card())).toBeNull();
+    expect(buildDashboardAccountRow(card(), "clp")).toMatchObject({ current_value: null, owed_unknown: why });
+    expect(ccGroupLanesResponse(CREDIT_CARD_GROUP_SLUG, "clp").owed_unknown).toMatchObject([{ account_id: card(), ...why }]);
+    at("2025-06-02");
+    expect(accountTodayValue(card())!.value_clp).toBeGreaterThan(0);
+    expect(buildDashboardAccountRow(card(), "clp")).not.toHaveProperty("owed_unknown");
+  });
+});
+
+describe("who hears of a gap", () => {
+  it("an old one is listed already read, and closed by hand it stays closed until another month is missing", () => {
+    const unread = () => unreadNotificationCount();
+    const before = unread();
+    importAll([JAN, MAR]);
+    expect(hasOpenAppMessage(key())).toBe(true);
+    expect(unread()).toBe(before);
+    resolveAppMessagesByHand(key());
+    settleHistoryGaps();
+    expect(hasOpenAppMessage(key())).toBe(false);
+    importAll([JAN, MAR, MAY]);
+    expect(hasOpenAppMessage(key())).toBe(true);
+    expect(unread()).toBe(before);
+  });
+
+  it("a recent one is unread, also when an old one was already listed", () => {
+    at("2025-05-26");
+    const unread = () => unreadNotificationCount();
+    const before = unread();
+    importAll([bill("2024-01", "2023-12"), bill("2024-03", "2024-02"), bill("2024-04", "2024-03"), ...["05", "06", "07", "08", "09", "10", "11", "12"].map((m, i) => bill(`2024-${m}`, `2024-${String(i + 4).padStart(2, "0")}`)), JAN, FEB, MAR]);
+    expect(hasOpenAppMessage(key())).toBe(true);
+    expect(unread()).toBe(before);
+    importAll([MAY]);
+    expect(hasOpenAppMessage(key())).toBe(true);
+    expect(unread()).toBe(before + 1);
+  });
+});

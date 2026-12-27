@@ -8,7 +8,7 @@ import { hasOpenAppMessage } from "./appMessages.js";
 import { applyBankAccountStatements } from "./bankAccountStatementsApply.js";
 import { bankDocumentsCover, recordBankListingRead } from "./bankDataCoverage.js";
 import { bankStatementGaps } from "./bankStatementGaps.js";
-import { historyGapsConditionKey } from "./bankHistoryGapCondition.js";
+import { historyGapsConditionKey } from "./historyGapCondition.js";
 import { openBankHistoryGaps, resettleOpenBankHistoryGaps, settleBankHistoryGaps } from "./bankHistoryGaps.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { resolveMasterAccountIdForImportCardLast4 } from "./ccConsolidatedCards.js";

@@ -9,6 +9,7 @@
  * 2. every line removed goes through `applyCardLinePlan` (`ccCrossImportDedupe.ts`): its evidence
  *    date read BEFORE the delete, a line folded into a kept one handing it its flow, category
  *    override and merchant rule;
+ *    then the card's statement gaps are worked out from the statements the write left (`cardStatementGapsSettle.ts`);
  * 3. after the transaction, ONCE: the billing balances recomputed, then the valuations re-synced
  *    with the earliest evidence date the write touched (the contradicted daily stamps go with it);
  * 4. the follow-ups the write asked for (the facturado-financing links), and the expense deposit
@@ -20,6 +21,7 @@
 import type { CcBucketsNotComingResult } from "./bucketsNotComing.js";
 import { db } from "../db.js";
 import { cardBillingCurrency } from "./cardCurrencies.js";
+import { settleCardHistoryGaps } from "../historyGapCondition.js";
 import { dropPlantedPaymentsBilled, reportCardPaymentTies } from "./cardPaymentTies.js";
 import { billingMonthForPlantedPayment } from "./facturacion.js";
 import { recomputeCcBillingMonthBalances } from "../ccBillingMonthBalancesRecompute.js";
@@ -65,7 +67,12 @@ import {
 /** The funnel's frame (registered below; exported for the sequence test). */
 export const CARD_LINE_WRITE_FRAME: CardLineWriteFrame = {
   transaction: (accountId, what, body) =>
-    db.transaction(() => keepingCcPaymentEvidence(accountId, what, body))(),
+    db.transaction(() => {
+      const result = keepingCcPaymentEvidence(accountId, what, body);
+      // Before the balances and today's stamp are worked out: they leave out a day the gaps say is unknown.
+      settleCardHistoryGaps(accountId);
+      return result;
+    })(),
   finish(accountId, evidenceFromYmd, followUps) {
     // The balance snapshot first: the valuation points are read from the billing detail, which
     // takes its months from that snapshot.

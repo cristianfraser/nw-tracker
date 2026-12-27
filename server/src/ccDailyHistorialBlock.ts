@@ -41,6 +41,8 @@ import {
   type CcFacturacionBarPoint,
   type CcHistorialChartPoint,
 } from "./creditCardChartSeries.js";
+import type { StatementGapSpanDto } from "nw-tracker-contracts/dto/creditCard";
+import { cardStatementGapSpans } from "./cards/cardStatementGaps.js";
 import { memberHistorialInUnit, resolveCcMasterAccountIds } from "./creditCardGroupLedger.js";
 import { creditCardInstallmentsResponse } from "./creditCardInstallments.js";
 import type { BucketDailySeries } from "./dailySeries.js";
@@ -63,7 +65,14 @@ export type CcDailyHistorialBlock = {
    * extends its axis to reach it.
    */
   cc_facturacion_bars: CcFacturacionBarPoint[];
+  /** The days no statement of one of the cards answers for (`cards/cardStatementGaps.ts`); absent when there is none. */
+  cc_statement_gaps?: StatementGapSpanDto[];
 };
+
+function statementGapsOfBlock(masterIds: readonly number[]): Pick<CcDailyHistorialBlock, "cc_statement_gaps"> {
+  const spans = cardStatementGapSpans(masterIds);
+  return spans.length > 0 ? { cc_statement_gaps: spans } : {};
+}
 
 /** A frame amount the card owes (or billed) in `unit` on `ymd` (`cardFrameOwedIn`; as it is in its own frame). */
 const frameOwedIn = cardFrameOwedIn;
@@ -180,6 +189,7 @@ export function blockForFrame(
     cc_installment_debt: debt,
     ...(tail ? { cc_plan_tail: tail } : {}),
     cc_facturacion_bars: unit === frame ? bars : roundBars(bars, unit),
+    ...statementGapsOfBlock(masterIds),
   };
 }
 
@@ -252,6 +262,7 @@ export function blockForFrames(
     cc_installment_debt: sumNullableDailySeries(debts, dates.length),
     ...(tails.length > 0 ? { cc_plan_tail: sumCcPlanTails(tails) } : {}),
     cc_facturacion_bars: roundBars(facturacionBarsOnMonthCloseDates(barCards), unit).filter((b) => b.as_of_date >= firstYmd),
+    ...statementGapsOfBlock(allIds),
   };
 }
 

@@ -1,3 +1,5 @@
+import type { StatementGapSpanDto } from "nw-tracker-contracts/dto/creditCard";
+import { cardStatementGapSpans } from "./cards/cardStatementGaps.js";
 import type { ProportionalSeriesBlock, ProportionalSeriesLineMeta } from "./proportionalSeries.js";
 
 /**
@@ -86,6 +88,12 @@ export function buildCoverageAmounts(
     debts: debts.map(({ values, ...meta }) => ({ ...meta, values: values.map(finite) })),
     references: references.map(({ values, ...meta }) => ({ ...meta, values: values.map(finite) })),
   };
+}
+
+/** The days the total owed lacks the debt of one of `liabilityIds`, a card with statements missing; empty when there is none. */
+export function referenceCoverageGaps(liabilityIds: readonly number[]): { reference_coverage_gaps?: StatementGapSpanDto[] } {
+  const spans = cardStatementGapSpans(liabilityIds);
+  return spans.length > 0 ? { reference_coverage_gaps: spans } : {};
 }
 
 /** Σ of the given keys per row; null on a row where none of them has a number. */

@@ -2,9 +2,10 @@
  * What the position's own page and its table row show of its opening holding
  * (`positionOpeningHoldings.ts`): the «history before <day> missing» mark and what the person
  * entered. Read from the stored row only; a position with no row has neither, so its payloads carry
- * nothing of this.
+ * nothing of this. A bank account or a card has the mark from `accountEarlyHistory.ts`.
  */
 import type { PositionOpeningHoldingDto } from "nw-tracker-contracts/dto/accounts";
+import { accountEarlyHistory } from "./accountEarlyHistory.js";
 import { cashBalanceMissingBeforeDay } from "./cashOpeningView.js";
 import { fintualNamedGoalHistoryMissingBefore } from "./fintualNamedGoals.js";
 import { openingEntryCostKnown, positionOpeningCurrency, positionOpeningEvidence, positionOpeningHolding, uncountedEntrySplitDay, type PositionOpeningHolding } from "./positionOpeningHoldings.js";
@@ -41,6 +42,11 @@ export function positionOpeningHoldingDto(accountId: number): PositionOpeningHol
 
 /** The day an account's «history before … missing» mark names; null while nothing is missing. */
 export function historyMissingBeforeDay(accountId: number): string | null {
+  return ownRecordMissingBeforeDay(accountId) ?? accountEarlyHistory(accountId)?.before_day ?? null;
+}
+
+/** The mark of an account whose own records state it: a position, a broker's cash or a Fintual goal. */
+export function ownRecordMissingBeforeDay(accountId: number): string | null {
   const row = positionOpeningHolding(accountId);
   if (row != null) return row.closed_at != null ? null : firstDocumentDay(row);
   // A broker cash account that spent money no document brought in (`cashOpeningBalances.ts`).

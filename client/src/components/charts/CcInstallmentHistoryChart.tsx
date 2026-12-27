@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { Bar, Legend, Line, XAxis, YAxis } from "recharts";
 import { chileTodayYmd } from "../../calendarMonth";
 import { useTranslation } from "../../i18n";
+import type { StatementGapSpanDto } from "nw-tracker-contracts/dto/creditCard";
 import type { CcHistorialChartPoint as CcHistorialChartRow } from "../../types";
 import { rollupCcHistorialChartYearly } from "../../ccYearlyRollup";
 import { formatMoney } from "../../format";
@@ -10,6 +11,7 @@ import { formatYearMonthLabel } from "../../formatDateLabel";
 import { AppComposedChart } from "./AppComposedChart";
 import { ChartEmptyState } from "./ChartEmptyState";
 import { athTooltipIndexTolerance } from "./athMarkerPlacement";
+import { useStatementGapAreas } from "./StatementGapAreas";
 import { renderPeriodRefLine } from "./PeriodRefLine";
 import { placedBarShape } from "./roughShapes";
 import {
@@ -117,6 +119,7 @@ export function CcInstallmentHistoryChart({
   period,
   loading,
   billingCurrency,
+  statementGaps,
 }: {
   rows: CcHistorialChartRow[];
   openBillingMonth?: string | null;
@@ -131,7 +134,10 @@ export function CcInstallmentHistoryChart({
   loading?: boolean;
   /** The card's (or group's) `billing_currency`: every bar and line figure is in it. */
   billingCurrency: string;
+  /** The days no statement answers for (server `statement_gaps`): hatched, and the lines stop there. */
+  statementGaps?: readonly StatementGapSpanDto[];
 }) {
+  const gaps = useStatementGapAreas(statementGaps);
   useChartTheme(); // the axis gutter and tick sizes follow the theme
   const { t } = useTranslation();
   const compactAxis = useIsNarrowViewport();
@@ -292,6 +298,7 @@ export function CcInstallmentHistoryChart({
             itemSorter={null}
             {...chartLegendProps(6)}
           />
+          {gaps.areas(displayRows.map((r) => r.month), isDailyMode ? "day" : isYearly ? "year" : "month")}
           {showCurrentMonthLine
             ? renderPeriodRefLine({
                 x: refMonth,
@@ -330,7 +337,7 @@ export function CcInstallmentHistoryChart({
             stroke={CUPO_STROKE}
             strokeWidth={2}
             dot={isDailyMode ? false : { r: 2.5, fill: CUPO_STROKE }}
-            connectNulls
+            connectNulls={!gaps.any}
           />
           <Line
             type="monotone"
@@ -339,7 +346,7 @@ export function CcInstallmentHistoryChart({
             stroke={BALANCE_TOTAL_STROKE}
             strokeWidth={2}
             dot={isDailyMode ? false : { r: 2.5, fill: BALANCE_TOTAL_STROKE }}
-            connectNulls
+            connectNulls={!gaps.any}
           />
         </AppComposedChart>
     </div>

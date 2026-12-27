@@ -66,6 +66,7 @@ import { startIngestRunScheduler } from "./ingestRunScheduler.js";
 import { startIngestMailProbe } from "./ingestMailProbe.js";
 import { startJobQueueExecutor } from "./jobQueueExecutor.js";
 import { syncCardToCardPaymentTransfersAtBoot } from "./cardToCardPayments.js";
+import { settleHistoryGaps } from "./historyGapCondition.js";
 import { registerUsageRoutes } from "./routes/usage.js";
 import { flushUsageLog, startUsageLogFlusher, usageLogEnabled, usageLogMiddleware } from "./usageLog.js";
 import { installGracefulShutdown } from "./gracefulShutdown.js";
@@ -87,6 +88,7 @@ const config = initServerConfig();
 console.log(describeServerConfig(config));
 await bootstrapDemoModeIfEnabled();
 syncCardToCardPaymentTransfersAtBoot();
+settleHistoryGaps();
 settleDemoPristineAtBoot();
 
 const app = express();

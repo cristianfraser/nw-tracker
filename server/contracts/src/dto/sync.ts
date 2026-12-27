@@ -146,10 +146,10 @@ export interface ImportSyncDocumentCell {
 }
 
 /**
- * Months of a cartola column with no statement between two that are on file (server
- * `bankHistoryGaps.ts`): the statements of `first_missing_month` through `last_missing_month`
- * would fill it. The bank printed `balance_before` at the close before it and `balance_after` at
- * the opening after it; `net` is their difference, in `currency`.
+ * Months of a column with no statement between two that are on file (server `bankHistoryGaps.ts`,
+ * `cards/cardStatementGaps.ts`): the statements of `first_missing_month` through `last_missing_month`
+ * would fill it. A bank printed `balance_before` at the close before it and `balance_after` at
+ * the opening after it; `net` is their difference, in `currency`. A card's gap carries none of the three.
  */
 export interface ImportSyncDocumentHistoryGap {
   /** Index into `accounts`. */
@@ -158,9 +158,9 @@ export interface ImportSyncDocumentHistoryGap {
   last_missing_month: string;
   from_day: string;
   to_day: string;
-  balance_before: number;
-  balance_after: number;
-  net: number;
+  balance_before?: number;
+  balance_after?: number;
+  net?: number;
   currency: string;
 }
 

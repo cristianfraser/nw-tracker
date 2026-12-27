@@ -57,7 +57,7 @@ import {
   getGroupConsolidatedMonthlyPerfForRows,
 } from "./groupMonthlyPerfConsolidation.js";
 import { seriesAccountIdForGroupTab } from "./groupTabAccounts.js";
-import { buildCoverageAmounts, buildReferenceCoverage, sumKeysPerRow, type CoverageAmountsBlock } from "./referenceCoverage.js";
+import { buildCoverageAmounts, buildReferenceCoverage, referenceCoverageGaps, sumKeysPerRow, type CoverageAmountsBlock } from "./referenceCoverage.js";
 import { coverageDebtBuckets } from "./coverageDebtBuckets.js";
 import { applyTrailingZeroTailClipToBlock } from "./timeseriesTailClip.js";
 
@@ -754,7 +754,7 @@ function liabilitiesCoverageFromBlock(
   rows: readonly GroupTabAccountRow[],
   groupSlug: string,
   chartHostSlug: string
-): { coverage: ProportionalSeriesBlock; amounts: CoverageAmountsBlock } | null {
+): { coverage: ProportionalSeriesBlock; amounts: CoverageAmountsBlock; gaps: ReturnType<typeof referenceCoverageGaps> } | null {
   const liabilityRows = rows.filter((r) => accountIsDebt(r.account_id));
   if (!liabilityRows.length) return null;
   const keyOf = (r: GroupTabAccountRow) => String(seriesAccountIdForGroupTab(r, groupSlug));
@@ -780,7 +780,7 @@ function liabilitiesCoverageFromBlock(
     ...b.meta,
     values: sumKeysPerRow(points, b.accountIds.map((id) => keyByAccount.get(id)!)),
   }));
-  return { coverage, amounts: buildCoverageAmounts(dates, owed, debts, references) };
+  return { coverage, amounts: buildCoverageAmounts(dates, owed, debts, references), gaps: referenceCoverageGaps(liabilityRows.map((r) => r.account_id)) };
 }
 
 /** Reference overlay lines for a chart host (e.g. Pasivos root tab). */
@@ -1268,7 +1268,7 @@ function getGroupValuationTimeseriesInnerUncached(
     accounts_in_group: applyTrailingZeroTailClipToBlock(accounts_in_group),
     group_allocation_proportional,
     ...(reference_coverage
-      ? { reference_coverage: reference_coverage.coverage, reference_coverage_amounts: reference_coverage.amounts }
+      ? { reference_coverage: reference_coverage.coverage, reference_coverage_amounts: reference_coverage.amounts, ...reference_coverage.gaps }
       : {}),
     ...grouped,
   };

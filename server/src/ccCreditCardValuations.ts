@@ -3,26 +3,15 @@ import { accountBucketKindSlug } from "./accountBucket.js";
 import { ccOwedByCurrencyAtYmd, ccOwedRateClp, ccOwedValueClpOrThrowWith } from "./ccOwedWalk.js";
 import { addToCcOwed, ccOwedIn, emptyCcOwed, type CcOwedNative } from "./ccBillingBalances.js";
 import { assertCardFrameIsHome, cardBillingCurrency } from "./cards/cardCurrencies.js";
-import { isHomeCurrency, roundToCurrency } from "./displayUnits.js";
+import { roundToCurrency } from "./displayUnits.js";
 import { db } from "./db.js";
 import { monthKeyFromYmd } from "./calendarMonth.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { billingDetailBaseForAccount, billingDetailCacheForAccount, planScheduleMonthsOfAccount } from "./ccBillingDetailCache.js";
 import { buildBillingDetailByMonthWithOwed, ccCupoFrame, type CcCupoFrame } from "./ccBillingViews.js";
-import { planCount } from "./cards/purchases.js";
+import { cardHasBillingLedger } from "./cards/billingLedger.js";
 import { ccLedgerMonthEndIso } from "./ccInstallmentLedgerDb.js";
 import { addCalendarMonths } from "nw-tracker-contracts";
-
-/**
- * Whether month-end anchors can be written from the billing detail: the card has a plan ledger, or
- * its billing frame is not the home currency. A peso statements-only master (the retired CMR card)
- * keeps its script-written peso valuations; a card in another frame cannot (a peso valuation is no
- * anchor of its per-currency walk, `assertCardFrameIsHome`), so without this it would be missing
- * from net worth until its first plan.
- */
-function hasBillingLedger(accountId: number): boolean {
-  return planCount(accountId) > 0 || !isHomeCurrency(cardBillingCurrency(accountId));
-}
 
 const deleteNativeAnchor = db.prepare(`DELETE FROM cc_owed_anchors WHERE account_id = ? AND as_of_date = ?`);
 const selectNativeAnchorsOnDate = db.prepare(
@@ -134,7 +123,7 @@ function latestBillingDetailRow(
  * pesos throws (`assertCardFrameIsHome`).
  */
 export function latestCreditCardBillingBalanceTotalClp(accountId: number): number | null {
-  if (!hasBillingLedger(accountId)) return null;
+  if (!cardHasBillingLedger(accountId)) return null;
   const { detail } = billingDetailCacheForAccount(accountId);
   const row = latestBillingDetailRow(detail);
   if (!row || !Number.isFinite(row.balance_statement)) return null;
@@ -150,7 +139,7 @@ export function latestCreditCardBillingBalanceTotalClp(accountId: number): numbe
 export function latestCreditCardBillingBalanceTotalFrameAndAsOfDate(
   accountId: number
 ): { value: number; currency: string; as_of_date: string } | null {
-  if (!hasBillingLedger(accountId)) return null;
+  if (!cardHasBillingLedger(accountId)) return null;
   const { detail } = billingDetailCacheForAccount(accountId);
   const row = latestBillingDetailRow(detail);
   if (!row || !Number.isFinite(row.balance_statement)) return null;
@@ -171,7 +160,7 @@ export function creditCardBillingBalanceTotalClpAsOf(
   accountId: number,
   asOfYmd: string
 ): { value_clp: number; as_of_date: string } | null {
-  if (!hasBillingLedger(accountId)) return null;
+  if (!cardHasBillingLedger(accountId)) return null;
   const asOfMonth = monthKeyFromYmd(asOfYmd);
   if (!asOfMonth) return null;
   const { detail } = billingDetailCacheForAccount(accountId);
@@ -196,7 +185,7 @@ export function creditCardBillingBalanceTotalClpAsOf(
 export function ccLedgerStatementClosingPointsFrame(
   accountId: number
 ): { as_of_date: string; value: number }[] | null {
-  if (!hasBillingLedger(accountId)) return null;
+  if (!cardHasBillingLedger(accountId)) return null;
   const { payload, detail } = billingDetailCacheForAccount(accountId);
   const ledgerMonths = payload?.months ?? [];
   const balanceByMonth = new Map(detail.map((d) => [d.billing_month, d.balance_statement]));
@@ -228,7 +217,7 @@ export function ccLedgerStatementClosingPointsFrame(
 export function ccLedgerStatementClosingPointsNative(
   accountId: number
 ): { as_of_date: string; owed: CcOwedNative }[] | null {
-  if (!hasBillingLedger(accountId)) return null;
+  if (!cardHasBillingLedger(accountId)) return null;
   const { payload, detail } = billingDetailCacheForAccount(accountId);
   const scheduleMonths = payload ? planScheduleMonthsOfAccount(accountId) : [];
   const ledgerMonths = payload?.months ?? [];
@@ -259,7 +248,7 @@ export function ccLedgerStatementClosingPointsNative(
 export function ccLedgerStatementCloseDatesForAccounts(accountIds: readonly number[]): Map<number, string[]> {
   const out = new Map<number, string[]>();
   for (const id of accountIds) {
-    if (!hasBillingLedger(id)) continue;
+    if (!cardHasBillingLedger(id)) continue;
     const { payload, detail } = billingDetailBaseForAccount(id);
     const months = [
       ...new Set([...(payload?.months ?? []).map((h) => h.month), ...detail.map((d) => d.billing_month)]),
