@@ -8,6 +8,7 @@ import { invalidateResources, resources } from "../queries/resources";
 import { useCashDepositSearch, useHeldFlowsDepositsReconciliation } from "../queries/hooks";
 import { PageGridTile } from "../components/layout/PageGridTile";
 import { FlowMonthList, MonthRowDay } from "../components/flows/FlowMonthList";
+import { OutsideDepositAnswer, OutsideDepositsBar, useOutsideDeposits } from "../components/flows/OutsideDeposits";
 import listStyles from "../components/flows/FlowMonthRows.module.css";
 import { loadableClass } from "../components/ui/Loadable";
 import { useDisplayPreferences } from "../context/DisplayPreferencesContext";
@@ -37,6 +38,7 @@ const DEPOSIT_SECTION_TITLE: Record<DepositReconciliationStatus, string> = {
   unlinked_no_checking_source: "depositsReconciliation.sectionNoCheckingSource",
   resolved_internal_transfer: "depositsReconciliation.sectionResolvedInternalTransfer",
   resolved_tax_refund: "depositsReconciliation.sectionResolvedTaxRefund",
+  resolved_outside_deposit: "depositsReconciliation.sectionResolvedOutsideDeposit",
   linked: "depositsReconciliation.sectionLinked",
 };
 
@@ -376,6 +378,7 @@ function StatusSections<S extends DepositReconciliationStatus | DepositRedemptio
   titleKeys,
   rowKey,
   answers,
+  footer,
   unit,
   loading,
 }: {
@@ -385,6 +388,8 @@ function StatusSections<S extends DepositReconciliationStatus | DepositRedemptio
   rowKey: (row: R, index: number) => string | number;
   /** What a row lists under its account. */
   answers?: (row: R) => ReactNode;
+  /** What a section shows under its rows. */
+  footer?: (rows: R[]) => ReactNode;
   unit: DisplayUnit;
   loading: boolean;
 }) {
@@ -408,6 +413,7 @@ function StatusSections<S extends DepositReconciliationStatus | DepositRedemptio
             rowKey={rowKey}
             renderRow={(r) => movementRow(r, unit, answers?.(r))}
           />
+          {footer?.(s.months.flatMap((m) => m.rows))}
           {s.status === "unlinked_for_person" && s.count > 0 ? (
             <p className={cn("muted", styles.note)}>
               <Link to="/panel/mirror-pairs">{t("depositsReconciliation.openMirrors")}</Link>
@@ -601,6 +607,7 @@ export function DepositsReconciliationPage() {
   const query = useHeldFlowsDepositsReconciliation("flows.depositsReconciliation", displayUnit);
   const { data, error } = query;
   const queryClient = useQueryClient();
+  const outside = useOutsideDeposits();
   const [asked, setAsked] = useState<{ kind: AskedKind; row: AskedRow; credits: DepositReturnCreditRow[] } | null>(null);
   const answer = useMutation({
     mutationFn: ({ kind, row, credits }: { kind: AskedKind | "refuse" | "refuseLine"; row: AskedRow; credits: DepositReturnCreditRow[] }): Promise<unknown> => {
@@ -654,6 +661,12 @@ export function DepositsReconciliationPage() {
         </p>
       ) : null}
 
+      {outside.error ? (
+        <p className="error" role="alert">
+          {outside.error.message}
+        </p>
+      ) : null}
+
       <div className={styles.side}>
         <PageGridTile id="deposits-head">
           <ListHeading
@@ -668,7 +681,13 @@ export function DepositsReconciliationPage() {
           sections={page.deposits.sections}
           titleKeys={DEPOSIT_SECTION_TITLE}
           rowKey={(r) => r.movement_id}
-          answers={(r) => <DepositLines row={r} unit={unit} actions={actions} />}
+          answers={(r) => (
+            <>
+              <DepositLines row={r} unit={unit} actions={actions} />
+              <OutsideDepositAnswer movementId={r.movement_id} state={r.outside_deposit} control={outside} />
+            </>
+          )}
+          footer={(rows) => <OutsideDepositsBar movementIds={rows.map((r) => r.movement_id)} control={outside} />}
           unit={unit}
           loading={loading}
         />

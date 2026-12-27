@@ -90,6 +90,7 @@ from cartola_pdf_kind import (  # noqa: E402
 )
 from non_statement_documents import file_sha256, load_not_statements, load_templates, match_template  # noqa: E402
 from cc_pdf_qpdf import (  # noqa: E402
+    decrypt_in_place,
     ensure_readable_for_parse,
     encrypted_password_hint,
     is_readable_cc_statement_text,
@@ -98,7 +99,6 @@ from cc_pdf_qpdf import (  # noqa: E402
     pdf_is_encrypted,
     qpdf_available,
     statement_pdf_passwords_to_try,
-    try_qpdf_decrypt_with_password,
 )
 
 CFRASER = cfraser_dir()
@@ -631,12 +631,9 @@ def decrypt_inbox_pdfs(dry_run: bool) -> int:
     for p in inbox_pdfs():
         if pdftotext_layout(p) is not None or not pdf_is_encrypted(p):
             continue
-        for pw in statement_pdf_passwords_to_try(p):
-            ok, _msg = try_qpdf_decrypt_with_password(p, pw)
-            if ok:
-                print(f"decrypted: {p.name}")
-                n += 1
-                break
+        if decrypt_in_place(p, statement_pdf_passwords_to_try(p)):
+            print(f"decrypted: {p.name}")
+            n += 1
     return n
 
 

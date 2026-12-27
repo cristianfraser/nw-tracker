@@ -38,3 +38,10 @@ export const webPasteSchema = z.object({
   text: z.string({ error: "text is required" }).refine((t) => t.trim() !== "", { message: "text is required" }),
 });
 export type WebPaste = z.input<typeof webPasteSchema>;
+
+/**
+ * `PUT /api/accounts/:id/cc-statements/:statementId/acceptance`: the owner takes an unverified statement
+ * as it stands. `basis` is the one the statement was shown with (`CardUnverifiedStatementDto`).
+ */
+export const statementAcceptanceSchema = z.object({ basis: z.string({ error: "basis is required" }).min(1, "basis is required") }).strict();
+export type StatementAcceptance = z.input<typeof statementAcceptanceSchema>;

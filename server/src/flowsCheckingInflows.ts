@@ -50,6 +50,7 @@ import {
   type FlowExcludedCheckingIncomeLine,
 } from "./flowsCheckingIncomeOverrides.js";
 import { loadF22RefundMovements } from "./f22Settlements.js";
+import { creditDescription, listOutsideDeposits } from "./outsideDeposits.js";
 import {
   loadPayrollWorkEarnings,
   payrollPeriodByMovementIdRecord,
@@ -407,7 +408,7 @@ function toFilteredIncomeLine(credit: CheckingCreditWithId, accountLabels: Map<n
 }
 
 function toCheckingIncomeLine(
-  credit: CheckingCreditWithId,
+  credit: Pick<CheckingCreditWithId, "movement_id" | "account_id" | "occurred_on" | "amount_clp" | "description">,
   accountLabels: Map<number, string>
 ): FlowCheckingIncomeLine {
   const amount_clp = Math.round(credit.amount_clp);
@@ -582,6 +583,16 @@ function computeCheckingIncome(): CheckingIncomeComputation {
       description: `F22 AT${r.tax_year}`,
       source: "checking",
     });
+  }
+
+  // So is a savings deposit a person said someone else paid in; one they said refunds spending is listed apart.
+  const outsideDeposits = listOutsideDeposits();
+  const savingsLabels = loadAccountLabels([...new Set(outsideDeposits.map((d) => d.account_id))]);
+  for (const d of outsideDeposits) {
+    const line = toCheckingIncomeLine({ ...d, description: creditDescription(d.movement_id, d.account_id) }, savingsLabels);
+    const refundCategory = refundCategoryByMovementId.get(d.movement_id);
+    if (refundCategory != null) refund_lines.push({ ...line, category_slug: refundCategory });
+    else lines.push(line);
   }
 
   lines.sort((a, b) => {

@@ -17,6 +17,7 @@
  * taken back, and what a person put on a cuota (a minimum, a bank link, its being logged by hand)
  * is only kept on one that is written again.
  */
+import { claimDebit } from "./flows/debitClaims.js";
 import { daysBetweenIso } from "nw-tracker-contracts/formats/dates";
 import { resolveAppMessages } from "./appMessages.js";
 import { db } from "./db.js";
@@ -170,6 +171,7 @@ function restore(was: LedgerPayment, links: readonly BankLink[], now: LedgerPaym
     }
   }
   for (const { fee_minor: fee, ...l } of links) {
+    claimDebit({ flowId: l.flow_id, portion: l.portion, pieceSeq: l.piece_seq, counterpartFlowId: now.leg.flow_id, paymentClp: l.payment_clp, source: "manual" });
     db.prepare(
       `INSERT INTO flow_links (flow_id, portion, piece_seq, kind, counterpart_flow_id, account_id, payment_clp, amortization_clp, depto_cuota, depto_occurred_on, link_source)
        VALUES (@flow_id, @portion, @piece_seq, 'funded_deposit', @deposit, @account_id, @payment_clp, @amortization_clp, @cuota, @on, 'manual')`

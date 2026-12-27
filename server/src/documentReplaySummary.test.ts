@@ -13,6 +13,7 @@ beforeEach(() => {
     CREATE TABLE flows (kind TEXT, retired_on TEXT);
     CREATE TABLE flow_evidence (source_kind TEXT, source_table TEXT, source_row_id INTEGER, stated_description TEXT);
     CREATE TABLE flow_links (kind TEXT, flow_id INTEGER, counterpart_flow_id INTEGER);
+    CREATE TABLE flow_income_overrides (flow_id INTEGER, is_excluded INTEGER, force_include INTEGER, income_kind TEXT);
     CREATE TABLE cc_statements (currency TEXT);
     CREATE TABLE app_messages (condition_key TEXT, resolved_at TEXT);
     CREATE TABLE jobs (status TEXT);
@@ -45,8 +46,8 @@ it("counts by kind and names no security, account or subject", () => {
 
 it("counts which moves of own money are paired, wait for a person or have no other side", () => {
   db.exec(`
-    INSERT INTO asset_groups VALUES (20, 'cash_eqs__dap', 4), (21, 'credit_cards__credit_card', NULL), (22, 'retirement_afp_afc__afc', NULL), (23, 'cash_eqs__cuenta_vista', 4);
-    INSERT INTO accounts (id, asset_group_id) VALUES (30, 20), (31, 21), (32, 22), (33, 23);
+    INSERT INTO asset_groups VALUES (20, 'cash_eqs__dap', 4), (21, 'credit_cards__credit_card', NULL), (22, 'retirement_afp_afc__afc', NULL), (23, 'cash_eqs__cuenta_vista', 4), (24, 'cash_eqs__cuenta_ahorro_vivienda', 4);
+    INSERT INTO accounts (id, asset_group_id) VALUES (30, 20), (31, 21), (32, 22), (33, 23), (34, 24);
     DELETE FROM movements;
   `);
   let id = 100;
@@ -70,12 +71,18 @@ it("counts which moves of own money are paired, wait for a person or have no oth
   move("1812-08-01", 60, { from: 10, to: 31 }, null, "pago_tarjeta");
   move("1812-08-02", -61, { account: 10 }, "PAGO TARJETA DE CREDITO");
   move("1812-09-01", 70, { from: 10, to: 33 });
+  // One a person said someone else paid in expects no line, though a debit of its pesos is there; its twin does.
+  const outside = move("1812-10-31", 80, { account: 34 }, null, "deposit");
+  db.prepare(`INSERT INTO flow_income_overrides VALUES (?, 0, 1, NULL)`).run(outside);
+  move("1812-10-31", 80, { account: 34 }, null, "deposit");
+  move("1812-10-05", -80, { account: 10 });
   const none = { paired: 0, for_a_person: 0, unpaired: 0 };
   expect(documentReplaySummary(db).own_money_pairing).toEqual({
     between_checking_accounts: { ...none, paired: 1 },
     broker_deposits: { ...none, paired: 1 },
     card_payments: { ...none, paired: 1, unpaired: 1 },
     pension_and_unemployment_withdrawals: { ...none, unpaired: 1 },
+    savings_deposits: { ...none, for_a_person: 1 },
     term_deposit_openings: { paired: 1, for_a_person: 1, unpaired: 1 },
   });
 });

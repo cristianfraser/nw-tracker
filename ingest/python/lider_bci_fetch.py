@@ -25,8 +25,8 @@ Safety, since the bank blocks the clave after 3 failed logins:
   * a login that stays on /login past its wait is judged by the bank's own answer first
     (`login_answer_verdict`): a login the bank accepted (`loginCaptcha` 200 with a token) is waited
     for once more and then the dashboard is opened once — never a second login, so the clave is
-    still presented once; a stall with no refusal (accepted, or never answered) exits 4, a transient
-    failure the runner classifies as a timeout (atoms.ts);
+    still presented once; a stall with no refusal (accepted, never answered, or a sign-in form that never
+    came, so nothing was typed) exits 4, a transient failure the runner classifies as a timeout (atoms.ts);
   * a login that stays on /login writes cfraser/.lider-login-rejected.json ONLY when the page
     states a wrong credential (`lider_login_failure.classify_login_failure`, unverified wording);
     later runs then refuse to log in until the Keychain item is newer than the rejection (or
@@ -51,9 +51,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -61,8 +63,8 @@ from typing import Any
 from keychain_secret import keychain_password
 from lider_browser_cache import clear_http_cache
 from lider_hand_check import (
-    NEVER_SIGNED_IN, HandCheckNeeded, clear_latch, fetch_config, on_login, person_needed, prove_saved_session, solves_bot_check,
-    wait_for_person, watch_session, write_latch,
+    CHALLENGE_FRAME, NEVER_SIGNED_IN, HandCheckNeeded, check_shown, clear_latch, fetch_config, on_login, person_needed,
+    prove_saved_session, solves_bot_check, wait_for_person, watch_session, write_latch,
 )
 from lider_login_failure import classify_login_failure, login_answer_verdict
 from lider_trace import PASSWORD_FIELD, LiderTrace, balances_requests, bank_endpoints_seen, mask_path, mask_tokens, page_reads, print_redacted_traceback, redact_urls_in, sanitize_html
@@ -75,12 +77,18 @@ HAND_CHECK_LATCH_PATH = CFRASER / ".lider-hand-check-needed.json"
 TURNSTILE_LATCH_PATH = CFRASER / ".lider-turnstile-failed.json"
 TURNSTILE_RETRY_HOURS = 20
 TURNSTILE_WAIT_SECONDS = 60
+# The waits for the RUT field, in seconds. A wait of 30 s ran out with the field on the page in 7 runs
+# (2026-12-11 → 12-26), all on a slow machine. The first is long, never several short ones: on a local
+# page whose main thread was held 7 s at a time, one wait saw the field after 28 s and four of 10 s
+# never did, since each starts over. The second is a fresh one, should the first be stuck, not slow:
+# the summary's `form_waits` tells which.
+FORM_WAITS_SECONDS = (90, 30)
 FEED_DIR = CFRASER / "lider-card-feed"
 DIAGNOSTICS = CFRASER / "scraper-diagnostics"
 # A person has to sign in (ingest/src/runner/atoms.ts `LIDER_HAND_CHECK_EXIT_CODE`).
 EXIT_HAND_CHECK = 3
 # The login stalled with no refusal: the bank accepted it (or never answered) and the page never
-# left /login. Transient (ingest/src/runner/atoms.ts `LIDER_LOGIN_STALL_EXIT_CODE`).
+# left /login, or the sign-in form never came. Transient (ingest/src/runner/atoms.ts `LIDER_LOGIN_STALL_EXIT_CODE`).
 EXIT_LOGIN_STALL = 4
 # The solver did not pass the check, or its latch refused the run (`LIDER_TURNSTILE_EXIT_CODE` there).
 EXIT_TURNSTILE = 5
@@ -200,6 +208,10 @@ class TurnstileFailed(RuntimeError):
 
 class LoginStalled(RuntimeError):
     """The page never left /login and nothing refused the clave (exit `EXIT_LOGIN_STALL`)."""
+
+
+class SignInFormMissing(LoginStalled):
+    """The RUT field was never seen and no check stood in its place; nothing was typed."""
 
 
 # The feed's endpoints (last path segment on api-ssff.retailcard.cl/ssff-api-creditcard/api/).
@@ -473,12 +485,63 @@ def main() -> None:
         def form_ready() -> bool:
             return rut_in.is_visible() and bool(token())
 
+        # What the waits took, for the summary: booleans and seconds, never a value.
+        waits: dict[str, Any] = {}
+
+        def since(started: float) -> float:
+            return round(time.monotonic() - started, 1)
+
+        def form_shown() -> bool:
+            """Wait for the RUT field. False: the page left /login meanwhile (the saved session is open)."""
+            result["sign_in_waits"] = waits
+            waits.update(load_average=round(os.getloadavg()[0], 1), form_waits=[])
+            for seconds in FORM_WAITS_SECONDS:
+                started = time.monotonic()
+                try:
+                    page.locator(SEL_RUT).first.wait_for(state="visible", timeout=seconds * 1000)
+                    seen = True
+                except Exception as e:
+                    # The driver's timeout class lives in the reader's own environment, not in the tests'.
+                    if type(e).__name__ != "TimeoutError":
+                        raise
+                    seen = False
+                waits["form_waits"].append({"seconds": since(started), "seen": seen})
+                if seen:
+                    return True
+                if not on_login(page):
+                    return False
+            if check_replaces_form():
+                raise TurnstileFailed("the site shows its check instead of the sign-in form")
+            raise SignInFormMissing(
+                f"the sign-in form was not seen within {sum(FORM_WAITS_SECONDS)} s "
+                f"(RUT field in the page: {waits.get('form_in_page', 'not known')}); nothing was typed or sent, NOT latched"
+            )
+
+        def check_replaces_form() -> bool:
+            """No RUT field in the page and a check on it. The check's own widget beside the field is no failed
+            check. A page that cannot answer proves nothing: the reason is kept and the form counts as missing."""
+            try:
+                waits["challenge_frame"] = any(f.url.startswith(CHALLENGE_FRAME) for f in page.frames)
+                asked = time.monotonic()
+                in_page = 'placeholder="rut"' in page.content().lower()
+                waits.update(form_in_page=in_page, page_answer_seconds=since(asked))
+                return not in_page and check_shown(page)
+            except Exception as e:
+                waits["page_error"] = type(e).__name__
+                return False
+
         def solved() -> bool:
             """The solver ran before this: wait for its token. False: the saved session is still open."""
             if not on_login(page):
                 return False
-            rut_in.wait_for(state="visible", timeout=30_000)
-            if not wait_for(page, token, TURNSTILE_WAIT_SECONDS):
+            if not form_shown():
+                return False
+            started = time.monotonic()
+            issued = bool(wait_for(page, token, TURNSTILE_WAIT_SECONDS))
+            waits.update(token_seconds=since(started), token_issued=issued)
+            if not issued:
+                boxes = page.locator(SEL_TOKEN)
+                waits["token_fields_filled"] = [bool(boxes.nth(i).input_value()) for i in range(boxes.count())]
                 shot(page, "turnstile-not-passed", always=True)
                 stage_end(page, "login", False)
                 raise TurnstileFailed("Turnstile never issued a token")

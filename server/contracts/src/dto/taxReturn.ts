@@ -58,6 +58,9 @@ export type TaxReturnDividend = {
   withholding_clp: number | null; // convention-ok: an F22 figure is stated in pesos by law
 };
 
+/** A dividend of the year a broker's document prints and the ledger lacks, on a day whose dividends the return declares: in none of its figures. Empty when none is known. */
+export type TaxReturnMissingDividend = { date: string; ticker: string; net: number; currency: string };
+
 export type TaxReturnForeignShareSale = {
   date: string;
   account_name: string;
@@ -437,6 +440,7 @@ export type TaxReturnResponse = {
   dividends_gross_clp: number; // convention-ok: an F22 figure is stated in pesos by law
   /** How many dividends wait for their broker detail. */
   dividends_pending: number;
+  missing_dividends: TaxReturnMissingDividend[];
   /**
    * Fund goals that moved money in the year and are known only from their mails: no fund and no
    * cuotas are on file, so the fund-redemption estimate leaves them out until they are declared.
@@ -678,6 +682,7 @@ export type UsTaxReturnResponse = {
   filing_status: "single" | "married_jointly";
   stubs: number;
   notes: UsTaxReturnNote[];
+  missing_dividends: TaxReturnMissingDividend[];
   w2s: UsTaxReturnW2[];
   /** Social Security and Medicare withheld (W-2 boxes 4 and 6): reported, not part of the 1040's tax. */
   fica: { social_security: number; medicare: number; total: number; additional_medicare_tax: number };

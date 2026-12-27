@@ -11,7 +11,9 @@ import {
   type FeederParseResult,
   type SourceSwitchesReport,
 } from "nw-tracker-contracts";
+import type { z } from "zod";
 import { liveEnvText } from "./config.js";
+import { InputError } from "./inputError.js";
 
 /** The ingest service's base URL (`INGEST_URL`). */
 export function resolveIngestServiceUrl(env?: NodeJS.ProcessEnv): string {
@@ -23,6 +25,45 @@ export function ingestFeederHeaders(env?: NodeJS.ProcessEnv): Record<string, str
   const token = liveEnvText("INGEST_TOKEN", env);
   if (token) headers.authorization = `Bearer ${token}`;
   return headers;
+}
+
+/** The service did not answer an uploaded document: the routes answer 503 `{reason: "ingest_unavailable"}` (`answeringUnavailable`). */
+export class IngestServiceUnavailable extends Error {
+  constructor(detail: string) {
+    super(`The ingest service at ${resolveIngestServiceUrl()} did not answer (${detail})`);
+  }
+}
+
+/** A request about a document the service keeps (an upload, an action on one). Throws {@link IngestServiceUnavailable} without an answer. */
+export async function feederFetch(path: string, init: { method: "GET" | "POST"; body?: unknown; timeoutMs: number }): Promise<Response> {
+  try {
+    return await fetch(`${resolveIngestServiceUrl()}${path}`, {
+      method: init.method,
+      headers: ingestFeederHeaders(),
+      ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
+      signal: AbortSignal.timeout(init.timeoutMs),
+    });
+  } catch (err) {
+    throw new IngestServiceUnavailable(err instanceof Error ? err.message : String(err));
+  }
+}
+
+/** The body of {@link feederFetch}'s answer. A refusal (`refusal`'s shape) becomes the same status for the page; anything else unexpected throws. */
+export async function feederAnswerJson(res: Response, what: string, refusal: z.ZodType<{ error: string; message: string }>): Promise<unknown> {
+  const text = await res.text();
+  let json: unknown = null;
+  try {
+    // json-ok: not JSON reads as null; every caller parses the answer with its zod schema or ignores it
+    json = JSON.parse(text);
+  } catch {
+    json = null;
+  }
+  if (res.ok) return json;
+  const refused = refusal.safeParse(json);
+  if (refused.success && (res.status === 400 || res.status === 404 || res.status === 409)) {
+    throw new InputError(refused.data.message, res.status, { reason: refused.data.error });
+  }
+  throw new Error(`ingest ${what} answered HTTP ${res.status}: ${text.slice(0, 300)}`);
 }
 
 const SOURCE_SWITCHES_TIMEOUT_MS = 10_000;

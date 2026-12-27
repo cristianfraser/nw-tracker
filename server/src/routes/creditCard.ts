@@ -29,17 +29,34 @@ import {
   importCheckingCartolaFromRecentXlsxUpload,
 } from "../accountImports.js";
 import { bankAccountMovementsKind } from "nw-tracker-contracts";
+import type { CardUnverifiedStatementsResponse } from "nw-tracker-contracts/dto";
 import { applyBankAccountMovements } from "../bankAccountMovementsApply.js";
 import { requestFeederParse } from "../ingestFeeder.js";
 import { uploadFields, uploadSingle } from "../uploadMiddleware.js";
-import { accountIdFromReq, parseBody } from "./shared.js";
+import { uploadDepositCertificate } from "../depositCertificateUpload.js";
+import { accountIdFromReq, answeringUnavailable, parseBody } from "./shared.js";
 import {
   annulledPurchaseCreateSchema,
   ccPurchasePatchSchema,
   lineCuotasSchema,
+  statementAcceptanceSchema,
   webPasteSchema,
 } from "nw-tracker-contracts/requests/creditCard";
-import { writeHandler } from "../inputError.js";
+import { InputError, writeHandler } from "../inputError.js";
+import { acceptUnverifiedStatement, unverifiedStatementsOf, withdrawStatementAcceptance } from "../cards/statementAcceptance.js";
+
+/** The path's account id, or a 400: a bad one never reads as «every card». */
+function cardIdFromReq(req: express.Request): number {
+  const id = accountIdFromReq({ params: { id: String(req.params.id) } });
+  if (!Number.isInteger(id) || id <= 0) throw new InputError("invalid account id");
+  return id;
+}
+
+function statementIdFromReq(req: express.Request): number {
+  const id = Number(req.params.statementId);
+  if (!Number.isInteger(id) || id <= 0) throw new InputError("invalid statement id");
+  return id;
+}
 
 export function registerCreditCardRoutes(app: express.Express): void {
 app.patch("/api/accounts/:id/cc-purchases/:purchaseId", writeHandler((req, res) => {
@@ -69,6 +86,18 @@ app.delete("/api/accounts/:id/cc-purchases/:purchaseId", writeHandler((req, res)
   }
   deleteManualCcInstallmentPurchase(id, purchaseId);
   res.json({ ok: true });
+}));
+
+// The card's statements no check verified, and the owner's acceptance of one as it stands (`cards/statementAcceptance.ts`).
+app.get("/api/accounts/:id/cc-unverified-statements", writeHandler((req, res) => {
+  const body: CardUnverifiedStatementsResponse = { statements: unverifiedStatementsOf(cardIdFromReq(req)) };
+  res.json(body);
+}));
+app.put("/api/accounts/:id/cc-statements/:statementId/acceptance", writeHandler((req, res) => {
+  res.json(acceptUnverifiedStatement(cardIdFromReq(req), statementIdFromReq(req), parseBody(statementAcceptanceSchema, req).basis));
+}));
+app.delete("/api/accounts/:id/cc-statements/:statementId/acceptance", writeHandler((req, res) => {
+  res.json(withdrawStatementAcceptance(cardIdFromReq(req), statementIdFromReq(req)));
 }));
 
 app.delete("/api/accounts/:id/cc-statement-lines/:lineId", writeHandler((req, res) => {
@@ -222,6 +251,15 @@ app.post(
       typeof req.query.replaceMonth === "string" ? req.query.replaceMonth : undefined;
     res.json(await importCheckingCartolaXlsx(id, f.buffer, f.originalname, { replaceMonth }));
   })
+);
+
+app.post(
+  "/api/accounts/:id/imports/deposit-certificate-pdf",
+  uploadSingle("file") as unknown as express.RequestHandler,
+  writeHandler(answeringUnavailable(async (req, res) => {
+    if (!req.file) throw new InputError("file is required");
+    res.json(await uploadDepositCertificate(accountIdFromReq(req), req.file.buffer));
+  }))
 );
 
 app.get("/api/accounts/:id/credit-card-config", (req, res) => {

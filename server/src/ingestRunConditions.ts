@@ -11,7 +11,8 @@
  *   step is no pass: a unit whose failing step its gate left out stays open until some run passes it.
  * - **`ingest-notice:<family>:<subject>`**: a step's keyed notices (`ingestNotices.ts` in the
  *   contracts). Raised once while not open; resolved when a passing step that judged the family
- *   lists the key no more.
+ *   lists the key no more. One that states its `facts` and was closed by hand is not raised again
+ *   until a fact is added (`conditionFacts.ts`).
  * - **`bank-login:<bank>`**, from the report's bank state: a rejected clave or a confirmation step
  *   (Santander's `login_latched`, Lider's `login_rejected` and `hand_check`) raises at once, and a report
  *   whose state shows the latch cleared resolves it. `hand_check` returns with every ended session, so
@@ -44,6 +45,7 @@ import { chileDayOf } from "nw-tracker-contracts/formats/dates";
 import { hasOpenAppMessage, openAppMessageKeys, raiseConditionOnce, resolveAppMessages } from "./appMessages.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { formatRunStepLines, hourlyFailureBadges, isLoudFailure, type DailyRunStep, type PreviousRun, type RunFailureShape } from "./dailyRunLog.js";
+import { acknowledgedConditionKeys } from "./conditionFacts.js";
 import { db } from "./db.js";
 import { chileDayOfSqliteUtc } from "./sqliteUtc.js";
 import { sourceSwitchedOff } from "./sourceSwitches.js";
@@ -218,16 +220,15 @@ export function settleKeyedNotices(steps: readonly DailyRunStep[], opts: { jobId
       listed.add(n.key);
       const family = ingestNoticeFamilyOfKey(n.key);
       if (family == null) throw new Error(`step «${s.label}» lists ${n.key}, not an ingest-notice key`);
-      const body = `${n.text}\n\nStep: ${s.label}. Open until a run of the step no longer reports it.`;
-      if (raiseConditionOnce(n.key, ingestNoticeTitle(family), body, { jobId: opts.jobId ?? null })) raised.push(n.key);
+      const body = `${n.text}\n\nStep: ${s.label}. Open until a run of the step no longer reports it.${n.facts ? " Closed by hand, it comes back only when something is added to it." : ""}`;
+      if (raiseConditionOnce(n.key, ingestNoticeTitle(family), body, { jobId: opts.jobId ?? null, facts: n.facts, factsPartial: !s.ok })) raised.push(n.key);
     }
   }
   const judgments = steps.filter((s) => s.ok).flatMap((s) => (s.keyed_notices ? [s.keyed_notices] : []));
   const resolved: string[] = [];
-  for (const key of openAppMessageKeys(INGEST_NOTICE_KEY_PREFIX)) {
+  for (const key of new Set([...openAppMessageKeys(INGEST_NOTICE_KEY_PREFIX), ...acknowledgedConditionKeys(INGEST_NOTICE_KEY_PREFIX)])) {
     if (listed.has(key) || !judgments.some((k) => keyedNoticesJudge(k, key))) continue;
-    resolveAppMessages(key);
-    resolved.push(key);
+    if (resolveAppMessages(key) > 0) resolved.push(key);
   }
   return { raised, resolved };
 }

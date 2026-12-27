@@ -23,7 +23,7 @@ import { loanCarryingPartsSql, loanPrincipalPartsSql } from "./loanPaymentParts.
  * bank credit (`handReturnLinks.ts`). A reader keyed by purchase leaves those out.
  */
 export const EXPENSE_DEPOSIT_LINKS_SQL = `(
-  SELECT l.rowid AS link_order, l.account_id,
+  SELECT l.rowid AS link_order, l.account_id, l.flow_id AS debit_flow_id,
          ${expenseKeySql("f.legacy_key", "l.portion", "NULLIF(l.piece_seq, -1)")} AS purchase_key,
          (SELECT MIN(m.id) FROM movements m WHERE m.flow_id = l.counterpart_flow_id) AS deposit_movement_id,
          l.payment_clp, l.amortization_clp, l.depto_cuota, l.depto_occurred_on, l.link_source, l.created_at,

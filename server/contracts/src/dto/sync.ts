@@ -1,5 +1,6 @@
 import type { IngestRunStage } from "../runs.js";
 import type { BrokerFundNameQuestionDto } from "./brokerFundNames.js";
+import type { CardUnverifiedStatementDto } from "./creditCard.js";
 import type { ConditionFindingDto, ConditionTriageState } from "./conditionFindings.js";
 import type { CONDITION_TRIAGE_OUTCOMES, TriageVerdict } from "../requests/conditionFindings.js";
 
@@ -601,6 +602,17 @@ export interface AppMessageOpenCondition {
   triage: ConditionTriageState;
   /** What the condition asks, when it asks which ticker a broker's company name is (absent otherwise). */
   fund_name_question?: BrokerFundNameQuestionDto;
+  /** The card statements an unverified-statement notice is about, accepted ones included (absent otherwise). */
+  unverified_statements?: CardUnverifiedStatementDto[];
+}
+
+/** A condition a person closed («I know») that its raiser still finds true, and what it is made of now (`conditionFacts.ts`). */
+export interface AppMessageAcknowledgedCondition {
+  condition_key: string;
+  title: string;
+  /** When it was closed (UTC, `YYYY-MM-DD HH:MM:SS`). */
+  acknowledged_at: string;
+  facts: string[];
 }
 
 /**
@@ -610,12 +622,14 @@ export interface AppMessageOpenCondition {
  * read. `has_unread` = whether any notification listed here (any open one of a listed condition,
  * not only its newest) is unread — what the badge counts. Marking read clears `unread` and
  * `has_unread`; `open` empties only as its conditions end, or are resolved by hand
- * (`POST /api/messages/resolve`).
+ * (`POST /api/messages/resolve`). `acknowledged` = closed by hand and still true: listed so it stays
+ * findable, never counted nor unread.
  */
 export interface AppMessagesAttentionResponse {
   open: AppMessageOpenCondition[];
   unread: AppMessageDto[];
   has_unread: boolean;
+  acknowledged: AppMessageAcknowledgedCondition[];
 }
 
 /** `POST /api/messages/resolve`: how many open notifications of the condition were resolved (≥ 1). */

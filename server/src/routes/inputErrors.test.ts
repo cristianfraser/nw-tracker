@@ -292,6 +292,14 @@ describe("automatic mirror-pair undo route", () => {
   });
 });
 
+describe("deposit unlink route", () => {
+  it("a pair no person linked is a 409, a body without its deposit a 400", async () => {
+    const path = "/api/movement-mirrors/unlink-deposit";
+    expect((await call("POST", path, { debit_movement_id: UNKNOWN_ID, deposit_movement_id: UNKNOWN_ID })).status).toBe(409);
+    expect((await call("POST", path, { debit_movement_id: UNKNOWN_ID })).status).toBe(400);
+  });
+});
+
 describe("withdrawal answer routes", () => {
   it("a pairing the page does not offer is a 409, a body without its ids a 400", async () => {
     const path = "/api/flows/deposits/reconciliation/returns";

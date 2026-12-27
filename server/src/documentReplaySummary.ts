@@ -16,7 +16,7 @@ import { ownMoneyPairing, type OwnMoneyPairing } from "./ownMoneyPairing.js";
  * over the same documents adds to them, and two installations differ in them.
  */
 const NOT_FROM_DOCUMENTS: ReadonlySet<string> = new Set([
-  "app_messages", "import_batches", "ingest_documents", "ingest_runs", "jobs", "schema_migrations", "mark_input_changes", "scheduled_job_last_runs", "source_switches",
+  "app_messages", "condition_facts", "import_batches", "ingest_documents", "ingest_runs", "jobs", "schema_migrations", "mark_input_changes", "scheduled_job_last_runs", "source_switches",
   "usage_endpoint_hourly", "usage_visits", "dashboard_clocks", "identity_check_streaks", "runtime_error_signatures", "latest_movement_order_snapshots", "latest_movement_order_snapshot_rows",
   "live_market_quotes", "market_symbols", "market_yahoo_zones", "fx_daily_yahoo_rejected", "rate_row_sources", "watchlist_composite_positions", "watchlist_composite_position_holdings",
   // One row each time a site's figure is compared with the ledger, and every poll of a replay sends the kept ones again.
