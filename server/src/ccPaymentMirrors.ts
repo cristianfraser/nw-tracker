@@ -38,7 +38,7 @@ import { bankPostedOn, occurredOnBasis, recordBankPosting } from "./movementBank
 
 
 import { accountIdsUnderCheckingAccounts } from "./movementBalanceCashAccounts.js";
-import { CC_PAYMENT_DESC_RE } from "./ccPaymentLines.js";
+import { checkingTextPaysCard } from "./ccPaymentLines.js";
 import {
   ccPaymentEvidenceKey,
   describeCcPaymentPairing,
@@ -63,7 +63,6 @@ import { InputError } from "./inputError.js";
  * with a card abono of a very different size.
  */
 const DIVISAS_DESC_RE = /COMPRA\s+DE\s+DIVISAS/i;
-const LINEA_CREDITO_PAYMENT_DESC_RE = /TRASPASO(?:\s+\w+)*\s+A\s+L[IÍ]NEA\s+CR[EÉ]DITO/i;
 /**
  * A transfer to Khipu (a payment gateway: «Transf a khipu CLBS E»): the BCI card has been paid
  * through it from the cuenta corriente (2025-08-29, 2025-08-31). Khipu also takes other payments,
@@ -346,10 +345,7 @@ export function listCcPaymentMirrorCandidates(): CcPaymentMirrorCandidate[] {
     (m) =>
       checkingIds.has(m.account_id) &&
       m.note != null &&
-      (CC_PAYMENT_DESC_RE.test(m.note) || KHIPU_TRANSFER_DESC_RE.test(m.note)) &&
-      // Paying the overdraft line is not a card payment (the shared description pattern keeps it:
-      // for checking gastos it is an internal transfer all the same).
-      !LINEA_CREDITO_PAYMENT_DESC_RE.test(m.note)
+      (checkingTextPaysCard(m.note) || KHIPU_TRANSFER_DESC_RE.test(m.note))
   );
 
   const evidence = unclaimedCcPaymentEvidence();
