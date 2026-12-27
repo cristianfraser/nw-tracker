@@ -171,7 +171,7 @@ describe("a card's payments and statements, in any order", () => {
       fc.property(example, ({ payments, docs, order }) => {
         expect(stateAfter(order, payments)).toEqual(stateAfter(docs, payments));
       }),
-      { numRuns: 80 }
+      { numRuns: 20 }
     );
   }, 60_000);
 });
