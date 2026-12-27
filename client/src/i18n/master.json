@@ -14429,6 +14429,10 @@
       "en": "Accepting…",
       "es": "Aceptando…"
     },
+    "cannotAccept": {
+      "en": "It cannot be accepted as it stands: a figure disagrees with its lines, so one of the two is wrong.",
+      "es": "No se puede aceptar como está: una cifra no coincide con sus líneas, así que una de las dos está mal."
+    },
     "acceptHint": {
       "en": "It stays marked as not verified. Its notice ends at the next statement import, and returns if the statement changes.",
       "es": "Sigue marcado como no verificado. Su aviso termina en la próxima importación de estados de cuenta, y vuelve si el estado cambia."

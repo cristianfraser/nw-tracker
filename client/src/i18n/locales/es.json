@@ -4834,6 +4834,7 @@
     "changedSince": "Lo aceptaste el {{when}}, y desde entonces cambió.",
     "accept": "Aceptar como está",
     "acceptPending": "Aceptando…",
+    "cannotAccept": "No se puede aceptar como está: una cifra no coincide con sus líneas, así que una de las dos está mal.",
     "acceptHint": "Sigue marcado como no verificado. Su aviso termina en la próxima importación de estados de cuenta, y vuelve si el estado cambia.",
     "undo": "Deshacer la aceptación",
     "undoPending": "Deshaciendo…",

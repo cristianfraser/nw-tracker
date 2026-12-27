@@ -817,6 +817,8 @@ export type CardUnverifiedStatementDto = {
   currency: string;
   billing_month: string;
   kind: StatementUnverifiedKind;
+  /** Whether a person may accept it: only one nothing contradicts, not one whose figures disagree. */
+  can_accept: boolean;
   /** The check's own words, printed figure against parsed one where it has them. */
   reason: string;
   /** What the statement prints, in its currency; null for a figure it does not print. */

@@ -4834,6 +4834,7 @@
     "changedSince": "You accepted it on {{when}}, and it has changed since.",
     "accept": "Accept as it stands",
     "acceptPending": "Accepting…",
+    "cannotAccept": "It cannot be accepted as it stands: a figure disagrees with its lines, so one of the two is wrong.",
     "acceptHint": "It stays marked as not verified. Its notice ends at the next statement import, and returns if the statement changes.",
     "undo": "Take the acceptance back",
     "undoPending": "Undoing…",

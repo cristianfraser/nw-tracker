@@ -22,6 +22,12 @@ import { fromMinorIn } from "../displayUnits.js";
 import { InputError } from "../inputError.js";
 import { billingMonthForCcStatement } from "./statementMonth.js";
 
+/**
+ * What may be accepted: a statement nothing on file could check. One whose lines disagree with a figure (its own, or the
+ * next statement's opening) is wrong somewhere, and is repaired, not accepted.
+ */
+const ACCEPTABLE_KINDS: ReadonlySet<StatementUnverifiedKind> = new Set(["scan_misses_figure", "no_printed_total"]);
+
 type UnverifiedRow = {
   statement_id: number;
   account_id: number;
@@ -122,6 +128,7 @@ function unverifiedStatementDtos(accountId: number | null): CardUnverifiedStatem
         currency: row.currency,
         billing_month: billingMonthForCcStatement({ statement_date: row.statement_date, period_to: row.period_to }) ?? row.statement_date,
         kind: row.unverified_kind,
+        can_accept: ACCEPTABLE_KINDS.has(row.unverified_kind),
         reason: row.unverified_reason,
         printed_opening: row.opening_minor == null ? null : fromMinorIn(row.opening_minor, row.currency),
         printed_billed: row.monto_facturado_minor == null ? null : fromMinorIn(row.monto_facturado_minor, row.currency),
@@ -149,13 +156,15 @@ function requireStatementOf(accountId: number, statementId: number): void {
 
 /**
  * Accepts one unverified statement as it was shown (`basis`). A statement a check verified has nothing
- * to accept, and one that changed since it was shown must be looked at again: both answer 409.
+ * to accept, one whose figures disagree may not be accepted, and one that changed since it was shown
+ * must be looked at again: each answers 409.
  */
 export function acceptUnverifiedStatement(accountId: number, statementId: number, basis: string): CardUnverifiedStatementsResponse {
   return db.transaction(() => {
     requireStatementOf(accountId, statementId);
     const statement = unverifiedStatementsOf(accountId).find((s) => s.statement_id === statementId);
     if (statement == null) throw new InputError(`card statement ${statementId} does not stand unverified: there is nothing to accept`, 409, { code: "statement_not_unverified" });
+    if (!statement.can_accept) throw new InputError(`card statement ${statementId} disagrees with a printed figure (${statement.kind}): it cannot be accepted as it stands`, 409, { code: "statement_not_acceptable" });
     if (statement.basis !== basis) throw new InputError(`card statement ${statementId} changed since it was shown: look at it again`, 409, { code: "statement_changed" });
     if (!isAccepted(statement)) {
       db.prepare(

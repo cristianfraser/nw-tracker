@@ -48,7 +48,8 @@ export function UnverifiedStatementDetail({ statement: s, canWrite }: { statemen
           {t(accepted ? "unverifiedStatements.acceptedAt" : "unverifiedStatements.changedSince", { when: formatWhen(s.acceptance.accepted_at) })}
         </p>
       ) : null}
-      {canWrite ? (
+      {!accepted && !s.can_accept ? <p className={styles.hint}>{t("unverifiedStatements.cannotAccept")}</p> : null}
+      {canWrite && (accepted || s.can_accept) ? (
         <>
           <div className={styles.buttons}>
             {accepted ? (

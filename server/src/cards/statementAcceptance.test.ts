@@ -174,6 +174,33 @@ describe("a person's acceptance of an unverified statement", () => {
     });
   });
 
+  it("takes only the two kinds nothing contradicts: one whose figures disagree is a 409, and is listed as such", async () => {
+    const id = card("9310");
+    imported(id, march("9310"));
+    const put = async () => {
+      const { statement_id, basis } = shown(id);
+      const res = await fetch(`${base}/api/accounts/${id}/cc-statements/${statement_id}/acceptance`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ basis }),
+      });
+      return [res.status, ((await res.json()) as { code?: string }).code];
+    };
+    const setKind = (kind: string) => db.prepare(`UPDATE cc_statement_verifications SET unverified_kind = ? WHERE statement_id = ?`).run(kind, shown(id).statement_id);
+    for (const kind of ["figures_not_reproduced", "successor_differs"]) {
+      setKind(kind);
+      expect(shown(id)).toMatchObject({ kind, can_accept: false });
+      expect(await put()).toEqual([409, "statement_not_acceptable"]);
+      expect(shown(id).acceptance).toBeNull();
+    }
+    for (const kind of ["scan_misses_figure", "no_printed_total"]) {
+      setKind(kind);
+      expect(shown(id)).toMatchObject({ kind, can_accept: true });
+      expect(await put()).toEqual([200, undefined]);
+      expect(shown(id).acceptance?.stands).toBe(true);
+    }
+  });
+
   it("puts the statement on the open condition its notice raised", () => {
     const id = card("9309");
     imported(id, march("9309"));
