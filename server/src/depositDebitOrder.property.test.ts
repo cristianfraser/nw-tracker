@@ -29,14 +29,14 @@ const AMOUNT = 2_345_100;
 const NOW = "2097-06-28T15:00:00.000Z";
 const ymd = (day: number) => `2097-06-${String(10 + day).padStart(2, "0")}`;
 
-type Doc = { what: "debit" | "deposit"; day: number } | { what: "mail"; day: number; to: "institution" | "owner" } | { what: "read" };
+type Doc = { what: "debit" | "deposit"; day: number } | { what: "mail"; day: number; to: "institution" | "owner"; hour?: number } | { what: "read" };
 
 const fundId = () => db.prepare(`SELECT id FROM accounts WHERE import_key = 'import:panel|kind=fund|key=demo_fondo'`).pluck().get() as number;
 
-function sendMail(day: number, to: "institution" | "owner", n: number): void {
+function sendMail({ day, to, hour = 11 }: { day: number; to: "institution" | "owner"; hour?: number }, n: number): void {
   const party = (rut: string | null, number: string) => ({ name: "Ana Rojas", rut, bank: null, account_type: null, account_number: number, email: null });
   const notice: TransferNotice = {
-    message_id: `<vitest-debit-order-${n}@test>`, sent_at_chile: `${ymd(day)} 11:0${n}`, subject: "Transferencia", kind: "outgoing", date: ymd(day),
+    message_id: `<vitest-debit-order-${n}@test>`, sent_at_chile: `${ymd(day)} ${hour}:00`, subject: "Transferencia", kind: "outgoing", date: ymd(day),
     amount: AMOUNT, from: party(null, NUMBER), to: party(to === "owner" ? OWNER : INSTITUTION, `55500${n}`), comment: null, scheduled: false,
   };
   applyBankTransferNotices({ issuer: "santander", notices: [notice] });
@@ -58,7 +58,7 @@ function after<T = null>(docs: readonly Doc[], then?: () => T) {
         buildFlowsExpensesPayload("clp");
         return;
       }
-      if (doc.what === "mail") sendMail(doc.day, doc.to, n);
+      if (doc.what === "mail") sendMail(doc, n);
       else if (doc.what === "deposit") insertMovement({ accountId: fundId(), amount: AMOUNT, currency: "clp", occurredOn: ymd(doc.day), note: "vitest debit order" });
       else {
         debits.push(doc.day);
@@ -101,7 +101,7 @@ afterEach(() => {
 
 const debit = (day: number): Doc => ({ what: "debit", day });
 const deposit = (day: number): Doc => ({ what: "deposit", day });
-const mail = (day: number, to: "institution" | "owner"): Doc => ({ what: "mail", day, to });
+const mail = (day: number, to: "institution" | "owner", hour?: number): Doc => ({ what: "mail", day, to, hour });
 const read: Doc = { what: "read" };
 const spent = `${ymd(1)} unclassified ${AMOUNT}`;
 
@@ -197,20 +197,30 @@ describe("the debit that paid a deposit", () => {
     expect(answered.lines).toEqual([`${ymd(1)} deposits ${AMOUNT}`]);
   });
 
-  it("is the one the mail names when it can only be that line's mail; on one of two alike the mail says nothing", () => {
+  it("is the one the mail names when it can only be that line's mail; with a line to spare the mail says nothing", () => {
     const sure = after([deposit(3), debit(1), debit(3), mail(1, "owner"), mail(3, "institution")]);
     expect(sure.lines.filter((l) => l.includes("unclassified"))).toEqual([spent]);
-    const twins = [deposit(1), debit(1), debit(1), mail(1, "owner"), mail(1, "institution")];
-    expect(after(twins).waiting).toEqual([`${ymd(1)} unlinked_for_person ${ymd(1)},${ymd(1)}`]);
     // The mail of the other one is not on file: which line this one is of, nothing says.
-    expect(after(twins.slice(0, 4)).waiting).toEqual([`${ymd(1)} unlinked_for_person ${ymd(1)},${ymd(1)}`]);
+    expect(after([deposit(1), debit(1), debit(1), mail(1, "owner")]).waiting).toEqual([`${ymd(1)} unlinked_for_person ${ymd(1)},${ymd(1)}`]);
+  });
+
+  it("is the one of the mail that names it when each line has its mail: a later wire is never listed earlier, and two of one day are alike", () => {
+    const ofDays = after([debit(1), debit(2), mail(1, "owner", 21), mail(1, "institution", 22), deposit(2)]);
+    expect(ofDays.lines.filter((l) => l === spent)).toHaveLength(1);
+    expect(ofDays.waiting.filter((w) => w.includes("unlinked"))).toEqual([]);
+    expect(after([deposit(2), mail(1, "institution", 22), debit(1), read, mail(1, "owner", 21), debit(2)])).toEqual(ofDays);
+    const alike = after([debit(1), debit(1), mail(1, "owner"), mail(1, "institution"), deposit(1)]);
+    expect(alike.lines.filter((l) => l === spent)).toHaveLength(1);
+    expect(alike.waiting.filter((w) => w.includes("unlinked"))).toEqual([]);
+    expect(after([mail(1, "institution"), debit(1), deposit(1), debit(1), read, mail(1, "owner")])).toEqual(alike);
   });
 
   it("is the same in every order of the documents and of the reads between them", { timeout: 240_000 }, () => {
-    const mails = fc.subarray([mail(1, "owner"), mail(1, "institution"), mail(1, "institution")]);
-    const set = fc.tuple(fc.integer({ min: 1, max: 3 }), fc.array(fc.integer({ min: 0, max: 3 }), { minLength: 1, maxLength: 2 }), mails);
-    const arrivals = set.chain(([n, days, sent]) => {
-      const docs = [...Array.from({ length: n }, () => debit(1)), ...days.map(deposit), ...sent];
+    const mails = fc.subarray([mail(1, "owner"), mail(1, "institution", 9), mail(1, "institution", 22), mail(2, "owner"), mail(2, "institution")], { maxLength: 3 });
+    const lines = fc.array(fc.constantFrom(1, 1, 2), { minLength: 1, maxLength: 3 });
+    const set = fc.tuple(lines, fc.array(fc.integer({ min: 0, max: 3 }), { minLength: 1, maxLength: 2 }), mails);
+    const arrivals = set.chain(([listed, days, sent]) => {
+      const docs = [...listed.map(debit), ...days.map(deposit), ...sent];
       const order = fc.shuffledSubarray([...docs, read, read], { minLength: docs.length + 2 });
       return fc.record({ docs: fc.constant(docs), orders: fc.array(order, { minLength: 3, maxLength: 3 }) });
     });

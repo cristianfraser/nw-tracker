@@ -36,6 +36,7 @@ import { chileCalendarAddDays, chileCalendarTodayYmd } from "./chileDate.js";
 import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
 import { db } from "./db.js";
 import { dbStateMemo } from "./dbStateMemo.js";
+import { holdsAnswer } from "./interchangeableRows.js";
 import { printedCounterpart } from "./bankCounterpart.js";
 import { pairOnlyWay } from "./matching/onlyWay.js";
 import { brokerByAccount } from "./brokerBankLines.js";
@@ -48,7 +49,7 @@ import { listOverdueTransferNoticeMovements } from "./transferNoticeMovements.js
 import { bankDateMatchesTransferDate } from "./checkingTransferLegReconcile.js";
 import { deleteMovements, insertMovement } from "./movementWrites.js";
 import { stateMovementDescription } from "./movementListingFacts.js";
-import { BANK_POSTED_ON_SQL, BANK_POSTING_JOIN_SQL, recordBankPosting, redateMovementKeepingBankDay, type OccurredOnBasis } from "./movementBankPostings.js";
+import { BANK_POSTED_ON_SQL, BANK_POSTING_JOIN_SQL, bankPostedOn, recordBankPosting, redateMovementKeepingBankDay, type OccurredOnBasis } from "./movementBankPostings.js";
 import { foldListedRowIntoConfirmed } from "./checkingCartolaRestate.js";
 import { claimTransferLegForBankRow } from "./checkingTransferLegReconcile.js";
 import { confirmTransferNoticeMovementForTransferLeg } from "./transferNoticeMovements.js";
@@ -65,7 +66,12 @@ export type TransferCandidateLeg = {
   day: string;
   /** Signed for this account: + money in, − money out. */
   amount: number;
+  /** Its place in the statement that lists it; 0 where none is stated. */
+  position: number;
 };
+
+/** Of rows one day lists alike, the first of the statement goes first, whichever was written first. */
+const inListedOrder = (a: TransferCandidateLeg, b: TransferCandidateLeg): number => a.day.localeCompare(b.day) || a.position - b.position || a.movement_id - b.movement_id;
 
 export type TransferNoticePair = { message_id: string; movement_id: number; account_id: number };
 
@@ -117,6 +123,17 @@ function noticeSides(n: TransferNotice, trackedAccounts: ReadonlyMap<string, num
   ];
 }
 
+/** Whether one day of the bank lists the two rows with the same text and document number, and no person's answer is on either. */
+function rowsListedAlike(a: TransferCandidateLeg, b: TransferCandidateLeg): boolean {
+  const stated = (l: TransferCandidateLeg): string | null => {
+    if (!isBankListedRow(l.movement_id) || holdsAnswer(l.movement_id)) return null;
+    const { description, document_no } = bankRowText(l.movement_id);
+    return JSON.stringify([description, document_no]);
+  };
+  const statedOfA = a.day === b.day ? stated(a) : null;
+  return statedOfA != null && statedOfA === stated(b);
+}
+
 export function matchTransferNotices(
   notices: readonly TransferNotice[],
   /** Bank account number (digits, no leading zeros) → tracked account id. */
@@ -125,7 +142,9 @@ export function matchTransferNotices(
   counterparties: CounterpartyAccounts = { byRut: new Map(), byNumber: new Map() },
   /** Whether the bank prints a single-leg row as the client's own traspaso (`bankPrintsOwnTraspaso`). */
   printsOwnTraspaso: (l: TransferCandidateLeg) => boolean = () => false,
-  statedAs: (l: TransferCandidateLeg) => StatedAsTransfer = () => null
+  statedAs: (l: TransferCandidateLeg) => StatedAsTransfer = () => null,
+  /** Whether one day lists the two rows with nothing to tell them apart ({@link rowsListedAlike}). */
+  listedAlike: (a: TransferCandidateLeg, b: TransferCandidateLeg) => boolean = () => false
 ): TransferNoticeMatch {
   const tracked = new Set(trackedAccounts.values());
   const claimed = new Set<string>();
@@ -175,7 +194,7 @@ export function matchTransferNotices(
       ambiguous.push(`${n.sent_at_chile} ${n.kind} ${amount} on account ${account}: movements ${tied.map((l) => l.movement_id).join(", ")}`);
       return "ambiguous";
     }
-    return tied[0]!;
+    return tied.filter((l) => l === tied[0] || listedAlike(l, tied[0]!)).sort(inListedOrder)[0]!;
   }
 
   const accountsOf = (p: TransferNotice["to"]) => counterpartyAccountsOf(counterparties, p);
@@ -236,18 +255,19 @@ export function matchTransferNotices(
 export function loadTransferCandidateLegs(accountIds: readonly number[]): TransferCandidateLeg[] {
   if (accountIds.length === 0) return [];
   const ids = accountIds.join(",");
+  const position = `COALESCE((SELECT e.stated_position FROM flow_evidence e WHERE e.source_table = 'movements' AND e.source_row_id = m.id), 0) AS position`;
   return db
     .prepare(
-      `SELECT m.id AS movement_id, m.account_id, NULL AS other_account_id, COALESCE(p.posted_on, m.occurred_on) AS day, ${minorAmountSql("m.amount_minor", "m.currency")} AS amount
+      `SELECT m.id AS movement_id, m.account_id, NULL AS other_account_id, COALESCE(p.posted_on, m.occurred_on) AS day, ${minorAmountSql("m.amount_minor", "m.currency")} AS amount, ${position}
        FROM movements m LEFT JOIN movement_bank_postings p ON p.movement_id = m.id AND p.account_id = m.account_id
        WHERE m.account_id IN (${ids}) AND m.currency = 'clp' AND ${movementNotAnchorSql("m")} AND ${movementNotHistoryGapSql("m")}
        UNION ALL
-       SELECT m.id, m.from_account_id, m.to_account_id, COALESCE(p.posted_on, m.occurred_on), -${minorAmountSql("m.amount_minor", "m.currency")} AS amount
+       SELECT m.id, m.from_account_id, m.to_account_id, COALESCE(p.posted_on, m.occurred_on), -${minorAmountSql("m.amount_minor", "m.currency")} AS amount, ${position}
        FROM movements m LEFT JOIN movement_bank_postings p ON p.movement_id = m.id AND p.account_id = m.from_account_id
        WHERE m.from_account_id IN (${ids}) AND m.currency = 'clp'
        UNION ALL
        SELECT m.id, m.to_account_id, m.from_account_id, COALESCE(p.posted_on, m.occurred_on),
-              CASE WHEN m.counter_currency = 'clp' THEN ${minorAmountSql("m.counter_amount_minor", "m.counter_currency")} ELSE ${minorAmountSql("m.amount_minor", "m.currency")} END
+              CASE WHEN m.counter_currency = 'clp' THEN ${minorAmountSql("m.counter_amount_minor", "m.counter_currency")} ELSE ${minorAmountSql("m.amount_minor", "m.currency")} END, ${position}
        FROM movements m LEFT JOIN movement_bank_postings p ON p.movement_id = m.id AND p.account_id = m.to_account_id
        WHERE m.to_account_id IN (${ids}) AND COALESCE(m.counter_currency, m.currency) = 'clp'`
     )
@@ -541,7 +561,8 @@ type RedateDetails = Pick<BankAccountTransferNoticesApplyDetails, "redated"> & {
  * the month tables read. Only inside the bank's posting window of the mail's day
  * (`bankDateMatchesTransferDate`): a row listed days later is not a cutoff case. Never over a date
  * another document set (a posting on file means `occurred_on` was already moved by evidence — a
- * receipt, a broker mail, the mail itself): that is a conflict when it disagrees with the mail.
+ * receipt, a broker mail, the mail itself): that is a conflict when it disagrees with the mail. But a plain row dated by
+ * a mail that turned out to be another row's (`formerMailDay`) gives that day up, or the order they came in would stay.
  * A transfer has one date for both sides, so it moves only when its unpaired side has no evidence
  * of its own on that date (a numbered bank account or a card, with no posting of its own).
  */
@@ -549,7 +570,8 @@ function redatePairedRowsToMailDay(
   pairs: readonly TransferNoticePair[],
   notices: readonly TransferNotice[],
   legs: readonly TransferCandidateLeg[],
-  trackedIds: ReadonlySet<number>
+  trackedIds: ReadonlySet<number>,
+  formerMailDay: ReadonlyMap<number, string>
 ): RedateDetails {
   const out: RedateDetails = { redated: [], conflicts: [], skipped: [] };
   const mailDay = new Map(notices.map((n) => [n.message_id, n.sent_at_chile.slice(0, 10)]));
@@ -561,11 +583,18 @@ function redatePairedRowsToMailDay(
       p.account_id
     );
   }
+  const movementRow = db.prepare(`SELECT occurred_on, account_id, from_account_id, to_account_id FROM movements WHERE id = ?`);
+  const paired = new Set(pairs.map((p) => p.movement_id));
+  for (const [movementId, day] of formerMailDay) {
+    const mv = movementRow.get(movementId) as { occurred_on: string; account_id: number | null } | undefined;
+    if (mv?.account_id == null || mv.occurred_on !== day || paired.has(movementId)) continue;
+    const posted = bankPostedOn(movementId, mv.account_id);
+    redateMovementKeepingBankDay({ movementId, accountId: mv.account_id, occurredOn: posted, bankPostedOn: posted });
+  }
   if (byMovement.size === 0) return out;
   const cards = new Set(
     (db.prepare(`SELECT account_id FROM credit_card_account_config`).all() as { account_id: number }[]).map((r) => r.account_id)
   );
-  const movementRow = db.prepare(`SELECT occurred_on, account_id, from_account_id, to_account_id FROM movements WHERE id = ?`);
   const postingsOf = db.prepare(
     `SELECT account_id, posted_on, occurred_on_basis FROM movement_bank_postings WHERE movement_id = ?`
   );
@@ -599,7 +628,8 @@ function redatePairedRowsToMailDay(
     // it; any other disagreement is a conflict.
     const replacesFetchDay =
       day < mv.occurred_on && accounts.every((a) => !postings.has(a) || basisOf.get(a) === "fetch");
-    if (accounts.some((a) => postings.has(a)) && !replacesFetchDay) {
+    const replacesFormerMail = mv.account_id != null && formerMailDay.get(movement_id) === mv.occurred_on;
+    if (accounts.some((a) => postings.has(a)) && !replacesFetchDay && !replacesFormerMail) {
       // A transfer's `occurred_on` may rest on its OTHER side's document (a broker's credit day, a
       // receipt): the paired side's bank day is already its posting, and the date is not the bank
       // row's to give up for the mail, so it stays and nothing is in conflict.
@@ -684,9 +714,9 @@ export function applyBankTransferNotices(payload: BankAccountTransferNoticesPayl
 /**
  * Make `movement_transfer_notices` hold exactly `pairs`, writing only the rows that changed: the
  * settle runs every hour and almost always finds the same pairing, and every written row is a
- * logged change that drops the cached pages (`cacheFamilies.ts`).
+ * logged change that drops the cached pages (`cacheFamilies.ts`). Returns the mail each movement had and has no more.
  */
-function storeTransferNoticePairs(pairs: readonly { movement_id: number; account_id: number; message_id: string }[]): void {
+function storeTransferNoticePairs(pairs: readonly { movement_id: number; account_id: number; message_id: string }[]): Map<number, string> {
   const keyOf = (movementId: number, accountId: number) => `${movementId}|${accountId}`;
   const wanted = new Map(pairs.map((p) => [keyOf(p.movement_id, p.account_id), p]));
   if (wanted.size !== pairs.length) throw new Error("transfer notices: the pairing paired one movement side twice");
@@ -697,14 +727,19 @@ function storeTransferNoticePairs(pairs: readonly { movement_id: number; account
   }[];
   const remove = db.prepare(`DELETE FROM movement_transfer_notices WHERE movement_id = ? AND account_id = ?`);
   const kept = new Set<string>();
+  const former = new Map<number, string>();
   // Deletes first: a notice moving to another movement must leave its row before (message, account) is taken again.
   for (const r of stored) {
     const key = keyOf(r.movement_id, r.account_id);
     if (wanted.get(key)?.message_id === r.message_id) kept.add(key);
-    else remove.run(r.movement_id, r.account_id);
+    else {
+      remove.run(r.movement_id, r.account_id);
+      former.set(r.movement_id, r.message_id);
+    }
   }
   const insert = db.prepare(`INSERT INTO movement_transfer_notices (movement_id, account_id, message_id) VALUES (?, ?, ?)`);
   for (const [key, p] of wanted) if (!kept.has(key)) insert.run(p.movement_id, p.account_id, p.message_id);
+  return former;
 }
 
 /**
@@ -731,15 +766,22 @@ export function settleBankTransferNotices(todayYmd: string = chileCalendarTodayY
     let legs: TransferCandidateLeg[] = [];
     const matchAll = () => {
       legs = loadTransferCandidateLegs([...new Set(tracked.values())]);
-      return matchTransferNotices(notices, tracked, legs, matchedBy, (l) => bankPrintsOwnTraspaso(l.movement_id, l.amount), statedAsTransfer);
+      return matchTransferNotices(notices, tracked, legs, matchedBy, (l) => bankPrintsOwnTraspaso(l.movement_id, l.amount), statedAsTransfer, rowsListedAlike);
     };
     let match = matchAll();
     const synthesized = writeMovementsFromMails(stored, match, tracked, counterparties, todayYmd);
     // The movements just written are the bank rows those notices describe.
     if (synthesized.length > 0) match = matchAll();
-    storeTransferNoticePairs(match.pairs);
+    const former = storeTransferNoticePairs(match.pairs);
+    const dayOfMail = new Map(notices.map((n) => [n.message_id, n.sent_at_chile.slice(0, 10)]));
+    const formerMailDay = new Map(
+      [...former].flatMap(([id, mail]) => {
+        const day = dayOfMail.get(mail);
+        return day == null ? [] : [[id, day] as const];
+      })
+    );
     // Re-dating keeps every leg's bank day (its posting), so the pairing above holds on every later apply.
-    const redates = redatePairedRowsToMailDay(match.pairs, notices, legs, new Set(tracked.values()));
+    const redates = redatePairedRowsToMailDay(match.pairs, notices, legs, new Set(tracked.values()), formerMailDay);
     return {
       paired: new Set(match.pairs.map((p) => p.message_id)).size,
       unpaired: match.unpaired,
@@ -773,8 +815,10 @@ export type NoticeCounterpart = {
   rut: string | null;
   account_number: string | null;
   /**
-   * Whether the mail can only be this row's: no other row of its amount and days could be, or every mail that could be
-   * this row's says the same. A mail is paired by amount and day, so on one of two equal rows it proves nothing.
+   * Whether the mail can only be this row's: no other row of its amount and days could be, every mail that could be
+   * this row's says the same, or each such row has its mail and they go in order (a wire sent later is never listed on
+   * an earlier day; of rows one day lists alike, either is right). A mail is paired by amount and day, so with a row or a
+   * mail to spare it proves nothing.
    */
   certain: boolean;
 };
@@ -786,7 +830,7 @@ const partyKey = (p: { rut: string | null; account_number: string | null }): str
  * transfer the app made from what a mail said counts as the plain row it was, so the answer is the same before and after.
  */
 function partiesCertainOf(): Map<string, string> {
-  type Mail = { party: string; rut: string | null; day: string; other: number | null; counterparty: ReadonlySet<number> };
+  type Mail = { message_id: string; party: string; rut: string | null; sent: string; day: string; other: number | null; counterparty: ReadonlySet<number> };
   const tracked = trackedAccounts();
   const counterparties = withBrokerAccounts(loadCounterpartyAccounts());
   const mails = new Map<string, Mail[]>();
@@ -795,7 +839,7 @@ function partiesCertainOf(): Map<string, string> {
     for (const s of noticeSides(n, tracked)) {
       const end = s.amount < 0 ? n.to : n.from;
       const key = `${s.account}|${Math.round(s.amount)}`;
-      const mail = { party: partyKey(end), rut: normalizeRut(end.rut) || null, day: n.sent_at_chile.slice(0, 10), other: s.other, counterparty: counterpartyAccountsOf(counterparties, end) };
+      const mail = { message_id: n.message_id, party: partyKey(end), rut: normalizeRut(end.rut) || null, sent: n.sent_at_chile, day: n.sent_at_chile.slice(0, 10), other: s.other, counterparty: counterpartyAccountsOf(counterparties, end) };
       mails.set(key, [...(mails.get(key) ?? []), mail]);
     }
   }
@@ -819,9 +863,10 @@ function partiesCertainOf(): Map<string, string> {
     const legs = rows.get(key) ?? [];
     const { pairs, open } = pairOnlyWay(ofAmount, {
       fits: (m) => legs.filter((l) => mayBe(m, l)),
-      compareLefts: (a, b) => a.day.localeCompare(b.day) || a.party.localeCompare(b.party),
-      compareRights: (a, b) => a.day.localeCompare(b.day) || a.movement_id - b.movement_id,
-      decided: (a, b) => a.left.party === b.left.party,
+      // As the pairing on file takes them (`matchTransferNotices`).
+      compareLefts: (a, b) => a.sent.localeCompare(b.sent) || a.message_id.localeCompare(b.message_id),
+      compareRights: inListedOrder,
+      decided: (a, b) => a.left.party === b.left.party || (a.right.day !== b.right.day ? a.left.sent !== b.left.sent : rowsListedAlike(a.right, b.right)),
     });
     for (const p of pairs) out.set(`${p.right.movement_id}|${p.right.account_id}`, p.left.party);
     for (const group of open) {

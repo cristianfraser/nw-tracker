@@ -203,7 +203,8 @@ paths:
 - **A match the app withdraws, or cannot prove, is offered to a person** (`DebitDepositPlan.unproved`), or its debit
   would turn into spending with nothing said.
 - **A bank mail speaks for a line only when it can be no other line's** (`NoticeCounterpart.certain`): on one of two
-  equal lines it neither names the account nor rules it out.
+  equal lines it neither names the account nor rules it out. When both have their mail, each has its own: a wire sent
+  later is never listed on an earlier day, and which of two alike lines of one day has which mail changes nothing.
 - **Reading the lines writes no category.** One the app filed says nothing a person did: ask `appFiledCategorySql` or
   `set_by`, never whether a row exists, or the result depends on what was read first.
 - **The deposits linked to a debit never take more pesos than it has** (`flows/debitClaims.ts`): every writer of a
