@@ -22,6 +22,7 @@
  * (`ownTraspasoEvidence.ts`): a traspaso it prints on both sides is a pair whatever else has its amount
  * nearby; two rows it does not print as one are never "high". A line that names someone else
  * (`mirrorCounterparts.ts`) is no pair of the account it does not name, unless a person linked the two.
+ * A line of fewer pesos than a term deposit's row may be what its renewal added or took out ({@link differencePairs}).
  * Which candidates convert by themselves, `automaticMirrorSettle.ts` says.
  *
  * Scope (2026-07, user-decided; any currency since 2026-11-12): plain pairs in one currency, corriente↔vista pairs, and fund↔checking

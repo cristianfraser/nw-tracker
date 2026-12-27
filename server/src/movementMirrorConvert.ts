@@ -6,6 +6,7 @@
  * it takes the inflow (real-day cartola) leg's date so the checking timeline and its re-import
  * dedupe stay intact. It carries the cuota leg's `units_delta` when one leg moves cuotas (cuota
  * readers add transferLegUnitsThroughDate on top of the account_id ledger, so balances stay exact).
+ * Of a term deposit's renewal, one leg is only a part of its row: that part is taken off first (`termDepositDifferences.ts`).
  * Both legs are deleted; their exact content (ids, dates, amounts, units, notes) is preserved in
  * `movement_mirror_merges` (keyed by the transfer movement, ON DELETE CASCADE) so the conversion
  * is fully undoable. The transfer's note is a human summary only.

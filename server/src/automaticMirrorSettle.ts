@@ -7,7 +7,7 @@
  *  - `named_counterpart`: the bank's line or its mail names the other account, both sides prove they are a
  *    transfer's, and nothing else could be either side (`namedCounterpartPairs.ts`);
  *  - `term_deposit`: the bank's line names the term deposit whose opening or payout the other row is
- *    (`termDepositPairs.ts`). Also settled after each of the deposits' own documents.
+ *    (`termDepositPairs.ts`), or what its renewal added or took out. Also settled after each of the deposits' own documents.
  *
  * Every other candidate waits for a person in the mirrors panel, a high-confidence one included: amount and
  * day alone paired rows that a person then refused. A pair also waits until a bank document settles its day
