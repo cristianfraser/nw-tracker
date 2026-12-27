@@ -9,9 +9,12 @@
  * the card: the ledger ends as the one a full import writes. Rows keep their ids, so what a person filed on
  * a line or a plan stays on it.
  *
- * Whatever has no place on the joined card (two statements of one close, two rows one card can have once)
+ * Whatever has no place on the joined card (statements of both for one time, two rows one card can have once)
  * throws and nothing is written. Every column that names an account is moved, read from the schema.
  */
+import Database from "better-sqlite3";
+import { parseDdMmYyToIso } from "nw-tracker-contracts";
+import { openAppMessageKeys, resolveAppMessages } from "../appMessages.js";
 import { backfillMissingInstallmentPaymentsForPlans } from "../ccInstallmentPaymentBackfill.js";
 import { associatedCardLast4sForMaster } from "../ccConsolidatedCards.js";
 import { ccIssuerBySlug } from "../ccIssuers.js";
@@ -21,6 +24,7 @@ import { buildExpenseKey, parseExpenseKey, type ExpenseKey } from "../expenseKey
 import { mergeFlowInto } from "../flows/flowIdentity.js";
 import { minorAmountSql } from "../moneySql.js";
 import { repointMovementAccount } from "../movementWrites.js";
+import { seedLiabilitiesTree } from "../seedLiabilitiesTree.js";
 import { noteCardLineFinancingLinks, withCardLineSession } from "./lineWriteSession.js";
 import { installmentPurchaseLedgerDedupeKey } from "./purchases.js";
 
@@ -71,21 +75,38 @@ function byAge(a: number, b: number): [number, number] {
   return x < y || (x === y && a < b) ? [a, b] : [b, a];
 }
 
+/** What each statement of the account covers; one that states no first day is taken as its close alone. */
+function billedPeriods(accountId: number): { currency: string; from: string; close: string }[] {
+  const rows = db
+    .prepare(`SELECT currency, statement_date, period_from FROM cc_statements WHERE account_id = ? AND source_kind NOT LIKE 'listing%'`)
+    .all(accountId) as { currency: string; statement_date: string; period_from: string | null }[];
+  return rows.map((r) => {
+    const close = parseDdMmYyToIso(r.statement_date);
+    if (!close) throw new Error(`card account ${accountId}: statement date «${r.statement_date}» is not a date`);
+    return { currency: r.currency, from: parseDdMmYyToIso(r.period_from ?? "") ?? close, close };
+  });
+}
+
 function assertCanBeOneCard(kept: number, gone: number): void {
   const [a, b] = [ccIssuerSlugForMasterAccount(kept), ccIssuerSlugForMasterAccount(gone)];
   if (a !== b) throw new CardAccountsNotOneError(`card accounts ${kept} and ${gone} are of two issuers (${a}, ${b})`);
-  const both = db
-    .prepare(
-      `SELECT s.statement_date FROM cc_statements s JOIN cc_statements o
-         ON o.account_id = ? AND o.currency = s.currency AND o.statement_date = s.statement_date AND o.source_kind NOT LIKE 'listing%'
-       WHERE s.account_id = ? AND s.source_kind NOT LIKE 'listing%' LIMIT 1`
-    )
-    .get(gone, kept) as { statement_date: string } | undefined;
-  if (both) throw new CardAccountsNotOneError(`card accounts ${kept} and ${gone} each have a statement closed ${both.statement_date}: they are two cards`);
+  for (const x of billedPeriods(kept)) {
+    const y = billedPeriods(gone).find((o) => o.currency === x.currency && (o.close === x.close || (o.from < x.close && x.from < o.close)));
+    if (y) throw new CardAccountsNotOneError(`card accounts ${kept} and ${gone} both billed at once (statements closed ${x.close} and ${y.close}): they are two cards`);
+  }
 }
 
-/** The figures derived from the rows of both accounts: the join's own write works them out again. */
+/**
+ * The figures derived from the rows of both accounts: the join's own write works them out again, and the bank's
+ * cupo is compared afresh. The open conditions that name an account by its id go too: the account that goes would
+ * leave them open for good, and the next checks raise what still holds of the other.
+ */
 function dropDerived(accountId: number): void {
+  db.prepare(`DELETE FROM bank_difference_notices WHERE account_id = ?`).run(accountId);
+  for (const family of ["bank-cupo", "card-history", "late-document"]) {
+    for (const key of openAppMessageKeys(`${family}:${accountId}:`)) resolveAppMessages(key);
+  }
+  db.prepare(`DELETE FROM late_document_notifications WHERE account_id = ?`).run(accountId);
   db.prepare(`DELETE FROM valuations WHERE account_id = ? AND as_of_date IN (SELECT as_of_date FROM cc_owed_anchors WHERE account_id = ?)`).run(accountId, accountId);
   db.prepare(`DELETE FROM cc_owed_anchors WHERE account_id = ?`).run(accountId);
   db.prepare(`DELETE FROM cc_billing_month_metrics WHERE account_id = ?`).run(accountId);
@@ -191,18 +212,35 @@ function joinName(kept: number, gone: number): void {
 
 /** Joins two accounts of one card into the older plastic's, which it returns; throws, writing nothing, when they cannot be one card. */
 export function joinCardAccounts(a: number, b: number): number {
+  try {
+    return db.transaction(() => join(a, b))();
+  } catch (e) {
+    if (!(e instanceof Database.SqliteError) || !e.code.startsWith("SQLITE_CONSTRAINT")) throw e;
+    throw new CardAccountsNotOneError(`card accounts ${a} and ${b} both hold a record one card has once (${e.message})`);
+  }
+}
+
+function join(a: number, b: number): number {
   if (a === b) throw new Error(`card account ${a} cannot be joined with itself`);
   const [kept, gone] = byAge(a, b);
   assertCanBeOneCard(kept, gone);
   withCardLineSession(kept, `join of card account ${gone}`, () => {
     noteCardLineFinancingLinks(kept);
     joinName(kept, gone);
+    db.prepare(`DELETE FROM valuations WHERE account_id = ?`).run(gone);
     for (const id of [kept, gone]) dropDerived(id);
     joinConfig(kept, gone);
     joinOpenBuckets(kept, gone);
     const plans = joinPlans(kept, gone);
     // One close a month: the newer account's is the one the bank's listing of the card goes on with.
     db.prepare(`DELETE FROM cc_feed_billing_closes WHERE account_id = ? AND billing_month IN (SELECT billing_month FROM cc_feed_billing_closes WHERE account_id = ?)`).run(kept, gone);
+    // One bank reading lists both plastics: the newer one's figure is the card's.
+    db.prepare(
+      `DELETE FROM cc_bank_cupo_snapshots WHERE account_id = ? AND EXISTS (SELECT 1 FROM cc_bank_cupo_snapshots n
+         WHERE n.account_id = ? AND n.capture_id = cc_bank_cupo_snapshots.capture_id AND n.currency = cc_bank_cupo_snapshots.currency)`
+    ).run(kept, gone);
+    // The place a person gave the newer account in a group, unless the older one is there already.
+    db.prepare(`UPDATE OR IGNORE portfolio_group_items SET account_id = ? WHERE account_id = ?`).run(kept, gone);
     repointMovementAccount(gone, kept);
     for (const { table, column } of accountColumns()) {
       db.prepare(`UPDATE "${table}" SET "${column}" = ? WHERE "${column}" = ?`).run(kept, gone);
@@ -212,5 +250,6 @@ export function joinCardAccounts(a: number, b: number): number {
     db.prepare(`UPDATE cc_statements SET import_fingerprint = NULL WHERE account_id = ?`).run(kept);
     db.prepare(`DELETE FROM accounts WHERE id = ?`).run(gone);
   });
+  seedLiabilitiesTree();
   return kept;
 }

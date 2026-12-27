@@ -16,6 +16,7 @@ import { deleteTempCardMaster } from "../test/tempCardMaster.js";
 function deleteCreatedCards(): void {
   const ids = db.prepare(`SELECT account_id FROM credit_card_account_config WHERE card_last4 LIKE '770_'`).all() as { account_id: number }[];
   for (const r of ids) deleteTempCardMaster(r.account_id);
+  db.prepare(`DELETE FROM app_messages WHERE title = 'Card accounts joined'`).run();
   clearAggregationCache();
 }
 
@@ -119,23 +120,42 @@ describe("placeNewPlastics", () => {
     expect(resolveMasterAccountIdForImportCardLast4("7705")).not.toBe(resolveMasterAccountIdForImportCardLast4("7706"));
   });
 
+  /** `s` billing a second purchase in cuotas beside its first, from another shop. */
+  const andAnotherPurchase = (s: CardCanonicalStatement): CardCanonicalStatement => {
+    const [line] = s.lines;
+    const key = `${line!.document.line_id}|other`;
+    return {
+      ...s,
+      header: { ...s.header, monto_facturado: s.header.monto_facturado! * 2 },
+      lines: [line!, { ...line!, merchant: "VITEST OTHER SHOP", description: "VITEST OTHER SHOP", document: { ...line!.document, line_id: key, dedupe_key: key } }],
+    };
+  };
+
   it("joins by their cuotas two plastics whose link statement is not on file", () => {
     const plan = { count: 12, total: 60000 };
     const old = statement({ last4: "7705", from: "23/01/2025", close: "22/02/2025", before: 0, billed: 5000, cuota: { number: 1, ...plan } });
     // March, which billed 7777 and links the two plastics, is not on file.
     const next = statement({ last4: "7706", from: "22/03/2025", close: "22/04/2025", before: 7777, billed: 5000, cuota: { number: 3, ...plan } });
-    expect(apply([old, next]).problems).toEqual([]);
+    expect(apply([old, next].map(andAnotherPurchase)).problems).toEqual([]);
     expect(resolveMasterAccountIdForImportCardLast4("7706")).toBe(resolveMasterAccountIdForImportCardLast4("7705"));
+  });
+
+  it("keeps apart two cards that share one purchase in cuotas: it can be split evenly between them", () => {
+    const plan = { count: 12, total: 60000 };
+    const one = statement({ last4: "7705", from: "23/01/2025", close: "22/02/2025", before: 0, billed: 5000, cuota: { number: 1, ...plan } });
+    const other = statement({ last4: "7706", from: "22/03/2025", close: "22/04/2025", before: 7777, billed: 5000, cuota: { number: 3, ...plan } });
+    expect(apply([one, other]).problems).toEqual([]);
+    expect(resolveMasterAccountIdForImportCardLast4("7706")).not.toBe(resolveMasterAccountIdForImportCardLast4("7705"));
   });
 
   it("joins by their cuotas a third plastic to the last of the card's, though the first billed them too", () => {
     const plan = { count: 12, total: 60000 };
     const bill = (last4: string, from: string, close: string, before: number, number: number) =>
-      statement({ last4, from, close, before, billed: 5000, cuota: { number, ...plan } });
+      andAnotherPurchase(statement({ last4, from, close, before, billed: 5000, cuota: { number, ...plan } }));
     // May, which links ·7707 to ·7706, is not on file.
     expect(apply([
       bill("7705", "23/01/2025", "22/02/2025", 0, 1),
-      bill("7706", "22/02/2025", "22/03/2025", 5000, 2),
+      bill("7706", "22/02/2025", "22/03/2025", 10000, 2),
       bill("7707", "22/04/2025", "22/05/2025", 7777, 4),
     ]).problems).toEqual([]);
     const ids = ["7705", "7706", "7707"].map(resolveMasterAccountIdForImportCardLast4);
@@ -232,6 +252,49 @@ describe("importCardStatements", () => {
     expect(db.prepare(`SELECT flow_id FROM cc_statement_lines WHERE id = ?`).get(line.id)).toEqual({ flow_id: line.flow_id });
     expect(db.prepare(`SELECT account_id, category_id FROM flow_categories WHERE flow_id = ?`).get(line.flow_id)).toEqual({ account_id: id, category_id: category });
     expect(db.prepare(`SELECT account_id, notes FROM flow_notes WHERE flow_id = ?`).get(line.flow_id)).toEqual({ account_id: id, notes: "vitest note" });
+  });
+
+  it("joins three accounts of one card once the statements between them arrive, and says so", () => {
+    const bill = (last4: string, from: string, close: string, before: number, billed: number) => statement({ last4, from, close, before, billed });
+    const chain = [
+      bill("7701", "23/01/2025", "22/02/2025", 0, 100),
+      bill("7701", "22/02/2025", "22/03/2025", 100, 200),
+      bill("7702", "22/03/2025", "22/04/2025", 200, 300),
+      bill("7702", "22/04/2025", "22/05/2025", 300, 400),
+      bill("7703", "22/05/2025", "22/06/2025", 400, 500),
+    ];
+    const last4s = ["7701", "7702", "7703"];
+    const told = () => (db.prepare(`SELECT COUNT(*) AS n FROM app_messages WHERE title = 'Card accounts joined'`).get() as { n: number }).n;
+    // Each plastic's first import has no statement that continues another's.
+    importAll([chain[0]!, chain[3]!]);
+    importAll([chain[0]!, chain[4]!]);
+    expect(new Set(last4s.map(resolveMasterAccountIdForImportCardLast4)).size).toBe(3);
+    const before = told();
+    expect(importAll(chain).split_cards).toBeUndefined();
+    expect(new Set(last4s.map(resolveMasterAccountIdForImportCardLast4)).size).toBe(1);
+    expect(told()).toBe(before + 1);
+    expect(db.pragma("foreign_key_check")).toEqual([]);
+  });
+
+  it("does not join by itself two accounts whose only link is that both billed nothing", () => {
+    const idle = statement({ last4: "7705", from: "22/02/2025", close: "22/03/2025", before: 0, billed: 0 });
+    const next = statement({ last4: "7706", from: "22/03/2025", close: "22/04/2025", before: 0, billed: 100 });
+    importAll([next]);
+    importAll([idle]);
+    expect(importAll([idle, next]).report.join("\n")).toMatch(/keep accounts .* both billed nothing/);
+    expect(resolveMasterAccountIdForImportCardLast4("7705")).not.toBe(resolveMasterAccountIdForImportCardLast4("7706"));
+  });
+
+  it("does not join by itself an account that also holds a plastic of no such card", () => {
+    const later = statement({ last4: "7702", from: "22/04/2025", close: "22/05/2025", before: 13000, billed: 100 });
+    importAll([OLD[0]!, later]);
+    const newer = resolveMasterAccountIdForImportCardLast4("7702")!;
+    // A plastic filed there earlier, whose statements say it is another card.
+    db.prepare(`INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, card_last4, currency) VALUES (?, 'A', 'vitest 7708.pdf', '22/01/2024', '7708', 'clp')`).run(newer);
+    const details = importAll([...OLD, NEXT, later]);
+    expect(details.report.join("\n")).toMatch(/also holds ·7708/);
+    expect(details.split_cards).toMatchObject([{ older_last4: "7701", newer_last4: "7702", proven: true }]);
+    expect(resolveMasterAccountIdForImportCardLast4("7702")).toBe(newer);
   });
 
   it("asks about an account that may have been replaced until it is known to owe nothing", () => {

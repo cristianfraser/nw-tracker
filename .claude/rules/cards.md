@@ -344,9 +344,12 @@ paths:
 - **The links between plastics are read only from the statements sent**, so a canonical `card.statement` send carries
   the whole corpus: from a part of it, a replacement plastic becomes a second card.
 - **With the linking statement missing, two printed facts prove two plastics are one card:** the old one's movements
-  printed on a statement of the new one, or a purchase in cuotas that goes on from one to the next. Without either
-  they stay two accounts, never joined by a guess, and a `card-account-split` notice asks a person until the older one
+  printed on a statement of the new one, or two purchases in cuotas that go on from one to the next (one alone can be
+  split evenly between two cards). Without either they stay two accounts, never joined by a guess, and a `card-account-split` notice asks a person until the older one
   is known to owe nothing (`cardIdleSettled`: a card that only stopped billing is not).
+- **A join is irreversible and moves whole accounts, so the import does one only when nothing is in doubt**
+  (`cardsWithSeveralAccounts`): not when all that links them is that both billed nothing, nor when an account holds
+  another card's plastic. Two accounts that billed at once are never joined, not even by a person.
 - **A contract number is no such proof:** the bank has listed a plastic under another card's dormant contract.
 - **Accounts proved one, or that a person says are one, are joined into the older plastic's** (`joinCardAccounts.ts`),
   and the next import must leave the ledger a full import writes. A new column that names an account moves by itself if

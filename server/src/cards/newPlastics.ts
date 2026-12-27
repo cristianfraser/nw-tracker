@@ -6,8 +6,8 @@
  * its period starts at the old one's last close and it restates what that close billed («monto
  * facturado a pagar, período anterior»). When the statements between the two are not on file, a later
  * statement can still say so: it prints the old plastic's movements under its number, in a section of the
- * new one's statement, or a purchase in cuotas the old plastic was billing goes on, with a later cuota, on
- * the new one. Plastics linked any of these ways are one card. A plastic that
+ * new one's statement, or purchases in cuotas the old plastic was billing go on, with later cuotas, on
+ * the new one: two of them at least, since one purchase can be split evenly between two cards. Plastics linked any of these ways are one card. A plastic that
  * continues none gets an account of its own, under the first plastic of its line; a later one only
  * changes the account's name, and is found again by the statements stored under it
  * (`resolveMasterAccountIdForImportCardLast4`).
@@ -18,7 +18,7 @@
  */
 import { parseDdMmYyToIso, type CardAccountsOfOneCard, type CardCanonicalStatement } from "nw-tracker-contracts";
 import { ccIssuerBySlug, ccIssuerForParserLayout, ccMasterImportKeyPrefix, type CcIssuer } from "../ccIssuers.js";
-import { resolveMasterAccountIdForImportCardLast4 } from "../ccConsolidatedCards.js";
+import { associatedCardLast4sForMaster, resolveMasterAccountIdForImportCardLast4 } from "../ccConsolidatedCards.js";
 import { db } from "../db.js";
 import { insertImportedAccount } from "../importedAccounts.js";
 import { seedLiabilitiesTree } from "../seedLiabilitiesTree.js";
@@ -90,6 +90,9 @@ function cuotaPurchases(plastic: Plastic): Map<string, { first: number; last: nu
   return out;
 }
 
+/** Cuota purchases that must go on from one plastic to another to say they are one card. */
+const CUOTA_PURCHASES_THAT_LINK = 2;
+
 /** The plastics that ended before `next` began and whose cuota purchases go on, with later cuotas, on it. */
 function plasticsWhoseCuotasGoOnIn(next: Plastic, from: string, plastics: Iterable<Plastic>): Plastic[] {
   const goingOn = cuotaPurchases(next);
@@ -97,21 +100,25 @@ function plasticsWhoseCuotasGoOnIn(next: Plastic, from: string, plastics: Iterab
   return [...plastics].filter((p) => {
     const last = p.statements.at(-1);
     if (p === next || p.issuer.slug !== next.issuer.slug || !last || last.close >= from) return false;
-    return [...cuotaPurchases(p)].some(([key, before]) => {
+    const continued = [...cuotaPurchases(p)].filter(([key, before]) => {
       const after = goingOn.get(key);
       return after != null && after.first > before.last;
     });
+    return continued.length >= CUOTA_PURCHASES_THAT_LINK;
   });
 }
 
 /** A plastic whose statements contradict each other about the card it continues. */
 class PlasticLinkError extends Error {}
 
+/** `certain`: a figure no other card would print says so; false when all that fits is that both billed nothing. */
+type Replaced = { plastic: Plastic; certain: boolean };
+
 /**
  * The plastic `next` replaced: by what its first statement restates, else by the replaced plastics its
  * statements print, else by its cuotas; null when nothing says it continues one.
  */
-function replacedPlastic(next: Plastic, plastics: readonly Plastic[], lineOf: ReadonlyMap<Plastic, Plastic[]>): Plastic | null {
+function replacedPlastic(next: Plastic, plastics: readonly Plastic[], lineOf: ReadonlyMap<Plastic, Plastic[]>): Replaced | null {
   const first = next.statements[0]?.statement;
   const from = parseDdMmYyToIso(first?.period_from ?? "");
   const billed = first?.header.monto_facturado_anterior;
@@ -124,6 +131,7 @@ function replacedPlastic(next: Plastic, plastics: readonly Plastic[], lineOf: Re
   });
   // Nothing billed fits any idle card, and two cards can bill the same: then the product decides.
   if (billed === 0 || candidates.length > 1) candidates = candidates.filter(sameProduct);
+  const byBill = candidates.length > 0;
   // An older plastic of a card stands for the last one of it that ended before `next` began.
   const lastOfCard = (p: Plastic) => {
     const last = lineOf.get(p)?.at(-1);
@@ -154,12 +162,15 @@ function replacedPlastic(next: Plastic, plastics: readonly Plastic[], lineOf: Re
       `card ·${next.last4}: its first statement continues ${candidates.length} cards alike (${candidates.map((p) => `·${p.last4}`).join(", ")})`
     );
   }
-  return candidates[0] ?? null;
+  const plastic = candidates[0];
+  return plastic ? { plastic, certain: billed !== 0 || !byBill || printed.includes(plastic) } : null;
 }
 
 /** The plastics of one card, oldest first; one whose link contradicts another's starts a line of its own, and says why. */
-function linesOfCredit(plastics: Map<string, Plastic>): { lines: Plastic[][]; contradicted: Map<string, string> } {
+function linesOfCredit(plastics: Map<string, Plastic>): { lines: Plastic[][]; contradicted: Map<string, string>; uncertain: Set<Plastic> } {
   const contradicted = new Map<string, string>();
+  /** The plastics whose link to the one before is not {@link Replaced.certain}. */
+  const uncertain = new Set<Plastic>();
   const byAge = [...plastics.values()]
     .filter((p) => p.statements.length > 0)
     .sort((a, b) => a.statements[0]!.close.localeCompare(b.statements[0]!.close) || a.last4.localeCompare(b.last4));
@@ -169,11 +180,12 @@ function linesOfCredit(plastics: Map<string, Plastic>): { lines: Plastic[][]; co
     let line: Plastic[] = [];
     try {
       const replaced = replacedPlastic(plastic, byAge, lineOf);
-      const continued = replaced ? lineOf.get(replaced)! : line;
-      if (replaced && continued.at(-1) !== replaced) {
-        throw new PlasticLinkError(`card ·${replaced.last4} is continued by two cards (·${continued.at(-1)!.last4}, ·${plastic.last4})`);
+      const continued = replaced ? lineOf.get(replaced.plastic)! : line;
+      if (replaced && continued.at(-1) !== replaced.plastic) {
+        throw new PlasticLinkError(`card ·${replaced.plastic.last4} is continued by two cards (·${continued.at(-1)!.last4}, ·${plastic.last4})`);
       }
       line = continued;
+      if (replaced && !replaced.certain) uncertain.add(plastic);
     } catch (e) {
       if (!(e instanceof PlasticLinkError)) throw e;
       contradicted.set(plastic.last4, e.message);
@@ -181,7 +193,7 @@ function linesOfCredit(plastics: Map<string, Plastic>): { lines: Plastic[][]; co
     line.push(plastic);
     lineOf.set(plastic, line);
   }
-  return { lines: [...new Set(lineOf.values())], contradicted };
+  return { lines: [...new Set(lineOf.values())], contradicted, uncertain };
 }
 
 const cardName = (issuer: CcIssuer, last4: string) => `${issuer.display_brand} ·${last4}`;
@@ -294,21 +306,43 @@ export function placeNewPlastics(statements: readonly CardCanonicalStatement[], 
   return placed;
 }
 
-/** The accounts of each card that has more than one, by the statements sent: a statement that links its plastics came after the accounts were made. */
-export function cardsWithSeveralAccounts(statements: readonly CardCanonicalStatement[]): { shown: string; accounts: number[] }[] {
-  return linesOfCredit(plasticsOf(statements)).lines.flatMap((line) => {
-    const accounts = [...new Set(line.map((p) => resolveMasterAccountIdForImportCardLast4(p.last4)).filter((id) => id != null))];
-    return accounts.length > 1 ? [{ shown: line.map((p) => `·${p.last4}`).join(" → "), accounts }] : [];
+/** The accounts of a card that has more than one; `doubt`: why the import does not join them by itself. */
+export type CardWithSeveralAccounts = { shown: string; accounts: number[]; doubt: string | null };
+
+/**
+ * The cards with more than one account, by the statements sent: a statement that links their plastics came after
+ * the accounts were made. A join cannot be undone and moves whole accounts, so there is a doubt, and a person
+ * decides, when a link between two of them is that both billed nothing, or when an account holds a
+ * plastic the statements do not put on this card.
+ */
+export function cardsWithSeveralAccounts(statements: readonly CardCanonicalStatement[]): CardWithSeveralAccounts[] {
+  const { lines, uncertain } = linesOfCredit(plasticsOf(statements));
+  return lines.flatMap((line) => {
+    const placed = line.flatMap((plastic) => {
+      const account = resolveMasterAccountIdForImportCardLast4(plastic.last4);
+      return account == null ? [] : [{ plastic, account }];
+    });
+    const accounts = [...new Set(placed.map((p) => p.account))];
+    if (accounts.length <= 1) return [];
+    const weak = line.find((p) => uncertain.has(p));
+    const own = new Set(line.map((p) => p.last4));
+    const other = accounts.flatMap(associatedCardLast4sForMaster).find((last4) => !own.has(last4));
+    const doubt = weak
+      ? `all that says ·${weak.last4} replaced another card is that both billed nothing`
+      : other
+        ? `one of them also holds ·${other}, which no statement puts on this card`
+        : null;
+    return [{ shown: line.map((p) => `·${p.last4}`).join(" → "), accounts, doubt }];
   });
 }
 
 /**
- * The pairs of accounts that are one card by the statements sent (`proven`: joining them was refused), or may be: the older one's last statement bills something, the newer
+ * The pairs of accounts that are one card by the statements sent (`proven`: joining them was refused), or may be: both billed nothing, or the older one's last statement bills something, the newer
  * one began later, restating a bill, and the statements between are not on file. The older account keeps
  * showing that last bill as owed, though the newer one may have carried it on.
  */
 export function cardAccountsOfOneCard(statements: readonly CardCanonicalStatement[]): CardAccountsOfOneCard[] {
-  const { lines } = linesOfCredit(plasticsOf(statements));
+  const { lines, uncertain } = linesOfCredit(plasticsOf(statements));
   const out: CardAccountsOfOneCard[] = [];
   const add = (older: Plastic, newer: Plastic, proven: boolean) => {
     const a = resolveMasterAccountIdForImportCardLast4(older.last4);
@@ -316,7 +350,7 @@ export function cardAccountsOfOneCard(statements: readonly CardCanonicalStatemen
     if (a == null || b == null || a === b) return;
     out.push({ older_account_id: a, newer_account_id: b, older_last4: older.last4, newer_last4: newer.last4, proven });
   };
-  for (const line of lines) line.slice(1).forEach((p, i) => add(line[i]!, p, true));
+  for (const line of lines) line.slice(1).forEach((p, i) => add(line[i]!, p, !uncertain.has(p)));
   for (const line of lines) {
     const older = line.at(-1)!;
     const last = older.statements.at(-1)!;

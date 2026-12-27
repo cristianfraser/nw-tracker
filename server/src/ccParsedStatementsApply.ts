@@ -7,6 +7,7 @@ import {
   type CardStatementUnverifiedLines,
   type CardStatementsApplyDetails,
 } from "nw-tracker-contracts";
+import { insertAppMessage } from "./appMessages.js";
 import type { CcIssuerSlug } from "./ccIssuers.js";
 import { groupInstallmentLoanChains, statementKeysOf } from "./ccInstallmentLedgerMerge.js";
 import { cardAccountsForStatements, cardLast4OfStatement } from "./cards/documentAccount.js";
@@ -122,10 +123,19 @@ export function importCardStatements(statements: readonly CardCanonicalStatement
   return { ...result, report: [...joins, ...result.report], ...(split.length > 0 ? { split_cards: split } : {}) };
 }
 
-/** Joins the accounts of each card that has more than one, and says so; accounts that cannot be joined stay two, and are named as `split_cards`. */
+/** Joins the accounts of each card that has more than one, and notifies it; accounts in doubt, or that cannot be joined, stay two, and are named as `split_cards`. */
 function joinCardsWithSeveralAccounts(statements: readonly CardCanonicalStatement[]): string[] {
-  return cardsWithSeveralAccounts(statements).map(({ shown, accounts }) => {
-    const joined = inSavepoint(() => accounts.reduce((a, b) => joinCardAccounts(a, b)));
+  return cardsWithSeveralAccounts(statements).map(({ shown, accounts, doubt }) => {
+    if (doubt != null) return `# cards ${shown} are one and keep accounts ${accounts.join(", ")}: ${doubt}`;
+    const joined = inSavepoint(() => {
+      const account = accounts.reduce((a, b) => joinCardAccounts(a, b));
+      insertAppMessage(
+        "notification",
+        "Card accounts joined",
+        `Cards ${shown} are one card by their statements: their ${accounts.length} accounts are now one, with everything filed on each. If they are two cards, restore a backup from before this message.`
+      );
+      return account;
+    });
     return "value" in joined
       ? `# cards ${shown} are one: accounts ${accounts.join(", ")} joined as ${joined.value}`
       : `# cards ${shown} are one and keep accounts ${accounts.join(", ")}: ${joined.reason}`;

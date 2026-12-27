@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { CardCanonicalStatement } from "nw-tracker-contracts";
-import { appMessagesAttention, raiseConditionOnce, resolveAppMessages } from "../appMessages.js";
+import { appMessagesAttention, hasOpenAppMessage, raiseConditionOnce, resolveAppMessages } from "../appMessages.js";
 import { resolveMasterAccountIdForImportCardLast4 } from "../ccConsolidatedCards.js";
 import { importCardStatements } from "../ccParsedStatementsApply.js";
 import { clearAggregationCache } from "../cacheRegistry.js";
@@ -90,8 +90,34 @@ describe("joinCardAccounts", () => {
   it("refuses two accounts with a statement of one close, and writes nothing", () => {
     const [older, newer] = twoAccounts();
     db.prepare(`UPDATE cc_statements SET statement_date = '22/02/2025' WHERE account_id = ?`).run(newer);
-    expect(() => joinCardAccounts(older, newer)).toThrow(/each have a statement closed 22\/02\/2025: they are two cards/);
+    expect(() => joinCardAccounts(older, newer)).toThrow(/both billed at once \(statements closed 2025-02-22 and 2025-02-22\): they are two cards/);
     expect(db.prepare(`SELECT COUNT(*) AS n FROM cc_statements WHERE account_id = ?`).get(newer)).toEqual({ n: 1 });
+  });
+
+  it("refuses two accounts that billed at once on different days", () => {
+    const [older, newer] = twoAccounts();
+    db.prepare(`UPDATE cc_statements SET period_from = '10/02/2025', statement_date = '10/03/2025' WHERE account_id = ?`).run(newer);
+    expect(() => joinCardAccounts(older, newer)).toThrow(/both billed at once/);
+  });
+
+  it("leaves nothing that names the account that goes, and ends its open conditions", () => {
+    const [older, newer] = twoAccounts();
+    const keys = [`late-document:${newer}:cc_statement:clp:2025-06`, `bank-cupo:${newer}:clp`];
+    for (const key of keys) raiseConditionOnce(key, "vitest join", "vitest");
+    db.prepare(`INSERT INTO late_document_notifications (account_id, document_kind, currency, month) VALUES (?, 'cc_statement', 'clp', '2025-06')`).run(newer);
+    // Both accounts carry the bank's figures of the day and a check's standing difference.
+    for (const id of [older, newer]) {
+      db.prepare(`INSERT INTO bank_difference_notices (family, account_id, currency) VALUES ('cupo', ?, 'clp')`).run(id);
+      db.prepare(`INSERT INTO valuations (account_id, as_of_date, value, currency) VALUES (?, '2025-06-03', 1, 'clp')`).run(id);
+    }
+    joinCardAccounts(older, newer);
+    expect(keys.filter(hasOpenAppMessage)).toEqual([]);
+    const naming = db
+      .prepare(`SELECT m.name AS "table", c.name AS "column" FROM sqlite_master m, pragma_table_info(m.name) c WHERE m.type = 'table' AND c.name LIKE '%account_id' AND m.name <> 'mark_input_changes'`)
+      .all() as { table: string; column: string }[];
+    expect(naming.filter((c) => c.column !== "expense_account_id" && db.prepare(`SELECT 1 FROM "${c.table}" WHERE "${c.column}" = ?`).get(newer)).map((c) => `${c.table}.${c.column}`)).toEqual([]);
+    expect(db.prepare(`SELECT COUNT(*) AS n FROM liability_group_items WHERE account_id = ?`).get(older)).toEqual({ n: 1 });
+    db.prepare(`DELETE FROM app_messages WHERE title = 'vitest join'`).run();
   });
 
   it("refuses two accounts with a transfer between them", () => {

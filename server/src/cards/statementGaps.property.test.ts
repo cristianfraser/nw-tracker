@@ -26,6 +26,7 @@ function deleteCard(): void {
     const id = resolveMasterAccountIdForImportCardLast4(last4);
     if (id != null) deleteTempCardMaster(id);
   }
+  db.prepare(`DELETE FROM app_messages WHERE title = 'Card accounts joined'`).run();
   clearAggregationCache();
 }
 afterEach(deleteCard);
