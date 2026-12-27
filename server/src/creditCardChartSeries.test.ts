@@ -107,17 +107,17 @@ describe("buildCcHistorialChartSeries", () => {
   it("reads an open month the same way: its scheduled cuotas plus the únicos so far", () => {
     const rows = buildCcHistorialChartSeries(
       [],
-      [makeDetalle("2026-10", { as_of_kind: "manual", total_facturado: 1_916_662 })],
+      [makeDetalle("2026-10", { as_of_kind: "manual", total_facturado: 1_900_000 })],
       [
         makeFacturacion("2026-10", {
-          facturado: 1_916_662,
-          facturado_total: 1_916_662,
-          cuota_a_pagar: 1_870_008,
+          facturado: 1_900_000,
+          facturado_total: 1_900_000,
+          cuota_a_pagar: 1_800_000,
           is_open_month: true,
         }),
       ]
     );
-    expect(bar(rows[0])).toMatchObject({ cuotas: 1_870_008, rest: 46_654, usd_clp: null, total: 1_916_662 });
+    expect(bar(rows[0])).toMatchObject({ cuotas: 1_800_000, rest: 100_000, usd_clp: null, total: 1_900_000 });
   });
 
   it("keeps a negative rest when the month's credits outweigh its únicos", () => {
@@ -309,22 +309,22 @@ describe("buildCcHistorialChartSeries", () => {
 
   it("sums a group's bars from its cards' own series, never from the merged facturaciones", () => {
     // Card A has an open October facturación; card B only projects October's cuotas. The merged
-    // facturación row is A's alone, so splitting it would drop B's 32.764.
+    // facturación row is A's alone, so splitting it would drop B's 30.000.
     const a = buildCcHistorialChartSeries(
       [],
-      [makeDetalle("2026-10", { as_of_kind: "manual", total_facturado: 1_916_662 })],
+      [makeDetalle("2026-10", { as_of_kind: "manual", total_facturado: 1_900_000 })],
       [
         makeFacturacion("2026-10", {
-          facturado: 1_916_662,
-          facturado_total: 1_916_662,
-          cuota_a_pagar: 1_870_008,
+          facturado: 1_900_000,
+          facturado_total: 1_900_000,
+          cuota_a_pagar: 1_800_000,
           is_open_month: true,
         }),
       ]
     );
     const b = buildCcHistorialChartSeries(
       [],
-      [makeDetalle("2026-10", { as_of_kind: "manual", cuota_a_pagar_next_mes: 32_764, projected: true })],
+      [makeDetalle("2026-10", { as_of_kind: "manual", cuota_a_pagar_next_mes: 30_000, projected: true })],
       []
     );
     const merged = buildCcHistorialChartSeries(
@@ -332,26 +332,26 @@ describe("buildCcHistorialChartSeries", () => {
       [
         makeDetalle("2026-10", {
           as_of_kind: "manual",
-          total_facturado: 1_916_662,
-          cuota_a_pagar_next_mes: 1_902_772,
+          total_facturado: 1_900_000,
+          cuota_a_pagar_next_mes: 1_830_000,
         }),
       ],
       [
         makeFacturacion("2026-10", {
-          facturado: 1_916_662,
-          facturado_total: 1_916_662,
-          cuota_a_pagar: 1_870_008,
+          facturado: 1_900_000,
+          facturado_total: 1_900_000,
+          cuota_a_pagar: 1_800_000,
           is_open_month: true,
         }),
       ],
       { memberSeries: [a, b] }
     );
     expect(bar(merged[0])).toEqual({
-      cuotas: 1_902_772,
-      rest: 46_654,
+      cuotas: 1_830_000,
+      rest: 100_000,
       usd_clp: null,
       usd: null,
-      total: 1_949_426,
+      total: 1_930_000,
     });
   });
 

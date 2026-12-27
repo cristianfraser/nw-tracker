@@ -4,7 +4,7 @@
  * Report-first like every other document importer here; `apply` writes. The shapes it
  * produces were taken from the movements Racional trades already have in the ledger, not
  * invented — a buy is a transfer `Racional USD → <equity account>` carrying `units_delta`
- * (for example: SLV, US$1.245,37, 25,86438214 units), a dividend is the same
+ * (for example: a dollar amount of one ticker and its share count), a dividend is the same
  * transfer reversed with no units, and a CLP deposit lands on Racional CLP.
  *
  * **Incremental by design.** The app lists movements newest-first, so the crawl stops at the
@@ -65,8 +65,8 @@ export type RacionalPlannedMovement = {
   duplicate_of: number | null;
   /**
    * Reported but never written automatically. Cash in and out of Racional has a counterpart on
-   * a real bank account (the ledger models it as a checking→Racional transfer, e.g. movement
-   * 11373), and that side arrives through the checking importer. Writing this half here would
+   * a real bank account (the ledger models it as a checking→Racional transfer),
+   * and that side arrives through the checking importer. Writing this half here would
    * either double-count the checking leg or invent a transfer from an account the feed never
    * names — so these are surfaced for the existing mirror-pairs flow to link instead, unless
    * the ledger already holds them (`markCashLegDuplicate`: Racional's mails book most of them).
@@ -76,8 +76,8 @@ export type RacionalPlannedMovement = {
    * The ledger and the feed DISAGREE about a movement that exists on both sides (same day,
    * same legs, different amount). Unlike `requires_manual`, which is by design for cash legs,
    * a conflict is a data error and fails the import step so it surfaces as a notification —
-   * the 2026-09-18 SOXX dividend booked gross from mail (2,94) against the feed's net (2,50)
-   * sat as an «ok» log line for four days.
+   * a dividend booked gross from mail against the feed's net once sat as an «ok» log line for
+   * four days.
    */
   conflict: string | null;
   /**
@@ -94,12 +94,11 @@ export type RacionalPlannedMovement = {
 /**
  * Every ledger transfer on the same day between the same two accounts.
  *
- * Matching a single row by exact amount is not enough, and real data proves it twice: the
- * 2026-03-05 VEA purchase the feed reports as one US$xxx,xx line exists in the ledger as TWO
- * rows (310,20 + 58,35, units summing to the same 5,27483162), while the 2026-03-26 one is
- * recorded as US$xx,xx against the feed's US$56,42. An exact-row check misses both and would
- * happily import a second copy of each. Summing the day instead recognises a split, and any
- * leftover difference becomes a review flag rather than a silent duplicate.
+ * Matching a single row by exact amount is not enough: one purchase the feed reports as a single
+ * line can exist in the ledger as TWO rows that add up to it, and another can be recorded at a
+ * figure slightly off the feed's. An exact-row check misses both and would happily import a second
+ * copy of each. Summing the day instead recognises a split, and any leftover difference becomes a
+ * review flag rather than a silent duplicate.
  */
 const findTransfersOnDay = db.prepare(
   `SELECT id, ${minorAmountSql("amount_minor", "currency")} AS amount, units_delta FROM movements
@@ -237,8 +236,8 @@ export function planRacionalMovement(movement: RacionalMovement): RacionalPlanne
       };
     case "portfolio_cash_withdrawal": {
       // A liquidated portfolio's caja goes back to the wallet: a plain transfer caja → Racional
-      // CLP, the mirror of the transfer that funded the caja when the portfolio was bought
-      // (movement 11377). The ETF's sale rides beside it as the `sell` of the same row.
+      // CLP, the mirror of the transfer that funded the caja when the portfolio was bought.
+      // The ETF's sale rides beside it as the `sell` of the same row.
       if (currency !== "clp") { // convention-ok: Racional lists amounts in pesos or dollars only
         throw new Error(
           `Racional portfolio caja withdrawal (${movement.occurred_on}, ${movement.title}) is in ${currency} — ` +
@@ -313,9 +312,9 @@ const findCashMovementsOnDay = {
 /**
  * A Racional «Depósito» or «Retiro» to a bank is never written here (`requires_manual`), but the
  * ledger usually holds it already: Racional's own mails book a bank deposit as the transfer from
- * cuenta corriente (movement 12329) and a dollar purchase as the CLP → USD `fx_exchange` the app
- * lists as a USD «Depósito» (movement 13041, 2026-10-22). Exactly one same-day movement into
- * (deposit) or out of (withdrawal) the Racional cash account with that amount on either leg, not
+ * cuenta corriente and a dollar purchase as the CLP → USD `fx_exchange` the app lists as a USD
+ * «Depósito». Exactly one same-day movement into (deposit)
+ * or out of (withdrawal) the Racional cash account with that amount on either leg, not
  * claimed by an earlier row of the plan, is it; none or several stay manual. Each ledger row is
  * claimed once (`claimed`): two same-day deposits of one amount against one booked transfer leave
  * the second for mirror pairs. An unopened «Retiro» is not matched: whether it sold a portfolio
@@ -442,7 +441,7 @@ function blockedReason(p: RacionalPlannedMovement): string | null {
   if (p.duplicate_of != null || p.conflict != null) return null;
   // A cash leg left for mirror-pairs is held back anyway — except a «Retiro» the crawl never
   // opened: whether it is cash to a bank or a liquidated portfolio is exactly what its detail
-  // view decides, so it must not pass as a bank withdrawal (the 2026-10-20 liquidation did).
+  // view decides, so it must not pass as a bank withdrawal (a portfolio liquidation once did).
   if (p.requires_manual != null && p.source.kind !== "withdrawal") return null;
   return (
     `${p.source.incomplete}, and no ledger movement matches it. Book it by hand, or let the ` +

@@ -30,13 +30,13 @@ describe("number styles", () => {
   });
 
   it("reads US thousands and decimals and throws on the other style", () => {
-    expect(parseUsNumber("1,245.37")).toBe(1245.37);
-    expect(parseUsNumber("48.15")).toBe(48.15);
-    expect(() => parseUsNumber("1.245,37")).toThrow(/Unparseable US-format/);
+    expect(parseUsNumber("1,234.56")).toBe(1234.56);
+    expect(parseUsNumber("12.34")).toBe(12.34);
+    expect(() => parseUsNumber("1.234,56")).toThrow(/Unparseable US-format/);
   });
 
   it("tells a number cell from text", () => {
-    expect(isChileanNumber("1.245,37")).toBe(true);
+    expect(isChileanNumber("1.234,56")).toBe(true);
     expect(isChileanNumber("SALDO")).toBe(false);
     expect(isChileanNumber("")).toBe(false);
   });

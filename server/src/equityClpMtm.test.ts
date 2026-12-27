@@ -34,7 +34,7 @@ describe("CLP-quoted equity MTM (.SN)", () => {
       db
         .prepare(
           `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, flow_kind, units_delta)
-           VALUES (?, 2_966_600, 'clp', '2026-01-15', 'vitest-clp-equity-buy', 'stock_buy', 2282)`
+           VALUES (?, 2_000_000, 'clp', '2026-01-15', 'vitest-clp-equity-buy', 'stock_buy', 1600)`
         )
         .run(accountId).lastInsertRowid
     );
@@ -48,12 +48,12 @@ describe("CLP-quoted equity MTM (.SN)", () => {
     try {
       const mtm = computeEquityMtmClp(accountId, "2026-01-30");
       expect(mtm).not.toBeNull();
-      expect(mtm!).toBeCloseTo(2282 * 1300, 6);
+      expect(mtm!).toBeCloseTo(1600 * 1300, 6);
 
       const meta = getAccountPositionMeta(accountId, { asOfYmd: "2026-01-30" });
       expect(meta).not.toBeNull();
-      expect(meta!.units!).toBeCloseTo(2282, 9);
-      expect(meta!.mark_value_clp!).toBeCloseTo(2282 * 1300, 2);
+      expect(meta!.units!).toBeCloseTo(1600, 9);
+      expect(meta!.mark_value_clp!).toBeCloseTo(1600 * 1300, 2);
       expect(meta!.mark_unit_price_clp!).toBeCloseTo(1300, 4);
       expect(meta!.mark_as_of).toBe("2026-01-30");
     } finally {
@@ -83,7 +83,7 @@ describe("CLP-quoted equity MTM (.SN)", () => {
       db
         .prepare(
           `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, flow_kind, units_delta)
-           VALUES (?, 2_985_000, 'clp', '2099-07-03', 'vitest-clp-display-buy', 'stock_buy', 2282)`
+           VALUES (?, 4_800_000, 'clp', '2099-07-03', 'vitest-clp-display-buy', 'stock_buy', 1600)`
         )
         .run(accountId).lastInsertRowid
     );
@@ -98,7 +98,7 @@ describe("CLP-quoted equity MTM (.SN)", () => {
       vi.setSystemTime(new Date("2099-07-03T00:30:00-04:00"));
       const sync = equityTodayClp(accountId);
       expect(sync).not.toBeNull();
-      expect(sync!.value_clp).toBeCloseTo(2282 * 1300, 6);
+      expect(sync!.value_clp).toBeCloseTo(1600 * 1300, 6);
       expect(sync!.as_of_date).toBe("2099-07-03");
     } finally {
       vi.useRealTimers();
@@ -148,7 +148,7 @@ describe("CLP cash receiving a stock_sell is not an equity account", () => {
       db
         .prepare(
           `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, note, flow_kind, units_delta)
-           VALUES (?, ?, 2_576_094, 'clp', '2026-01-15', 'vitest-clp-sell-buy', 'stock_buy', 2259)`
+           VALUES (?, ?, 2_500_000, 'clp', '2026-01-15', 'vitest-clp-sell-buy', 'stock_buy', 2000)`
         )
         .run(walletId, equityId).lastInsertRowid
     );
@@ -156,7 +156,7 @@ describe("CLP cash receiving a stock_sell is not an equity account", () => {
       db
         .prepare(
           `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, note, flow_kind, units_delta)
-           VALUES (?, ?, 2_559_283, 'clp', '2026-02-20', 'vitest-clp-sell-sell', 'stock_sell', 2259)`
+           VALUES (?, ?, 2_400_000, 'clp', '2026-02-20', 'vitest-clp-sell-sell', 'stock_sell', 2000)`
         )
         .run(equityId, walletId).lastInsertRowid
     );

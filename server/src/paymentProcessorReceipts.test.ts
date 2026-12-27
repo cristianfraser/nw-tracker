@@ -97,17 +97,17 @@ describe("matchPaymentReceipts", () => {
   });
 
   it("pairs a split payment's charges all or none, each with its own line", () => {
-    const split = { ...receipt("ml", "2036-04-10 12:00", 14725, "mercadolibre"), charges: [{ amount: 8435, installments: null }, { amount: 6290, installments: null }] };
+    const split = { ...receipt("ml", "2036-04-10 12:00", 14000, "mercadolibre"), charges: [{ amount: 8000, installments: null }, { amount: 6000, installments: null }] };
     const { byPurchaseKey, chargeByPurchaseKey, receiptsPaired } = matchPaymentReceipts(
       [split],
-      [line("a", "2036-04-10", 8435, "MERCADOPAGO *SELLERA"), line("b", "2036-04-11", 6290, "MERCADOPAGO *SELLERB"), line("whole", "2036-04-10", 14725, "X")]
+      [line("a", "2036-04-10", 8000, "MERCADOPAGO *SELLERA"), line("b", "2036-04-11", 6000, "MERCADOPAGO *SELLERB"), line("whole", "2036-04-10", 14000, "X")]
     );
     expect(receiptsPaired).toBe(1);
     expect(byPurchaseKey.has("whole")).toBe(false);
     expect(chargeByPurchaseKey.get("a")).toEqual({ position: 1, of: 2 });
     expect(chargeByPurchaseKey.get("b")).toEqual({ position: 2, of: 2 });
 
-    const half = matchPaymentReceipts([split], [line("a", "2036-04-10", 8435, "MERCADOPAGO *SELLERA")]);
+    const half = matchPaymentReceipts([split], [line("a", "2036-04-10", 8000, "MERCADOPAGO *SELLERA")]);
     expect(half.byPurchaseKey.size).toBe(0);
     expect(half.unpaired).toEqual({ no_line: 1 });
   });
@@ -367,7 +367,7 @@ describe("storePaymentProcessorReceipts", () => {
         sent_at_chile: "2036-04-10 12:00",
         processor: "mercadolibre",
         payee: { name: "A, B", rut: null, email: null },
-        amount: 14725,
+        amount: 14000,
         currency: "clp",
         paid_at_chile: "2036-04-10 12:00",
         order_ref: null,
@@ -381,7 +381,7 @@ describe("storePaymentProcessorReceipts", () => {
   });
 
   it("stores a ride and the subscription flag, and reads them back", () => {
-    const base = payload([{ amount: 8435, installments: null }, { amount: 6290, installments: null }]).receipts[0]!;
+    const base = payload([{ amount: 8000, installments: null }, { amount: 6000, installments: null }]).receipts[0]!;
     storePaymentProcessorReceipts({
       receipts: [
         {
@@ -400,7 +400,7 @@ describe("storePaymentProcessorReceipts", () => {
   });
 
   it("stores a ticket's event and reads it back", () => {
-    const base = payload([{ amount: 8435, installments: null }, { amount: 6290, installments: null }]).receipts[0]!;
+    const base = payload([{ amount: 8000, installments: null }, { amount: 6000, installments: null }]).receipts[0]!;
     const event = { name: "Festival Uno", starts_on: "2036-07-11", starts_at: null, ends_on: "2036-07-13", venue: "Campo Prueba" };
     storePaymentProcessorReceipts({ receipts: [{ ...base, processor: "paylogic", currency: "eur", amount: 26.3, charges: null, event }] });
     expect(loadPaymentProcessorReceipts().find((r) => r.message_id === ID)?.event).toEqual(event);
@@ -408,14 +408,14 @@ describe("storePaymentProcessorReceipts", () => {
 
   it("stores a split payment's charges and refuses a resend that states other charges", () => {
     const charges = [
-      { amount: 8435, installments: null },
-      { amount: 6290, installments: 3 },
+      { amount: 8000, installments: null },
+      { amount: 6000, installments: 3 },
     ];
     expect(storePaymentProcessorReceipts(payload(charges))).toEqual({ received: 1, new_receipts: 1 });
     expect(storePaymentProcessorReceipts(payload(charges)).new_receipts).toBe(0);
     expect(loadPaymentProcessorReceipts().find((r) => r.message_id === ID)?.charges).toEqual(charges);
     expect(() =>
-      storePaymentProcessorReceipts(payload([{ amount: 8435, installments: null }, { amount: 6290, installments: null }]))
+      storePaymentProcessorReceipts(payload([{ amount: 8000, installments: null }, { amount: 6000, installments: null }]))
     ).toThrow(/already stored with other charges/);
   });
 });

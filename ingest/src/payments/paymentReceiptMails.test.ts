@@ -364,12 +364,12 @@ describe("MercadoLibre order mails", () => {
   it("reads one charge in cuotas and names the seller", () => {
     const r = order(
       "Compraste Termoventilador Uno",
-      "Pagaste $ 53.490 6x $ 8.915 sin intereses con tarjeta de crédito Visa terminada en 1234 Información del vendedor TIENDA UNO SPA RUT: 765432109 Válido como boleta"
+      "Pagaste $ 54.000 6x $ 9.000 sin intereses con tarjeta de crédito Visa terminada en 1234 Información del vendedor TIENDA UNO SPA RUT: 765432109 Válido como boleta"
     )!;
     expect(r).toMatchObject({
       processor: "mercadolibre",
       payee: { name: "TIENDA UNO SPA", rut: "765432109" },
-      amount: 53490,
+      amount: 54000,
       installments: 6,
       charges: null,
       concept: "Termoventilador Uno",
@@ -381,11 +381,11 @@ describe("MercadoLibre order mails", () => {
   it("reads an order from two sellers as two charges that add up to the total", () => {
     const r = order(
       "Compraste 2 productos",
-      "Pagaste $ 14.725 1x $ 8.435 y 1x $ 6.290 con tarjeta de crédito Visa terminada en 1234 Información del vendedor TIENDA UNO RUT: 111111111 TIENDA DOS RUT: 222222222 Válido como boleta"
+      "Pagaste $ 14.000 1x $ 8.000 y 1x $ 6.000 con tarjeta de crédito Visa terminada en 1234 Información del vendedor TIENDA UNO RUT: 111111111 TIENDA DOS RUT: 222222222 Válido como boleta"
     )!;
     expect(r.charges).toEqual([
-      { amount: 8435, installments: null },
-      { amount: 6290, installments: null },
+      { amount: 8000, installments: null },
+      { amount: 6000, installments: null },
     ]);
     expect(r.payee).toMatchObject({ name: "TIENDA UNO, TIENDA DOS", rut: null });
   });
@@ -403,7 +403,7 @@ describe("MercadoLibre order mails", () => {
   });
 
   it("throws when the charges do not add up, or the mail states neither a payment nor a seller", () => {
-    expect(() => order("Compraste X", "Pagaste $ 15.000 1x $ 8.435 y 1x $ 6.290 con tarjeta Ver en mis compras")).toThrow(/add up/);
+    expect(() => order("Compraste X", "Pagaste $ 15.000 1x $ 8.000 y 1x $ 6.000 con tarjeta Ver en mis compras")).toThrow(/add up/);
     expect(() => order("Compraste X", "Gracias por tu compra")).toThrow(/neither/);
     expect(order("Tu envío está en camino", "…")).toBeNull();
   });

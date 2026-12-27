@@ -213,7 +213,7 @@ function decimalString(text: string, what: string): string {
   return t.replace(/\./g, "").replace(",", ".");
 }
 
-/** «22/10/2026 10:38» → "2026-10-22". */
+/** «22/10/2097 10:00» → "2097-10-22". */
 function dayOfPrintedStamp(text: string): string | null {
   const m = /^(\d{2})\/(\d{2})\/(\d{4})\b/.exec(text.trim());
   return m ? `${m[3]}-${m[2]}-${m[1]}` : null;

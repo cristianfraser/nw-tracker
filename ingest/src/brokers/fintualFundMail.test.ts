@@ -128,16 +128,16 @@ describe("stocks and Racional's older mails", () => {
   });
 
   it("dollars bought with a deposit, and the deposit", () => {
-    const from = (subject: string, body: string) => read(subject, body, "2026-03-03T15:00:00.000Z", "racional@racional.cl");
-    expect(from("Aumentaste los dólares de tu Billetera 💸", "tus $66,60 dólares ya están en tránsito. Estos dólares los compraste con tu depósito de $61.000, a un precio promedio de $915,92 por dólar.")).toMatchObject({
-      kind: "wallet_funded", amount: 66.6, currency: "usd", clp_amount: 61000, price: 915.92,
+    const from = (subject: string, body: string) => read(subject, body, "2097-03-03T15:00:00.000Z", "racional@racional.cl");
+    expect(from("Aumentaste los dólares de tu Billetera 💸", "tus $60,00 dólares ya están en tránsito. Estos dólares los compraste con tu depósito de $60.000, a un precio promedio de $1.000,00 por dólar.")).toMatchObject({
+      kind: "wallet_funded", amount: 60, currency: "usd", clp_amount: 60000, price: 1000,
     });
-    expect(from("Realizaste un depósito a tu Billetera de Stocks 🏦", "Depositaste $61.000 a tu Billetera de Stocks")).toMatchObject({ kind: "deposit", amount: 61000, currency: "clp" });
+    expect(from("Realizaste un depósito a tu Billetera de Stocks 🏦", "Depositaste $60.000 a tu Billetera de Stocks")).toMatchObject({ kind: "deposit", amount: 60000, currency: "clp" });
   });
 });
 
 it("a mail fetched whole replaces the copy staged cut", () => {
-  const mail = { message_id: "<vitest-cut@test>", sender: "hola@fintual.com", subject: "Recibimos tu depósito", date: "2026-03-03T15:00:00.000Z" };
+  const mail = { message_id: "<vitest-cut@test>", sender: "hola@fintual.com", subject: "Recibimos tu depósito", date: "2097-03-03T15:00:00.000Z" };
   const scan = scanBrokerEmails([
     { ...mail, snippet: "96 :root { color-scheme: light dark; }" },
     { ...mail, snippet: "96 :root { color-scheme: light dark; } Recibimos tus $1.234.000" },

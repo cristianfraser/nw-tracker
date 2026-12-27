@@ -38,13 +38,13 @@ describe("CLP-funded stock_buy capital flows", () => {
     // Fund the CLP cash account, then buy the .SN stock from it.
     db.prepare(
       `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, flow_kind)
-       VALUES (?, 3_000_000, 'clp', '2026-07-02', ?, 'deposit')`
+       VALUES (?, 5_000_000, 'clp', '2097-02-04', ?, 'deposit')`
     ).run(clpId, `${FIXTURE_NOTE}|deposit`);
     db.prepare(
       `INSERT INTO movements (
          account_id, from_account_id, to_account_id, amount_minor, currency, occurred_on, note,
          units_delta, flow_kind
-       ) VALUES (NULL, ?, ?, 2_985_000, 'clp', '2026-07-03', ?, 2282, 'stock_buy')`
+       ) VALUES (NULL, ?, ?, 4_800_000, 'clp', '2097-02-05', ?, 1600, 'stock_buy')`
     ).run(clpId, stockId, `${FIXTURE_NOTE}|buy`);
   });
 
@@ -58,16 +58,16 @@ describe("CLP-funded stock_buy capital flows", () => {
     if (!clpId || !stockId) return;
     const events = loadEquityBrokerageCapitalInflowEvents([stockId]).get(stockId) ?? [];
     expect(events).toHaveLength(1);
-    expect(events[0]!.amt).toBeCloseTo(2_985_000, 6);
+    expect(events[0]!.amt).toBeCloseTo(4_800_000, 6);
     expect(events[0]!.capital_kind).toBe("clp_wire");
     expect(events[0]!.amt_usd ?? null).toBeNull();
   });
 
   it("drops the CLP cash account's balance and aportes together", () => {
     if (!clpId || !stockId) return;
-    expect(clpCashBalanceClpAt(clpId, "2026-07-04")).toBeCloseTo(15_000, 6);
+    expect(clpCashBalanceClpAt(clpId, "2097-02-06")).toBeCloseTo(200_000, 6);
     const aportes = getMergedDepositInflowEventsForAccount(clpId);
     const total = aportes.reduce((s, e) => s + e.amt, 0);
-    expect(total).toBeCloseTo(3_000_000 - 2_985_000, 6);
+    expect(total).toBeCloseTo(5_000_000 - 4_800_000, 6);
   });
 });

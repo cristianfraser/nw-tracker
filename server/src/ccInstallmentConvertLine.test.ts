@@ -77,7 +77,7 @@ describe("convertStatementLineToInstallmentPurchase", () => {
     statementId = insertStatement(accountId, suffix);
     // Two distinct purchases: identical merchant + date, different amounts within 2% tolerance
     // would previously collide via fuzzy dedupe.
-    const lineA = insertOneShotLine(statementId, "EXPRESS PLAZA O", 1_365_314, `${suffix}-a`);
+    const lineA = insertOneShotLine(statementId, "EXPRESS PLAZA O", 1_350_000, `${suffix}-a`);
     const lineB = insertOneShotLine(statementId, "EXPRESS PLAZA O", 1_200_000, `${suffix}-b`);
 
     convertStatementLineToInstallmentPurchase(accountId, lineA, 12);
@@ -95,7 +95,7 @@ describe("convertStatementLineToInstallmentPurchase", () => {
       .all(accountId) as { id: number; total_amount: number }[];
     expect(purchases).toHaveLength(1);
     const purchase = requireAt(purchases, 0, "converted plan");
-    expect(purchase.total_amount).toBe(1_365_314);
+    expect(purchase.total_amount).toBe(1_350_000);
     // The plan knows its line by the line on its flow.
     expect(sourceLinesOfPlans(accountId).get(purchase.id)).toBe(lineA);
 
@@ -148,7 +148,7 @@ describe("convertStatementLineToInstallmentPurchase", () => {
     });
     createManualCcInstallmentPurchase(accountId, {
       purchase_date: "2026-06-30",
-      total_amount: 1_365_314,
+      total_amount: 1_350_000,
       cuotas_totales: 3,
       merchant: "ZZ Convert Collision L",
     });
@@ -167,7 +167,7 @@ describe("convertStatementLineToInstallmentPurchase", () => {
       .map((l) => l.amount_clp)
       .sort((a, b) => a - b);
 
-    expect(totals).toEqual([1_200_000, 1_365_314]);
+    expect(totals).toEqual([1_200_000, 1_350_000]);
   });
 });
 

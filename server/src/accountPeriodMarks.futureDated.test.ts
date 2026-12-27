@@ -45,7 +45,7 @@ describe("monthEndCloseClpForAccount with future-dated movements", () => {
     // Current month, before today: counts.
     ins.run(clpId, 2_000_000, "2099-07-10", `${FIXTURE}|jul-deposit`, "deposit");
     // Current month, AFTER today (settles later): already counts in the live close.
-    ins.run(clpId, 2_985_000, "2099-07-20", `${FIXTURE}|jul-future-buy`, "withdrawal");
+    ins.run(clpId, 2_800_000, "2099-07-20", `${FIXTURE}|jul-future-buy`, "withdrawal");
   });
 
   afterEach(() => {
@@ -58,7 +58,7 @@ describe("monthEndCloseClpForAccount with future-dated movements", () => {
   it("marks the current-month close at Chile-today with every known movement, forward-dated included", () => {
     if (!clpId) return;
     const close = monthEndCloseClpForAccount(clpId, leafSlug, [], "2099-07");
-    expect(close).toBe(15_000); // 1M (June) + 2M (July ≤ today) − 2.985M dated July 20: known, so counted
+    expect(close).toBe(200_000); // 1M (June) + 2M (July ≤ today) − 2.8M dated July 20: known, so counted
   });
 
   it("keeps closed months anchored at their month-end", () => {
@@ -71,7 +71,7 @@ describe("monthEndCloseClpForAccount with future-dated movements", () => {
     if (!clpId) return;
     vi.setSystemTime(new Date("2099-07-20T12:00:00-04:00"));
     const close = monthEndCloseClpForAccount(clpId, leafSlug, [], "2099-07");
-    expect(close).toBe(15_000); // 3M − 2.985M — unchanged from the day before: no double step
+    expect(close).toBe(200_000); // 3M − 2.8M — unchanged from the day before: no double step
   });
 
   it("consolidation monthly rows evaluate the current month at today, closed months at month-end", () => {
@@ -79,6 +79,6 @@ describe("monthEndCloseClpForAccount with future-dated movements", () => {
     const rows = monthlyPerfRowsForAccount(clpId, leafSlug, "clp");
     const byMonth = new Map(rows.map((r) => [r.as_of_date.slice(0, 7), r.closing_value]));
     expect(byMonth.get("2099-06")).toBe(1_000_000);
-    expect(byMonth.get("2099-07")).toBe(15_000); // the live month reads every known row, like the balance
+    expect(byMonth.get("2099-07")).toBe(200_000); // the live month reads every known row, like the balance
   });
 });

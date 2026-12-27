@@ -138,20 +138,20 @@ describe("applyTrailingZeroTailClipToBlock", () => {
   it("keeps the server consolidated __group_val_total for account-id lines", () => {
     const block = {
       accounts: [
-        accountLine("78"),
-        accountLine("46"),
+        accountLine("901"),
+        accountLine("902"),
         { account_id: -1, name: "Total", dataKey: "__group_val_total", valueSeriesType: "data" as const },
       ],
       points: [
-        { as_of_date: "2026-05-31", "78": 29_408_136, "46": 63_875_141, __group_val_total: 95_680_506 },
-        { as_of_date: "2026-06-30", "78": 0, "46": 63_875_141, __group_val_total: 63_875_141 },
-        { as_of_date: "2026-07-31", "78": 0, "46": 63_875_141, __group_val_total: 63_875_141 },
+        { as_of_date: "2026-05-31", "901": 20_000_000, "902": 60_000_000, __group_val_total: 80_000_000 },
+        { as_of_date: "2026-06-30", "901": 0, "902": 60_000_000, __group_val_total: 60_000_000 },
+        { as_of_date: "2026-07-31", "901": 0, "902": 60_000_000, __group_val_total: 60_000_000 },
       ],
     };
     const out = applyTrailingZeroTailClipToBlock(block);
     // Guard: numeric account-id keys keep the consolidated cierre untouched.
-    expect(out.points.map((r) => r.__group_val_total)).toEqual([95_680_506, 63_875_141, 63_875_141]);
-    expect(out.points.map((r) => r["78"])).toEqual([29_408_136, 0, null]);
+    expect(out.points.map((r) => r.__group_val_total)).toEqual([80_000_000, 60_000_000, 60_000_000]);
+    expect(out.points.map((r) => r["901"])).toEqual([20_000_000, 0, null]);
   });
 
   it("clips a sold bucket's value AND its bundled aportes for display, but never the group aportes total", () => {

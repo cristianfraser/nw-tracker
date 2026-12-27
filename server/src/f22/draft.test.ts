@@ -74,8 +74,8 @@ describe("capCapitalLosses", () => {
   });
 
   it("leaves a loss the pool absorbs untouched", () => {
-    const codes = { 155: 7_309_422, 169: 3_453 };
-    expect(capCapitalLosses(codes)[169]).toBe(3_453);
+    const codes = { 155: 7_000_000, 169: 3_000 };
+    expect(capCapitalLosses(codes)[169]).toBe(3_000);
   });
 
   it("never counts 1901 in the pool: a loss on the dollars' route is lost, not a 169 candidate", () => {

@@ -10,9 +10,9 @@ import { withSeconds } from "../isoInstant.js";
  * (`appData.ts`, `steps.ts`). A staged row keeps the print and key of the app before it, when the
  * crawl read the rendered list, so stored cursors and reads staged then still decode:
  *   list row  : "Compra SLV" · "US$x.xxx,xx" · "01/07"
- *   detail    : "Recibiste 25,86438214 acciones de Silver Trust (SLV), a un valor de
- *                US$xx,xx por acción." + "Comisión US$x,xx" + "Orden #86365B402E0D"
- *   identity  : /movements/<uid>_2026-07-01T16:47:2x.xxxZ_1234.56?type=…&status=complete
+ *   detail    : "Recibiste xx,xxxxxxxx acciones de Silver Trust (SLV), a un valor de
+ *                US$xx,xx por acción." + "Comisión US$x,xx" + "Orden #<order id>"
+ *   identity  : /movements/<uid>_<ISO instant>_1234.56?type=…&status=complete
  *
  * The printed "01/07" carries no year: the row's own instant is the authoritative date.
  */
@@ -109,10 +109,10 @@ const KIND_BY_CLASS: Record<string, RacionalMovementKind> = {
 const RE_PENDING_CLASS = /^pending-/i;
 
 /**
- * A row's `.movement-type` class without its state: `pending-withdrawal` → `withdrawal`. The
- * 2026-10-20 portfolio liquidation listed as `pending-withdrawal` the night it was requested and
- * reads `withdrawal` once the money lands two days later — the same row, so the key and the kind
- * must read the same both nights.
+ * A row's `.movement-type` class without its state: `pending-withdrawal` → `withdrawal`. A
+ * portfolio liquidation lists as `pending-withdrawal` the night it is requested and reads
+ * `withdrawal` once the money lands two days later — the same row, so the key and the kind must
+ * read the same both nights.
  */
 export function racionalRowKindClass(kindClass: string | null | undefined): string | null {
   const cls = String(kindClass ?? "").trim().toLowerCase().replace(RE_PENDING_CLASS, "");
@@ -153,7 +153,7 @@ export function racionalMovementTicker(title: string): string | null {
 }
 
 /**
- * "US$x.xxx,xx" → { usd, 1245.37 }; "$3.xxx.xxx" → { clp, 3000000 }.
+ * "US$x.xxx,xx" → { usd, 1234.56 }; "$3.xxx.xxx" → { clp, 3000000 }.
  *
  * Chilean formatting: dots group thousands, the comma is the decimal separator. A bare `$` is
  * CLP and `US$` is dollars — mixing them up is a ~900× error, so the prefix is required rather
@@ -171,8 +171,8 @@ export function parseRacionalAmount(raw: string): { amount: number; currency: "c
 
 /**
  * The ISO timestamp inside a movement id. Two shapes exist, both verified live:
- *   trade    `<uid>_2026-07-01T16:47:2x.xxxZ_1234.56`            (route /movements/…)
- *   dividend `div_NF.<uuid>_VEA_2026-06-23T10:44:1x.xxxZ`        (route /movements/passive/…)
+ *   trade    `<uid>_<YYYY-MM-DD>T<hh:mm:ss.sss>Z_1234.56`            (route /movements/…)
+ *   dividend `div_NF.<uuid>_<symbol>_<YYYY-MM-DD>T<hh:mm:ss.sss>Z`        (route /movements/passive/…)
  * so the timestamp is followed by an underscore in one and ends the id in the other.
  */
 export function racionalMovementTimestamp(movementId: string): string {
@@ -234,7 +234,7 @@ export function parseRacionalDetail(detail: string | null | undefined): Racional
 /**
  * The row's identity as the crawl sees it in the rendered list, before any detail route is
  * known: `<YYYY-MM-DD or dd/mm>|<movement-type class or title>|<printed amount>`, e.g.
- * `2026-09-22|buy|US$xxx,xx`. The crawl cursor (`crawlCursor.ts`) holds the key of the first row
+ * `2097-09-22|buy|US$xxx,xx`. The crawl cursor (`crawlCursor.ts`) holds the key of the first row
  * of the newest read the server applied, and the crawl stops at the rendered row with the same
  * key (steps.ts calls this function). Until 2026-09-27 the crawl compared this key with
  * a route id, which never matched — every crawl walked the whole rendered window as «new».
@@ -250,8 +250,8 @@ export function racionalListRowKey(row: RacionalScrapedRow): string {
 }
 
 /**
- * A stored list key in the form {@link racionalListRowKey} builds today. The crawl cursor written
- * on 2026-10-21 holds `2026-10-20|pending-withdrawal|$1.234.567` (keys carried the state until then);
+ * A stored list key in the form {@link racionalListRowKey} builds today. A crawl cursor written
+ * while keys still carried the state holds e.g. `2097-03-12|pending-withdrawal|$1.234.567`;
  * compared normalized, it is reached when the row reads `withdrawal` — a cursor the crawl cannot find
  * re-stages the whole rendered window, which the importer dedupes but which should never be by accident.
  */
@@ -332,7 +332,7 @@ function incompleteReason(
   }
   // A «Retiro» is either cash sent to a bank or a portfolio liquidated into the wallet, and only
   // its detail view says which (since 2026-10-21 the crawl opens it): without one the row cannot
-  // be set aside as a bank withdrawal, which is how the 2026-10-20 liquidation was lost.
+  // be set aside as a bank withdrawal, which is how a portfolio liquidation was once lost.
   if (kind === "withdrawal" && !detailRead(row)) {
     return `whether it liquidated a portfolio or paid a bank account unknown — ${
       unopened ?? "the crawl never opened its detail view"

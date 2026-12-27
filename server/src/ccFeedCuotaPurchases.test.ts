@@ -473,16 +473,16 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
           `INSERT INTO cc_installment_purchases (
              account_id, card_group, canonical_row_id, purchase_date, total_amount_minor, currency, cuotas_totales,
              merchant, description_merged, source, first_due_month
-           ) VALUES (?, ?, 'vitest-feed-cuotas-manual', '2026-08-31', 1629164, 'clp', 3, 'EXPRESS PLAZA L', NULL, 'manual', '2026-09')`
+           ) VALUES (?, ?, 'vitest-feed-cuotas-manual', '2026-08-31', 1500000, 'clp', 3, 'EXPRESS PLAZA L', NULL, 'manual', '2026-09')`
         )
         .run(accountId, CARD_GROUP).lastInsertRowid
     );
     const imported = feed(
       [
-        listingLine("2026-08-31", "RECAUDACION EX PLAZA LYON", 1_629_164, {
-          cuota: { first_cuota_bills: "next_cycle", cuota_count: 3, count_source: "stamp_tax", stamp_tax_clp: 4_301 },
+        listingLine("2026-08-31", "RECAUDACION EX PLAZA LYON", 1_500_000, {
+          cuota: { first_cuota_bills: "next_cycle", cuota_count: 3, count_source: "stamp_tax", stamp_tax_clp: 3_960 },
         }),
-        listingLine("2026-08-31", "RECAUDACION EX PLAZA LYON", 4_301),
+        listingLine("2026-08-31", "RECAUDACION EX PLAZA LYON", 3_960),
       ],
       { usd: false }
     ).accounts[0]!;

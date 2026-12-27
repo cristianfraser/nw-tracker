@@ -90,14 +90,14 @@ describe("stockAccountFormTypes", () => {
     const row = {
       ...emptyMovementRow("stock_buy"),
       occurredOn: "2026-07-03",
-      amountCash: "2.985.000",
-      unitsDelta: "2282",
+      amountCash: "4.800.000",
+      unitsDelta: "1600",
     };
     const euros = buildBrokerageMovementPostBody({ ...row, counterpartAccountId: 97 }, CASH);
-    expect(euros).toMatchObject({ amount: 2_985_000, currency: "eur", counterpart_account_id: 97, counterpart_role: "from" });
+    expect(euros).toMatchObject({ amount: 4_800_000, currency: "eur", counterpart_account_id: 97, counterpart_role: "from" });
     expect(euros).not.toHaveProperty("counter_amount");
     const pesos = buildBrokerageMovementPostBody({ ...row, counterpartAccountId: 96 }, CASH);
-    expect(pesos).toMatchObject({ amount: 2_985_000, currency: "clp", units_delta: 2282 });
+    expect(pesos).toMatchObject({ amount: 4_800_000, currency: "clp", units_delta: 1600 });
     expect(pesos).not.toHaveProperty("ticker");
   });
 

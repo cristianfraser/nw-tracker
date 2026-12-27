@@ -75,15 +75,15 @@ describe("flowsCheckingInflows", () => {
       corrienteId,
       "2099-08-01",
       -10_000_000,
-      "00350323026433877084",
-      { cartolaMonth: "2099-08", doc: "3381144", idx: 9998701 }
+      "00350323026401111111",
+      { cartolaMonth: "2099-08", doc: "1111110", idx: 9998701 }
     );
     const abonoId = insertCheckingCartolaCredit(
       corrienteId,
       "2099-08-05",
       10_050_000,
-      "DAP 026433877084 ABONADO",
-      { cartolaMonth: "2099-08", doc: "3877084", idx: 9998702 }
+      "DAP 026401111111 ABONADO",
+      { cartolaMonth: "2099-08", doc: "1111111", idx: 9998702 }
     );
 
     const payload = buildFlowsCheckingIncomePayload();

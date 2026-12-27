@@ -25,11 +25,11 @@ function oneMovement(row: RacionalScrapedRow) {
  * (US$1.250,00 for 25 units at US$50,00), so the parser is checked against an outcome known
  * independently.
  */
-const SLV_ID = "vitestUser000000000000000001_2026-07-01T16:47:29.871Z_1250";
+const SLV_ID = "vitestUser000000000000000001_2097-07-01T16:00:00.000Z_1250";
 /** A dividend's id as the app writes it: `div_<instrument uuid>_<symbol>_<time>`. */
-const DIVIDEND_ID = "div_NF.2a2a92c1-9c0b-4e32-9a85-bb077ae992e7_VEA_2026-06-23T10:44:11.025Z";
+const DIVIDEND_ID = "div_NF.00000000-0000-4000-8000-000000000001_VEA_2097-06-23T10:00:00.000Z";
 const SLV_DETAIL =
-  "Compraste US$1.250,00 de Silver Trust (SLV). | Progreso | Orden | Creada | 01/07/26 12:47 | " +
+  "Compraste US$1.250,00 de Silver Trust (SLV). | Progreso | Orden | Creada | 01/07/97 12:00 | " +
   "Tu compra de SLV | Monto comprado | US$1.250,00 | Comisión | US$0,00 | Sin comisión | " +
   "Total orden | US$1.250,00 | Orden #0000000TEST1 | Recibiste 25,00000000 acciones de " +
   "Silver Trust (SLV), a un valor de US$50,00 por acción.";
@@ -38,7 +38,7 @@ describe("racionalMovements", () => {
   it("reads Chilean amounts and refuses an ambiguous currency", () => {
     expect(parseRacionalAmount("US$1.250,00")).toEqual({ amount: 1250, currency: "usd" });
     expect(parseRacionalAmount("$4.000.000")).toEqual({ amount: 4000000, currency: "clp" });
-    expect(parseRacionalAmount("US$2,13")).toEqual({ amount: 2.13, currency: "usd" });
+    expect(parseRacionalAmount("US$2,00")).toEqual({ amount: 2, currency: "usd" });
     // No prefix → CLP vs USD is a ~900x error, so it must not be guessed.
     expect(() => parseRacionalAmount("1.250,00")).toThrow(/Unexpected Racional amount/);
   });
@@ -56,9 +56,9 @@ describe("racionalMovements", () => {
   });
 
   it("takes the date from the movement id, not the printed day", () => {
-    expect(racionalMovementTimestamp(SLV_ID)).toBe("2026-07-01T16:47:29.871Z");
+    expect(racionalMovementTimestamp(SLV_ID)).toBe("2097-07-01T16:00:00.000Z");
     // A dividend id ends with the timestamp instead of continuing into an amount.
-    expect(racionalMovementTimestamp(DIVIDEND_ID)).toBe("2026-06-23T10:44:11.025Z");
+    expect(racionalMovementTimestamp(DIVIDEND_ID)).toBe("2097-06-23T10:00:00.000Z");
     expect(() => racionalMovementTimestamp("no-timestamp-here")).toThrow(/no ISO timestamp/);
   });
 
@@ -66,14 +66,14 @@ describe("racionalMovements", () => {
     // The list row is only ever "Dividendo"; the id is what names the holding.
     const m = oneMovement({
       title: "Dividendo",
-      amount: "US$2,13",
+      amount: "US$2,00",
       movement_id: DIVIDEND_ID,
     });
     expect(m).toMatchObject({
       kind: "dividend",
       ticker: "VEA",
-      occurred_on: "2026-06-23",
-      amount: 2.13,
+      occurred_on: "2097-06-23",
+      amount: 2,
       currency: "usd",
     });
   });
@@ -98,7 +98,7 @@ describe("racionalMovements", () => {
     expect(m).toMatchObject({
       kind: "buy",
       ticker: "SLV",
-      occurred_on: "2026-07-01",
+      occurred_on: "2097-07-01",
       amount: 1250,
       currency: "usd",
       units: "25.00000000",
@@ -207,20 +207,20 @@ describe("racionalMovements", () => {
  */
 describe("racionalMovements — dividend records", () => {
   const record = {
-    id: "div_NI.vitest-uuid_VTSOX_2026-09-18T11:56:15.827Z",
+    id: "div_NI.vitest-uuid_VTSOX_2097-09-18T11:00:00.000Z",
     asset_id: "VTSOX",
-    gross: 2.94,
-    withholding: 0.44,
-    net: 2.50,
-    execution_date: "2026-09-18T11:56:15.827Z",
+    gross: 4,
+    withholding: 0.6,
+    net: 3.4,
+    execution_date: "2097-09-18T11:00:00.000Z",
     is_interest: false,
   };
 
   it("takes a dividend row's id and instrument from its own record and carries the breakdown", () => {
     const m = oneMovement({
       title: "Dividendo",
-      amount: "US$2,50",
-      occurred_on: "2026-09-18",
+      amount: "US$3,40",
+      occurred_on: "2097-09-18",
       kind_class: "dividends",
       dividend: record,
     });
@@ -228,8 +228,8 @@ describe("racionalMovements — dividend records", () => {
       kind: "dividend",
       ticker: "VTSOX",
       movement_id: record.id,
-      occurred_on: "2026-09-18",
-      amount: 2.50,
+      occurred_on: "2097-09-18",
+      amount: 3.4,
       currency: "usd",
       dividend: record,
     });
@@ -238,23 +238,23 @@ describe("racionalMovements — dividend records", () => {
   it("sends instants the contract takes when Racional prints them without seconds", () => {
     const m = oneMovement({
       title: "Dividendo",
-      amount: "US$2,50",
-      occurred_on: "2026-09-18",
-      created_at: "2026-09-18T11:56Z",
+      amount: "US$3,40",
+      occurred_on: "2097-09-18",
+      created_at: "2097-09-18T11:00Z",
       kind_class: "dividends",
-      dividend: { ...record, execution_date: "2026-09-18T07:56-04:00" },
+      dividend: { ...record, execution_date: "2097-09-18T07:00-04:00" },
     });
-    expect(m.occurred_at).toBe("2026-09-18T11:56:00Z");
-    expect(m.dividend?.execution_date).toBe("2026-09-18T07:56:00-04:00");
-    expect(brokerMovementsKind.payload.safeParse({ broker: "racional", read_at: "2026-12-01T00:00:00.000Z", movements: [m] }).success).toBe(true);
+    expect(m.occurred_at).toBe("2097-09-18T11:00:00Z");
+    expect(m.dividend?.execution_date).toBe("2097-09-18T07:00:00-04:00");
+    expect(brokerMovementsKind.payload.safeParse({ broker: "racional", read_at: "2097-12-01T00:00:00.000Z", movements: [m] }).success).toBe(true);
   });
 
   it("refuses a record whose net is not the row's printed amount, or attached to a non-dividend", () => {
     expect(() =>
-      oneMovement({ title: "Dividendo", amount: "US$2,94", occurred_on: "2026-09-18", kind_class: "dividends", dividend: record })
-    ).toThrow(/prints 2\.94 usd but its dividend record .* credited 2\.5 /);
+      oneMovement({ title: "Dividendo", amount: "US$4,00", occurred_on: "2097-09-18", kind_class: "dividends", dividend: record })
+    ).toThrow(/prints 4 usd but its dividend record .* credited 3\.4 /);
     expect(() =>
-      oneMovement({ title: "Depósito", amount: "$1.000", occurred_on: "2026-09-18", kind_class: "contribution", dividend: record })
+      oneMovement({ title: "Depósito", amount: "$1.000", occurred_on: "2097-09-18", kind_class: "contribution", dividend: record })
     ).toThrow(/carries a dividend record but is a deposit/);
   });
 });
@@ -344,7 +344,7 @@ describe("racionalMovements — portfolio liquidation («Retiro»)", () => {
   });
 
   it("falls back to the list day without a sale step, and skips the caja when it held nothing", () => {
-    const noTimeline = RETIRO_DETAIL.split("\n").filter((l) => !/^(Venta de activos|Completada|20\/10\/97 15:31)$/.test(l)).join("\n");
+    const noTimeline = RETIRO_DETAIL.split("\n").filter((l) => !/^(Venta de activos|Completada|13\/03\/97 15:31)$/.test(l)).join("\n");
     const [sell, caja] = racionalRowToMovements({ ...retiroRow, detail: noTimeline });
     expect(sell).toMatchObject({ kind: "sell", occurred_on: "2097-03-12" });
     expect(caja).toMatchObject({ kind: "portfolio_cash_withdrawal", occurred_on: "2097-03-12" });
@@ -386,6 +386,6 @@ describe("racionalMovements — portfolio liquidation («Retiro»)", () => {
     expect(normalizeRacionalListRowKey("2097-03-12|pending-withdrawal|$1.234.567")).toBe("2097-03-12|withdrawal|$1.234.567");
     expect(normalizeRacionalListRowKey(pending)).toBe(pending);
     // The class decides the kind with its state stripped; «Comisión» rows carry `commissions`.
-    expect(oneMovement({ title: "Comisión", amount: "$2.579", occurred_on: "2097-03-12", kind_class: "commissions" }).kind).toBe("fee");
+    expect(oneMovement({ title: "Comisión", amount: "$2.000", occurred_on: "2097-03-12", kind_class: "commissions" }).kind).toBe("fee");
   });
 });

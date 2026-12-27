@@ -113,13 +113,13 @@ describe("statement import: fuzzy dedup", () => {
 
     const firstImport = row({
       merchant: "TOKU *METLIFE HIPOTE",
-      amount_clp: "1258815",
+      amount_clp: "1000000",
       transaction_date: "11/06/2025",
       row_id: "met-1",
     });
     const secondImport = row({
       merchant: "TOKU *METLIFE HIPOTECAR,SANTIAGO",
-      amount_clp: "1258815",
+      amount_clp: "1000000",
       transaction_date: "11/06/2025",
       row_id: "met-2",
     });

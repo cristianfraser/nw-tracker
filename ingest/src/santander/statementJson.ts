@@ -61,16 +61,16 @@ export const NATIONAL_COD_TXS = {
   INSURANCE: "002",
   STAMP_TAX: "203",
   /** SERVICIO USO INTERNACIONAL and its IVA — the bank's charge for using the card abroad, both
-   * positive: on the 24/09/2026 close TotalCargos 15.617 = 9.450 (071) + 1.796 (701) + two stamp
-   * taxes 70 + 4.301, and DeudaTotalFact = compras + cargos aut + cargos exact. */
+   * positive: on a close, TotalCargos = the fee (071) + its IVA (701) + the stamp
+ * taxes, and DeudaTotalFact = compras + cargos aut + cargos exact. */
   INTERNATIONAL_USE_FEE: "071",
   INTERNATIONAL_USE_FEE_VAT: "701",
   /** NOTA DE CREDITO — a refund/reversal the bank nets NEGATIVE into DeudaTotalFact (its amount
-   * rides in TotalCargos with a trailing '-'; verified on the 25/08/2026 close: compras + cargos aut
-   * − 1.980 nota = facturado exact). */
+   * rides in TotalCargos with a trailing '-'; verified on a close: compras + cargos aut
+   * − nota = facturado exact). */
   CREDIT_NOTE: "510",
   /** PREPAGO EN CUOTAS — the bank pays a cuota plan's whole principal off at once (the feed's
-   * `plan_prepayment`), POSITIVE: on the 24/11/2026 close it billed 8x.xxx beside a 510 nota of
+   * `plan_prepayment`), POSITIVE: on a close it billed one beside a 510 nota of
    * the same amount, both in TotalCargos (which read 0) and DeudaTotalFact = compras + cargos aut
    * + cargos exact. */
   PLAN_PREPAYMENT: "204",
