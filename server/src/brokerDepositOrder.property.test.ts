@@ -302,7 +302,7 @@ describe("deposits to a broker and the bank's lines", () => {
       const checking = checkingAccountId();
       const [line] = db.prepare(`SELECT id FROM movements WHERE account_id = ? AND amount_minor = ? AND occurred_on = ? ORDER BY id`).pluck().all(checking, -AMOUNT, ymd(1)) as number[];
       const savings = db.prepare(`SELECT id FROM accounts WHERE id <> ? ORDER BY id LIMIT 1`).pluck().get(checking) as number;
-      expect(promoteSingleLegToTransfer(line!, { fromAccountId: checking, toAccountId: savings, note: "vitest order", unitsDelta: null, occurredOn: null })).toBe(true);
+      expect(promoteSingleLegToTransfer(line!, { fromAccountId: checking, toAccountId: savings, note: "vitest order", evidence: "kept", unitsDelta: null, occurredOn: null })).toBe(true);
     });
     expect(left.ledger).toHaveLength(2);
     expect(left.waiting).not.toContainEqual(expect.objectContaining({ family: "deposit-line-tie:" }));

@@ -1,6 +1,6 @@
 
 import { minorAmountSql } from "./moneySql.js";
-import { insertBankPesoMovement, movementWrite, restateBankRowDocument } from "./movementWrites.js";
+import { bankListingEvidence, insertBankPesoMovement, movementWrite, restateBankRowDocument } from "./movementWrites.js";
 import { db } from "./db.js";
 import { resettleOpenBankHistoryGaps } from "./bankHistoryGaps.js";
 import { chileWallClockAt } from "./chileDate.js";
@@ -17,6 +17,7 @@ import { confirmSyntheticRetiroForTransferLeg } from "./fintualSyntheticRetiros.
 import { confirmSyntheticCcPaymentForTransferLeg } from "./santanderSyntheticCcPayments.js";
 import { checkingMovementFlowKind } from "./checkingBankCharges.js";
 import { maxFirstSeenSeq, orderListingStamps } from "./flows/flowFirstSeen.js";
+import { stateMovementEvidence } from "./flows/movementEvidence.js";
 import { DEFAULT_LISTING_ORDER, type ListingOrder } from "nw-tracker-contracts";
 import {
   confirmTransferNoticeMovement,
@@ -215,7 +216,9 @@ function importPartialMovements(
       }
       if (relisted != null) {
         restateBankRowDocument(relisted.id, { note, flowKind: checkingMovementFlowKind(mv.description, mv.amount_clp) });
-        recordBankListingFacts(relisted.id, dailyListingFacts(mv), db);
+        const listed = dailyListingFacts(mv);
+        stateMovementEvidence(relisted.id, bankListingEvidence(listed, note), db);
+        recordBankListingFacts(relisted.id, listed, db);
         db.prepare(`UPDATE flows SET description = ? WHERE id = (SELECT flow_id FROM movements WHERE id = ?)`).run(note, relisted.id);
         restated += 1;
         skipped_flows.push({ ...flowOf(mv), reason: "restated" });

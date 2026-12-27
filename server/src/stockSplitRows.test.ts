@@ -99,7 +99,7 @@ describe("a position's split rows", () => {
     deleteMovements([first]);
     expect(splitRows()).toEqual([{ day: EX, units: 4 }]);
     const line = insertMovement({ accountId: cashA, amount: -1000, currency: "clp", occurredOn: "2026-02-04" });
-    promoteSingleLegToTransfer(line, { fromAccountId: cashA, toAccountId: stock, note: null, unitsDelta: 1, occurredOn: null });
+    promoteSingleLegToTransfer(line, { fromAccountId: cashA, toAccountId: stock, note: null, evidence: "kept", unitsDelta: 1, occurredOn: null });
     expect(splitRows()).toEqual([{ day: EX, units: 4 }]);
     restateMovementKind(line, "stock_buy");
     expect(splitRows()).toEqual([{ day: EX, units: 6 }]);

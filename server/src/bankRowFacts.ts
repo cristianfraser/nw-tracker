@@ -1,7 +1,7 @@
 /**
  * What runtime reads about a movement instead of its note (the note is human provenance): its
- * evidence (`flow_evidence`, written with the row: the evidence kind by the importer's note shape,
- * the listing facts by the importer, `movementListingFacts.ts`), read for every movement in one
+ * evidence (`flow_evidence`, written with the row by its importer: its document,
+ * `flows/movementEvidence.ts`, and the listing facts, `movementListingFacts.ts`), read for every movement in one
  * query and memoized until the database changes (`dbStateMemo`), so a payload builder over the
  * ledger reads it once.
  *
@@ -10,8 +10,7 @@
  *  - a row written from a mail, a ledger anchor: the description its writer stated;
  *  - any other row (typed by hand, a broker's or a legacy import's): its note, which IS its only
  *    description (shown and matched as the text a person wrote; nothing reads a field out of it).
- * A note rewritten later is the row's description from then on: the rewrite drops the listing facts
- * (migration 371's trigger), so the row describes itself by its new note.
+ * A note rewritten later is such a row's description from then on, and changes nothing of the first two.
  */
 import { db } from "./db.js";
 import { dbStateMemo } from "./dbStateMemo.js";

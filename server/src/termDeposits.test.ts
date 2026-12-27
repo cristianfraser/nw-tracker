@@ -233,7 +233,7 @@ describe("term deposit documents", () => {
     const id = applied(opened({ renewable: true }), "2024-04-20");
     expect(rows(id)).toHaveLength(1);
     extraMovements.push(
-      insertMovement({ accountId: checkingAccountId(), amount: 1_003_100, currency: "clp", occurredOn: "2024-04-05", note: `import:cartola|2024-04|DAP ${NUMBER} ABONADO|doc:0000001` })
+      insertMovement({ accountId: checkingAccountId(), amount: 1_003_100, currency: "clp", occurredOn: "2024-04-05", note: `import:cartola|2024-04|DAP ${NUMBER} ABONADO|doc:0000001`, evidence: { kind: "cartola", documentKey: null } })
     );
     const s = settleTermDeposits("2024-04-20");
     expect(s.awaiting_payout).toEqual([]);
@@ -293,7 +293,7 @@ describe("term deposit documents", () => {
   /** The capital-markets desk's charge that opened the deposit, on a checking account. */
   const charge = (occurredOn: string) => {
     const documentNo = NUMBER.slice(-7);
-    extraMovements.push(insertMovement({ accountId: checkingAccountId(), amount: -1_000_000, currency: "clp", occurredOn, note: `import:cartola|2024-03|Principal|Cargo Mercado Capitales|on:${occurredOn}|amt:-1000000|doc:${documentNo}|idx:7` }));
+    extraMovements.push(insertMovement({ accountId: checkingAccountId(), amount: -1_000_000, currency: "clp", occurredOn, note: `import:cartola|2024-03|Principal|Cargo Mercado Capitales|on:${occurredOn}|amt:-1000000|doc:${documentNo}|idx:7`, evidence: { kind: "cartola", documentKey: null } }));
     stateListingFactsOfFixtures();
   };
   const balance = (id: number, day: string) =>

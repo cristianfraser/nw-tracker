@@ -31,6 +31,7 @@
 import { minorAmountSql } from "./moneySql.js";
 import { cardPaymentDebitConflict, foldMirrorLegFlowsIntoTransfer } from "./flows/mirrorLegFlows.js";
 import { movementFlowId } from "./flows/flowIdentity.js";
+import { movementEvidenceOf } from "./flows/movementEvidence.js";
 import { checkingMovementPurchaseKey } from "./expenseKeys.js";
 import { HOME_CURRENCY, isHomeCurrency, toMinorIn } from "./displayUnits.js";
 import { dayWithinWindow, daysBetweenIso } from "nw-tracker-contracts";
@@ -441,8 +442,8 @@ export function convertCcPaymentMirrors(refs: CcPaymentMirrorRef[]): {
        transfer_movement_id,
        out_movement_id, out_occurred_on, out_amount_minor, out_currency, out_units_delta, out_note,
        in_movement_id, in_statement_line_id, in_statement_id, in_occurred_on, in_amount_minor, in_currency, in_note,
-       ${mirrorLegListingColumns("out")}
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+       ${mirrorLegListingColumns("out")}, out_source_kind, out_document_key
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   );
   const delIncomeOverride = db.prepare(
     `DELETE FROM flow_income_overrides WHERE flow_id = (SELECT flow_id FROM movements WHERE id = ?)`
@@ -493,6 +494,7 @@ export function convertCcPaymentMirrors(refs: CcPaymentMirrorRef[]): {
         note,
         flowKind: FLOW_KIND_PAGO_TARJETA,
       });
+      const outEvidence = movementEvidenceOf(cand.out.movement_id, db);
       insMerge.run(
         transferId,
         cand.out.movement_id,
@@ -508,7 +510,9 @@ export function convertCcPaymentMirrors(refs: CcPaymentMirrorRef[]): {
         HOME_CURRENCY,
         cand.evidence.label,
         // The checking debit's listing, for an undo (`restoreMirrorLegListing`).
-        ...Object.values(mirrorLegListingOf(listedFactsOfMovement(cand.out.movement_id, db)))
+        ...Object.values(mirrorLegListingOf(listedFactsOfMovement(cand.out.movement_id, db))),
+        outEvidence.kind,
+        outEvidence.documentKey
       );
       // The deleted checking row was the bank's listing: its date is the transfer's posting
       // day on checking.

@@ -3,6 +3,7 @@ import { loadDepositMatchCandidates } from "./checkingCartolaLoaders.js";
 import { db } from "./db.js";
 import { cartolaCashAccountIdOptional } from "./movementBalanceCashAccounts.js";
 import { deleteDepositLinks } from "./test/flowFixtures.js";
+import { stateFixtureDocuments } from "./test/dailyListingFacts.js";
 
 const BUDA_IMPORT_KEY = "import:buda|key=buda_clp";
 
@@ -54,6 +55,7 @@ beforeAll(() => {
       )
       .run(budaId).lastInsertRowid
   );
+  stateFixtureDocuments();
   db.prepare(`INSERT INTO buda_wallet_movement_kinds (movement_id, kind) VALUES (?, 'abono')`).run(abonoId);
 });
 

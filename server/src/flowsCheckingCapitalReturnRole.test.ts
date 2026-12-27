@@ -134,7 +134,7 @@ describe("a bank credit of the same pesos as money that left another account", (
 describe("money whose other side is on file", () => {
   it("is not searched for: a withdrawal stored as a transfer into checking explains no other credit", world(({ bank, fund }) => {
     const id = withdrawal(fund, "1812-03-03");
-    promoteSingleLegToTransfer(id, { fromAccountId: fund, toAccountId: bank, note: "vitest capital return", unitsDelta: -3.5, occurredOn: null });
+    promoteSingleLegToTransfer(id, { fromAccountId: fund, toAccountId: bank, note: "vitest capital return", evidence: "kept", unitsDelta: -3.5, occurredOn: null });
     expect(verdict(credit(bank, "1812-03-09"))).toBe("income");
     expect([...loadCapitalReturnClaims().outflowKeys].filter((k) => k.startsWith(`${fund}|`))).toEqual([]);
   }));

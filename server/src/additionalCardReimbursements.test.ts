@@ -13,6 +13,7 @@ import { markCheckingExpenseRefund, unmarkCheckingExpenseRefund } from "./checki
 import { buildFlowsExpensesPayload } from "./flowsExpenses.js";
 import { assignFlowExpenseLineCategory } from "./expenseAssignmentWrites.js";
 import { lineMoneyFromBuilderFields } from "./lineMoney.js";
+import { stateFixtureDocuments } from "./test/dailyListingFacts.js";
 
 // Synthetic registry (vitest.config.ts): primary 1111-style cards, additional card 4999.
 const ADDITIONAL = "4999";
@@ -194,6 +195,7 @@ function insertCartolaCredit(occurredOn: string, amountClp: number, idx: number)
        VALUES (?, ?, 'clp', ?, ?, NULL)`
     )
     .run(checkingAccountId(), amountClp, occurredOn, note);
+  stateFixtureDocuments();
   return Number(ins.lastInsertRowid);
 }
 

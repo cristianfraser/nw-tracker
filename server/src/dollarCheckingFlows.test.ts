@@ -6,7 +6,7 @@
  */
 import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { stateListingFactsOfFixtures } from "./test/dailyListingFacts.js";
+import { stateFixtureDocuments, stateListingFactsOfFixtures } from "./test/dailyListingFacts.js";
 import { loadMergedDepositInflowEvents } from "./accountDeposits.js";
 import { listForeignCheckingAccountIds, listForeignCheckingMovements } from "./checkingCartolaLoaders.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
@@ -88,6 +88,7 @@ describe("a dollar checking account in the flows", () => {
         .prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, 500, 'usd', ?, ?)`)
         .run(accountId, day, `import:cartola|${month}|Austin|VITEST NO KIND|on:${day}|amt:500|idx:950`).lastInsertRowid
     );
+    stateFixtureDocuments();
     ids.push(id);
     expect(() => listForeignCheckingMovements(accountId, "out")).toThrow(/moves no USD/);
   });

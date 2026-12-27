@@ -464,6 +464,7 @@ function promoteStatementCredit(b: Booking, listed: StatementCredit): void {
     fromAccountId: b.from_account_id,
     toAccountId: b.to_account_id,
     note,
+    evidence: "kept",
     unitsDelta: null,
     occurredOn: null,
     flowKind: null,

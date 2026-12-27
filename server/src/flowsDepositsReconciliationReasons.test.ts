@@ -79,7 +79,7 @@ describe("a peso wallet filed under Checking accounts", () => {
     return id;
   };
   const listed = (id: number, day: string, amount: number, description: string) =>
-    insertMovement({ accountId: id, amount, currency: "clp", occurredOn: day, note: `import:mach-mail|${day} 10:00|${description}` });
+    insertMovement({ accountId: id, amount, currency: "clp", occurredOn: day, note: `import:mach-mail|${day} 10:00|${description}`, evidence: { kind: "mail_rebuilt", documentKey: null } });
 
   it("lists none of its spending as a redemption, while a fund's stays", world((w) => {
     const id = wallet();

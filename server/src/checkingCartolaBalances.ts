@@ -2,6 +2,7 @@ import type { Database } from "better-sqlite3";
 import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
 import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { movementNotAnchorSql } from "./flows/flowEvidence.js";
+import { stateMovementEvidence, type MovementEvidence } from "./flows/movementEvidence.js";
 import { db } from "./db.js";
 import { deleteAccountMovementsByNote, insertMovement, LEDGER_ANCHOR_NOTE_PREFIX, restateMovementAmount } from "./movementWrites.js";
 import { stateMovementDescription } from "./movementListingFacts.js";
@@ -126,10 +127,13 @@ const ANCHOR_DESCRIPTION = "saldo final";
 
 /** Writes the anchor row (in place when one is on file) and states its description. */
 function writeAnchorRow(accountId: number, existingId: number | null, row: { amount: number; occurredOn: string; note: string }, dbHandle: Database): void {
-  const id =
-    existingId != null
-      ? (restateMovementAmount(existingId, { amount: row.amount, currency: HOME_CURRENCY, occurredOn: row.occurredOn, note: row.note }, dbHandle), existingId)
-      : insertMovement({ accountId, amount: row.amount, currency: HOME_CURRENCY, occurredOn: row.occurredOn, note: row.note }, dbHandle);
+  const evidence: MovementEvidence = { kind: "cartola_anchor", documentKey: row.note };
+  let id = existingId;
+  if (id == null) id = insertMovement({ accountId, amount: row.amount, currency: HOME_CURRENCY, occurredOn: row.occurredOn, note: row.note, evidence }, dbHandle);
+  else {
+    restateMovementAmount(id, { amount: row.amount, currency: HOME_CURRENCY, occurredOn: row.occurredOn, note: row.note }, dbHandle);
+    stateMovementEvidence(id, evidence, dbHandle);
+  }
   stateMovementDescription(id, ANCHOR_DESCRIPTION, dbHandle);
 }
 

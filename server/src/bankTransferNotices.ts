@@ -27,6 +27,7 @@
  */
 import { minorAmountSql } from "./moneySql.js";
 import { movementNotAnchorSql } from "./flows/flowEvidence.js";
+import type { MovementEvidence } from "./flows/movementEvidence.js";
 import { movementNotHistoryGapSql, resettleOpenBankHistoryGaps } from "./bankHistoryGaps.js";
 import { addDaysIso, normalizeAccountNumber, normalizeRut } from "nw-tracker-contracts";
 import { repairMojibake } from "./textRepair.js";
@@ -351,7 +352,7 @@ const MAILER_NOTE_PREFIX: Record<string, string> = {
 
 /**
  * The note of a movement written from a mail, in the mail-rebuilt family
- * (`import:<issuer>-mail|<mail time>|<description>`, evidence kind `mail_notice`): «Transf a
+ * (`import:<issuer>-mail|<mail time>|<description>`, evidence kind `mail_rebuilt`): «Transf a
  * <payee>» / «Transf. de <sender>». The payee's bank and account live in the notice the movement is
  * paired with (`movement_transfer_notices`), so the description does not repeat them (until
  * 2026-10-31 it read «Transf a <payee> (<bank>)»).
@@ -543,10 +544,11 @@ function writeMovementsFromMails(
     const mv = mailMovementForNotice(n, tracked, counterparties, landing);
     if (mv == null) continue;
     const note = transferNoticeMovementNote(issuer, n);
+    const evidence: MovementEvidence = { kind: "mail_rebuilt", documentKey: null };
     // A transfer is recorded on its checking side: that account's feed is the one that confirms it.
     const [account, signed, movementId] =
       mv.kind === "single"
-        ? [mv.account_id, mv.amount, insertMovement({ accountId: mv.account_id, amount: mv.amount, currency: HOME_CURRENCY, occurredOn: day, note })]
+        ? [mv.account_id, mv.amount, insertMovement({ accountId: mv.account_id, amount: mv.amount, currency: HOME_CURRENCY, occurredOn: day, note, evidence })]
         : [
             mv.checking_account_id,
             mv.checking_account_id === mv.from_account_id ? -mv.amount : mv.amount,
@@ -557,6 +559,7 @@ function writeMovementsFromMails(
               currency: HOME_CURRENCY,
               occurredOn: day,
               note,
+              evidence,
             }),
           ];
     stateMovementDescription(movementId, transferNoticeMovementDescription(n).trim(), db);

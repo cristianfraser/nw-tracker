@@ -47,6 +47,7 @@ import { nothingFiled } from "./interchangeableRows.js";
 import { deleteMovements, insertMovement, promoteSingleLegToTransfer } from "./movementWrites.js";
 import type { MoveSide, ReadCertificates } from "./pensionCertificateRows.js";
 import { CUOTA_TOLERANCE, certificateRowPriceWindow, firstVisibleDayOfValue } from "./pensionLedgerShape.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 const KEY_PREFIX = "pension-transfer:";
 /** Keyed by the transfer's movement. */
@@ -511,7 +512,7 @@ export function settlePensionManagerTransfers(): SettledTransfers {
         id = insertMovement({ ...transfer, currency: HOME_CURRENCY });
       } else {
         // In place: what a person filed on the opening stays on it.
-        if (!promoteSingleLegToTransfer(id, transfer)) throw new Error(`pension: the opening ${id} of account ${to.accountId} is no single-leg movement`);
+        if (!promoteSingleLegToTransfer(id, { ...transfer, evidence: APP_EVIDENCE })) throw new Error(`pension: the opening ${id} of account ${to.accountId} is no single-leg movement`);
         db.prepare(`DELETE FROM pension_arrival_openings WHERE movement_id = ?`).run(id);
       }
       db.prepare(`INSERT INTO pension_manager_transfer_matches (transfer_movement_id, out_occurred_on, in_amount_minor, in_currency) VALUES (?, ?, ?, ?)`).run(

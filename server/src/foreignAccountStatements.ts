@@ -227,6 +227,7 @@ function importStatement(account: Account, s: ForeignBankStatement): { imported:
   const isFirst = !onFile.some((o) => o.period_to <= s.period_from);
   const opening = toMinorIn(s.opening_balance, currency);
   const beforeFirst = addDaysIso(s.period_from, -1);
+  const openingNote = `import:cartola|opening|${beforeFirst}|saldo inicial de ${s.document}`;
   const openingId =
     isFirst && opening > 0 && !foreignAccountRows(accountId, currency).some((r) => r.bank_day < (days[0] ?? s.period_to))
       ? insertMovement({
@@ -234,8 +235,9 @@ function importStatement(account: Account, s: ForeignBankStatement): { imported:
           amount: s.opening_balance,
           currency,
           occurredOn: beforeFirst,
-          note: `import:cartola|opening|${beforeFirst}|saldo inicial de ${s.document}`,
+          note: openingNote,
           flowKind: FLOW_KIND_OPENING_BALANCE,
+          evidence: { kind: "cartola_anchor", documentKey: openingNote },
         })
       : null;
 

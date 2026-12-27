@@ -183,8 +183,9 @@ paths:
 
 **Rows** (`bankRowFacts.ts`, `movementListingFacts.ts`, `checkingCartolaLoaders.ts`, `checkingBankCharges.ts`)
 
-- **Runtime reads a bank row's text from its evidence, never its note.** A note rewrite drops the listing facts, so a
-  writer that makes a row a bank document's states them again.
+- **Runtime reads a bank row's text from its evidence, never its note.** The document a movement comes from is its
+  writer's to state (`evidence`, `flows/movementEvidence.ts`): absent, the row is a hand entry whatever its note says. A
+  test that writes a row by hand states it too (`stateFixtureDocuments`).
 - **One source for a checking account's movements** (`listCheckingMovements`): callers never read a document, and
   nothing is counted twice.
 - **A row restated by a cartola keeps its flow**, with everything filed on it. Per-row evidence readers filter

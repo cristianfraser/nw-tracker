@@ -4,15 +4,35 @@
  * `bankRowFacts.ts`), read back from the note's grammar as migrations 371 and 373 read the rows on
  * file. Runtime never reads a note (GUIDELINES.md «Free text is provenance, not state»).
  */
+import type { MovementEvidence, MovementEvidenceKind } from "../flows/movementEvidence.js";
 
 const DAILY_PREFIX = "import:cartola-partial|";
 
-/**
- * The prefix test of the evidence kind (`movementEvidenceKindSql`: SQLite's LIKE, which ignores
- * ASCII case), so a row the kind names a bank listing's is one this reader reads.
- */
+/** A note's prefix, ASCII case ignored. */
 function hasPrefix(note: string, prefix: string): boolean {
   return note.slice(0, prefix.length).toLowerCase() === prefix;
+}
+
+const NOTE_KINDS: readonly (readonly [string, MovementEvidenceKind])[] = [
+  ["import:cartola|anchor|", "cartola_anchor"],
+  ["import:cartola|opening|", "cartola_anchor"],
+  ["import:cartola-partial|", "daily_listing"],
+  ["import:cartola|", "cartola"],
+  ["import:santander-mail|", "mail_rebuilt"],
+  ["import:mach-mail|", "mail_rebuilt"],
+  ["import:bancochile-mail|", "mail_rebuilt"],
+  ["import:fintual|", "broker_document"],
+  ["import:racional", "broker_document"],
+  ["import:buda|", "legacy_import"],
+  ["import:excel|", "legacy_import"],
+  ["import:dap|", "legacy_import"],
+];
+
+/** The document a hand-written fixture's note names, as its importer would state it; null for plain text. */
+export function noteEvidence(note: string): MovementEvidence | null {
+  const kind = NOTE_KINDS.find(([prefix]) => hasPrefix(note, prefix))?.[1];
+  if (kind == null) return null;
+  return { kind, documentKey: kind === "cartola" || kind === "cartola_anchor" || kind === "daily_listing" ? note : null };
 }
 
 /** A daily-listing note's facts (`import:cartola-partial|<day>|<amount>|<description>[|doc:<n>]`), as the 2026-11 reader read them. */

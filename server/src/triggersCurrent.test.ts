@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { CARD_LINE_KIND_TRIGGERS } from "./cards/lineKindTriggers.js";
 import { db } from "./db.js";
 import { CURRENCY_MINOR_DIGITS_FIXED_TRIGGER } from "./moneySql.js";
-import { currentFlowInsertTriggerSql, FLOW_SOURCES, flowDeleteTriggerSql } from "./flows/flowTriggerSpecs.js";
+import { currentFlowInsertTriggerSql, FLOW_SOURCES, flowDeleteTriggerSql, MOVEMENT_NOTE_TRIGGER_SQL } from "./flows/flowTriggerSpecs.js";
 import { CURRENT_MARK_INPUT_SPECS, markInputTriggerSql, WRITE_LOGGED_TABLES, writeLogTriggerSql } from "./markInputTriggers.js";
 
 /**
@@ -34,6 +34,7 @@ function expectedTriggers(): Map<string, Map<string, string>> {
   }
   all.push(...Object.values(CARD_LINE_KIND_TRIGGERS));
   all.push(CURRENCY_MINOR_DIGITS_FIXED_TRIGGER);
+  all.push(MOVEMENT_NOTE_TRIGGER_SQL);
   for (const spec of FLOW_SOURCES) {
     all.push(currentFlowInsertTriggerSql(spec.table));
     all.push(flowDeleteTriggerSql(spec));

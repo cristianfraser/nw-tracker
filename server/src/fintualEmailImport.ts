@@ -809,7 +809,7 @@ export function planFintualEmailBatch(events: readonly BrokerNotification[]): Fi
 function promoteGoalRow(movementId: number, fromAccountId: number, toAccountId: number, unitsDelta: string | null): void {
   const row = db.prepare(`SELECT note, units_delta FROM movements WHERE id = ?`).get(movementId) as { note: string | null; units_delta: number | null };
   const units = row.units_delta == null ? unitsDelta : Math.abs(row.units_delta);
-  if (!promoteSingleLegToTransfer(movementId, { fromAccountId, toAccountId, note: row.note, unitsDelta: units, occurredOn: null })) {
+  if (!promoteSingleLegToTransfer(movementId, { fromAccountId, toAccountId, note: row.note, evidence: "kept", unitsDelta: units, occurredOn: null })) {
     throw new Error(`Movement ${movementId} is no longer a goal's single-leg row — not joined to the peso balance`);
   }
 }

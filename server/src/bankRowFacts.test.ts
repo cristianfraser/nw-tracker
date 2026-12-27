@@ -82,7 +82,8 @@ describe("bank row facts", () => {
       amount: -1000,
       currency: "clp",
       occurredOn: "1803-07-06",
-      note: `import:cartola|${PERIOD}|Ag|VITEST BRF IN|on:1803-07-06|amt:-1000`,
+      note: "VITEST BRF IN",
+      evidence: { kind: "cartola", documentKey: `import:cartola|${PERIOD}|Ag|VITEST BRF IN|on:1803-07-06|amt:-1000` },
     });
     extra.push(leg);
     restoreMirrorLegListing(

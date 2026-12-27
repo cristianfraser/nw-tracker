@@ -14,6 +14,7 @@ import { TERM_DEPOSIT_KIND } from "./accountProfile.js";
 import { db } from "./db.js";
 import { InputError } from "./inputError.js";
 import { movementFlowId } from "./flows/flowIdentity.js";
+import { movementEvidenceOf } from "./flows/movementEvidence.js";
 import { holdsAnswer, NO_ANSWER_CATEGORY_SQL } from "./interchangeableRows.js";
 import { minorAmountSql } from "./moneySql.js";
 import { deleteMovements, insertMovement, restateMovementAmount } from "./movementWrites.js";
@@ -43,7 +44,7 @@ export function takeDifferenceOff(rowId: number, pesos: number): number {
   if (!(pesos > 0 && pesos < Math.abs(row.amount))) throw new Error(`term deposits: ${pesos} is no part of movement ${rowId} (${row.amount})`);
   const amount = Math.sign(row.amount) * pesos;
   restate(rowId, row, row.amount - amount);
-  return insertMovement({ accountId: row.account_id, amount, currency: row.currency, occurredOn: row.occurred_on, note: row.note, flowKind: row.flow_kind });
+  return insertMovement({ accountId: row.account_id, amount, currency: row.currency, occurredOn: row.occurred_on, note: row.note, flowKind: row.flow_kind, evidence: movementEvidenceOf(rowId, db) });
 }
 
 export function recordDifference(transferId: number, rowId: number): void {

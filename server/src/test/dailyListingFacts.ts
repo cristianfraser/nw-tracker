@@ -1,7 +1,22 @@
 import { db } from "../db.js";
-import { anchorDescription, cartolaNoteFacts, cartolaPlaceFacts, dailyNoteFacts, mailDescription } from "./bankNoteFacts.js";
+import { anchorDescription, cartolaNoteFacts, cartolaPlaceFacts, dailyNoteFacts, mailDescription, noteEvidence } from "./bankNoteFacts.js";
+import { stateMovementEvidence } from "../flows/movementEvidence.js";
 import type { BankRowText } from "../bankRowFacts.js";
 import { dailyListingFacts, recordBankListingFacts } from "../movementListingFacts.js";
+
+/** Fixture rows whose note names a document get its evidence: a raw `INSERT` states none (`flows/movementEvidence.ts`). */
+export function stateFixtureDocuments(): void {
+  const rows = db
+    .prepare(
+      `SELECT m.id, m.note FROM movements m JOIN flow_evidence e ON e.source_table = 'movements' AND e.source_row_id = m.id
+       WHERE e.source_kind = 'manual' AND m.note LIKE 'import:%'`
+    )
+    .all() as { id: number; note: string }[];
+  for (const r of rows) {
+    const evidence = noteEvidence(r.note);
+    if (evidence != null) stateMovementEvidence(r.id, evidence, db);
+  }
+}
 
 /**
  * Bank rows a test wrote by hand (a raw `INSERT` of an `import:cartola-partial|…`, `import:cartola|…`
@@ -10,6 +25,7 @@ import { dailyListingFacts, recordBankListingFacts } from "../movementListingFac
  * the only place a hand-written fixture states them (a fixture note with no position is position 0).
  */
 export function stateListingFactsOfFixtures(): void {
+  stateFixtureDocuments();
   // A mail-written row or a ledger anchor a test wrote by hand: its description, as its writer states it.
   for (const r of db
     .prepare(

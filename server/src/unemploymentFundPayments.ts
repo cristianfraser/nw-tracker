@@ -132,7 +132,7 @@ export function claimUnemploymentFundPayments(accountId: number | null): { claim
       continue;
     }
     const { note } = db.prepare(`SELECT note FROM movements WHERE id = ?`).get(c.id) as { note: string | null };
-    if (!promoteSingleLegToTransfer(c.id, { fromAccountId: accountId, toAccountId: c.account_id, note, unitsDelta: null, occurredOn: null })) {
+    if (!promoteSingleLegToTransfer(c.id, { fromAccountId: accountId, toAccountId: c.account_id, note, evidence: "kept", unitsDelta: null, occurredOn: null })) {
       throw new Error(`unemployment fund payment: movement ${c.id} was not an unpaired single-leg row`);
     }
     claimed += 1;

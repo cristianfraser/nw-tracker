@@ -31,8 +31,8 @@ const RULES: { name: string; pattern: RegExp; allowedIn: readonly string[] }[] =
   {
     name: "a movement's document kind tested by note prefix (read flow_evidence.source_kind, flows/flowEvidence.ts)",
     pattern: /LIKE\s+'import:cartola(\|anchor|\|opening|-partial)?\|%'/,
-    // The triggers' builder, and the generated schema baseline that carries their text.
-    allowedIn: ["flowTriggerSpecs.ts", "schemaBaseline.ts"],
+    // The migration that read the kept legs once, and the generated schema baseline with the old triggers.
+    allowedIn: ["movementEvidenceStated600.ts", "schemaBaseline.ts"],
   },
 ];
 

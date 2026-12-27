@@ -184,8 +184,7 @@ export function mirrorLegListingOf(facts: BankListingFacts | null): MirrorLegLis
 }
 
 /**
- * A restored leg states again the listing its merge row kept: a cartola or daily-listing row
- * (its restored note says so) takes the kept facts, and throws when the merge row kept none; any
+ * A restored leg states again the listing its merge row kept: a cartola or daily-listing row takes the kept facts, and throws when the merge row kept none; any
  * other row takes none, and throws when the merge row kept some.
  */
 export function restoreMirrorLegListing(movementId: number, kept: MirrorLegListing, dbHandle: Database): void {

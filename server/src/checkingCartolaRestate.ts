@@ -25,7 +25,7 @@ import { minorAmountSql } from "./moneySql.js";
 import type { Database } from "better-sqlite3";
 import { db } from "./db.js";
 import { checkingCartolaPurchaseKeyOf } from "./checkingCartolaParse.js";
-import { EVIDENCE_COLUMNS, movementEvidenceValues } from "./flows/flowTriggerSpecs.js";
+import { insertMovementEvidence } from "./flows/movementEvidence.js";
 import { keepEvidenceAsHistory } from "./flows/flowEvidence.js";
 import { expenseKeyParts, flowIdForKey, mergeFlowInto } from "./flows/flowIdentity.js";
 import { BANK_POSTED_ON_SQL, BANK_POSTING_JOIN_SQL, occurredOnBasis, recordBankPosting } from "./movementBankPostings.js";
@@ -83,9 +83,7 @@ export function restateMovementFromCartola(r: CartolaRestate, dbHandle: Database
   if (row.kind === "cartola" && alreadyThisCartolaRow(r, dbHandle)) return false;
   keepEvidenceAsHistory(dbHandle, "movements", r.movementId);
   restateBankRowDocument(r.movementId, { note: r.note, flowKind: r.flowKind }, dbHandle);
-  dbHandle
-    .prepare(`INSERT INTO flow_evidence (flow_id, ${EVIDENCE_COLUMNS}) SELECT m.flow_id, ${movementEvidenceValues("m")} FROM movements m WHERE m.id = ?`)
-    .run(r.movementId);
+  insertMovementEvidence(r.movementId, { kind: "cartola", documentKey: r.note }, dbHandle);
   recordBankListingFacts(r.movementId, r.listed, dbHandle);
   // The cartola's day is the bank's posting day; the row's own day (a receipt's, a fetch day) stays.
   recordBankPosting(r.movementId, r.accountId, r.listed.bank_day, dbHandle, occurredOnBasis(r.movementId, r.accountId, dbHandle));

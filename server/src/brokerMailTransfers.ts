@@ -269,7 +269,7 @@ function promoteGoalRow(t: OpenMailTransfer, accountId: number, dbHandle: Databa
   const row = dbHandle.prepare(`SELECT note, units_delta FROM movements WHERE id = ?`).get(t.id) as { note: string | null; units_delta: number | null };
   const promoted = promoteSingleLegToTransfer(
     t.id,
-    { fromAccountId: accountId, toAccountId: t.other_account_id, note: row.note, unitsDelta: row.units_delta, occurredOn: null },
+    { fromAccountId: accountId, toAccountId: t.other_account_id, note: row.note, evidence: "kept", unitsDelta: row.units_delta, occurredOn: null },
     dbHandle
   );
   if (!promoted) throw new Error(`goal deposit ${t.id} is no longer a single-leg row — not joined to its bank line`);

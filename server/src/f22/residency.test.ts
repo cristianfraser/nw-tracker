@@ -11,6 +11,7 @@ import { createRealEstatePlace } from "../flowsRealEstateExpenses.js";
 import { IMPUESTO_ADICIONAL_RATE } from "../legalParameters.js";
 import { applyEmploymentPayslips } from "../payslipsApply.js";
 import type { ForeignFxDisposalLoader } from "./foreignFx.js";
+import { stateFixtureDocuments } from "../test/dailyListingFacts.js";
 
 // Synthetic far years no other suite reaches (the IPC reajuste is zero past the latest month, and a
 // 1040 is drafted under the latest listed US law while the year is open).
@@ -51,11 +52,13 @@ function stub(payDate: string): UsPayslip {
 
 function insertCredit(occurredOn: string, amountClp: number, idx: number): number {
   const note = `import:cartola|${occurredOn.slice(0, 7)}|—|ARRIENDO RES ${idx}|on:${occurredOn}|amt:${amountClp}|idx:${idx}`;
-  return Number(
+  const id = Number(
     db
       .prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, units_delta) VALUES (?, ?, 'clp', ?, ?, NULL)`)
       .run(checkingAccountId(), amountClp, occurredOn, note).lastInsertRowid
   );
+  stateFixtureDocuments();
+  return id;
 }
 
 describe("the Impuesto Adicional chain (línea 72)", () => {

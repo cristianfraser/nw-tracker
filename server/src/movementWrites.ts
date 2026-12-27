@@ -26,6 +26,7 @@ import { requestExpenseLinkSync, withExpenseLinkSyncDeferred } from "./expenseLi
 import { adoptRetiredMovementFlow, type RetiredMovementAdoption } from "./flows/flowAdoption.js";
 import { movementKindSql } from "./flows/flowTriggerSpecs.js";
 import { recordMovementFlowFirstSeen } from "./flows/flowFirstSeen.js";
+import { movementEvidenceOf, stateMovementEvidence, type MovementEvidence } from "./flows/movementEvidence.js";
 import { recordBankListingFacts, type BankListingFacts } from "./movementListingFacts.js";
 import { signedClpDeltaForAccountMovement, type MovementTransferRow } from "./movementTransfer.js";
 import { accountsWithRecordedSplits, settleSplitRows, type StockSplitLedgerRow } from "./stockSplitRows.js";
@@ -102,6 +103,8 @@ type MovementCommon = {
   /** A decimal string, as a broker document printed the units, is bound as it is. */
   unitsDelta?: number | string | null;
   flowKind?: string | null;
+  /** The document the row is written from; absent, it is a hand entry's or the app's own (`flows/movementEvidence.ts`). */
+  evidence?: MovementEvidence;
 };
 
 /** A row on one account. */
@@ -206,8 +209,14 @@ function insertMovementRow(row: MovementInsert, dbHandle: Database): number {
     row.id != null
       ? Number(insertWithIdStatement(dbHandle).run(row.id, ...params).lastInsertRowid)
       : Number(insertStatement(dbHandle).run(...params).lastInsertRowid);
+  if (row.evidence) stateMovementEvidence(id, row.evidence, dbHandle);
   recordMovementFlowFirstSeen(id, dbHandle);
   return id;
+}
+
+/** The document of a row a bank listing writes: `documentKey` is the row's identity in it. */
+export function bankListingEvidence(listed: BankListingFacts, documentKey: string): MovementEvidence {
+  return { kind: listed.period_month != null ? "cartola" : "daily_listing", documentKey };
 }
 
 /**
@@ -223,7 +232,7 @@ export function insertBankPesoMovement(
   adoptions?: NonNullable<RetiredMovementAdoption>[]
 ): number {
   const id = insertMovement(
-    { accountId: row.accountId, amount: row.amount, currency: HOME_CURRENCY, occurredOn: row.occurredOn, note: row.note, flowKind: row.flowKind },
+    { accountId: row.accountId, amount: row.amount, currency: HOME_CURRENCY, occurredOn: row.occurredOn, note: row.note, flowKind: row.flowKind, evidence: bankListingEvidence(row.listed, row.note) },
     dbHandle
   );
   recordBankListingFacts(id, row.listed, dbHandle);
@@ -241,7 +250,7 @@ export function insertBankForeignMovement(
   dbHandle: Database = db
 ): number {
   const id = insertMovement(
-    { accountId: row.accountId, amount: Math.abs(row.amount), currency: row.currency, occurredOn: row.occurredOn, note: row.note, flowKind: row.amount > 0 ? "deposit" : "withdrawal" },
+    { accountId: row.accountId, amount: Math.abs(row.amount), currency: row.currency, occurredOn: row.occurredOn, note: row.note, flowKind: row.amount > 0 ? "deposit" : "withdrawal", evidence: bankListingEvidence(row.listed, row.note) },
     dbHandle
   );
   recordBankListingFacts(id, row.listed, dbHandle);
@@ -482,6 +491,11 @@ export function promoteSingleLegToTransfer(
     fromAccountId: number;
     toAccountId: number;
     note: string | null;
+    /**
+     * `kept`: the row is still the line its document wrote. Else the document the transfer is written
+     * from. Either way what a bank listing printed on it goes: it is no longer that account's row.
+     */
+    evidence: MovementEvidence | "kept";
     unitsDelta: number | string | null;
     occurredOn: string | null;
     /** The transfer's flow kind; absent, the row keeps its own. */
@@ -504,8 +518,10 @@ export function promoteSingleLegToTransfer(
        WHERE id = ? AND from_account_id IS NULL AND to_account_id IS NULL`
     )
     .run(row.fromAccountId, row.toAccountId, row.amount === undefined ? null : toMinorIn(row.amount, currency), row.note, row.unitsDelta, row.counterUnitsDelta ?? null, row.occurredOn, row.flowKind !== undefined ? 1 : 0, row.flowKind ?? null, movementId).changes);
-  if (changes === 1) settleFlowKind(movementId, dbHandle);
-  return changes === 1;
+  if (changes !== 1) return false;
+  stateMovementEvidence(movementId, row.evidence === "kept" ? movementEvidenceOf(movementId, dbHandle) : row.evidence, dbHandle);
+  settleFlowKind(movementId, dbHandle);
+  return true;
 }
 
 /**

@@ -6,6 +6,7 @@ import {
 } from "./movementBalanceCashAccounts.js";
 import { kindSlugForAccount } from "./portfolioGroupTree.js";
 import { buildFlowsExpensesPayload } from "./flowsExpenses.js";
+import { stateFixtureDocuments } from "./test/dailyListingFacts.js";
 
 describe("movementBalanceCashAccounts", () => {
   it("lists corriente and vista accounts under checking_accounts bucket", () => {
@@ -42,6 +43,7 @@ describe("movementBalanceCashAccounts", () => {
         )
         .run(vistaId, note).lastInsertRowid
     );
+    stateFixtureDocuments();
     try {
       const payload = buildFlowsExpensesPayload();
       const checkingLines = payload.lines.filter((l) => l.source === "checking");

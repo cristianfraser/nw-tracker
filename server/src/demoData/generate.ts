@@ -30,7 +30,7 @@ import { readFileSync } from "node:fs";
 import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
 import { db } from "../db.js";
 import { assignDefaultAccountColor } from "../defaultColors.js";
-import { insertMovement } from "../movementWrites.js";
+import { bankListingEvidence, insertMovement } from "../movementWrites.js";
 import { recordBankListingFacts } from "../movementListingFacts.js";
 import { createPanelAccount } from "../createPanelAccount.js";
 import { assignOptionContract } from "../optionAssignment.js";
@@ -490,7 +490,7 @@ function writeDirect(ledger: Ledger, ids: Map<Acct, number>): void {
 /**
  * The US checking account's statement rows (`renderUsStatementRows`): no US statement importer
  * exists, so they are written as the cartola import writes a statement row — single-leg, the
- * statement identity in the note, the bank's evidence kind from it. A row a transfer explains
+ * statement identity in the note and on its evidence. A row a transfer explains
  * (checking ↔ savings) is skipped, as the import keeps the transfer leg for a cartola row.
  */
 function writeUsStatementRows(ledger: Ledger, ids: Map<Acct, number>): void {
@@ -508,6 +508,7 @@ function writeUsStatementRows(ledger: Ledger, ids: Map<Acct, number>): void {
         occurredOn: r.date,
         note: r.note,
         flowKind: r.amount > 0 ? "fx_purchase" : "withdrawal",
+        evidence: bankListingEvidence(r.listed, r.note),
       });
       // What the statement prints, on the row's evidence, as the cartola import states it.
       recordBankListingFacts(movementId, r.listed, db);

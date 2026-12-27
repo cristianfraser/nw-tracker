@@ -586,7 +586,7 @@ function settleStored(deposits: ReturnType<typeof storedDeposits>, today: string
       // The rule judges its own pairs again after this; a person's stays where it still fits.
       for (const pair of byHand) if (resolveMirrorPairRef(listMirrorPairCandidates(), pair)) convertMirrorPairs([pair]);
     } else {
-      const id = insertMovement({ accountId, amount: w.amount, currency: "clp", occurredOn: w.on, note, flowKind: w.flowKind });
+      const id = insertMovement({ accountId, amount: w.amount, currency: "clp", occurredOn: w.on, note, flowKind: w.flowKind, evidence: { kind: "legacy_import", documentKey: null } });
       own.run(id, w.bank, w.number, w.part, w.renewedOn);
     }
     changed++;

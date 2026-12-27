@@ -3,6 +3,7 @@ import { checkingMovementBalanceAtMonthEnd } from "./checkingCartolaBalances.js"
 import { getCheckingCartolaMonths } from "./checkingCartolaMonthSummary.js";
 import { monthEndUtcYmd } from "./calendarMonth.js";
 import { db } from "./db.js";
+import { stateFixtureDocuments } from "./test/dailyListingFacts.js";
 
 function createSyntheticVistaAccount(name: string): number {
   const bucket = db
@@ -105,6 +106,7 @@ describe("getCheckingCartolaMonths", () => {
         `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note)
          VALUES (?, -7000, 'clp', '2099-02-03', 'import:cartola-partial|2099-02-03|-7000|Giro')`
       ).run(accountId);
+      stateFixtureDocuments();
 
       const payload = getCheckingCartolaMonths(accountId);
       expect(payload).not.toBeNull();
