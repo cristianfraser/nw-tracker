@@ -3,6 +3,8 @@ import { db } from "./db.js";
 import { movementFlowId } from "./flows/flowIdentity.js";
 import { isCheckingCredit } from "./checkingCartolaLoaders.js";
 import { movementDescription } from "./bankRowFacts.js";
+import { restOfLinkedCredits } from "./handReturnLinks.js";
+import { InputError } from "./inputError.js";
 import { incomeKindByMovementId } from "./flowsPayrollWorkEarnings.js";
 import { CHECKING_INCOME_KINDS } from "nw-tracker-contracts/requests/flows";
 
@@ -43,26 +45,37 @@ export function loadForceIncludedCheckingIncomeMovementIds(): Set<number> {
   return new Set(rows.map((r) => r.movement_id));
 }
 
+/**
+ * The credits an exclusion says nothing of, though it stays on file: a person keeps a deposit out of income because it was
+ * their own money, and a cash withdrawal linked to part of it says which part was (`cashWithdrawals.ts`). The rest is a
+ * deposit like any other, and undoing the link puts the exclusion back.
+ */
+function partlyLinkedCredits(): Set<number> {
+  return new Set([...restOfLinkedCredits()].flatMap(([id, rest]) => (rest > 0 ? [id] : [])));
+}
+
 export function loadExcludedCheckingIncomeMovementIds(): Set<number> {
   const rows = db
     .prepare(
       `SELECT movement_id FROM ${INCOME_OVERRIDES_BY_MOVEMENT} WHERE is_excluded = 1`
     )
     .all() as { movement_id: number }[];
-  return new Set(rows.map((r) => r.movement_id));
+  const partly = partlyLinkedCredits();
+  return new Set(rows.flatMap((r) => (partly.has(r.movement_id) ? [] : [r.movement_id])));
 }
 
 export function loadCheckingIncomeKindOverrides(): Map<number, CheckingIncomeKind> {
   const rows = db
     .prepare(
-      `SELECT movement_id, income_kind
+      `SELECT movement_id, is_excluded, income_kind
        FROM ${INCOME_OVERRIDES_BY_MOVEMENT}
-       WHERE is_excluded = 0 AND income_kind IS NOT NULL`
+       WHERE income_kind IS NOT NULL`
     )
-    .all() as { movement_id: number; income_kind: CheckingIncomeKind }[];
+    .all() as { movement_id: number; is_excluded: number; income_kind: CheckingIncomeKind }[];
+  const partly = partlyLinkedCredits();
   const out = new Map<number, CheckingIncomeKind>();
   for (const row of rows) {
-    out.set(row.movement_id, row.income_kind);
+    if (row.is_excluded === 0 || partly.has(row.movement_id)) out.set(row.movement_id, row.income_kind);
   }
   return out;
 }
@@ -102,6 +115,10 @@ export function upsertCheckingIncomeMovementOverride(
   }
 ): OverrideRow {
   assertCheckingCreditMovement(movementId);
+  const rest = restOfLinkedCredits().get(movementId);
+  if (rest != null && (patch.excluded === true || patch.force_include === true || (patch.income_kind != null && rest === 0))) {
+    throw new InputError(`movement ${movementId} is a withdrawal's money${rest > 0 ? " in part" : ""}: undo that on the deposits reconciliation page first`, 409);
+  }
   if (patch.rent_place_slug !== undefined && patch.income_kind !== "rent") {
     throw new Error("rent_place_slug is only set with income_kind rent");
   }
@@ -185,13 +202,14 @@ function rentPlaceIdForSlug(slug: string): number {
 export function loadRentPlaceSlugByMovementId(): Record<number, string> {
   const rows = db
     .prepare(
-      `SELECT o.movement_id, a.slug
+      `SELECT o.movement_id, o.is_excluded, a.slug
          FROM ${INCOME_OVERRIDES_BY_MOVEMENT} o
          JOIN expense_accounts a ON a.id = o.rent_place_id
-        WHERE o.income_kind = 'rent' AND o.is_excluded = 0`
+        WHERE o.income_kind = 'rent'`
     )
-    .all() as { movement_id: number; slug: string }[];
-  return Object.fromEntries(rows.map((r) => [r.movement_id, r.slug]));
+    .all() as { movement_id: number; is_excluded: number; slug: string }[];
+  const partly = partlyLinkedCredits();
+  return Object.fromEntries(rows.flatMap((r) => (r.is_excluded === 0 || partly.has(r.movement_id) ? [[r.movement_id, r.slug]] : [])));
 }
 
 /** One rent credit: the place it is the rent of, its day and its pesos. */
@@ -199,25 +217,28 @@ export type RentCredit = { movementId: number; placeId: number; receivedOn: stri
 
 /**
  * The rent credits received in a year, from the user's classification (`income_kind = 'rent'`):
- * a credit excluded from income is left out. A rent must be a peso credit (a dollar one throws: the
+ * a credit excluded from income is left out, and of one linked to a withdrawal only its rest is rent. A rent must be a peso credit (a dollar one throws: the
  * F22 has no rule for it here), and a flow carries one movement.
  */
 export function loadRentCreditsForYear(year: number): RentCredit[] {
   const rows = db
     .prepare(
-      `SELECT o.movement_id, o.rent_place_id, m.occurred_on, m.flow_id, ${MOVEMENT_CLP_LEG_SQL} AS amount_clp
+      `SELECT o.movement_id, o.is_excluded, o.rent_place_id, m.occurred_on, m.flow_id, ${MOVEMENT_CLP_LEG_SQL} AS amount_clp
          FROM ${INCOME_OVERRIDES_BY_MOVEMENT} o
          JOIN movements m ON m.id = o.movement_id
-        WHERE o.income_kind = 'rent' AND o.is_excluded = 0 AND m.occurred_on LIKE ?
+        WHERE o.income_kind = 'rent' AND m.occurred_on LIKE ?
         ORDER BY m.occurred_on, m.id`
     )
-    .all(`${year}-%`) as { movement_id: number; rent_place_id: number; occurred_on: string; flow_id: number; amount_clp: number }[];
+    .all(`${year}-%`) as { movement_id: number; is_excluded: number; rent_place_id: number; occurred_on: string; flow_id: number; amount_clp: number }[];
   const flows = new Set<number>();
-  return rows.map((r) => {
+  const rests = restOfLinkedCredits();
+  return rows.flatMap((r) => {
+    const rest = rests.get(r.movement_id);
+    if (rest === 0 || (r.is_excluded === 1 && rest == null)) return [];
     if (flows.has(r.flow_id)) throw new Error(`rent flow ${r.flow_id} carries more than one movement`);
     flows.add(r.flow_id);
     if (!(r.amount_clp > 0)) throw new Error(`rent movement ${r.movement_id} is not a peso credit`);
-    return { movementId: r.movement_id, placeId: r.rent_place_id, receivedOn: r.occurred_on, amountClp: r.amount_clp };
+    return [{ movementId: r.movement_id, placeId: r.rent_place_id, receivedOn: r.occurred_on, amountClp: rest ?? r.amount_clp }];
   });
 }
 
@@ -301,7 +322,8 @@ export function loadExcludedCheckingIncomeLines(): FlowExcludedCheckingIncomeLin
     account_label: string;
   }[];
 
-  return rows.map((row) => {
+  const partly = partlyLinkedCredits();
+  return rows.filter((row) => !partly.has(row.movement_id)).map((row) => {
     const amount_clp = Math.round(row.amount_clp);
     return {
       movement_id: row.movement_id,

@@ -11,7 +11,9 @@
 import { listCheckingRoleAccountIds } from "./checkingCartolaLoaders.js";
 import type { Database } from "better-sqlite3";
 import { db } from "./db.js";
+import { MOVEMENT_CLP_LEG_SQL } from "./movementAmounts.js";
 import { listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts.js";
+import { moveLostWithdrawalAnswer, moveWithdrawalAnswer } from "./withdrawalAnswers.js";
 
 export type HandReturnLink = {
   withdrawal_movement_id: number;
@@ -24,10 +26,31 @@ export type HandReturnLink = {
   sent_back: boolean;
 };
 
-/** By credit, the pesos of it that are a withdrawal's; what is left is a deposit of its own (`cashWithdrawals.ts`). */
-export function linkedPesosByCredit(): Map<number, number> {
+/**
+ * By credit linked to a withdrawal, the pesos of it that are not the withdrawal's: a deposit of its own
+ * (`cashWithdrawals.ts`), 0 when all of it is. What a person says of a linked credit (its kind, a refund, out of income)
+ * is said of these alone, so the pesos both share count once whatever it is.
+ */
+export function restOfLinkedCredits(): Map<number, number> {
+  const pesosOf = db.prepare(`SELECT ${MOVEMENT_CLP_LEG_SQL} FROM movements WHERE id = ?`).pluck();
   const out = new Map<number, number>();
-  for (const l of handReturnLinks()) out.set(l.credit_movement_id, (out.get(l.credit_movement_id) ?? 0) + l.shared_clp);
+  for (const l of handReturnLinks()) {
+    const rest = (out.get(l.credit_movement_id) ?? Math.round(pesosOf.get(l.credit_movement_id) as number)) - l.shared_clp;
+    if (rest < 0) throw new Error(`credit ${l.credit_movement_id} is linked to withdrawals for more pesos than it has`);
+    out.set(l.credit_movement_id, rest);
+  }
+  return out;
+}
+
+/** By movement of a link, withdrawal or credit, the other side's account, to name it beside the row; a wire sent back has none. */
+export function linkedAccountsByMovement(): Map<number, Set<number>> {
+  const out = new Map<number, Set<number>>();
+  const add = (id: number, account: number) => out.set(id, (out.get(id) ?? new Set()).add(account));
+  for (const l of handReturnLinks()) {
+    if (l.sent_back) continue;
+    add(l.withdrawal_movement_id, l.credit_account_id);
+    add(l.credit_movement_id, l.withdrawal_account_id);
+  }
   return out;
 }
 
@@ -41,7 +64,7 @@ export function handReturnLinks(dbHandle: Database = db): HandReturnLink[] {
        JOIN movements o ON o.flow_id = l.flow_id AND o.account_id IS NOT NULL AND o.amount_minor < 0
        JOIN movements c ON c.flow_id = l.counterpart_flow_id AND c.account_id IS NOT NULL AND c.amount_minor > 0
        WHERE l.kind = 'funded_deposit' AND l.link_source = 'manual'
-       ORDER BY l.rowid`
+       ORDER BY o.id, c.occurred_on, c.id`
     )
     .all() as Omit<HandReturnLink, "sent_back">[];
   return rows
@@ -58,14 +81,18 @@ export function moveHandReturnAnswer(movementId: number, keptMovementId: number,
   const links = handReturnLinks(dbHandle);
   const names = (l: HandReturnLink, id: number) => l.withdrawal_movement_id === id || l.credit_movement_id === id;
   const moving = links.filter((l) => names(l, movementId));
-  if (moving.length === 0) return;
   const flowOf = (id: number) => dbHandle.prepare(`SELECT flow_id FROM movements WHERE id = ?`).pluck().get(id) as number;
   const keptIsTransfer = dbHandle.prepare(`SELECT account_id FROM movements WHERE id = ?`).pluck().get(keptMovementId) == null;
+  if (moving.length === 0) {
+    if (!keptIsTransfer) moveLostWithdrawalAnswer(movementId, flowOf(movementId), flowOf(keptMovementId), dbHandle);
+    return;
+  }
   if (keptIsTransfer || links.some((l) => names(l, keptMovementId))) {
     const takeBack = dbHandle.prepare(`DELETE FROM flow_links WHERE kind = 'funded_deposit' AND link_source = 'manual' AND flow_id = ?`);
     for (const id of new Set(moving.map((l) => l.withdrawal_movement_id))) takeBack.run(flowOf(id));
     return;
   }
+  moveWithdrawalAnswer(flowOf(movementId), flowOf(keptMovementId), dbHandle);
   for (const end of ["flow_id", "counterpart_flow_id"]) {
     dbHandle
       .prepare(`UPDATE flow_links SET ${end} = ? WHERE kind = 'funded_deposit' AND link_source = 'manual' AND ${end} = ?`)

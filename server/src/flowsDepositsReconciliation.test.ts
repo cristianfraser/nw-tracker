@@ -203,6 +203,8 @@ describe("buildDepositsReconciliationPayload", () => {
       offers: [],
       confirmed: [],
       cash_credits: null,
+      cash_search: null,
+      taken_in_cash: false,
       cash_spent: null,
     });
 
@@ -288,7 +290,7 @@ describe("depositsReconciliationPage", () => {
     by_status: {} as DepositReconciliationUnitPayload["by_status"],
     by_month: [],
     redemptions: [
-      { movement_id: 41, occurred_on: "2025-03-02", account_id: 45, account_name: "B", category: "cash", amount: 50, status: "linked", offers: [], confirmed: [], cash_credits: null, cash_spent: null },
+      { movement_id: 41, occurred_on: "2025-03-02", account_id: 45, account_name: "B", category: "cash", amount: 50, status: "linked", offers: [], confirmed: [], cash_credits: null, taken_in_cash: false, cash_spent: null },
     ],
     redemptions_by_status: {} as DepositReconciliationUnitPayload["redemptions_by_status"],
     manual_assertions: [

@@ -152,6 +152,7 @@ export const FLOW_ASSIGNMENT_TABLES: readonly FlowAssignmentTable[] = [
   { table: "flow_refunds", onConflict: "throw" },
   { table: "flow_income_overrides", onConflict: "throw" },
   { table: "flow_cash_withdrawals", onConflict: "prefer" },
+  { table: "flow_withdrawal_answers", onConflict: "prefer" },
 ];
 
 /**

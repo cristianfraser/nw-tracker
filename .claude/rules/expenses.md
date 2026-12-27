@@ -212,12 +212,14 @@ paths:
 - **The answer stays a `funded_deposit` link, never one transfer** (`handReturnLinks.ts`): a transfer has one day and one
   arrival, and a wire may come weeks later or in parts. The link has no `purchase_key`, so a reader keyed by purchase
   must leave it out; both its ends leave the mirror pool and every other search. A bank row that goes hands the answer to
-  the row kept for its money (`moveHandReturnAnswer`); where it cannot, the whole answer is taken back and asked again, never
-  half of it. Ends in two months leave each month off by what they share: `unexplainedKnownCostsByMonth` counts it.
-- **A savings withdrawal taken in cash may be linked to a cash deposit of another amount** (`cashWithdrawals.ts`), only
-  when a person opens that choice: no figure ties the two, so it is never offered. The link's `payment_clp` is what they
-  share; the rest of the withdrawal is an expense line of the savings account, and the rest of the deposit is income.
-  Read a linked credit's pesos through `linkedPesosByCredit`, or the shared part counts twice.
+  the row kept for its money (`moveHandReturnAnswer`); where it cannot, a trigger takes the whole answer back, never half of
+  it, and the person is told (`withdrawalAnswers.ts`): who removes such a link on purpose calls `forgetWithdrawalAnswer`
+  first. Ends in two months leave each month off by what they share: `unexplainedKnownCostsByMonth` counts it.
+- **A savings withdrawal taken in cash may be linked to cash deposits of other amounts** (`cashWithdrawals.ts`), only
+  when a person opens that choice: no figure ties them, so none is ever offered, near or searched further. A link's
+  `payment_clp` is what the two share, restated on every link when a deposit is added or removed; the rest of the withdrawal is an expense line of the savings account, and the rest of the deposit is income, also of a deposit a
+  person kept out of income: the exclusion waits on file until the link is undone, or the month would not add up.
+  Read a linked credit's pesos through `restOfLinkedCredits`, or the shared part counts twice.
 
 ## Historical mirror pairs + movement search
 

@@ -485,7 +485,7 @@ export const WRITE_LOGGED_TABLES: readonly string[] = [
   "pending_arrivals", "income_regime_us_elections", "purchase_orders", "shipments", "shipment_date_readings", "card_promotions", "holiday_calendars", "holidays", "person_holiday_calendars",
   "purchase_stores", "shipment_carriers", "markets", "market_sessions", "market_yahoo_zones", "chart_reference_lines",
   "position_opening_holdings",
-  "cash_opening_balances", "flow_cash_withdrawals",
+  "cash_opening_balances", "flow_cash_withdrawals", "flow_withdrawal_answers",
   "unemployment_fund_statements", "unemployment_fund_statement_months", "unemployment_fund_statement_movements",
 ];
 
