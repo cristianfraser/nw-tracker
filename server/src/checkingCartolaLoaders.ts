@@ -10,7 +10,7 @@ import { HOME_CURRENCY, currencySmallestCoin } from "./displayUnits.js";
 import { CHECKING_LISTED_SOURCE_KINDS, movementSourceKindInSql } from "./flows/flowEvidence.js";
 import { LISTED_FACTS_COLUMNS_SQL, listedFactsOfEvidence, type ListedFactsEvidence } from "./movementListingFacts.js";
 import { TERM_DEPOSIT_KIND } from "./accountProfile.js";
-import { accountBucketKindSlug } from "./accountBucket.js";
+import { accountBucketKindSlug, accountKindSlugForAccountId } from "./accountBucket.js";
 import {
   loadMergedDepositInflowEventsBankDatedWithTransferCounter,
   type DepositInflowEventWithCounter,
@@ -283,6 +283,25 @@ export function loadMovementBalanceCashCredits(accountIds = listMovementBalanceC
   return out;
 }
 
+/**
+ * The checking credits that may say a term deposit was paid out: every credit, and those that are one transfer with
+ * the deposit's payout now, as the bank listed them.
+ */
+export function loadTermDepositReturnCredits(): CheckingCredit[] {
+  const paired = db
+    .prepare(
+      `SELECT m.from_account_id, g.in_occurred_on AS occurred_on, ${minorAmountSql("g.in_amount_minor", "g.in_currency")} AS amount_clp,
+              g.in_listed_description AS description, g.in_listed_document_no AS document_no, g.in_listed_branch AS branch
+       FROM movement_mirror_merges g JOIN movements m ON m.id = g.transfer_movement_id
+       WHERE g.in_listed_description IS NOT NULL ORDER BY g.in_occurred_on, g.transfer_movement_id`
+    )
+    .all() as (CheckingCredit & { from_account_id: number })[];
+  return [
+    ...loadMovementBalanceCashCredits(),
+    ...paired.filter((r) => accountKindSlugForAccountId(r.from_account_id) === TERM_DEPOSIT_KIND).map(({ from_account_id: _from, ...credit }) => credit),
+  ];
+}
+
 export function loadCheckingWithdrawals(accountId: number): CheckingWithdrawal[] {
   return listCheckingMovements(accountId, "out").map(({ id: _id, ...row }) => row);
 }
@@ -298,8 +317,8 @@ export function loadAllCheckingWithdrawals(): CheckingWithdrawalWithAccount[] {
 }
 
 /**
- * Account kinds whose flows never enter the matcher candidate pools. DAP round-trips are already
- * netted internal on the checking side (Cargo Mercado Capitales out / "DAP … ABONADO" back), so a
+ * Account kinds whose flows never enter the matcher candidate pools. A DAP's opening and payout pair with
+ * the checking line that names the deposit (`termDepositPairs.ts`), which is no expense or income meanwhile, so a
  * DAP abono must not be claimable by an unrelated same-amount checking wire, and a DAP retiro must
  * not be consumable as a capital return.
  */

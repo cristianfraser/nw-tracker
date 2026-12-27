@@ -5,13 +5,15 @@
  *  - `own_traspaso`: the bank prints both rows as the client's own traspaso under one day (`ownTraspasoEvidence.ts`);
  *  - `manual_link`: a person had linked the two rows (a deposit link), whatever months they are in;
  *  - `named_counterpart`: the bank's line or its mail names the other account, both sides prove they are a
- *    transfer's, and nothing else could be either side (`namedCounterpartPairs.ts`).
+ *    transfer's, and nothing else could be either side (`namedCounterpartPairs.ts`);
+ *  - `term_deposit`: the bank's line names the term deposit whose opening or payout the other row is
+ *    (`termDepositPairs.ts`). Also settled after each of the deposits' own documents.
  *
  * Every other candidate waits for a person in the mirrors panel, a high-confidence one included: amount and
  * day alone paired rows that a person then refused. A pair also waits until a bank document settles its day
  * on the bank's side, and one that a person refused is not made again.
  *
- * A `named_counterpart` pair is judged again on every run, since a row listed later may fit it too: one that
+ * A `named_counterpart` or `term_deposit` pair is judged again on every run, since a row listed later may fit it too: one that
  * no longer holds is withdrawn and its two rows wait for a person, unrefused.
  *
  * The conversion is marked (`movement_mirror_merges.automatic`, `automatic_mirror_rules`); undoing it in the
@@ -33,6 +35,7 @@ import {
 import { listMirrorPairCandidates, type MirrorPairCandidate } from "./movementMirrorPairs.js";
 import { movementWrite } from "./movementWrites.js";
 import { judgeNamedCounterpartPairs, type NamedCounterpartVerdict } from "./namedCounterpartPairs.js";
+import { judgeTermDepositPairs } from "./termDepositPairs.js";
 
 const settled = (leg: { movement_id: number; account_id: number }): boolean =>
   bankDocumentsSettleDay(leg.account_id, bankPostedOn(leg.movement_id, leg.account_id));
@@ -90,17 +93,28 @@ export function describeAutomaticMirrorSettlement(s: AutomaticMirrorSettlement):
   ];
 }
 
+/** The `term_deposit` pairs alone, for a settlement of the deposits' documents. */
+export function settleTermDepositPairs(): AutomaticMirrorSettlement {
+  return movementWrite(() => {
+    const judged = judgeTermDepositPairs();
+    const withdrawn = judged.withdrawn.filter(withdraw).length;
+    return { converted: convert(withdrawn > 0 ? judgeTermDepositPairs().pairs : judged.pairs, "term_deposit"), withdrawn };
+  });
+}
+
 /** Converts and withdraws what the module doc says. */
 export function settleAutomaticMirrorPairs(): AutomaticMirrorSettlement {
   return movementWrite(() => {
     // The bank's print and a person's answer take their rows before the mails are read.
     const converted = [...convert(ownTraspasos(), "own_traspaso"), ...convert(linkedByHand(), "manual_link")];
+    const deposits = settleTermDepositPairs();
+    converted.push(...deposits.converted);
     const named = judgeNamedCounterpartPairs();
     const withdrawn = named.withdrawn.filter(withdraw).length;
     // A row given back may have its one pair elsewhere now: judged here, or the next settle would make it.
     const pairs = withdrawn > 0 ? judgeNamedCounterpartPairs().pairs : named.pairs;
     converted.push(...convert(pairs, "named_counterpart"));
-    return { converted, withdrawn };
+    return { converted, withdrawn: withdrawn + deposits.withdrawn };
   });
 }
 

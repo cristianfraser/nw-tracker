@@ -3036,7 +3036,7 @@
     "sentBackExplain": "No deposit in the fund is theirs, and the same account got a credit of the same amount within two weeks. That credit counts as income until you confirm it.",
     "sentBackConfirmedTitle": "Wires you said came back",
     "ownTransfersTitle": "Transfers between your own accounts with one side only",
-    "ownTransfersExplain": "The bank names one of your accounts, and no movement on file is the other side. Until you pair or classify it, a credit may count as income and a debit as spending.",
+    "ownTransfersExplain": "The bank names one of your accounts, and no movement on file is the other side. Until you pair or classify it, a credit may count as income and a debit as spending. The opening or payout of a term deposit is here too while no bank line is paired with it.",
     "sectionNeedsAttention": "Unlinked (statements on file, no line fits)",
     "assertedTitle": "Manually marked as Deposits, no match",
     "assertedLinkedSummary": "{{count}} outflows manually marked as Deposits were already linked automatically.",

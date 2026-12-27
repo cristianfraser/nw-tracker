@@ -8702,8 +8702,8 @@
       "es": "Traspasos entre tus cuentas con un solo lado"
     },
     "ownTransfersExplain": {
-      "en": "The bank names one of your accounts, and no movement on file is the other side. Until you pair or classify it, a credit may count as income and a debit as spending.",
-      "es": "El banco nombra una de tus cuentas y ningún movimiento registrado es el otro lado. Mientras no lo parees o clasifiques, un abono puede contar como ingreso y un cargo como gasto."
+      "en": "The bank names one of your accounts, and no movement on file is the other side. Until you pair or classify it, a credit may count as income and a debit as spending. The opening or payout of a term deposit is here too while no bank line is paired with it.",
+      "es": "El banco nombra una de tus cuentas y ningún movimiento registrado es el otro lado. Mientras no lo parees o clasifiques, un abono puede contar como ingreso y un cargo como gasto. La apertura o el pago de un depósito a plazo también está aquí mientras no se paree con su movimiento del banco."
     },
     "sectionNeedsAttention": {
       "en": "Unlinked (statements on file, no line fits)",

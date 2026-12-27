@@ -113,7 +113,7 @@ import { parseDdMmYyToIso } from "nw-tracker-contracts";
 
 import { cashWithdrawalExpenseLines } from "./cashWithdrawals.js";
 import { buildCheckingGastosLinesForAccounts, foreignCheckingLineMoney } from "./flowsCheckingGastos.js";
-import { listCheckingRoleAccountIds, loadDepositMatchCandidates, loadMovementBalanceCashCredits } from "./checkingCartolaLoaders.js";
+import { listCheckingRoleAccountIds, loadDepositMatchCandidates, loadTermDepositReturnCredits } from "./checkingCartolaLoaders.js";
 
 import {
   enrichFlowLinesWithExpenseDepositLinks,
@@ -878,7 +878,7 @@ function* checkingGastosLinesForExpenses(): Generator<void, FlowCcExpenseLineRow
 
   const depositCandidates = loadDepositMatchCandidates();
   yield;
-  const checkingCredits = loadMovementBalanceCashCredits();
+  const checkingCredits = loadTermDepositReturnCredits();
   const { merchantRules, uniquePurchases, uniquePurchaseModeKeys } =
     loadCcExpenseCategoryMaps(accountIds);
   yield;
