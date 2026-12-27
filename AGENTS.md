@@ -72,7 +72,8 @@ found with `grep -rn` in `.claude/rules/`.
   by a private lookup.
 - **A group's or an account's colour is stored when it is created** (`defaultColors.ts`), from the one palette in
   `server/contracts/src/defaultPalette.ts`: a new creator calls it, and no workspace keeps a colour list of its own. An
-  account's shade comes from its bucket's stored colour, not the palette's. A
+  account's shade comes from its bucket's stored colour, not the palette's, and which one from its `import_key` alone,
+  never from the accounts there are: documents arrive in any order. So two may share a shade. A
   group's NULL colour is a choice («follow my largest member»), not a missing value.
 - **Payloads have no top-level `source`**: the client always reads the database. How a row entered is its `origin`
   (`dataOrigin.ts`).

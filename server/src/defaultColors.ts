@@ -8,11 +8,14 @@
  *   first one no other group has. A node under no entry (a page) gets none.
  * - An account takes a shade of its bucket: the group of the palette entry nearest its asset group.
  *   The base is that group's stored colour, the palette entry when it has none (NULL: the group
- *   follows its largest member, so it names no hue). The bucket's own colour first, then its shades
- *   in order, passing over any a sibling already has or comes too close to.
+ *   follows its largest member, so it names no hue). Which shade is the account's identity's to say
+ *   ({@link accountShade}), never its siblings': the documents of an install arrive in any order, and
+ *   each account must get the same colour in all of them. The cost is that two accounts of one bucket
+ *   may share a shade; a person changes one from the control panel.
  *
  * No `db` import: a migration hook runs this on the connection it is given.
  */
+import crypto from "node:crypto";
 import type { Database as DatabaseType } from "better-sqlite3";
 import { DEFAULT_PALETTE_RGB, defaultPaletteFamilyRgb, defaultPaletteFamilySlug, paletteShadeRgb } from "nw-tracker-contracts/defaultPalette";
 
@@ -70,7 +73,7 @@ export function defaultPortfolioGroupColorRgb(dbi: DatabaseType, slug: string, p
   return firstFreeShade(base, 1, taken);
 }
 
-type AccountRow = { id: number; asset_group_id: number; color_rgb: string | null };
+type AccountRow = { id: number; asset_group_id: number; name: string; import_key: string | null; color_rgb: string | null };
 
 /** The cards and loans are coloured as Pasivos groups (`liability_groups`), under other slugs. */
 const LIABILITY_GROUP_OF_PALETTE_SLUG: Readonly<Record<string, string>> = {
@@ -92,55 +95,51 @@ function accountBucket(assetGroups: ReadonlyMap<number, TreeRow>, assetGroupId: 
   };
 }
 
-/** Siblings nearer than this (RGB distance) are not told apart on a chart. */
-const MIN_SIBLING_DISTANCE = 12;
-/** How far down the shade sequence a free one is looked for. */
-const SHADE_SEARCH_LIMIT = 96;
+/** Shades nearer than this (RGB distance) are not told apart on a chart. */
+const MIN_SHADE_DISTANCE = 12;
+/** How much of the shade sequence accounts draw from: further down it holds tints that no longer read as the bucket's. */
+const ACCOUNT_SHADES = 48;
 
 function rgbDistance(a: string, b: string): number {
   const other = b.split(",").map(Number);
   return Math.hypot(...a.split(",").map((v, i) => Number(v) - (other[i] ?? 0)));
 }
 
-/**
- * The first shade of `base` that stands apart from every sibling's colour. A crowded bucket settles
- * for one nobody has exactly, then repeats: an account is never refused over its colour.
- */
-function accountShade(base: string, siblings: readonly string[]): string {
-  const shades = Array.from({ length: SHADE_SEARCH_LIMIT }, (_, n) => paletteShadeRgb(base, n));
-  return (
-    shades.find((shade) => siblings.every((other) => rgbDistance(shade, other) > MIN_SIBLING_DISTANCE)) ??
-    shades.find((shade) => !siblings.includes(shade)) ??
-    paletteShadeRgb(base, siblings.length % SHADE_SEARCH_LIMIT)
-  );
+/** The shades of `base` an account may take, any two of them told apart: two accounts share one or differ visibly. */
+export function accountShadesOf(base: string): string[] {
+  const kept: string[] = [];
+  for (let n = 0; n < ACCOUNT_SHADES; n++) {
+    const shade = paletteShadeRgb(base, n);
+    if (kept.every((other) => rgbDistance(shade, other) > MIN_SHADE_DISTANCE)) kept.push(shade);
+  }
+  return kept;
 }
 
-function accountColorIn(
-  dbi: DatabaseType,
-  assetGroups: ReadonlyMap<number, TreeRow>,
-  accounts: readonly AccountRow[],
-  account: AccountRow
-): string | null {
+/** The shade of `base` that `identity` draws: a function of the two alone. */
+function accountShade(base: string, identity: string): string {
+  const shades = accountShadesOf(base);
+  const shade = shades[crypto.createHash("sha256").update(identity).digest().readUInt32BE(0) % shades.length];
+  if (shade === undefined) throw new Error(`default colours: no shade of ${base}`);
+  return shade;
+}
+
+function accountColorIn(dbi: DatabaseType, assetGroups: ReadonlyMap<number, TreeRow>, account: AccountRow): string | null {
   const bucket = accountBucket(assetGroups, account.asset_group_id);
   if (!bucket) return null;
   const stored = dbi.prepare(`SELECT color_rgb FROM ${bucket.table} WHERE slug = ?`).get(bucket.slug) as
     | { color_rgb: string | null }
     | undefined;
-  const siblings: string[] = [];
-  for (const other of accounts) {
-    if (other.id === account.id || other.color_rgb == null) continue;
-    if (accountBucket(assetGroups, other.asset_group_id)?.slug === bucket.slug) siblings.push(other.color_rgb);
-  }
-  return accountShade(stored?.color_rgb ?? bucket.paletteRgb, siblings);
+  // Only an account typed through the bare route has no key: it is known by where it was put and its name.
+  const identity = account.import_key ?? `${assetGroups.get(account.asset_group_id)?.slug}|${account.name}`;
+  return accountShade(stored?.color_rgb ?? bucket.paletteRgb, identity);
 }
 
 /** Stores a new account's colour and returns it. Throws for an account on a tree the palette does not cover. */
 export function assignDefaultAccountColor(dbi: DatabaseType, accountId: number): string {
-  const accounts = dbi.prepare(`SELECT id, asset_group_id, color_rgb FROM accounts`).all() as AccountRow[];
-  const account = accounts.find((a) => a.id === accountId);
+  const account = dbi.prepare(`SELECT id, asset_group_id, name, import_key, color_rgb FROM accounts WHERE id = ?`).get(accountId) as AccountRow | undefined;
   if (!account) throw new Error(`default colours: no account ${accountId}`);
   const assetGroups = treeById(dbi, "asset_groups");
-  const color = accountColorIn(dbi, assetGroups, accounts, account);
+  const color = accountColorIn(dbi, assetGroups, account);
   if (!color) {
     throw new Error(
       `default colours: account ${accountId} sits under no asset group of the default palette (${slugChain(assetGroups, account.asset_group_id).join(" < ")})`
@@ -158,7 +157,7 @@ const NET_WORTH_ROOT_SLUGS = ["net_worth", "cash_eqs", "liabilities", "real_esta
  * defaults a new one is created with. «Nobody chose» is stored state: none of the net-worth roots
  * has a colour (they were created with none, and a person's first choice is one of them). On such
  * a database every group without a colour gets its default, and every account still on its
- * generated colour (or on none) gets its bucket's shade, in creation order. A database with a
+ * generated colour (or on none) gets the shade a new one gets. A database with a
  * coloured root is left exactly as it is.
  */
 export function applyDefaultColorsToUncolouredInstall(dbi: DatabaseType): void {
@@ -182,14 +181,11 @@ export function applyDefaultColorsToUncolouredInstall(dbi: DatabaseType): void {
   }
 
   const assetGroups = treeById(dbi, "asset_groups");
-  const accounts = dbi.prepare(`SELECT id, asset_group_id, color_rgb FROM accounts ORDER BY id`).all() as AccountRow[];
+  const accounts = dbi.prepare(`SELECT id, asset_group_id, name, import_key, color_rgb FROM accounts ORDER BY id`).all() as AccountRow[];
   const pending = accounts.filter((a) => a.color_rgb == null || a.color_rgb === prettyRgbTripletForAccountId(a.id));
-  for (const a of pending) a.color_rgb = null;
   const setAccount = dbi.prepare(`UPDATE accounts SET color_rgb = ? WHERE id = ?`);
   for (const a of pending) {
-    const color = accountColorIn(dbi, assetGroups, accounts, a);
-    if (!color) continue;
-    a.color_rgb = color;
-    setAccount.run(color, a.id);
+    const color = accountColorIn(dbi, assetGroups, a);
+    if (color) setAccount.run(color, a.id);
   }
 }
