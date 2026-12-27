@@ -29,6 +29,7 @@ import {
   type DepositMatchCandidate,
 } from "./checkingCartolaLoaders.js";
 import { listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts.js";
+import { listOutsideDeposits } from "./outsideDeposits.js";
 import {
   MOVEMENT_AMOUNT_COLUMNS_SQL,
   MOVEMENT_CLP_LEG_SQL,
@@ -852,7 +853,8 @@ export function computeManualDepositAssertions(
     .all() as { purchase_key: string | null; debit_flow_id: number; deposit_movement_id: number; account_id: number }[];
   const movementsByPurchaseKey = new Map<string, number[]>();
   const movementsByDebit = new Map<number, number[]>();
-  const claimedMovementIds = new Set<number>();
+  // Nor is a deposit someone else paid in, though a twin of its day and pesos may be.
+  const claimedMovementIds = new Set<number>(listOutsideDeposits().map((d) => d.movement_id));
   for (const row of linkRows) {
     // A withdrawal's link to its bank credit is no purchase's, and its credit is claimed all the same.
     if (row.purchase_key == null) {

@@ -29,6 +29,7 @@ import {
   cartolaCashAccountIdOptional,
   listMovementBalanceCashAccountIds,
 } from "./movementBalanceCashAccounts.js";
+import { listOutsideDeposits } from "./outsideDeposits.js";
 
 /**
  * A checking account's movement as the bank listed it. Which document listed it — the monthly
@@ -473,6 +474,8 @@ export function loadDepositMatchCandidates(): readonly DepositMatchCandidate[] {
   );
   const checkingIds = new Set(listMovementBalanceCashAccountIds());
   const byAccount = loadMergedDepositInflowEventsBankDatedWithTransferCounter(ids);
+  // A deposit a person said someone else paid in was funded by no own debit.
+  const paidByOthers = new Set(listOutsideDeposits().map((d) => d.movement_id));
   const out: DepositMatchCandidate[] = [];
   for (const [accountId, events] of byAccount) {
     const meta = metaById.get(accountId);
@@ -482,6 +485,7 @@ export function loadDepositMatchCandidates(): readonly DepositMatchCandidate[] {
       if (e.amt <= 0 || !Number.isFinite(e.amt)) continue;
       if (depositEventExplainedByCheckingTransfer(e, checkingIds)) continue;
       const identity = depositEventClaimIdentity(accountId, e);
+      if (identity.movement_id != null && paidByOthers.has(identity.movement_id)) continue;
       out.push({
         occurred_on: e.occurred_on,
         amount_clp: Math.round(e.amt),

@@ -849,6 +849,10 @@ export const api = {
       method: "PATCH",
       body: JSON.stringify(body),
     }),
+  markOutsideDeposits: (body: FlowsReq.OutsideDepositsMark) =>
+    j<{ marked: number }>("/api/income/outside-deposits", { method: "POST", body: JSON.stringify(body) }),
+  unmarkOutsideDeposits: (body: FlowsReq.OutsideDepositsUndo) =>
+    j<{ unmarked: number }>("/api/income/outside-deposits/undo", { method: "POST", body: JSON.stringify(body) }),
   forceIncludeIncomeMovement: (movementId: number) =>
     j<{ ok: true; movement_id: number; force_include: true }>(
       `/api/income/movements/${movementId}/force-include`,

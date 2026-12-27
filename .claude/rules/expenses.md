@@ -224,6 +224,11 @@ paths:
   `payment_clp` is what the two share, restated on every link when a deposit is added or removed; the rest of the withdrawal is an expense line of the savings account, and the rest of the deposit is income, also of a deposit a
   person kept out of income: the exclusion waits on file until the link is undone, or the month would not add up.
   Read a linked credit's pesos through `restOfLinkedCredits`, or the shared part counts twice.
+- **A savings deposit is presumed to come from an own account until a person says someone else paid it in**
+  (`outsideDeposits.ts`). The mark is the income classification a checking credit has, not a state of its own: undoing it
+  deletes the classification whole, and excluding the row is undoing it. The row stays a `deposit`, so the account's
+  value, deposits and returns never read the mark. A linked deposit cannot be marked, and a marked one is no candidate
+  of the matcher or the mirror pairs until it is undone.
 
 ## Historical mirror pairs + movement search
 

@@ -45,12 +45,13 @@ import {
   listForeignCheckingMovements,
   loadNetWorthCapitalReturnLedgerOutflows,
 } from "./checkingCartolaLoaders.js";
+import { outsideDepositState, savingsDepositsByMovement } from "./outsideDeposits.js";
 import { listCashWithdrawals } from "./cashWithdrawals.js";
 import { handReturnLinks } from "./handReturnLinks.js";
 import { oneSidedOwnTransfers } from "./oneSidedOwnTransfers.js";
 import { movementDescription } from "./bankRowFacts.js";
 import { loadCapitalReturnClaimsAndOffers, type CashDepositChoices } from "./flowsCheckingInflows.js";
-import type { CashDepositSearchPayload } from "nw-tracker-contracts/dto/flows";
+import type { CashDepositSearchPayload, OutsideDepositState } from "nw-tracker-contracts/dto/flows";
 import { OPTION_UNITS_FLOW_KINDS } from "./optionFlowKinds.js";
 import {
   clearFxConversionWarnings,
@@ -61,6 +62,7 @@ import {
 export type DepositReconciliationStatus =
   | "linked"
   | "resolved_tax_refund"
+  | "resolved_outside_deposit"
   | "resolved_internal_transfer"
   | "unlinked_no_checking_source"
   | "unlinked_for_person"
@@ -81,11 +83,14 @@ export type DepositReconciliationRow = {
    */
   native?: { currency: string; amount: number };
   status: DepositReconciliationStatus;
+  /** Whether a person may say, or said, that someone else paid it in (`outsideDeposits.ts`). */
+  outside_deposit: OutsideDepositState;
 };
 
 const DEPOSIT_RECONCILIATION_STATUSES: readonly DepositReconciliationStatus[] = [
   "linked",
   "resolved_tax_refund",
+  "resolved_outside_deposit",
   "resolved_internal_transfer",
   "unlinked_no_checking_source",
   "unlinked_for_person",
@@ -449,6 +454,7 @@ export function classifyDepositsReconciliation(): DepositReconciliationLedger {
 
   const linkSourceByMovementId = loadBestLinkSourceByMovementId();
   const taxRefundMovementIds = new Set(loadF22RefundMovements().map((r) => r.movement_id));
+  const savingsDeposits = savingsDepositsByMovement();
   const mirrorCandidates = listMirrorPairCandidates();
   const whyUnlinked = unlinkedReader(mirrorCandidates);
   const foreignCheckingMonths = new Map<string, Set<string>>();
@@ -490,6 +496,7 @@ export function classifyDepositsReconciliation(): DepositReconciliationLedger {
     const amount_usd = amount_usd_raw != null && Number.isFinite(amount_usd_raw) ? amount_usd_raw : null;
 
     const linkSource = linkSourceByMovementId.get(m.id);
+    const savingsDeposit = savingsDeposits.get(m.id);
     let status: DepositReconciliationStatus;
     if (linkSource === "auto" || linkSource === "manual") {
       status = "linked";
@@ -497,6 +504,8 @@ export function classifyDepositsReconciliation(): DepositReconciliationLedger {
       // A tax refund paid by the Tesorería straight into this account (f22_settlements): income
       // from outside, never a checking outflow.
       status = "resolved_tax_refund";
+    } else if (savingsDeposit?.funding === "outside") {
+      status = "resolved_outside_deposit";
     } else if (foreign != null) {
       const month = monthKeyFromYmd(m.occurred_on);
       status =
@@ -504,8 +513,8 @@ export function classifyDepositsReconciliation(): DepositReconciliationLedger {
           ? "unlinked_checking_present"
           : "unlinked_no_checking_source";
     } else {
-      // A deposit no debit explains stays unlinked, whoever funded it (the fabricated mirrors and
-      // the family / own funding splits were retired, migration 294: history is not recreated).
+      // A deposit no debit explains stays unlinked until a person says someone else paid it in (the fabricated
+      // mirrors and the family / own funding splits were retired, migration 294: history is not recreated).
       status = whyUnlinked({ movement_id: m.id, account_id: m.account_id, occurred_on: m.occurred_on, side: "deposit" });
     }
 
@@ -519,6 +528,7 @@ export function classifyDepositsReconciliation(): DepositReconciliationLedger {
       amount_usd,
       ...(foreign != null ? { native: foreign } : {}),
       status,
+      outside_deposit: outsideDepositState(savingsDeposit),
     });
   }
 
@@ -690,6 +700,7 @@ export type DepositReconciliationUnitByMonth = {
   month: string;
   linked: number | null;
   resolved_tax_refund: number | null;
+  resolved_outside_deposit: number | null;
   resolved_internal_transfer: number | null;
   unlinked_no_checking_source: number | null;
   unlinked_for_person: number | null;
@@ -792,6 +803,7 @@ export function depositsReconciliationInUnit(p: DepositReconciliationLedger, uni
         month,
         linked: 0,
         resolved_tax_refund: 0,
+        resolved_outside_deposit: 0,
         resolved_internal_transfer: 0,
         unlinked_no_checking_source: 0,
         unlinked_for_person: 0,
@@ -831,6 +843,7 @@ const DEPOSIT_SECTION_ORDER: readonly DepositReconciliationStatus[] = [
   "unlinked_no_checking_source",
   "resolved_internal_transfer",
   "resolved_tax_refund",
+  "resolved_outside_deposit",
   "linked",
 ];
 

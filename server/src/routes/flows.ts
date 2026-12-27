@@ -40,6 +40,8 @@ import {
   refundLinkPutSchema,
   vendorBranchChoiceSchema,
   workEarningPatchSchema,
+  outsideDepositsMarkSchema,
+  outsideDepositsUndoSchema,
 } from "nw-tracker-contracts/requests/flows";
 import { parseBody } from "./shared.js";
 import { confirmCapitalReturn, confirmCashWithdrawal, removeCashDeposit, undoCapitalReturn } from "../capitalReturnAnswers.js";
@@ -77,7 +79,9 @@ import { checkingMovementShownName, loadDisplayNameContext } from "../expenseDis
 import {
   clearCheckingIncomeForceInclude,
   loadRentPlaceSlugByMovementId,
+  markOutsideDeposits,
   restoreCheckingIncomeMovement,
+  unmarkOutsideDeposits,
   upsertCheckingIncomeMovementOverride,
 } from "../flowsCheckingIncomeOverrides.js";
 import { updatePayrollWorkEarning } from "../flowsPayrollWorkEarnings.js";
@@ -303,6 +307,16 @@ app.patch("/api/income/movements/:movement_id", linkSyncingWrite((req, res) => {
     income_kind: row.income_kind,
     note: row.note,
   });
+}));
+
+/** Savings deposits a person says someone else paid in (one is also `PATCH /api/income/movements/:movement_id`). */
+app.post("/api/income/outside-deposits", linkSyncingWrite((req, res) => {
+  const { movement_ids, income_kind } = parseBody(outsideDepositsMarkSchema, req);
+  res.json(markOutsideDeposits(movement_ids, income_kind));
+}));
+
+app.post("/api/income/outside-deposits/undo", linkSyncingWrite((req, res) => {
+  res.json(unmarkOutsideDeposits(parseBody(outsideDepositsUndoSchema, req).movement_ids));
 }));
 
 /** The places a rent credit can name (the income page's type select) and the place each rent line names. */

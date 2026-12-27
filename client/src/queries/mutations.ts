@@ -778,7 +778,7 @@ export function usePatchIncomeMovementMutation() {
       return api.patchIncomeMovement(movement_id, body);
     },
     onSettled: () => {
-      void invalidateResources(queryClient, resources.income(), resources.expenseLines(), resources.taxReturn());
+      void invalidateResources(queryClient, resources.income(), resources.expenseLines(), resources.taxReturn(), resources.outsideDeposits());
     },
   });
 }
@@ -791,7 +791,7 @@ export function useIncomeRefundMutation() {
       vars.refund ? api.markIncomeRefund(vars.movement_id) : api.unmarkIncomeRefund(vars.movement_id),
     onSettled: () => {
       // A refund is a negative line on the Expenses page.
-      void invalidateResources(queryClient, resources.income(), resources.expenseLines());
+      void invalidateResources(queryClient, resources.income(), resources.expenseLines(), resources.outsideDeposits());
     },
   });
 }

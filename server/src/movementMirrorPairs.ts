@@ -60,7 +60,8 @@ import { handLinksOfDebits } from "./flows/debitClaims.js";
 import { handDepositLinks } from "./handDepositLinks.js";
 import { handReturnLinks } from "./handReturnLinks.js";
 import { HOME_CURRENCY } from "./displayUnits.js";
-import { HOUSING_SAVINGS_KIND } from "./savingsRows.js";
+import { HOUSING_SAVINGS_KIND } from "./monthPrecisionAccountKinds.js";
+import { CLASSIFIED_AS_INCOME_SQL } from "./outsideDeposits.js";
 import { unemploymentFundBankRowIds } from "./unemploymentFundBankRows.js";
 
 export type MirrorLegDto = {
@@ -140,10 +141,6 @@ export type RejectedMirrorPair = {
 export const MIRROR_PAIR_MAX_DAY_GAP = MATCH_WINDOWS.mirror_pair.daysAfter;
 
 
-/** A credit the user classified as income (salary, parent gift, force-include) is not a transfer leg. */
-const USER_CLASSIFIED_INCOME_SQL = `SELECT 1 FROM flow_income_overrides o
-  WHERE o.flow_id = m.flow_id AND o.is_excluded = 0 AND (o.income_kind IS NOT NULL OR o.force_include = 1)`;
-
 /**
  * Expense categories that do not say an outflow was spent: no category, «unclassified»,
  * «deposits» (paid into an investment account), the internal-transfer category and «no_cuenta».
@@ -210,7 +207,7 @@ function loadEligibleLegs(): EligibleLegRow[] {
          AND ${NOT_BUDA_ROW_SQL}
          AND NOT EXISTS (SELECT 1 FROM ${EXPENSE_DEPOSIT_LINKS_SQL} l WHERE l.deposit_movement_id = m.id)
          AND NOT EXISTS (SELECT 1 FROM payroll_work_earnings p WHERE p.movement_id = m.id)
-         AND NOT EXISTS (${USER_CLASSIFIED_INCOME_SQL})`;
+         AND NOT EXISTS (${CLASSIFIED_AS_INCOME_SQL})`;
   const pesos = (
     db
       .prepare(
@@ -413,7 +410,7 @@ export function collectLinkedLegPairs(): LinkedLegPair[] {
        AND ${LEG_KIND_SQL} AND m.currency = '${HOME_CURRENCY}' AND ${minorAmountSql("m.amount_minor", "m.currency")} > 0
        AND ${NOT_BUDA_ROW_SQL}
        AND NOT EXISTS (SELECT 1 FROM payroll_work_earnings p WHERE p.movement_id = m.id)
-       AND NOT EXISTS (${USER_CLASSIFIED_INCOME_SQL})`
+       AND NOT EXISTS (${CLASSIFIED_AS_INCOME_SQL})`
   );
   const outMetaStmt = db.prepare(
     `SELECT m.id, m.account_id, a.name AS account_name, m.occurred_on, ${minorAmountSql("m.amount_minor", "m.currency")} AS amount, m.currency, m.units_delta, m.note, m.flow_kind AS stated_kind

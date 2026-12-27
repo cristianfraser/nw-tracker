@@ -2998,6 +2998,7 @@
     "title": "Reconciliación de depósitos",
     "sectionLinked": "Vinculados a gasto",
     "sectionResolvedTaxRefund": "Devoluciones de impuestos pagadas en la cuenta (sin flujo propio)",
+    "sectionResolvedOutsideDeposit": "Pagados por otra persona (ingreso)",
     "sectionResolvedInternalTransfer": "Traspaso interno entre cuentas (sin pasar por checking)",
     "sectionNoCheckingSource": "Falta una cartola de esos días",
     "sectionForPerson": "Hay un movimiento que calza: confirma el par",
@@ -3057,6 +3058,7 @@
       "unlinked_no_checking_source": "Sin cartola",
       "resolved_internal_transfer": "Traspaso interno",
       "resolved_tax_refund": "Devolución de impuestos",
+      "resolved_outside_deposit": "Pagado por otra persona",
       "linked": "Vinculado"
     },
     "rowCount": "{{count}} filas",
@@ -3065,6 +3067,12 @@
     "assertedCandidates": "{{count}} depósitos candidatos",
     "assertedCandidatesOne": "1 depósito candidato",
     "assertedLinkedSummaryOne": "1 egreso marcado manualmente como Depósitos ya quedó vinculado automáticamente."
+  },
+  "outsideDeposits": {
+    "paidByOther": "Lo pagó otra persona",
+    "countAsIncome": "Contar como ingreso ({{count}})",
+    "explain": "Cuentan como ingreso de su fecha. El saldo de la cuenta no cambia.",
+    "undo": "No lo pagó otra persona"
   },
   "expenses": {
     "spent": {

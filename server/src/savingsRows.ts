@@ -21,15 +21,15 @@ import {
   type SavingsRowKind,
   type SavingsRowsResponse,
 } from "nw-tracker-contracts/dto/savingsRows";
+import type { IncomeKind } from "nw-tracker-contracts/dto/flows";
 import { accountKindSlugForAccountId } from "./accountBucket.js";
 import { openAppMessageKeys, raiseConditionOnce, resolveAppMessages } from "./appMessages.js";
 import { db } from "./db.js";
 import { InputError } from "./inputError.js";
 import { minorAmountSql } from "./moneySql.js";
+import { HOUSING_SAVINGS_KIND } from "./monthPrecisionAccountKinds.js";
 import { insertMovement, movementWrite, restateMovementKind } from "./movementWrites.js";
-
-/** The kind of account whose rows state what they are: the bank credits interest and the inflation adjustment apart. */
-export const HOUSING_SAVINGS_KIND = "cuenta_ahorro_vivienda";
+import { outsideDepositState, savingsDepositsByMovement } from "./outsideDeposits.js";
 
 export type InterestPart = "interest" | "inflation_adjustment";
 
@@ -69,12 +69,17 @@ export function insertSavingsRow(row: { accountId: number; amount: number; curre
 function rowsOf(accountId: number): SavingsLedgerRow[] {
   const rows = db
     .prepare(
-      `SELECT m.id AS movement_id, m.occurred_on, ${minorAmountSql("m.amount_minor", "m.currency")} AS amount, m.currency, m.note, m.flow_kind, p.part
-       FROM movements m LEFT JOIN movement_interest_parts p ON p.movement_id = m.id
+      `SELECT m.id AS movement_id, m.occurred_on, ${minorAmountSql("m.amount_minor", "m.currency")} AS amount, m.currency, m.note, m.flow_kind, p.part,
+              o.income_kind, EXISTS (SELECT 1 FROM flow_refunds r WHERE r.flow_id = m.flow_id) AS refund
+       FROM movements m LEFT JOIN movement_interest_parts p ON p.movement_id = m.id LEFT JOIN flow_income_overrides o ON o.flow_id = m.flow_id
        WHERE m.account_id = ? ORDER BY m.occurred_on DESC, m.id DESC`
     )
-    .all(accountId) as (Omit<SavingsLedgerRow, "kind"> & { flow_kind: string | null; part: string | null })[];
-  return rows.map(({ flow_kind, part, ...r }) => ({ ...r, kind: savingsRowKindOf(flow_kind, part) }));
+    .all(accountId) as (Omit<SavingsLedgerRow, "kind" | "outside_deposit" | "outside"> & { flow_kind: string | null; part: string | null; income_kind: IncomeKind | null; refund: number })[];
+  const deposits = savingsDepositsByMovement();
+  return rows.map(({ flow_kind, part, income_kind, refund, ...r }) => {
+    const outside_deposit = outsideDepositState(deposits.get(r.movement_id));
+    return { ...r, kind: savingsRowKindOf(flow_kind, part), outside_deposit, outside: outside_deposit === "marked" ? { income_kind, refund: refund === 1 } : null };
+  });
 }
 
 function requireSavingsAccount(accountId: number): void {
@@ -100,6 +105,9 @@ export function setSavingsRowKind(accountId: number, movementId: number, kind: S
   );
   if (flow_kind !== "deposit" && funded.get(movementId) != null) {
     throw new InputError(`movement ${movementId} is linked by hand to the bank debit that paid it, so it is a deposit: remove that link first`, 409);
+  }
+  if (flow_kind !== "deposit" && row.outside_deposit === "marked") {
+    throw new InputError(`a person said someone else paid movement ${movementId} in, so it is a deposit: take that back first`, 409);
   }
   const answered = db.prepare(`SELECT EXISTS (SELECT 1 FROM flow_cash_withdrawals c WHERE c.flow_id = m.flow_id) OR EXISTS (SELECT 1 FROM flow_links l WHERE l.kind = 'funded_deposit' AND l.link_source = 'manual' AND l.flow_id = m.flow_id) FROM movements m WHERE m.id = ?`);
   if (flow_kind !== "withdrawal" && answered.pluck().get(movementId) === 1) {
