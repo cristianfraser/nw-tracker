@@ -275,7 +275,7 @@ describe("a line that names the other account", () => {
     }
   });
 
-  it("the mail goes to the line printed as a transfer, not to an earlier bill of its amount, which still leaves the pair to a person", world((w) => {
+  it("the mail goes to the line printed as a transfer, not to an earlier bill of its amount, and pairs that line", world((w) => {
     cartola(w.corriente, [line("1809-02-08", -AMOUNT, "PAGO EN LINEA PREVIRED"), line("1809-02-09", -AMOUNT, TO_OTHER_BANK)]);
     row(w.fund, "1809-02-11", AMOUNT, 3.5);
     mail("1809-02-08", toFund());
@@ -283,7 +283,8 @@ describe("a line that names the other account", () => {
       `SELECT e.stated_description FROM movement_transfer_notices t JOIN flow_evidence e ON e.source_table = 'movements' AND e.source_row_id = t.movement_id WHERE t.account_id = ?`
     );
     expect(printed.pluck().all(w.corriente)).toEqual([TO_OTHER_BANK]);
-    expect([settle().converted, offered(w).length]).toEqual([[], 1]);
+    settle();
+    expect(transfers(w)).toEqual([{ rule: "named_counterpart", f: w.corriente, t: w.fund, day: "1809-02-08" }]);
   }));
 
   it("pairs a fund withdrawal by the RUT the arriving line prints", world((w) => {
