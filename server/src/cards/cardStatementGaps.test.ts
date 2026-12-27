@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CardCanonicalStatement } from "nw-tracker-contracts";
 import { accountTodayValue } from "../accountTodayValue.js";
-import { hasOpenAppMessage, resolveAppMessagesByHand, unreadNotificationCount } from "../appMessages.js";
+import { hasOpenAppMessage, resolveAppMessagesByHand } from "../appMessages.js";
 import { clearAggregationCache } from "../cacheRegistry.js";
 import { resolveMasterAccountIdForImportCardLast4 } from "../ccConsolidatedCards.js";
 import { ccGroupLanesResponse } from "../ccGroupLanes.js";
@@ -170,29 +170,27 @@ describe("what the card owes in a gap", () => {
 });
 
 describe("who hears of a gap", () => {
+  const unread = () => db.prepare(`SELECT 1 FROM app_messages WHERE condition_key = ? AND read_at IS NULL`).get(key()) !== undefined;
+
   it("an old one is listed already read, and closed by hand it stays closed until another month is missing", () => {
-    const unread = () => unreadNotificationCount();
-    const before = unread();
     importAll([JAN, MAR]);
     expect(hasOpenAppMessage(key())).toBe(true);
-    expect(unread()).toBe(before);
+    expect(unread()).toBe(false);
     resolveAppMessagesByHand(key());
     settleHistoryGaps();
     expect(hasOpenAppMessage(key())).toBe(false);
     importAll([JAN, MAR, MAY]);
     expect(hasOpenAppMessage(key())).toBe(true);
-    expect(unread()).toBe(before);
+    expect(unread()).toBe(false);
   });
 
   it("a recent one is unread, also when an old one was already listed", () => {
     at("2025-05-26");
-    const unread = () => unreadNotificationCount();
-    const before = unread();
     importAll([bill("2024-01", "2023-12"), bill("2024-03", "2024-02"), bill("2024-04", "2024-03"), ...["05", "06", "07", "08", "09", "10", "11", "12"].map((m, i) => bill(`2024-${m}`, `2024-${String(i + 4).padStart(2, "0")}`)), JAN, FEB, MAR]);
     expect(hasOpenAppMessage(key())).toBe(true);
-    expect(unread()).toBe(before);
+    expect(unread()).toBe(false);
     importAll([MAY]);
     expect(hasOpenAppMessage(key())).toBe(true);
-    expect(unread()).toBe(before + 1);
+    expect(unread()).toBe(true);
   });
 });
