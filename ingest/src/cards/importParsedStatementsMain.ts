@@ -12,7 +12,7 @@
  * Statements imported with lines no printed figure verified are listed in the report
  * («imported unverified»). Every statement on file that no check has verified (a printed total, the
  * feed's close, its successor's opening balance) is a keyed notice of its own, which ends when a
- * later import verifies it.
+ * later import verifies it, or the owner accepts it as it stands in the app.
  */
 import path from "node:path";
 import { cardStatementKind, type CardStatementsApplyDetails } from "nw-tracker-contracts";

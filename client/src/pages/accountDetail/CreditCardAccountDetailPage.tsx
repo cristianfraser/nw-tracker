@@ -7,6 +7,7 @@ import {
 } from "../../components/liabilities/CreditCardLedgerSurfaces";
 import { AccountFlowsSection as PlainAccountFlowsSection } from "../../components/account/AccountFlowsSection";
 import { CreditCardGlance as PlainCreditCardGlance } from "../../components/credit-card/CreditCardGlance";
+import { UnverifiedStatementsTile } from "../../components/credit-card/UnverifiedStatement";
 import { memoWithDisplayPreferences } from "../../components/ui/memoWithDisplayPreferences";
 import { AccountDetailSharedLayout } from "./AccountDetailSharedLayout";
 import { PageGridTile } from "../../components/layout/PageGridTile";
@@ -77,6 +78,8 @@ export function CreditCardAccountDetailPage({ data }: Props) {
           </ul>
         </PageGridTile>
       ) : null}
+
+      <UnverifiedStatementsTile accountId={summary.account_id} />
     </AccountDetailSharedLayout>
   );
 }

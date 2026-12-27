@@ -877,9 +877,11 @@ paths:
     the opening balance the next statement prints, to the coin (`cards/statementChain.ts`, `cc_statement_chain.py`,
     one case file). International statements only (cards.md «The billing frame»). A chain that does not close refuses
     the import that wrote either statement. With no successor on file, or one that prints no opening, it is imported
-    unverified and stands as a `card-statement-unverified` notice until a later import verifies it. The successor is proved by printed periods, never by being next on file.
+    unverified and stands as a `card-statement-unverified` notice until a later import verifies it or the owner accepts it. The successor is proved by printed periods, never by being next on file.
   - **How a statement was verified is `cc_statement_verifications`**, written by the gate and settled after every
     statement import of the card. A new check records there, and never changes what an earlier check recorded.
+  - **The owner's acceptance of an unverified statement is no verification** (`cards/statementAcceptance.ts`). Only the
+    standing list that raises the notice reads it: no check, gate or successor rule may, or a chain that breaks would pass.
 
 **Payments known before the bank lists them**
 

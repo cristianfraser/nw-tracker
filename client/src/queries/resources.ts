@@ -151,6 +151,8 @@ export const resources = {
   genericUniqueMerchants: (): Invalidation[] => [{ queryKey: queryKeys.genericUniqueMerchants() }],
   /** A broker's company name answered: the names on file, and the condition that asked. */
   brokerFundNames: (): Invalidation[] => [{ queryKey: queryKeys.brokerFundNames() }, { queryKey: queryKeys.messagesAll() }],
+  /** An unverified card statement accepted, or its acceptance taken back: the card's list, and the notice about it. */
+  cardUnverifiedStatements: (): Invalidation[] => [{ queryKey: queryKeys.cardUnverifiedStatementsAll() }, { queryKey: queryKeys.messagesAll() }],
   /**
    * A message's read or resolved state: every message list and count, and the job rows that list
    * their messages (and count the open ones).

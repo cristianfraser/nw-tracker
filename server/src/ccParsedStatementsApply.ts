@@ -19,6 +19,7 @@ import { reconcileImportStatements } from "./ccStatementImportReconcile.js";
 import { ccStatementSourceKindOf, isListingSourceKind } from "./ccStatementSourceKind.js";
 import { resolveCcStatementHeader } from "./ccStatementsImport.js";
 import { recordStatementVerifications, settleStatementChains, standingUnverifiedStatements, statementsWithNoPrintedTotal, statementsWithoutVerification } from "./cards/statementVerification.js";
+import { isAccepted, unverifiedStatementsOf } from "./cards/statementAcceptance.js";
 import { requireLoadedCurrency } from "./ingestCurrencies.js";
 import { requireCardCurrency } from "./cards/cardCurrencies.js";
 
@@ -248,6 +249,8 @@ function reportStandingUnverified(
 ): void {
   verifyStatementsOnFile(accountId, statements);
   const standing = standingUnverifiedStatements(accountId);
+  const accepted = unverifiedStatementsOf(accountId).filter(isAccepted).length;
+  if (accepted > 0) report.push(`# account ${accountId}: ${accepted} statement(s) on file unverified, accepted by the owner as they stand`);
   if (standing.length > 0) row.unverified_standing = standing;
   for (const u of standing) {
     report.push(`# account ${accountId}: statement on file unverified — ${u.statement} (${u.currency.toUpperCase()} ${u.billing_month}): ${u.reason}`);

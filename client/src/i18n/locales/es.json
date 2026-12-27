@@ -4794,6 +4794,34 @@
     "linkedCards": "Tarjetas de crédito",
     "ariaLabel": "Mapa de valor. El tamaño es el valor actual y el color el retorno."
   },
+  "unverifiedStatements": {
+    "title": "Estados de cuenta que ninguna revisión verificó",
+    "intro": "Sus líneas están guardadas, pero nada de lo que imprimen prueba que se leyeron completas. Acepta uno si ya lo miraste y sus líneas quedan como están.",
+    "questionTitle": "¿Las líneas del estado de cuenta de {{month}} quedan como están?",
+    "kind": {
+      "no_printed_total": "No imprime un total con el que comparar sus líneas, y ningún estado posterior guardado lo comprueba.",
+      "scan_misses_figure": "Es un documento escaneado, y las líneas leídas no suman una cifra que imprime.",
+      "figures_not_reproduced": "Sus líneas no suman las cifras que imprime.",
+      "successor_differs": "El estado siguiente no parte con el saldo al que llegan las líneas de este."
+    },
+    "document": "Documento",
+    "printedOpening": "Saldo anterior impreso",
+    "printedBilled": "Total facturado impreso",
+    "notPrinted": "no lo imprime",
+    "parsedLines": "Líneas leídas",
+    "parsedLinesValue": "{{count}}, que suman {{amount}}",
+    "check": "Qué encontró la revisión",
+    "acceptedAt": "Lo aceptaste como está el {{when}}.",
+    "changedSince": "Lo aceptaste el {{when}}, y desde entonces cambió.",
+    "accept": "Aceptar como está",
+    "acceptPending": "Aceptando…",
+    "acceptHint": "Sigue marcado como no verificado. Su aviso termina en la próxima importación de estados de cuenta, y vuelve si el estado cambia.",
+    "undo": "Deshacer la aceptación",
+    "undoPending": "Deshaciendo…",
+    "undoHint": "Su aviso termina en la próxima importación de estados de cuenta. Si deshaces la aceptación, el aviso se mantiene o vuelve.",
+    "statusAccepted": "aceptado",
+    "statusUnverified": "no verificado"
+  },
   "fundNames": {
     "title": "Nombres de empresas en los correos de las corredoras",
     "intro": "Un correo de compra o venta que no trae el ticker se registra por el nombre de la empresa. Este es el ticker guardado para cada nombre; abre uno para confirmarlo o corregirlo.",
