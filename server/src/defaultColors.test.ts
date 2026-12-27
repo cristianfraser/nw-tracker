@@ -8,7 +8,7 @@ import type { Database as DatabaseType } from "better-sqlite3";
 import { afterAll, describe, expect, it } from "vitest";
 import { DEFAULT_PALETTE_RGB, paletteShadeRgb } from "nw-tracker-contracts/defaultPalette";
 import { seedAssetGroups } from "./assetGroupSeed.js";
-import { accountShadesOf, applyDefaultColorsToUncolouredInstall, assignDefaultAccountColor, prettyRgbTripletForAccountId } from "./defaultColors.js";
+import { accountShadesOf, applyDefaultColorsToUncolouredInstall, assignDefaultAccountColor, keepingDefaultAccountColor, prettyRgbTripletForAccountId } from "./defaultColors.js";
 
 type Colored = { slug: string; color_rgb: string | null };
 type FreshInstall = { groups: Colored[]; liabilityGroups: Colored[]; accounts: { assetGroupSlug: string; color_rgb: string | null }[] };
@@ -184,6 +184,31 @@ describe("migration 479 on a database built before the palette", () => {
     expect(build([...accounts.slice(17), ...accounts.slice(0, 17)])).toEqual(normal);
     // Drawn over the bucket's shades, not one for all.
     expect(new Set(Object.values(normal)).size).toBeGreaterThan(accounts.length / 2);
+  });
+
+  it("takes a default colour along when a document changes the account's key or bucket, and no other colour", () => {
+    const dbi = installBuiltBeforeThePalette();
+    const created = newAccount(dbi, "credit_cards__credit_card", "import:synthetic|older");
+    newAccount(dbi, "credit_cards__credit_card", "import:synthetic|newer");
+    const colorOf = (key: string) => dbi.prepare(`SELECT color_rgb FROM accounts WHERE import_key = ?`).pluck().get(key);
+    const rekey = (from: string, to: string) => {
+      const id = Number(dbi.prepare(`SELECT id FROM accounts WHERE import_key = ?`).pluck().get(from));
+      keepingDefaultAccountColor(dbi, id, () => dbi.prepare(`UPDATE accounts SET import_key = ? WHERE id = ?`).run(to, id));
+    };
+    expect(colorOf("import:synthetic|newer")).not.toBe(created);
+    dbi.prepare(`DELETE FROM accounts WHERE import_key = 'import:synthetic|older'`).run();
+    rekey("import:synthetic|newer", "import:synthetic|older");
+    expect(colorOf("import:synthetic|older")).toBe(created);
+
+    const inCash = newAccount(dbi, "cash_eqs__dap", "import:synthetic|moved");
+    const id = Number(dbi.prepare(`SELECT id FROM accounts WHERE import_key = 'import:synthetic|moved'`).pluck().get());
+    keepingDefaultAccountColor(dbi, id, () => dbi.prepare(`UPDATE accounts SET asset_group_id = (SELECT id FROM asset_groups WHERE slug = 'credit_cards__credit_card') WHERE id = ?`).run(id));
+    expect(colorOf("import:synthetic|moved")).not.toBe(inCash);
+    expect(accountShadesOf(palette("credit_cards"))).toContain(colorOf("import:synthetic|moved"));
+
+    dbi.prepare(`UPDATE accounts SET color_rgb = '1,2,4' WHERE import_key = 'import:synthetic|older'`).run();
+    rekey("import:synthetic|older", "import:synthetic|newer");
+    expect(colorOf("import:synthetic|newer")).toBe("1,2,4");
   });
 
   it("draws from shades told apart from each other, whatever colour a person picks for the bucket", () => {

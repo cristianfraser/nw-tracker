@@ -10,7 +10,8 @@
  *   The base is that group's stored colour, the palette entry when it has none (NULL: the group
  *   follows its largest member, so it names no hue). Which shade is the account's identity's to say
  *   ({@link accountShade}), never its siblings': the documents of an install arrive in any order, and
- *   each account must get the same colour in all of them. The cost is that two accounts of one bucket
+ *   each account must get the same colour in all of them. A document that changes the identity or the
+ *   bucket later takes the colour along ({@link keepingDefaultAccountColor}). The cost is that two accounts of one bucket
  *   may share a shade; a person changes one from the control panel.
  *
  * No `db` import: a migration hook runs this on the connection it is given.
@@ -147,6 +148,23 @@ export function assignDefaultAccountColor(dbi: DatabaseType, accountId: number):
   }
   dbi.prepare(`UPDATE accounts SET color_rgb = ? WHERE id = ?`).run(color, accountId);
   return color;
+}
+
+/**
+ * Runs a change of an account's `import_key` or asset group that a document asks for (an older plastic of
+ * its card, the id of a goal known by name). An account still on its default colour takes the default of
+ * what it became, as if created so: which document came first must not show. Any other colour stays.
+ */
+export function keepingDefaultAccountColor<T>(dbi: DatabaseType, accountId: number, change: () => T): T {
+  const read = () => {
+    const account = dbi.prepare(`SELECT id, asset_group_id, name, import_key, color_rgb FROM accounts WHERE id = ?`).get(accountId) as AccountRow | undefined;
+    if (!account) throw new Error(`default colours: no account ${accountId}`);
+    return { stored: account.color_rgb, byDefault: accountColorIn(dbi, treeById(dbi, "asset_groups"), account) };
+  };
+  const before = read();
+  const result = change();
+  if (before.stored !== null && before.stored === before.byDefault && read().byDefault !== before.byDefault) assignDefaultAccountColor(dbi, accountId);
+  return result;
 }
 
 /** The groups whose stored colour says somebody has coloured this install. */

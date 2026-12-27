@@ -232,6 +232,18 @@ describe("importCardStatements", () => {
     expect(resolveMasterAccountIdForImportCardLast4("7702")).toBe(resolveMasterAccountIdForImportCardLast4("7701"));
   });
 
+  it("gives a card the same key and colour whichever of its plastics came first", () => {
+    const identity = () => db.prepare(`SELECT import_key, color_rgb FROM accounts WHERE id = ?`).get(resolveMasterAccountIdForImportCardLast4("7702"));
+    importAll([...OLD, NEXT]);
+    const together = identity();
+    deleteCreatedCards();
+    importAll([NEXT]);
+    const newerAlone = identity();
+    expect(newerAlone).not.toEqual(together);
+    importAll([...OLD, NEXT]);
+    expect(identity()).toEqual(together);
+  });
+
   it("joins two accounts that a statement arriving late proves to be one card, and keeps what a person filed on them", () => {
     const later = statement({ last4: "7702", from: "22/04/2025", close: "22/05/2025", before: 13000, billed: 100 });
     expect(importAll([OLD[0]!, later]).held).toBeUndefined();
