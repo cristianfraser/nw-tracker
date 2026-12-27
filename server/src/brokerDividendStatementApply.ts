@@ -18,11 +18,13 @@
  * recent ({@link LATE_DOCUMENT_RECENT_DAYS}): a dividend the broker just paid and the ledger lacks
  * is exactly what must not pass as an ok log line. An older one is a `history_gap`: the mail or
  * certificate that books it may be gone for good, so nothing is booked and the step passes, with
- * the gap in the answer for ingest's standing notice. Sweep interest is reported, not booked.
+ * the gap in the answer for ingest's standing notice. The same net booked near that day under another
+ * account is no gap but a row that disagrees (`dividendPayoutsElsewhere`). Sweep interest is
+ * reported, not booked.
  */
-import { addDaysIso, type BrokerDividendStatementApplyDetails, type BrokerDividendStatementPayload } from "nw-tracker-contracts";
+import { addDaysIso, daysBetweenIso, type BrokerDividendStatementApplyDetails, type BrokerDividendStatementPayload } from "nw-tracker-contracts";
 import { accountsWithEquityTicker } from "./accountEquityTicker.js";
-import { accountOrNull, brokerAdapter, fintualUsdAccountId, pairDividendPayout } from "./brokerAdapter.js";
+import { accountOrNull, brokerAdapter, dividendPayoutsElsewhere, fintualUsdAccountId, pairDividendPayout } from "./brokerAdapter.js";
 import { IngestRefusal } from "./ingestReceiver.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { db } from "./db.js";
@@ -95,11 +97,13 @@ export function planFintualDividendDetails(
   printed: readonly PrintedDividend[],
   source: FintualDividendDetailPlan["source"],
   sourceRef: string,
-  accounts?: { holderFor: (ticker: string) => number[]; fintualUsd: number },
+  /** `fintualUsd` null: no Fintual dollar wallet account on file, so no row can pair. */
+  accounts?: { holderFor: (ticker: string) => number[]; fintualUsd: number | null },
   today: string = chileCalendarTodayYmd()
 ): FintualDividendDetailPlan[] {
   const holderFor = accounts?.holderFor ?? accountsWithEquityTicker;
-  const fintualUsd = accounts?.fintualUsd ?? fintualUsdAccountId();
+  const fintualUsd = accounts ? accounts.fintualUsd : fintualUsdAccountId();
+  const adapter = brokerAdapter("fintual");
   return printed.map((p) => {
     const base: FintualDividendDetailPlan = {
       printed: p,
@@ -110,11 +114,22 @@ export function planFintualDividendDetails(
       conflict: null,
       history_gap: false,
     };
-    const unbooked = (conflict: string): FintualDividendDetailPlan => (isOldDividend(p, today) ? { ...base, history_gap: true } : { ...base, conflict });
     const holders = holderFor(p.symbol);
+    const unbooked = (conflict: string): FintualDividendDetailPlan => {
+      // Another ticker's dividend of the same net and days, printed here too, explains its own account's row.
+      const twins = printed.filter((o) => o.symbol !== p.symbol && Math.abs(o.net - p.net) <= AMOUNT_TOLERANCE && Math.abs(daysBetweenIso(p.date, o.date)) <= adapter.dividendPairingWindowDays);
+      const explained = new Set(twins.flatMap((o) => holderFor(o.symbol)).filter((id) => !holders.includes(id)));
+      const elsewhere = dividendPayoutsElsewhere(adapter, { ymd: p.date, net: p.net, holderIds: holders, brokerUsdId: fintualUsd, amountTolerance: AMOUNT_TOLERANCE, explained });
+      if (elsewhere.length > 0) {
+        const rows = elsewhere.map((r) => `movement ${r.id}, ${r.occurred_on}`).join("; ");
+        return { ...base, conflict: `${conflict}, but the ledger holds a dividend of ${p.net} under another account (${rows}) — reconcile the ticker or the account` };
+      }
+      return isOldDividend(p, today) ? { ...base, history_gap: true } : { ...base, conflict };
+    };
+    if (fintualUsd == null) return unbooked("there is no Fintual dollar wallet account");
     if (holders.length === 0) return unbooked(`no account holds ${p.symbol} — create the position before importing its dividend`);
     if (holders.length > 1) return { ...base, conflict: `several accounts hold ${p.symbol}` };
-    const paired = pairDividendPayout(brokerAdapter("fintual"), {
+    const paired = pairDividendPayout(adapter, {
       symbol: p.symbol,
       ymd: p.date,
       net: p.net,
@@ -167,10 +182,7 @@ export function applyBrokerDividendStatement(
       `broker.dividend_statement: «${payload.document.name}» prints ${payload.dividends.length} dividend(s) and there is no Fintual dollar wallet account yet — it is created by the first Fintual mail that names it (import:fintual-emails), then this document is taken`
     );
   }
-  const plans: FintualDividendDetailPlan[] =
-    fintualUsd == null
-      ? payload.dividends.map((printed) => ({ printed, source, source_ref: payload.document.name, movement_id: null, already_recorded: false, conflict: null, history_gap: true }))
-      : planFintualDividendDetails(payload.dividends, source, payload.document.name, { holderFor: accountsWithEquityTicker, fintualUsd }, today);
+  const plans = planFintualDividendDetails(payload.dividends, source, payload.document.name, { holderFor: accountsWithEquityTicker, fintualUsd }, today);
   const outcomes = new Map<number, string>();
   for (const o of applyFintualDividendDetails(plans)) outcomes.set(o.movement_id, o.outcome);
   return {

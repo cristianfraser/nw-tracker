@@ -23,6 +23,12 @@ describe("broker.dividend_statement pairing", () => {
     return { holder: rows[0]!.id, cash: rows[1]!.id };
   }
 
+  function thirdAccount(): number {
+    const row = db.prepare(`SELECT id FROM accounts ORDER BY id LIMIT 1 OFFSET 2`).get() as { id: number } | undefined;
+    if (!row) throw new Error("need three accounts in the test DB");
+    return row.id;
+  }
+
   function seed(holder: number, cash: number, amount: number, day: string): number {
     const id = Number(
       db
@@ -135,6 +141,33 @@ describe("broker.dividend_statement pairing", () => {
     // A row that disagrees is no missing document, however old.
     seed(holder, cash, 3.2, "2026-07-31");
     expect(plan(OLD)).toMatchObject({ history_gap: false, conflict: expect.stringMatching(/prints net/) });
+  });
+
+  it("is a conflict at any age when the ledger holds the same net under another account", () => {
+    const { holder, cash } = twoAccounts();
+    const other = thirdAccount();
+    const plan = (dividends: Parameters<typeof planFintualDividendDetails>[0], accounts: Parameters<typeof planFintualDividendDetails>[3]) =>
+      planFintualDividendDetails(dividends, "fintual_cartola", "x.pdf", accounts, OLD);
+    const held = { holderFor: () => [holder], fintualUsd: cash };
+    const stray = { history_gap: false, movement_id: null, conflict: expect.stringMatching(/under another account/) };
+
+    // Booked from the account of another spelling of the ticker: whether the printed one is held or not.
+    const id = seed(other, cash, 2.72, "2026-08-04");
+    expect(plan([printed()], held)[0]).toMatchObject(stray);
+    expect(plan([printed()], { holderFor: () => [], fintualUsd: cash })[0]).toMatchObject(stray);
+    // That account's own dividend, printed beside this one, is not it; nor is another net.
+    const twin = printed({ symbol: "VTBBB", date: "2026-08-03" });
+    const own = { holderFor: (t: string) => (t === "VTBBB" ? [other] : [holder]), fintualUsd: cash };
+    expect(plan([printed(), twin], own)).toMatchObject([{ history_gap: true, conflict: null }, { movement_id: id, conflict: null }]);
+    // Printed a year apart, it explains nothing.
+    expect(plan([printed(), { ...twin, date: "2025-08-03" }], own)[0]).toMatchObject(stray);
+    expect(plan([printed({ gross: 3.4, net: 2.92 })], held)[0]).toMatchObject({ history_gap: true, conflict: null });
+    db.prepare(`DELETE FROM movements WHERE id = ?`).run(id);
+
+    // Paid by the right account into another one, with the wallet on file or not.
+    seed(holder, other, 2.72, "2026-07-31");
+    expect(plan([printed()], held)[0]).toMatchObject(stray);
+    expect(plan([printed()], { ...held, fintualUsd: null })[0]).toMatchObject(stray);
   });
 
   it("ends with the same breakdown whether the payout arrives before or after the statement", () => {

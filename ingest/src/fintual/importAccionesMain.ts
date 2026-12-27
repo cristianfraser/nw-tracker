@@ -10,7 +10,7 @@
  * Reads every PDF under `cfraser/fintual-acciones/{cartolas,certificados}/` (staged by
  * `npm run fetch:fintual-docs`). Idempotent: a breakdown already recorded from the same document
  * is reported as such. Never creates or edits a movement. With `--apply`, a document the server
- * already recorded whole (same file, same reading, no conflict: `accionesRecorded.ts`) is not sent
+ * already recorded whole (same file, same reading, no conflict or gap: `accionesRecorded.ts`) is not sent
  * again; `--force` sends it anyway.
  *
  * Exit status: non-zero when the server answers a conflict (a recent dividend with no ledger row, a
@@ -83,8 +83,8 @@ async function main(): Promise<number> {
           : row.history_gap
             ? "  [history gap: no ledger row, not booked]"
             : row.already_recorded
-            ? `  [recorded on movement ${row.movement_id}]`
-            : `  [→ movement ${row.movement_id}]`;
+              ? `  [recorded on movement ${row.movement_id}]`
+              : `  [→ movement ${row.movement_id}]`;
         if (row.conflict) conflicts.push(`${payload.document.name}: ${p.date} ${p.symbol} ${amounts} — ${row.conflict}`);
         if (row.history_gap) gaps.push(p);
         console.log(`  ${p.date}  ${p.symbol.padEnd(8)} ${amounts}${extras ? `  (${extras})` : ""}${state}`);
