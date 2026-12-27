@@ -19,8 +19,8 @@ import { importStatementDocuments } from "./statementLinePlanApply.js";
 const LAST4 = "7096";
 const AMOUNTS = [111_300, 222_600] as const;
 
-/** `hand`: entered by a person, not read from a mail. `where` and `after`: how its close prints it, in the header or on a line, some days later. */
-type Payment = { what: "payment"; day: number; amount: 0 | 1; hand: boolean; where: "header" | "line"; after: number };
+/** `hand`: entered by a person, not read from a mail. `where` and `after`: how its close prints it, in the header, on a line or in both, some days later. */
+type Payment = { what: "payment"; day: number; amount: 0 | 1; hand: boolean; where: "header" | "line" | "both"; after: number };
 /** A close: the 20th of its month. It prints every payment of its cycle; a header holds one, the rest are lines. */
 type Statement = { what: "statement"; month: 9 | 10 };
 type Doc = Payment | Statement;
@@ -44,7 +44,7 @@ function statementOf(s: Statement, payments: readonly Payment[]): CardCanonicalS
   const printed = payments
     .map((p) => ({ amount: AMOUNTS[p.amount]!, on: later(dayOf(p), p.after), where: p.where, id: payments.indexOf(p) }))
     .filter((p) => p.on >= iso(s.month - 1, 20) && p.on < iso(s.month, 20));
-  const header = printed.find((p) => p.where === "header");
+  const header = printed.find((p) => p.where !== "line");
   return {
     document: `vitest-payment-order 2026-${mm(s.month)}-20.pdf`,
     card_group: "santander",
@@ -58,7 +58,7 @@ function statementOf(s: Statement, payments: readonly Payment[]): CardCanonicalS
     },
     lines: [
       line(`vitest-order-shop-${s.month}`, iso(s.month, 2), "VITEST ORDEN TIENDA", 9_000 + s.month),
-      ...printed.filter((p) => p !== header).map((p) => line(`vitest-order-paid-${p.id}`, p.on, "MONTO CANCELADO", -p.amount)),
+      ...printed.filter((p) => p !== header || p.where === "both").map((p) => line(`vitest-order-paid-${p.id}`, p.on, "MONTO CANCELADO", -p.amount)),
     ],
   };
 }
@@ -87,7 +87,7 @@ describe("a card's payments and statements, in any order", () => {
     restoreDerived();
   });
 
-  /** What the documents leave, applied in this order; ids (a hand entry's `planted_line_id` too, only what it planted) and the emptied listing buckets left out. */
+  /** What the documents leave, applied in this order; ids and the emptied listing buckets left out. */
   function stateAfter(order: readonly Doc[], payments: readonly Payment[]) {
     try {
       return rolledBack(() => {
@@ -118,7 +118,7 @@ describe("a card's payments and statements, in any order", () => {
             `SELECT t.message_id FROM santander_synthetic_cc_payment_transfers t JOIN movements m ON m.id = t.movement_id WHERE m.to_account_id = ? ORDER BY 1`
           ),
           by_hand: all(
-            `SELECT amount_minor, paid_on, confirmed_on FROM cc_manual_payments WHERE card_account_id = ? ORDER BY paid_on, amount_minor`
+            `SELECT amount_minor, paid_on, planted_line_id IS NULL AS no_line, confirmed_on FROM cc_manual_payments WHERE card_account_id = ? ORDER BY paid_on, amount_minor`
           ),
         };
       });
@@ -143,6 +143,24 @@ describe("a card's payments and statements, in any order", () => {
     }
   });
 
+  it("a payment its statement prints in the header and on a line keeps its planted line, restated", () => {
+    const p = receipt(7, { where: "both", after: 2 });
+    const after = stateAfter([september, p], [p]);
+    expect(after.lines.map((l) => l.amount)).toEqual([9_009, -111_300]);
+    expect(after.planted).toEqual([]);
+    expect(stateAfter([p, september], [p])).toEqual(after);
+    // In place: the payment keeps the flow it had.
+    rolledBack(() => {
+      clearAggregationCache();
+      applyPaymentReceipt({ kind: "clp", paid_from_account_id: payer, paid_on: dayOf(p), amount_clp: AMOUNTS[0], amount_usd: null, card_last4: LAST4 }, "<vitest-order-both@test>");
+      const planted = db.prepare(`SELECT line_id FROM cc_planted_payment_lines WHERE account_id = ?`).get(card) as { line_id: number };
+      clearAggregationCache();
+      importStatementDocuments(card, [statementOf(september, [p])]);
+      expect(db.prepare(`SELECT merchant FROM cc_statement_lines WHERE id = ?`).get(planted.line_id)).toEqual({ merchant: "MONTO CANCELADO" });
+    });
+    clearAggregationCache();
+  });
+
   it("two equal payments and one header that fits both: the statement is refused, naming the lines", () => {
     const [a, b] = [receipt(7), receipt(9)];
     // The close prints one of them only.
@@ -156,7 +174,7 @@ describe("a card's payments and statements, in any order", () => {
       day: fc.integer({ min: 0, max: 60 }),
       amount: fc.constantFrom(0 as const, 1 as const),
       hand: fc.boolean(),
-      where: fc.constantFrom("header" as const, "line" as const),
+      where: fc.constantFrom("header" as const, "line" as const, "both" as const),
       after: fc.integer({ min: 0, max: 5 }),
     });
     const example = fc

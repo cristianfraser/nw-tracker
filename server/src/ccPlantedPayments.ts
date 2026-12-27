@@ -199,13 +199,14 @@ export function recordPlantedPaymentLine(
 /**
  * Stamp the manual payment a planted line stood for as confirmed by the bank (a no-op for a
  * receipt-planted line: its confirmation is the checking debit's). Matched by card, currency,
- * amount and payment day, since line ids change.
+ * amount and payment day, since line ids change. The payment then has no planted line, whether the bank's
+ * line came before or after it.
  */
 export function confirmManualPaymentForPlanted(planted: PlantedPaymentRow, bankMerchant: string): void {
   if (planted.source !== "cc_manual_payment") return;
   db.prepare(
     `UPDATE cc_manual_payments
-     SET confirmed_on = ?, confirmed_by_line_merchant = ?
+     SET confirmed_on = ?, confirmed_by_line_merchant = ?, planted_line_id = NULL
      WHERE id = (
        SELECT id FROM cc_manual_payments
        WHERE card_account_id = ? AND currency = ? AND amount_minor = ? AND paid_on = ?
@@ -213,15 +214,6 @@ export function confirmManualPaymentForPlanted(planted: PlantedPaymentRow, bankM
        ORDER BY id LIMIT 1
      )`
   ).run(chileCalendarTodayYmd(), bankMerchant, planted.account_id, planted.currency, roundToMinorIn(planted.amount, planted.currency), planted.paid_on);
-}
-
-/**
- * {@link confirmManualPaymentForPlanted} for a payment the card already shows otherwise (a line of its
- * day and money, a statement's header): it has no planted line.
- */
-export function confirmManualPaymentHeldElsewhere(planted: PlantedPaymentRow): void {
-  confirmManualPaymentForPlanted(planted, "(fuzzy twin on file)");
-  if (planted.source === "cc_manual_payment") db.prepare(`UPDATE cc_manual_payments SET planted_line_id = NULL WHERE planted_line_id = ?`).run(planted.line_id);
 }
 
 /** A planted payment line the listing planner paired with a bank row (`cards/listingLinePlan.ts` pass 1 or 4d), or folded into the bank's own line (4d). */
