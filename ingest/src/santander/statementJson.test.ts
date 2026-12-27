@@ -110,13 +110,13 @@ describe("national rows", () => {
   });
 
   it("signs each code: the payment and a nota de crédito negative, the bank's charges positive", () => {
-    const pay = nationalRowToLine(nationalRow({ CodTxs: "067", NombreComercio: "MONTO CANCELADO", MontoTxs: "0002163626" }));
-    expect([pay.kind, pay.amount]).toEqual(["payment", -2163626]);
-    const nota = nationalRowToLine(nationalRow({ CodTxs: "510", NombreComercio: "NOTA DE CREDITO", MontoTxs: "0000001980" }));
-    expect([nota.kind, nota.amount]).toEqual(["credit_note", -1980]);
+    const pay = nationalRowToLine(nationalRow({ CodTxs: "067", NombreComercio: "MONTO CANCELADO", MontoTxs: "0002000000" }));
+    expect([pay.kind, pay.amount]).toEqual(["payment", -2000000]);
+    const nota = nationalRowToLine(nationalRow({ CodTxs: "510", NombreComercio: "NOTA DE CREDITO", MontoTxs: "0000002000" }));
+    expect([nota.kind, nota.amount]).toEqual(["credit_note", -2000]);
     for (const code of ["002", "203", "071", "701", "204"]) {
-      const charge = nationalRowToLine(nationalRow({ CodTxs: code, MontoTxs: "0000009450" }));
-      expect([charge.kind, charge.amount]).toEqual(["charge", 9450]);
+      const charge = nationalRowToLine(nationalRow({ CodTxs: code, MontoTxs: "0000009000" }));
+      expect([charge.kind, charge.amount]).toEqual(["charge", 9000]);
     }
   });
 

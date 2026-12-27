@@ -351,7 +351,7 @@ describe("buildCcHistorialChartSeries", () => {
       rest: 100_000,
       usd_clp: null,
       usd: null,
-      total: 1_949_426,
+      total: 1_930_000,
     });
   });
 

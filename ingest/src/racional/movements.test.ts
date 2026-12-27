@@ -386,6 +386,6 @@ describe("racionalMovements — portfolio liquidation («Retiro»)", () => {
     expect(normalizeRacionalListRowKey("2097-03-12|pending-withdrawal|$1.234.567")).toBe("2097-03-12|withdrawal|$1.234.567");
     expect(normalizeRacionalListRowKey(pending)).toBe(pending);
     // The class decides the kind with its state stripped; «Comisión» rows carry `commissions`.
-    expect(oneMovement({ title: "Comisión", amount: "$2.579", occurred_on: "2097-03-12", kind_class: "commissions" }).kind).toBe("fee");
+    expect(oneMovement({ title: "Comisión", amount: "$2.000", occurred_on: "2097-03-12", kind_class: "commissions" }).kind).toBe("fee");
   });
 });

@@ -157,41 +157,41 @@ describe("flowsCheckingGastos", () => {
 
   it("detects mercado capitales cargo and DAP abono descriptions", () => {
     expect(isMercadoCapitalesCargoDescription("Cargo Mercado Capitales")).toBe(true);
-    expect(isMercadoCapitalesCargoDescription("00350323026433877084")).toBe(true);
+    expect(isMercadoCapitalesCargoDescription("00350323026401111111")).toBe(true);
     expect(isMercadoCapitalesCargoDescription("TRASPASO A FINTUAL")).toBe(false);
-    expect(isDapAbonoDescription("DAP 026434179611 ABONADO")).toBe(true);
+    expect(isDapAbonoDescription("DAP 026402222222 ABONADO")).toBe(true);
     expect(isDapAbonoDescription("Depósito con Vales Vista")).toBe(false);
   });
 
-  it("treats DAP-reversed MC cargos as non-gastos (March 2024 doc pairing)", () => {
+  it("treats DAP-reversed MC cargos as non-gastos (March 2097 doc pairing)", () => {
     const credits: CheckingCredit[] = [
       {
-        occurred_on: "2024-03-11",
-        amount_clp: 29_741_805,
-        ...rowTextOfFixtureNote("import:cartola|2024-03|MONTANOLA|DAP 026433877084 ABONADO|doc:3877084"),
+        occurred_on: "2097-03-11",
+        amount_clp: 20_020_000,
+        ...rowTextOfFixtureNote("import:cartola|2097-03|MONTANOLA|DAP 026401111111 ABONADO|doc:1111111"),
       },
       {
-        occurred_on: "2024-03-18",
-        amount_clp: 55_244_553,
-        ...rowTextOfFixtureNote("import:cartola|2024-03|MONTANOLA|DAP 026434179611 ABONADO|doc:4179611"),
+        occurred_on: "2097-03-18",
+        amount_clp: 30_030_000,
+        ...rowTextOfFixtureNote("import:cartola|2097-03|MONTANOLA|DAP 026402222222 ABONADO|doc:2222222"),
       },
       {
-        occurred_on: "2024-03-25",
-        amount_clp: 50_481_035,
-        ...rowTextOfFixtureNote("import:cartola|2024-03|MONTANOLA|DAP 026434395664 ABONADO|doc:4395664"),
+        occurred_on: "2097-03-25",
+        amount_clp: 40_040_000,
+        ...rowTextOfFixtureNote("import:cartola|2097-03|MONTANOLA|DAP 026403333333 ABONADO|doc:3333333"),
       },
       {
-        occurred_on: "2024-04-02",
-        amount_clp: 54_661_596,
-        ...rowTextOfFixtureNote("import:cartola|2024-04|MONTANOLA|DAP 026434608504 ABONADO|doc:4608504"),
+        occurred_on: "2097-04-02",
+        amount_clp: 50_050_000,
+        ...rowTextOfFixtureNote("import:cartola|2097-04|MONTANOLA|DAP 026404444444 ABONADO|doc:4444444"),
       },
     ];
     expect(
       withdrawalIsReversedByDapAbono(
         {
-          occurred_on: "2024-03-04",
-          amount_clp: -29_709_929,
-          ...rowTextOfFixtureNote("import:cartola|2024-03|O.Gerencia|00350323026433877084|doc:3877084"),
+          occurred_on: "2097-03-04",
+          amount_clp: -20_000_000,
+          ...rowTextOfFixtureNote("import:cartola|2097-03|O.Gerencia|00350323026401111111|doc:1111111"),
         },
         credits
       )
@@ -199,9 +199,9 @@ describe("flowsCheckingGastos", () => {
     expect(
       withdrawalIsReversedByDapAbono(
         {
-          occurred_on: "2024-03-11",
-          amount_clp: -55_199_033,
-          ...rowTextOfFixtureNote("import:cartola|2024-03|O.Gerencia|Cargo Mercado Capitales|doc:4179611"),
+          occurred_on: "2097-03-11",
+          amount_clp: -30_000_000,
+          ...rowTextOfFixtureNote("import:cartola|2097-03|O.Gerencia|Cargo Mercado Capitales|doc:2222222"),
         },
         credits
       )
@@ -209,9 +209,9 @@ describe("flowsCheckingGastos", () => {
     expect(
       withdrawalIsReversedByDapAbono(
         {
-          occurred_on: "2024-03-18",
-          amount_clp: -50_423_673,
-          ...rowTextOfFixtureNote("import:cartola|2024-03|O.Gerencia|Cargo Mercado Capitales|doc:4395664"),
+          occurred_on: "2097-03-18",
+          amount_clp: -40_000_000,
+          ...rowTextOfFixtureNote("import:cartola|2097-03|O.Gerencia|Cargo Mercado Capitales|doc:3333333"),
         },
         credits
       )
@@ -219,48 +219,48 @@ describe("flowsCheckingGastos", () => {
     expect(
       withdrawalIsReversedByDapAbono(
         {
-          occurred_on: "2024-03-26",
-          amount_clp: -54_600_000,
-          ...rowTextOfFixtureNote("import:cartola|2024-03|O.Gerencia|Cargo Mercado Capitales|doc:4608504"),
+          occurred_on: "2097-03-26",
+          amount_clp: -50_000_000,
+          ...rowTextOfFixtureNote("import:cartola|2097-03|O.Gerencia|Cargo Mercado Capitales|doc:4444444"),
         },
         credits
       )
     ).toBe(true);
   });
 
-  it("treats long-window DAP maturity as non-gasto (Aug 2024 doc 8857704)", () => {
+  it("treats long-window DAP maturity as non-gasto (Aug 2097 doc 5555555)", () => {
     const credits: CheckingCredit[] = [
       {
-        occurred_on: "2024-09-09",
-        amount_clp: 902_815,
-        ...rowTextOfFixtureNote("import:cartola|2024-09|MONTANOLA|DAP 026438857704 ABONADO|doc:8857704"),
+        occurred_on: "2097-09-09",
+        amount_clp: 802_500,
+        ...rowTextOfFixtureNote("import:cartola|2097-09|MONTANOLA|DAP 026405555555 ABONADO|doc:5555555"),
       },
     ];
     expect(
       withdrawalIsReversedByDapAbono(
         {
-          occurred_on: "2024-08-09",
-          amount_clp: -900_000,
-          ...rowTextOfFixtureNote("import:cartola|2024-08|O.Gerencia|00350323026438857704|doc:8857704"),
+          occurred_on: "2097-08-09",
+          amount_clp: -800_000,
+          ...rowTextOfFixtureNote("import:cartola|2097-08|O.Gerencia|00350323026405555555|doc:5555555"),
         },
         credits
       )
     ).toBe(true);
   });
 
-  it("treats Aug 2024 DAP maturity with ~0.49% interest as non-gasto (doc 9268115)", () => {
+  it("treats Aug 2097 DAP maturity with ~0.49% interest as non-gasto (doc 6666666)", () => {
     expect(
       withdrawalIsReversedByDapAbono(
         {
-          occurred_on: "2024-08-23",
-          amount_clp: -4_077_553,
-          ...rowTextOfFixtureNote("import:cartola|2024-08|O.Gerencia|Cargo Mercado Capitales|doc:9268115"),
+          occurred_on: "2097-08-23",
+          amount_clp: -4_000_000,
+          ...rowTextOfFixtureNote("import:cartola|2097-08|O.Gerencia|Cargo Mercado Capitales|doc:6666666"),
         },
         [
           {
-            occurred_on: "2024-10-04",
-            amount_clp: 4_097_533,
-            ...rowTextOfFixtureNote("import:cartola|2024-10|MONTANOLA|DAP 026439268115 ABONADO|doc:9268115"),
+            occurred_on: "2097-10-04",
+            amount_clp: 4_020_000,
+            ...rowTextOfFixtureNote("import:cartola|2097-10|MONTANOLA|DAP 026406666666 ABONADO|doc:6666666"),
           },
         ]
       )
@@ -269,43 +269,43 @@ describe("flowsCheckingGastos", () => {
 
   it("does not reverse MC cargo when DAP ABONADO fails pairing checks", () => {
     const cargo = {
-      occurred_on: "2024-08-23",
-      amount_clp: -4_077_553,
-      ...rowTextOfFixtureNote("import:cartola|2024-08|O.Gerencia|Cargo Mercado Capitales|doc:9268115"),
+      occurred_on: "2097-08-23",
+      amount_clp: -4_000_000,
+      ...rowTextOfFixtureNote("import:cartola|2097-08|O.Gerencia|Cargo Mercado Capitales|doc:6666666"),
     };
     expect(
       withdrawalIsReversedByDapAbono(cargo, [
         {
-          occurred_on: "2024-08-20",
+          occurred_on: "2097-08-20",
           amount_clp: 4_200_000,
-          ...rowTextOfFixtureNote("import:cartola|2024-08|MONTANOLA|DAP 026439268115 ABONADO|doc:9268115"),
+          ...rowTextOfFixtureNote("import:cartola|2097-08|MONTANOLA|DAP 026406666666 ABONADO|doc:6666666"),
         },
       ])
     ).toBe(false);
     expect(
       withdrawalIsReversedByDapAbono(cargo, [
         {
-          occurred_on: "2024-09-23",
+          occurred_on: "2097-09-23",
           amount_clp: 4_300_000,
-          ...rowTextOfFixtureNote("import:cartola|2024-09|MONTANOLA|DAP 026439268115 ABONADO|doc:9268115"),
+          ...rowTextOfFixtureNote("import:cartola|2097-09|MONTANOLA|DAP 026406666666 ABONADO|doc:6666666"),
         },
       ])
     ).toBe(false);
     expect(
       withdrawalIsReversedByDapAbono(cargo, [
         {
-          occurred_on: "2025-08-23",
+          occurred_on: "2098-08-23",
           amount_clp: 4_600_000,
-          ...rowTextOfFixtureNote("import:cartola|2025-08|MONTANOLA|DAP 026439268115 ABONADO|doc:9268115"),
+          ...rowTextOfFixtureNote("import:cartola|2098-08|MONTANOLA|DAP 026406666666 ABONADO|doc:6666666"),
         },
       ])
     ).toBe(false);
     expect(
       withdrawalIsReversedByDapAbono(cargo, [
         {
-          occurred_on: "2024-09-23",
+          occurred_on: "2097-09-23",
           amount_clp: 4_200_000,
-          ...rowTextOfFixtureNote("import:cartola|2024-09|MONTANOLA|DAP 026439999999 ABONADO|doc:9999999"),
+          ...rowTextOfFixtureNote("import:cartola|2097-09|MONTANOLA|DAP 026439999999 ABONADO|doc:9999999"),
         },
       ])
     ).toBe(false);
@@ -313,34 +313,34 @@ describe("flowsCheckingGastos", () => {
 
   it("allows higher premium tolerance", () => {
     const cargo = {
-      occurred_on: "2024-01-01",
+      occurred_on: "2097-01-01",
       amount_clp: -1_000_000,
-      ...rowTextOfFixtureNote("import:cartola|2024-01|O.Gerencia|Cargo Mercado Capitales|doc:5000"),
+      ...rowTextOfFixtureNote("import:cartola|2097-01|O.Gerencia|Cargo Mercado Capitales|doc:5000"),
     };
     expect(
       withdrawalIsReversedByDapAbono(cargo, [
         {
-          occurred_on: "2024-01-08",
+          occurred_on: "2097-01-08",
           amount_clp: 1_010_000,
-          ...rowTextOfFixtureNote("import:cartola|2024-01|MONTANOLA|DAP 02645000 ABONADO|doc:5000"),
+          ...rowTextOfFixtureNote("import:cartola|2097-01|MONTANOLA|DAP 02645000 ABONADO|doc:5000"),
         },
       ])
     ).toBe(true);
     expect(
       withdrawalIsReversedByDapAbono(cargo, [
         {
-          occurred_on: "2024-12-30",
+          occurred_on: "2097-12-30",
           amount_clp: 1_099_000,
-          ...rowTextOfFixtureNote("import:cartola|2024-12|MONTANOLA|DAP 02645000 ABONADO|doc:5000"),
+          ...rowTextOfFixtureNote("import:cartola|2097-12|MONTANOLA|DAP 02645000 ABONADO|doc:5000"),
         },
       ])
     ).toBe(true);
     expect(
       withdrawalIsReversedByDapAbono(cargo, [
         {
-          occurred_on: "2024-12-30",
+          occurred_on: "2097-12-30",
           amount_clp: 1_120_000,
-          ...rowTextOfFixtureNote("import:cartola|2024-12|MONTANOLA|DAP 02645000 ABONADO|doc:5000"),
+          ...rowTextOfFixtureNote("import:cartola|2097-12|MONTANOLA|DAP 02645000 ABONADO|doc:5000"),
         },
       ])
     ).toBe(false);
@@ -348,43 +348,43 @@ describe("flowsCheckingGastos", () => {
 
   it("matches DAP ABONADO on cargo doc +1 or +2", () => {
     const cargo = {
-      occurred_on: "2024-01-10",
+      occurred_on: "2097-01-10",
       amount_clp: -1_000_000,
-      ...rowTextOfFixtureNote("import:cartola|2024-01|O.Gerencia|Cargo Mercado Capitales|doc:1000"),
+      ...rowTextOfFixtureNote("import:cartola|2097-01|O.Gerencia|Cargo Mercado Capitales|doc:1000"),
     };
     expect(
       withdrawalIsReversedByDapAbono(cargo, [
         {
-          occurred_on: "2024-01-17",
+          occurred_on: "2097-01-17",
           amount_clp: 1_001_000,
-          ...rowTextOfFixtureNote("import:cartola|2024-01|MONTANOLA|DAP 02641001001 ABONADO|doc:1001"),
+          ...rowTextOfFixtureNote("import:cartola|2097-01|MONTANOLA|DAP 02641001001 ABONADO|doc:1001"),
         },
       ])
     ).toBe(true);
     expect(
       withdrawalIsReversedByDapAbono(cargo, [
         {
-          occurred_on: "2024-01-17",
+          occurred_on: "2097-01-17",
           amount_clp: 1_001_000,
-          ...rowTextOfFixtureNote("import:cartola|2024-01|MONTANOLA|DAP 02641001002 ABONADO|doc:1002"),
+          ...rowTextOfFixtureNote("import:cartola|2097-01|MONTANOLA|DAP 02641001002 ABONADO|doc:1002"),
         },
       ])
     ).toBe(true);
   });
 
-  it("treats cuenta vista COBRO VVISTA DAP return as non-gasto for MC cargo (Aug 2024 doc 9268115)", () => {
+  it("treats cuenta vista COBRO VVISTA DAP return as non-gasto for MC cargo (Aug 2097 doc 6666666)", () => {
     expect(
       withdrawalIsReversedByDapAbono(
         {
-          occurred_on: "2024-08-23",
-          amount_clp: -4_077_553,
-          ...rowTextOfFixtureNote("import:cartola|2024-08|O.Gerencia|Cargo Mercado Capitales|doc:9268115"),
+          occurred_on: "2097-08-23",
+          amount_clp: -4_000_000,
+          ...rowTextOfFixtureNote("import:cartola|2097-08|O.Gerencia|Cargo Mercado Capitales|doc:6666666"),
         },
         [
           {
-            occurred_on: "2024-10-04",
-            amount_clp: 4_097_533,
-            ...rowTextOfFixtureNote("import:cartola|2024-10|MONTANOLA|COBRO VVISTA 026439268115-0000|doc:9268115"),
+            occurred_on: "2097-10-04",
+            amount_clp: 4_020_000,
+            ...rowTextOfFixtureNote("import:cartola|2097-10|MONTANOLA|COBRO VVISTA 026406666666-0000|doc:6666666"),
           },
         ]
       )
@@ -396,13 +396,13 @@ describe("flowsCheckingGastos", () => {
     const checkingCredits: CheckingCredit[] = [
       {
         occurred_on: "2099-03-11",
-        amount_clp: 29_741_805,
-        ...rowTextOfFixtureNote("import:cartola|2099-03|MONTANOLA|DAP 026433877084 ABONADO|doc:3877084"),
+        amount_clp: 20_020_000,
+        ...rowTextOfFixtureNote("import:cartola|2099-03|MONTANOLA|DAP 026401111111 ABONADO|doc:1111111"),
       },
       {
         occurred_on: "2099-09-09",
-        amount_clp: 902_815,
-        ...rowTextOfFixtureNote("import:cartola|2099-09|MONTANOLA|DAP 026438857704 ABONADO|doc:8857704"),
+        amount_clp: 802_500,
+        ...rowTextOfFixtureNote("import:cartola|2099-09|MONTANOLA|DAP 026405555555 ABONADO|doc:5555555"),
       },
     ];
 
@@ -410,16 +410,16 @@ describe("flowsCheckingGastos", () => {
       insertCheckingCartolaWithdrawal(
         corrienteId,
         "2099-03-04",
-        -29_709_929,
-        "00350323026433877084",
-        { cartolaMonth: "2099-03", branch: "O.Gerencia", doc: "3877084", idx: 8802 }
+        -20_000_000,
+        "00350323026401111111",
+        { cartolaMonth: "2099-03", branch: "O.Gerencia", doc: "1111111", idx: 8802 }
       ),
       insertCheckingCartolaWithdrawal(
         corrienteId,
         "2099-08-09",
-        -900_000,
-        "00350323026438857704",
-        { cartolaMonth: "2099-08", branch: "O.Gerencia", doc: "8857704", idx: 8803 }
+        -800_000,
+        "00350323026405555555",
+        { cartolaMonth: "2099-08", branch: "O.Gerencia", doc: "5555555", idx: 8803 }
       ),
       insertCheckingCartolaWithdrawal(
         corrienteId,
@@ -463,29 +463,29 @@ describe("flowsCheckingGastos", () => {
   it("excludes Mercado Capitales month when cargos sum to cash/efectivo inflows (Jan 2024)", () => {
     const withdrawals = [
       {
-        occurred_on: "2024-01-02",
+        occurred_on: "2097-01-02",
         amount_clp: -7_200_000,
-        ...rowTextOfFixtureNote("import:cartola|2024-01|O.Gerencia|Cargo Mercado Capitales|doc:1845077"),
+        ...rowTextOfFixtureNote("import:cartola|2097-01|O.Gerencia|Cargo Mercado Capitales|doc:1845077"),
       },
       {
-        occurred_on: "2024-01-09",
+        occurred_on: "2097-01-09",
         amount_clp: -12_800_000,
-        ...rowTextOfFixtureNote("import:cartola|2024-01|O.Gerencia|Cargo Mercado Capitales|doc:2138554"),
+        ...rowTextOfFixtureNote("import:cartola|2097-01|O.Gerencia|Cargo Mercado Capitales|doc:2138554"),
       },
       {
-        occurred_on: "2024-01-25",
+        occurred_on: "2097-01-25",
         amount_clp: -6_280_000,
-        ...rowTextOfFixtureNote("import:cartola|2024-01|O.Gerencia|Cargo Mercado Capitales|doc:2659693"),
+        ...rowTextOfFixtureNote("import:cartola|2097-01|O.Gerencia|Cargo Mercado Capitales|doc:2659693"),
       },
       {
-        occurred_on: "2024-01-31",
+        occurred_on: "2097-01-31",
         amount_clp: -3_000_000,
-        ...rowTextOfFixtureNote("import:cartola|2024-01|O.Gerencia|Cargo Mercado Capitales|doc:2874669"),
+        ...rowTextOfFixtureNote("import:cartola|2097-01|O.Gerencia|Cargo Mercado Capitales|doc:2874669"),
       },
     ];
     const deposits: DepositMatchCandidate[] = [
       {
-        occurred_on: "2024-01-31",
+        occurred_on: "2097-01-31",
         amount_clp: 29_280_000,
         account_id: 1,
         category_slug: "cuenta_ahorro_vivienda",
@@ -498,7 +498,7 @@ describe("flowsCheckingGastos", () => {
       checkingWithdrawals: withdrawals,
       checkingCredits: [],
     });
-    expect(months.has("2024-01")).toBe(true);
+    expect(months.has("2097-01")).toBe(true);
   });
 
   it("excludes Fintual administrator wires from gastos", () => {
@@ -535,7 +535,7 @@ describe("flowsCheckingGastos", () => {
     const reservaId = 990_021;
     const deposits: DepositMatchCandidate[] = [
       {
-        occurred_on: "2024-03-15",
+        occurred_on: "2097-03-15",
         amount_clp: 500_000,
         account_id: reservaId,
         category_slug: "fondo_reserva",
@@ -544,7 +544,7 @@ describe("flowsCheckingGastos", () => {
         movement_id: null,
       },
       {
-        occurred_on: "2024-03-15",
+        occurred_on: "2097-03-15",
         amount_clp: 500_000,
         account_id: 999_999,
         category_slug: "spy",
@@ -555,13 +555,13 @@ describe("flowsCheckingGastos", () => {
     ];
     expect(
       withdrawalMatchesInternalCashTransfer(
-        { occurred_on: "2024-03-16", amount_clp: -500_000 },
+        { occurred_on: "2097-03-16", amount_clp: -500_000 },
         deposits
       )
     ).toBe(true);
     expect(
       withdrawalMatchesInternalCashTransfer(
-        { occurred_on: "2024-03-16", amount_clp: -500_000 },
+        { occurred_on: "2097-03-16", amount_clp: -500_000 },
         deposits
       )
     ).toBe(true);
@@ -705,7 +705,7 @@ describe("flowsCheckingGastos", () => {
     const checkingId = 10;
     const deposits: DepositMatchCandidate[] = [
       {
-        occurred_on: "2024-11-19",
+        occurred_on: "2097-11-19",
         amount_clp: 3_000_000,
         account_id: reservaId,
         category_slug: "fondo_reserva",
@@ -714,7 +714,7 @@ describe("flowsCheckingGastos", () => {
         movement_id: null,
       },
       {
-        occurred_on: "2024-11-22",
+        occurred_on: "2097-11-22",
         amount_clp: 3_000_000,
         account_id: reservaId,
         category_slug: "fondo_reserva",
@@ -733,7 +733,7 @@ describe("flowsCheckingGastos", () => {
     // Process the later outflow first: same-date preference should still pick the 11-22 deposit.
     const splitNov22 = splitCheckingWithdrawalAgainstDeposits(
       {
-        occurred_on: "2024-11-22",
+        occurred_on: "2097-11-22",
         amount_clp: -3_000_000,
         description: "Transf. Internet a otro Bancos",
       },
@@ -742,11 +742,11 @@ describe("flowsCheckingGastos", () => {
     );
     expect(splitNov22.internalClp).toBe(3_000_000);
     expect(splitNov22.internalMatchedDeposits).toHaveLength(1);
-    expect(requireAt(splitNov22.internalMatchedDeposits, 0, "matched deposit").deposit.occurred_on).toBe("2024-11-22");
+    expect(requireAt(splitNov22.internalMatchedDeposits, 0, "matched deposit").deposit.occurred_on).toBe("2097-11-22");
 
     const splitNov19 = splitCheckingWithdrawalAgainstDeposits(
       {
-        occurred_on: "2024-11-19",
+        occurred_on: "2097-11-19",
         amount_clp: -3_000_000,
         description: "Transf. Internet a otro Bancos",
       },
@@ -755,7 +755,7 @@ describe("flowsCheckingGastos", () => {
     );
     expect(splitNov19.internalClp).toBe(3_000_000);
     expect(splitNov19.internalMatchedDeposits).toHaveLength(1);
-    expect(requireAt(splitNov19.internalMatchedDeposits, 0, "matched deposit").deposit.occurred_on).toBe("2024-11-19");
+    expect(requireAt(splitNov19.internalMatchedDeposits, 0, "matched deposit").deposit.occurred_on).toBe("2097-11-19");
   });
 
   it("shows both Jul 2019 cuenta vista $700k outflows when not exactly paired (Jul 2019)", () => {
@@ -1054,7 +1054,7 @@ describe("flowsCheckingGastos", () => {
   it("allocates two checking wires against one lump-sum reserva deposit on the same day", () => {
     const deposits: DepositMatchCandidate[] = [
       {
-        occurred_on: "2025-01-09",
+        occurred_on: "2098-01-09",
         amount_clp: 10_000_000,
         account_id: 1,
         category_slug: "fondo_reserva",
@@ -1065,7 +1065,7 @@ describe("flowsCheckingGastos", () => {
     ];
     const pool = createSplittableInternalTransferPool(deposits);
     const withdrawal = {
-      occurred_on: "2025-01-09",
+      occurred_on: "2098-01-09",
       amount_clp: -5_000_000,
       description: "TRASPASO A FONDO RESERVA",
     };
@@ -1077,7 +1077,7 @@ describe("flowsCheckingGastos", () => {
   it("does not allocate splittable reserva pool to checking wires on other days", () => {
     const deposits: DepositMatchCandidate[] = [
       {
-        occurred_on: "2025-01-09",
+        occurred_on: "2098-01-09",
         amount_clp: 10_000_000,
         account_id: 21,
         category_slug: "fondo_reserva",
@@ -1089,7 +1089,7 @@ describe("flowsCheckingGastos", () => {
     const pool = createSplittableInternalTransferPool(deposits);
     expect(
       withdrawalMatchesInternalCashTransfer(
-        { occurred_on: "2025-01-06", amount_clp: -232_000 },
+        { occurred_on: "2098-01-06", amount_clp: -232_000 },
         deposits,
         3,
         pool
@@ -1137,7 +1137,7 @@ describe("flowsCheckingGastos", () => {
   it("does not consume fondo reserva pool for unrelated same-day spending (Nov 2025 comunidad)", () => {
     const deposits: DepositMatchCandidate[] = [
       {
-        occurred_on: "2025-11-17",
+        occurred_on: "2098-11-17",
         amount_clp: 100_000,
         account_id: 21,
         category_slug: "fondo_reserva",
@@ -1148,7 +1148,7 @@ describe("flowsCheckingGastos", () => {
     ];
     const split = splitCheckingWithdrawalAgainstDeposits(
       {
-        occurred_on: "2025-11-17",
+        occurred_on: "2098-11-17",
         amount_clp: -89_188,
         description: "0781235563 Transf a COMUNIDAD EDIFICIO",
       },
@@ -1275,7 +1275,7 @@ describe("flowsCheckingGastos", () => {
     const reservaId = 990_021;
     const deposits: DepositMatchCandidate[] = [
       {
-        occurred_on: "2024-03-15",
+        occurred_on: "2097-03-15",
         amount_clp: 500_000,
         account_id: reservaId,
         category_slug: "fondo_reserva",
@@ -1284,7 +1284,7 @@ describe("flowsCheckingGastos", () => {
         movement_id: null,
       },
       {
-        occurred_on: "2024-03-16",
+        occurred_on: "2097-03-16",
         amount_clp: 500_000,
         account_id: 999_999,
         category_slug: "spy",
@@ -1295,7 +1295,7 @@ describe("flowsCheckingGastos", () => {
     ];
     expect(
       matchWithdrawalToInvestmentDeposit(
-        { occurred_on: "2024-03-16", amount_clp: -500_000 },
+        { occurred_on: "2097-03-16", amount_clp: -500_000 },
         deposits
       )?.category_slug
     ).toBe("spy");
@@ -1306,7 +1306,7 @@ describe("flowsCheckingGastos", () => {
   it("matchWithdrawalToDeposit still matches any candidate", () => {
     const deposits: DepositMatchCandidate[] = [
       {
-        occurred_on: "2024-03-15",
+        occurred_on: "2097-03-15",
         amount_clp: 500_000,
         account_id: 1,
         category_slug: "fondo_reserva",
@@ -1317,7 +1317,7 @@ describe("flowsCheckingGastos", () => {
     ];
     expect(
       matchWithdrawalToDeposit(
-        { occurred_on: "2024-03-16", amount_clp: -500_000 },
+        { occurred_on: "2097-03-16", amount_clp: -500_000 },
         deposits
       )?.category_slug
     ).toBe("fondo_reserva");
@@ -1336,7 +1336,7 @@ describe("flowsCheckingGastos", () => {
       db
         .prepare(
           `INSERT INTO movements (account_id, occurred_on, amount_minor, currency, note)
-           VALUES (?, '2024-03-01', -1000, 'clp', 'manual|stable-key-test')`
+           VALUES (?, '2097-03-01', -1000, 'clp', 'manual|stable-key-test')`
         )
         .run(acctId).lastInsertRowid
     );
@@ -1397,7 +1397,7 @@ describe("flowsCheckingGastos", () => {
   it("matches deposit within 3 days and exact CLP", () => {
     const deposits: DepositMatchCandidate[] = [
       {
-        occurred_on: "2024-03-15",
+        occurred_on: "2097-03-15",
         amount_clp: 500_000,
         account_id: 1,
         category_slug: "spy",
@@ -1408,19 +1408,19 @@ describe("flowsCheckingGastos", () => {
     ];
     expect(
       matchWithdrawalToDeposit(
-        { occurred_on: "2024-03-17", amount_clp: -500_000 },
+        { occurred_on: "2097-03-17", amount_clp: -500_000 },
         deposits
       )
     ).toEqual(deposits[0]);
     expect(
       matchWithdrawalToDeposit(
-        { occurred_on: "2024-03-20", amount_clp: -500_000 },
+        { occurred_on: "2097-03-20", amount_clp: -500_000 },
         deposits
       )
     ).toBeNull();
     expect(
       matchWithdrawalToDeposit(
-        { occurred_on: "2024-03-16", amount_clp: -500_001 },
+        { occurred_on: "2097-03-16", amount_clp: -500_001 },
         deposits
       )
     ).toBeNull();

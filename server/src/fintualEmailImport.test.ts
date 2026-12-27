@@ -116,7 +116,7 @@ describe("fintualEmailImport", () => {
     const unknown = brokerNotification({
       kind: "buy",
       subject: "Invertiste US $50,00 dólares en 0,5 acciones de Some Brand New Fund",
-      occurred_at: "2026-08-06T14:00:00Z",
+      occurred_at: "2099-08-06T14:00:00Z",
       fund_name: "Some Brand New Fund",
       amount: 50,
       units: "0.5",
@@ -197,7 +197,7 @@ describe("fintualEmailImport", () => {
    */
   it("refuses a retiro it cannot fully resolve instead of synthesizing", () => {
     const planned = planFintualEmailBatch([
-      retiroPaid({ goal: "Reserva", amount_clp: 2000000, units: null, at: "2026-07-08T15:00:00Z" }),
+      retiroPaid({ goal: "Reserva", amount_clp: 2000000, units: null, at: "2099-07-08T15:00:00Z" }),
     ]);
     expect(planned[0]!.requires_manual).not.toBeNull();
     expect(planned[0]!.from_account_id).toBeNull();
@@ -291,23 +291,23 @@ describe("fintualEmailImport", () => {
     createdAccounts.push((db.prepare(`SELECT last_insert_rowid() AS id`).get() as { id: number }).id);
     db.prepare(
       `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note)
-       VALUES (?, 500000, 'clp', '2026-09-01', 'vitest-retiro-credit-3')`
+       VALUES (?, 500000, 'clp', '2099-09-01', 'vitest-retiro-credit-3')`
     ).run(checkingId);
     created.push((db.prepare(`SELECT last_insert_rowid() AS id`).get() as { id: number }).id);
 
     const planned = planFintualEmailBatch([
-      retiroPaid({ goal: "vitest Reserva3", amount_clp: 500000, units: "350.25", at: "2026-08-31T19:00:00Z" }),
+      retiroPaid({ goal: "vitest Reserva3", amount_clp: 500000, units: "350.25", at: "2099-08-31T19:00:00Z" }),
     ]);
     expect(planned[0]!.requires_manual).toBeNull();
-    expect(planned[0]!.occurred_on).toBe("2026-08-31");
+    expect(planned[0]!.occurred_on).toBe("2099-08-31");
     const creditId = planned[0]!.promote_movement_id!;
     expect(creditId).toBe(created[created.length - 1]);
     applyFintualEmailMovements(planned);
     expect(
       (db.prepare(`SELECT occurred_on FROM movements WHERE id = ?`).get(creditId) as { occurred_on: string })
         .occurred_on
-    ).toBe("2026-08-31");
-    expect(bankPostedOn(creditId, checkingId)).toBe("2026-09-01");
+    ).toBe("2099-08-31");
+    expect(bankPostedOn(creditId, checkingId)).toBe("2099-09-01");
   });
 
   it("refuses to promote a retiro whose body names no single cuota count", () => {
@@ -328,13 +328,13 @@ describe("fintualEmailImport", () => {
     createdAccounts.push((db.prepare(`SELECT last_insert_rowid() AS id`).get() as { id: number }).id);
     db.prepare(
       `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note)
-       VALUES (?, 2000000, 'clp', '2026-08-10', 'vitest-retiro-credit-2')`
+       VALUES (?, 2000000, 'clp', '2099-08-10', 'vitest-retiro-credit-2')`
     ).run(checkingId);
     created.push((db.prepare(`SELECT last_insert_rowid() AS id`).get() as { id: number }).id);
 
     // A multi-fund goal prints one count per fund — ingest then sends no cuota count at all.
     const planned = planFintualEmailBatch([
-      retiroPaid({ goal: "vitest Reserva Dos", amount_clp: 2000000, units: null, at: "2026-08-07T19:00:00Z" }),
+      retiroPaid({ goal: "vitest Reserva Dos", amount_clp: 2000000, units: null, at: "2099-08-07T19:00:00Z" }),
     ]);
     expect(planned[0]!.requires_manual).toMatch(/cuota/);
     expect(planned[0]!.promote_movement_id).toBeUndefined();
@@ -375,7 +375,7 @@ describe("fintualEmailImport", () => {
 
     // Outside the window it is a different event.
     expect(
-      markFintualDuplicates([{ ...planned, occurred_on: "2026-08-12" }])[0]!.duplicate_of
+      markFintualDuplicates([{ ...planned, occurred_on: "2099-08-12" }])[0]!.duplicate_of
     ).toBeNull();
   });
 
@@ -390,7 +390,7 @@ describe("fintualEmailImport", () => {
     db.prepare(
       `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, counter_amount_minor,
          counter_currency, occurred_on, flow_kind, note)
-       VALUES (?, ?, 300000, 'clp', 29140, 'usd', '2026-08-03', 'fx_exchange', 'vitest-fx-first')`
+       VALUES (?, ?, 300000, 'clp', 29140, 'usd', '2099-08-03', 'fx_exchange', 'vitest-fx-first')`
     ).run(from, to);
     const firstId = (db.prepare(`SELECT last_insert_rowid() AS id`).get() as { id: number }).id;
     created.push(firstId);
@@ -414,16 +414,16 @@ describe("fintualEmailImport", () => {
     });
 
     const [first, second] = markFintualDuplicates([
-      purchase("2026-08-03", 291.4),
-      purchase("2026-08-07", 292.1),
+      purchase("2099-08-03", 291.4),
+      purchase("2099-08-07", 292.1),
     ]);
     expect(first!.duplicate_of).toBe(firstId);
     expect(second!.duplicate_of).toBeNull();
 
     // Same pesos and dollars: still one row for one mail, the nearer mail keeps it.
     const [early, onDay] = markFintualDuplicates([
-      purchase("2026-07-31", 291.4),
-      purchase("2026-08-03", 291.4),
+      purchase("2099-07-31", 291.4),
+      purchase("2099-08-03", 291.4),
     ]);
     expect(onDay!.duplicate_of).toBe(firstId);
     expect(early!.duplicate_of).toBeNull();
@@ -578,7 +578,7 @@ describe("fintualEmailImport", () => {
     ).run(group.id);
     createdAccounts.push((db.prepare(`SELECT last_insert_rowid() AS id`).get() as { id: number }).id);
     // Both AFTER the payment day — only forward-dated credits are candidates at all.
-    for (const ymd of ["2026-08-08", "2026-08-10"]) {
+    for (const ymd of ["2099-08-08", "2099-08-10"]) {
       db.prepare(
         `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note)
          VALUES (?, 444555, 'clp', ?, 'vitest-ambiguous-credit')`
@@ -587,7 +587,7 @@ describe("fintualEmailImport", () => {
     }
 
     const planned = planFintualEmailBatch([
-      retiroPaid({ goal: "vitest Reserva Amb", amount_clp: 444555, units: "300.1", at: "2026-08-07T15:00:00Z" }),
+      retiroPaid({ goal: "vitest Reserva Amb", amount_clp: 444555, units: "300.1", at: "2099-08-07T15:00:00Z" }),
     ]);
     expect(planned[0]!.requires_manual).toMatch(/several unpaired/);
     expect(planned[0]!.synthesized).toBeUndefined();
@@ -662,12 +662,12 @@ describe("fintualEmailImport", () => {
   }
 
   it("refuses a payload that carries the same mail twice", () => {
-    // The 2026-08-31 incident: IMAP SINCE is day-granular, so the watermark message came back
+    // The 2099-08-31 incident: IMAP SINCE is day-granular, so the watermark message came back
     // in the next scan too. Both copies planned `promote <same credit>`; the second promote
     // threw and rolled back the batch on every run for four days. Ingest collapses copies by
     // Message-ID; the contract refuses a payload that still repeats one.
     const id = `<vitest-dup-${Date.now()}@example>`;
-    const copy = retiroMail("dup", 100000, "60.3333", "2026-08-31T15:00:00Z", id);
+    const copy = retiroMail("dup", 100000, "60.3333", "2099-08-31T15:00:00Z", id);
     const parsed = brokerNotificationsKind.payload.safeParse({
       broker: "fintual",
       notifications: [copy, { ...copy }],
@@ -706,7 +706,7 @@ describe("fintualEmailImport", () => {
   });
 
   it("never pairs a credit dated before the payment day", () => {
-    // 2026-09-01: the $5x.xxx retiro's real bank leg was not imported yet, and the symmetric
+    // 2099-09-01: the $5x.xxx retiro's real bank leg was not imported yet, and the symmetric
     // window handed it an unrelated $5x.xxx credit from 2093-08-28 — which got rewritten in
     // place into a Fintual transfer. A wire cannot post before the fund paid it.
     const seeded = seedGoalAndCredit("early", 50000, "2093-08-28");
@@ -782,14 +782,14 @@ describe("fintualEmailImport", () => {
       kind: "deposit",
       subject: "Recibimos tu depósito",
       occurred_at: "2097-10-07T15:00:00Z",
-      amount: 700000,
+      amount: 500000,
       currency: "clp",
     });
     const planned = planFintualEmailBatch([mail]);
     expect(planned[0]).toMatchObject({
       from_account_id: checkingAccountId(),
       to_account_id: accounts.clp,
-      amount: 700000,
+      amount: 500000,
       currency: "clp",
       occurred_on: "2097-10-07",
       requires_manual: null,
@@ -807,12 +807,12 @@ describe("fintualEmailImport", () => {
     const accounts = fintualBalanceAccounts();
     if (!accounts) return;
     db.prepare(
-      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, -700000, 'clp', '2097-10-08', 'vitest debit')`
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, -500000, 'clp', '2097-10-08', 'vitest debit')`
     ).run(checkingAccountId());
     const debitId = (db.prepare(`SELECT last_insert_rowid() AS id`).get() as { id: number }).id;
     created.push(debitId);
     const planned = planFintualEmailBatch([
-      brokerNotification({ kind: "deposit", subject: "Recibimos tu depósito", occurred_at: "2097-10-07T20:00:00Z", amount: 700000, currency: "clp" }),
+      brokerNotification({ kind: "deposit", subject: "Recibimos tu depósito", occurred_at: "2097-10-07T20:00:00Z", amount: 500000, currency: "clp" }),
     ]);
     expect(planned[0]).toMatchObject({ requires_manual: null, promote_movement_id: debitId, occurred_on: "2097-10-07" });
   });
@@ -825,7 +825,7 @@ describe("fintualEmailImport", () => {
       subject: "Compraste dólares",
       occurred_at: "2097-10-07T15:00:00Z",
       amount: 500,
-      clp_amount: 700000,
+      clp_amount: 500000,
       price: 1000,
       currency: "usd",
     });
@@ -833,7 +833,7 @@ describe("fintualEmailImport", () => {
     expect(planned[0]).toMatchObject({
       from_account_id: accounts.clp,
       to_account_id: accounts.usd,
-      amount: 700000,
+      amount: 500000,
       currency: "clp",
       counter_amount: 500,
       counter_currency: "usd",
@@ -879,7 +879,7 @@ describe("fintualEmailImport", () => {
     });
   });
   /**
-   * 2026-11-27: a retiro paid into the cuenta vista was booked into the corriente because the
+   * 2099-11-27: a retiro paid into the cuenta vista was booked into the corriente because the
    * planner never read the «Destino Cuenta» number the mail prints.
    */
   describe("a retiro lands in the account its mail names", () => {

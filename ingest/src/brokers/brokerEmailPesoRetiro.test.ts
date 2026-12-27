@@ -71,7 +71,7 @@ describe("Fintual peso retiro request", () => {
       mail(
         "Pediste retirar de 🐷 Ahorro Casa",
         toBank({ requested: "miércoles 12 de agosto a las 10:15", receive: "viernes 14 de agosto", cancel: "del 13 de agosto" }),
-        "2026-08-12T14:15:30.000Z"
+        "2026-08-12T14:15:00.000Z"
       )
     );
     expect(e).toMatchObject({
@@ -106,14 +106,14 @@ describe("Fintual peso retiro request", () => {
       mail(
         "Pediste retirar de 🐷 Ahorro Casa",
         toBank({ requested: "martes 25 de agosto a las 00:40", receive: "miércoles 26 de agosto", cancel: "de hoy" }),
-        "2026-08-25T04:40:33.000Z"
+        "2026-08-25T04:40:00.000Z"
       )
     );
     expect(e).toMatchObject({ is_complete: true, cancel_until: "2026-08-25T11:59:00-04:00", requested_at: "2026-08-25T00:40:00-04:00" });
   });
 
   it("reads the Fintual-balance layout, whose amount may vary", () => {
-    const e = classifyBrokerEmail(mail("Pediste retirar desde 🐷 Ahorro Casa", toBalance, "2026-09-21T00:05:41.000Z"));
+    const e = classifyBrokerEmail(mail("Pediste retirar desde 🐷 Ahorro Casa", toBalance, "2026-09-21T00:05:00.000Z"));
     expect(e).toMatchObject({
       is_complete: true,
       goal_name: "Ahorro Casa",
@@ -129,7 +129,7 @@ describe("Fintual peso retiro request", () => {
   });
 
   it("reads the 2024 subject and layout", () => {
-    const e = classifyBrokerEmail(mail("Pediste un retiro de 🐷 Ahorro Casa", layout2024, "2024-11-20T12:30:28.000Z"));
+    const e = classifyBrokerEmail(mail("Pediste un retiro de 🐷 Ahorro Casa", layout2024, "2024-11-20T12:30:00.000Z"));
     expect(e).toMatchObject({
       kind: "withdrawal_requested",
       is_complete: true,
@@ -148,7 +148,7 @@ describe("Fintual peso retiro request", () => {
       mail(
         "Pediste retirar de 🐷 Ahorro Casa",
         toBank({ requested: "miércoles 30 de diciembre a las 10:00", receive: "lunes 4 de enero", cancel: "del 31 de diciembre" }),
-        "2026-12-30T13:00:05.000Z"
+        "2026-12-30T13:00:00.000Z"
       )
     );
     expect(e).toMatchObject({ is_complete: true, due_on: "2027-01-04", cancel_until: "2026-12-31T11:59:00-03:00" });
@@ -159,12 +159,12 @@ describe("Fintual peso retiro request", () => {
       mail(
         "Pediste retirar de 🐷 Ahorro Casa",
         toBank({ requested: "miércoles 12 de agosto a las 10:15", receive: "jueves 14 de agosto", cancel: "del 13 de agosto" }),
-        "2026-08-12T14:15:30.000Z"
+        "2026-08-12T14:15:00.000Z"
       )
     );
     expect(wrongWeekday.due_on).toBeNull();
     expect(wrongWeekday.is_complete).toBe(false);
-    const noBody = classifyBrokerEmail(mail("Pediste retirar de 🐷 Ahorro Casa", "Hola Ana", "2026-08-12T14:15:30.000Z"));
+    const noBody = classifyBrokerEmail(mail("Pediste retirar de 🐷 Ahorro Casa", "Hola Ana", "2026-08-12T14:15:00.000Z"));
     expect(noBody).toMatchObject({ kind: "withdrawal_requested", is_complete: false, goal_name: "Ahorro Casa", amount: null });
   });
 });
@@ -175,7 +175,7 @@ describe("Fintual retiro cancellation", () => {
       mail(
         "Solicitud de retiro cancelada",
         cancellation({ day: " 12", time: "11:20" }, "miércoles 12 de noviembre de 2025 11:20 GMT -03:00"),
-        "2025-11-12T14:35:16.000Z"
+        "2025-11-12T14:35:00.000Z"
       )
     );
     expect(e).toMatchObject({
@@ -200,7 +200,7 @@ describe("Fintual retiro cancellation", () => {
       mail(
         "Solicitud de retiro cancelada",
         cancellation({ day: "12", time: "11:21" }, "miércoles 12 de noviembre de 2025 11:20 GMT -03:00"),
-        "2025-11-12T14:35:16.000Z"
+        "2025-11-12T14:35:00.000Z"
       )
     );
     expect(e.requested_at).toBeNull();
@@ -212,10 +212,10 @@ describe("Fintual retiro cancellation", () => {
       mail(
         "Solicitud de retiro cancelada",
         cancellation({ day: "12", time: "11:20" }, "miércoles 12 de noviembre de 2025 11:20 GMT -03:00"),
-        "2025-11-12T14:35:16.000Z",
+        "2025-11-12T14:35:00.000Z",
         "<vitest-cancel@test>"
       ),
-      mail("Pediste retirar desde 🐷 Ahorro Casa", toBalance, "2026-09-21T00:05:41.000Z", "<vitest-request@test>"),
+      mail("Pediste retirar desde 🐷 Ahorro Casa", toBalance, "2026-09-21T00:05:00.000Z", "<vitest-request@test>"),
     ]);
     expect(brokerNotificationsFromScan(scan, "fintual").map((n) => n.kind)).toEqual(["withdrawal_cancelled", "withdrawal_requested"]);
   });

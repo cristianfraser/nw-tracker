@@ -11,7 +11,7 @@ import { withSeconds } from "../isoInstant.js";
  * crawl read the rendered list, so stored cursors and reads staged then still decode:
  *   list row  : "Compra SLV" · "US$x.xxx,xx" · "01/07"
  *   detail    : "Recibiste xx,xxxxxxxx acciones de Silver Trust (SLV), a un valor de
- *                US$xx,xx por acción." + "Comisión US$x,xx" + "Orden #86365B402E0D"
+ *                US$xx,xx por acción." + "Comisión US$x,xx" + "Orden #<order id>"
  *   identity  : /movements/<uid>_<ISO instant>_1234.56?type=…&status=complete
  *
  * The printed "01/07" carries no year: the row's own instant is the authoritative date.

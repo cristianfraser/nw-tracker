@@ -142,8 +142,8 @@ describe("flowLinesForFacturacionMonth", () => {
   it("lists an open (or provisionally closed) month's bucket lines with its plan cuotas", () => {
     const flows = [
       line({ statement_line_id: 200, billing_month: "2026-07", pesos: 50_000 }),
-      line({ statement_line_id: -2_000_000_042, line_role: "installment_cuota", billing_month: "2026-07", pesos: 13_740 }),
-      line({ statement_line_id: -2_000_000_043, line_role: "installment_cuota", billing_month: "2026-08", pesos: 13_740 }),
+      line({ statement_line_id: -2_000_000_042, line_role: "installment_cuota", billing_month: "2026-07", pesos: 14_000 }),
+      line({ statement_line_id: -2_000_000_043, line_role: "installment_cuota", billing_month: "2026-08", pesos: 14_000 }),
     ];
     expect(ids(flowLinesForFacturacionMonth(flows, 1, open("2026-07")))).toEqual([-2_000_000_042, 200]);
     expect(ids(flowLinesForFacturacionMonth(flows, 1, provisional("2026-07")))).toEqual([-2_000_000_042, 200]);
