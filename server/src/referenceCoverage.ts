@@ -1,5 +1,5 @@
 import type { StatementGapSpanDto } from "nw-tracker-contracts/dto/creditCard";
-import { cardStatementGapSpans } from "./cards/cardStatementGaps.js";
+import { cardDebtGapSpans } from "./cards/cardDebtGaps.js";
 import type { ProportionalSeriesBlock, ProportionalSeriesLineMeta } from "./proportionalSeries.js";
 
 /**
@@ -90,9 +90,9 @@ export function buildCoverageAmounts(
   };
 }
 
-/** The days the total owed lacks the debt of one of `liabilityIds`, a card with statements missing; empty when there is none. */
+/** The days the total owed lacks the debt of one of `liabilityIds`, a card whose debt is not known; empty when there is none. */
 export function referenceCoverageGaps(liabilityIds: readonly number[]): { reference_coverage_gaps?: StatementGapSpanDto[] } {
-  const spans = cardStatementGapSpans(liabilityIds);
+  const spans = cardDebtGapSpans(liabilityIds);
   return spans.length > 0 ? { reference_coverage_gaps: spans } : {};
 }
 

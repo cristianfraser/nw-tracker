@@ -1,3 +1,5 @@
+import type { StatementGapSpanDto } from "nw-tracker-contracts/dto/creditCard";
+import { monthEndInSpans } from "./components/charts/statementGapRuns";
 import type { CcBillingDetailMonthDto, CcHistorialChartPoint } from "./types";
 
 /**
@@ -28,6 +30,16 @@ function lastFinite(values: readonly (number | null | undefined)[]): number | nu
   return null;
 }
 
+/**
+ * The year's close: its last month with a point (a month may have none), or null when the year ends inside `gaps`, the
+ * days the server says no statement answers for: an earlier month's figure is not the year's close.
+ */
+function yearClose<T>(months: readonly T[], ymOf: (row: T) => string, valueOf: (row: T) => number | null, gaps: readonly StatementGapSpanDto[]): number | null {
+  const last = months.at(-1);
+  if (last !== undefined && valueOf(last) == null && monthEndInSpans(ymOf(last), gaps)) return null;
+  return lastFinite(months.map(valueOf));
+}
+
 function groupByYearAsc<T>(rows: readonly T[], ymOf: (row: T) => string): Map<string, T[]> {
   const byYear = new Map<string, T[]>();
   for (const row of rows) {
@@ -51,7 +63,8 @@ function groupByYearAsc<T>(rows: readonly T[], ymOf: (row: T) => string): Map<st
  * statement is not on file (`facturado_incomplete`) adds the part known and marks its year.
  */
 export function rollupCcBillingDetailYearly(
-  rows: readonly CcBillingDetailMonthDto[]
+  rows: readonly CcBillingDetailMonthDto[],
+  gaps: readonly StatementGapSpanDto[] = []
 ): CcBillingDetailMonthDto[] {
   const byYear = groupByYearAsc(rows, (r) => r.billing_month);
   return [...byYear.entries()].map(([year, months]) => {
@@ -67,9 +80,9 @@ export function rollupCcBillingDetailYearly(
       total_facturado_actual: sumOrNull(months.map((m) => m.total_facturado_actual)),
       total_facturado: unclosed.length === 0 ? closedFacturado : null,
       // Month-frame lines: the year's last month WITH a point (a month may have none).
-      cupo_en_cuotas: lastFinite(months.map((m) => m.cupo_en_cuotas)),
+      cupo_en_cuotas: yearClose(months, (m) => m.billing_month, (m) => m.cupo_en_cuotas, gaps),
       cuota_a_pagar_next_mes: estimatedFacturado,
-      balance_total: lastFinite(months.map((m) => m.balance_total)),
+      balance_total: yearClose(months, (m) => m.billing_month, (m) => m.balance_total, gaps),
       cupo_statement: latest.cupo_statement,
       balance_statement: latest.balance_statement,
       projected: months.every((m) => m.projected === true),
@@ -99,7 +112,8 @@ function sumStreamAmounts(
 }
 
 export function rollupCcHistorialChartYearly(
-  rows: readonly CcHistorialChartPoint[]
+  rows: readonly CcHistorialChartPoint[],
+  gaps: readonly StatementGapSpanDto[] = []
 ): CcHistorialChartPoint[] {
   const byYear = groupByYearAsc(rows, (r) => r.month);
   return [...byYear.entries()].map(([year, months]) => ({
@@ -110,7 +124,7 @@ export function rollupCcHistorialChartYearly(
     other_streams: sumStreamAmounts(months.map((m) => m.other_streams)),
     facturado_total: sumOrNull(months.map((m) => m.facturado_total)),
     ...(months.some((m) => m.facturado_incomplete) ? { facturado_incomplete: true as const } : {}),
-    cupo_en_cuotas: lastFinite(months.map((m) => m.cupo_en_cuotas)),
-    balance_total: lastFinite(months.map((m) => m.balance_total)),
+    cupo_en_cuotas: yearClose(months, (m) => m.month, (m) => m.cupo_en_cuotas, gaps),
+    balance_total: yearClose(months, (m) => m.month, (m) => m.balance_total, gaps),
   }));
 }

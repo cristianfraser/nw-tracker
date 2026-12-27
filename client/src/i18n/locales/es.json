@@ -638,6 +638,7 @@
     },
     "liabilitiesCoverage": "Cobertura de los pasivos",
     "statementGap": "sin estados de cuenta",
+    "cardDebtGap": "deuda de una tarjeta desconocida",
     "liabilitiesCoverageOwed": "Total adeudado"
   },
   "dashboard": {
@@ -1858,6 +1859,10 @@
       "ytdInvestmentMonthly": "P/L YTD",
       "cumMortgage": "P/L acum.",
       "cumInvestment": "P/L acum.",
+      "cardDebt": {
+        "unknown": "No se sabe cuánto se debía en la tarjeta al cierre del año: faltan sus estados de cuenta de ese tiempo",
+        "partial": "No incluye la deuda de una tarjeta que no se conoce en esta fecha"
+      },
       "inflowAfp": "Cuotas (aportes)",
       "inflowDefault": "Stock inflows"
     },

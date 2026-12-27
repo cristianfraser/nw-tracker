@@ -179,7 +179,7 @@ export function CreditCardDetalleSurface({
         </SurfaceHeading>
         <SurfaceControls period={period} onPeriodChange={prefs.setPeriod} periodOptions={MONTH_YEAR} />
       </div>
-      <CreditCardDetallePorMesTable rows={rows} period={period} billingCurrency={ccLedger.billing_currency} />
+      <CreditCardDetallePorMesTable rows={rows} statementGaps={ccLedger.statement_gaps} period={period} billingCurrency={ccLedger.billing_currency} />
     </PageGridTile>
   );
 }

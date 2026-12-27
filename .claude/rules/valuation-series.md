@@ -225,6 +225,6 @@ paths:
 - **Server-built at both grains and data-driven:** only where a page hosts reference lines and holds a liability
   account. The amount view's debt bands must add up to the total owed.
 - **While a card's debt is unknown the total owed lacks it**, so the chart hatches those days (`reference_coverage_gaps`),
-  as the card's own chart does (`statement_gaps`, `cc_statement_gaps`; one mark, `StatementGapAreas.tsx`).
+  as the card's own chart does (`statement_gaps`, `cc_statement_gaps`) and every total's (`card_debt_gaps`): one mark, `StatementGapAreas.tsx`.
 - **The axis is capped and the lines are drawn clamped to it;** the tooltip reads the true values. `allowDataOverflow`
   is no substitute: the line leaves the plot.

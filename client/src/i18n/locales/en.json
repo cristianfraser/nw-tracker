@@ -638,6 +638,7 @@
     },
     "liabilitiesCoverage": "Liabilities coverage",
     "statementGap": "no statements",
+    "cardDebtGap": "a card's debt is unknown",
     "liabilitiesCoverageOwed": "Total owed"
   },
   "dashboard": {
@@ -1858,6 +1859,10 @@
       "ytdInvestmentMonthly": "P/L YTD",
       "cumMortgage": "Accum. P/L",
       "cumInvestment": "Accum. P/L",
+      "cardDebt": {
+        "unknown": "What the card owed at the end of the year is not known: its statements of that time are missing",
+        "partial": "Leaves out the debt of a card that is not known on this date"
+      },
       "inflowAfp": "Units (contributions)",
       "inflowDefault": "Stock inflows"
     },

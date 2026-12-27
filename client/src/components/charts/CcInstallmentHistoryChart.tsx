@@ -144,8 +144,8 @@ export function CcInstallmentHistoryChart({
   const isYearly = period === "year";
   const isDailyMode = period === "day" && (dailyRows?.length ?? 0) > 0;
   const displayRows = useMemo(
-    () => (isDailyMode ? dailyRows! : isYearly ? rollupCcHistorialChartYearly(rows) : rows),
-    [rows, isYearly, isDailyMode, dailyRows]
+    () => (isDailyMode ? dailyRows! : isYearly ? rollupCcHistorialChartYearly(rows, statementGaps) : rows),
+    [rows, statementGaps, isYearly, isDailyMode, dailyRows]
   );
   const dayTicks = useMemo(
     () =>

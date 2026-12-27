@@ -11,9 +11,13 @@ const LABEL_MIN_SHARE = 0.12;
 
 /**
  * The hatched mark over the stretch of a card's chart no statement answers for: the checking page's gap marker
- * (`CheckingStatement.module.css` `.gap`) on a Recharts axis. `areas` goes inside the chart, under its series.
+ * (`CheckingStatement.module.css` `.gap`) on a Recharts axis. `areas` goes inside the chart, under its series. With
+ * `label` "cardDebt" it marks a total that leaves a card's debt out for that time.
  */
-export function useStatementGapAreas(spans: readonly StatementGapSpanDto[] | undefined): {
+export function useStatementGapAreas(
+  spans: readonly StatementGapSpanDto[] | undefined,
+  label: "statements" | "cardDebt" = "statements"
+): {
   any: boolean;
   areas: (keys: readonly string[], grain: ChartGrain, between?: boolean) => ReactNode;
 } {
@@ -44,7 +48,7 @@ export function useStatementGapAreas(spans: readonly StatementGapSpanDto[] | und
             zIndex={UNDER_SERIES_Z_INDEX}
             label={
               keys.indexOf(x2) - keys.indexOf(x1) + 1 >= keys.length * LABEL_MIN_SHARE
-                ? { value: t("charts.statementGap"), position: "insideBottom", fill: CHART_LABEL_FILL, fontSize: chartFontSize(10) }
+                ? { value: t(label === "cardDebt" ? "charts.cardDebtGap" : "charts.statementGap"), position: "insideBottom", fill: CHART_LABEL_FILL, fontSize: chartFontSize(10) }
                 : undefined
             }
           />

@@ -84,7 +84,10 @@ export function buildDailyValuationBlock(
     ? points.filter((r) => String(r.as_of_date ?? "").localeCompare(chartEnd) <= 0)
     : points;
 
-  return refLines.length
-    ? { accounts, lines: refLines.map((r) => r.meta), points: trimmed }
-    : { accounts, points: trimmed };
+  return {
+    accounts,
+    ...(refLines.length ? { lines: refLines.map((r) => r.meta) } : {}),
+    points: trimmed,
+    ...(daily.card_debt_gaps ? { card_debt_gaps: daily.card_debt_gaps } : {}),
+  };
 }

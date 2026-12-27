@@ -441,6 +441,8 @@ export interface TimeseriesBlock {
   chart_end_ymd?: string;
   /** Server tail-clip: data keys whose tails were nulled (`connectNulls={false}` on these lines). */
   tail_clipped_keys?: string[];
+  /** The days a total here lacks a card's debt, because it is not known (server `cards/cardDebtGaps.ts`): hatched. Absent when there is none. */
+  card_debt_gaps?: StatementGapSpanDto[];
 }
 
 /** Dashboard home, or `/api/...?group=` for class tabs */
@@ -448,7 +450,7 @@ export interface ValuationTimeseriesResponse {
   unit: DisplayUnitCode;
   /** Home: also carries the USD milestone reference lines (`usd_50k`, …) and their anchors. */
   overview?: Required<Pick<TimeseriesBlock, "lines" | "points">> &
-    Pick<TimeseriesBlock, "referenceMilestoneByDate"> & {
+    Pick<TimeseriesBlock, "referenceMilestoneByDate" | "card_debt_gaps"> & {
     /** Per-grain peaks of the net-worth line (this unit); absent on placeholder / keep-prev bundles. */
     ath?: NetWorthAthByPeriod | null;
   };
@@ -499,6 +501,8 @@ export interface DashboardOverviewDailyResponse {
   allocation_proportional?: ProportionalSeriesBlockDto;
   /** Peak of the net-worth line (full-history daily walk, this unit); null when no day is finite. */
   ath: NetWorthAthDto | null;
+  /** As `TimeseriesBlock.card_debt_gaps`. */
+  card_debt_gaps?: StatementGapSpanDto[];
 }
 
 /** One calendar-day row of `GET /api/daily-series` (unit-converted; nulls = missing legs). */
@@ -604,6 +608,8 @@ export interface DailySeriesResponse {
    * at the last visible day; `points` stay full-length for the P/L bars and detalle table.
    */
   chart_end_ymd?: string;
+  /** As `TimeseriesBlock.card_debt_gaps`. */
+  card_debt_gaps?: StatementGapSpanDto[];
 }
 
 /** A market's session at the request instant, for a dashboard clock. */

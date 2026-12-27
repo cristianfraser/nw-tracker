@@ -3,6 +3,7 @@ import { accountIsDebt } from "./accountProfile.js";
 import { cacheKeyAccountDailySeriesResponse, cacheKeyGroupDailySeriesResponse } from "./cacheFamilies.js";
 import { getAggregationCached } from "./cacheRegistry.js";
 import { accountBucketKindSlug } from "./accountBucket.js";
+import { cardDebtGapsField, cardsCountedInGroup } from "./cards/cardDebtGaps.js";
 import { ccDailyHistorialBlockForCard, ccDailyHistorialBlockForGroup } from "./ccDailyHistorialBlock.js";
 import { dailyPerfLevelsForAccount, dailyPerfLevelsForGroup } from "./dailyPerfLevels.js";
 import {
@@ -196,6 +197,7 @@ function buildGroupDailySeriesResponse(portfolioGroup: string, unit: TsUnit, day
   const groupMembers = listAccountsForGroupTab(portfolioGroup).filter((r) => r.account_id > 0);
   return {
     ...withRefs,
+    ...cardDebtGapsField(cardsCountedInGroup(portfolioGroup, groupMembers.map((r) => r.account_id))),
     points: withYtdPctUnlessLiabilities(
       withRefs.points,
       isLiabilityOnlyScope(groupMembers.map((r) => r.account_id), accountIsDebt),

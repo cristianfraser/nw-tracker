@@ -1769,6 +1769,10 @@
       "en": "no statements",
       "es": "sin estados de cuenta"
     },
+    "cardDebtGap": {
+      "en": "a card's debt is unknown",
+      "es": "deuda de una tarjeta desconocida"
+    },
     "liabilitiesCoverageOwed": {
       "en": "Total owed",
       "es": "Total adeudado"
@@ -5661,6 +5665,16 @@
       "cumInvestment": {
         "en": "Accum. P/L",
         "es": "P/L acum."
+      },
+      "cardDebt": {
+        "unknown": {
+          "en": "What the card owed at the end of the year is not known: its statements of that time are missing",
+          "es": "No se sabe cuánto se debía en la tarjeta al cierre del año: faltan sus estados de cuenta de ese tiempo"
+        },
+        "partial": {
+          "en": "Leaves out the debt of a card that is not known on this date",
+          "es": "No incluye la deuda de una tarjeta que no se conoce en esta fecha"
+        }
       },
       "inflowAfp": {
         "en": "Units (contributions)",

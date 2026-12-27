@@ -1,3 +1,5 @@
+import type { StatementGapSpanDto } from "nw-tracker-contracts/dto/creditCard";
+import { cardDebtGapSpans, cardsCountedInGroup, inSpans } from "./cards/cardDebtGaps.js";
 import { isHomeCurrency } from "./displayUnits.js";
 import { cacheKeyNetWorthAth } from "./cacheFamilies.js";
 import { getAggregationCached } from "./cacheRegistry.js";
@@ -41,14 +43,18 @@ export type NetWorthAthByPeriod = {
 /** The overview block's net-worth line. */
 const OVERVIEW_NET_WORTH_KEY = "total_nw";
 
-/** Earliest day carrying the maximum finite value; null when nothing is finite. Order-independent. */
+/** The days net worth lacks a card's debt: higher by it, so never a record. */
+const netWorthCardDebtGaps = (): StatementGapSpanDto[] => cardDebtGapSpans(cardsCountedInGroup("net_worth", []));
+
+/** Earliest day carrying the maximum finite value outside `gaps`; null when nothing is finite. Order-independent. */
 export function pickAllTimeHigh(
-  points: readonly { as_of_date: string; value: number | null }[]
+  points: readonly { as_of_date: string; value: number | null }[],
+  gaps: readonly StatementGapSpanDto[] = []
 ): NetWorthAthDto | null {
   let best: NetWorthAthDto | null = null;
   for (const p of points) {
     const v = p.value;
-    if (v == null || !Number.isFinite(v)) continue;
+    if (v == null || !Number.isFinite(v) || inSpans(gaps, p.as_of_date)) continue;
     if (best == null || v > best.value || (v === best.value && p.as_of_date < best.as_of_date)) {
       best = { as_of_date: p.as_of_date, value: v };
     }
@@ -65,7 +71,8 @@ export function pickAllTimeHigh(
 export function pickAllTimeHighOnCalendarGrid(
   points: readonly Record<string, string | number | null>[],
   valueKey: string,
-  grain: "month" | "year"
+  grain: "month" | "year",
+  gaps: readonly StatementGapSpanDto[] = []
 ): NetWorthAthDto | null {
   const width = grain === "month" ? 7 : 4;
   const latestByBucket = new Map<string, { as_of_date: string; value: number | null }>();
@@ -78,7 +85,7 @@ export function pickAllTimeHighOnCalendarGrid(
     const prev = latestByBucket.get(bucket);
     if (!prev || prev.as_of_date < d) latestByBucket.set(bucket, { as_of_date: d, value });
   }
-  return pickAllTimeHigh([...latestByBucket.values()]);
+  return pickAllTimeHigh([...latestByBucket.values()], gaps);
 }
 
 /** Net worth per grid day in `unit` (null where the day's rate is missing — never a carried guess, UF aside). */
@@ -122,7 +129,7 @@ export function getNetWorthAllTimeHigh(unit: TsUnit): NetWorthAthDto | null {
   return getAggregationCached(cacheKeyNetWorthAth(unit), () => {
     const endYmd = chileCalendarTodayYmd();
     const grid = chileCalendarDaysListEndingAt(endYmd, totalRangeDays(endYmd));
-    return pickAllTimeHigh(netWorthInUnitByDay(grid, unit));
+    return pickAllTimeHigh(netWorthInUnitByDay(grid, unit), netWorthCardDebtGaps());
   });
 }
 
@@ -154,10 +161,11 @@ export function attachNetWorthAth<
   unit: TsUnit
 ): Omit<T, "overview"> & { overview: T["overview"] & { ath: NetWorthAthByPeriod } } {
   const points = payload.overview.points;
+  const gaps = netWorthCardDebtGaps();
   const ath: NetWorthAthByPeriod = {
     day: getNetWorthAllTimeHigh(unit),
-    month: pickAllTimeHighOnCalendarGrid(points, OVERVIEW_NET_WORTH_KEY, "month"),
-    year: pickAllTimeHighOnCalendarGrid(points, OVERVIEW_NET_WORTH_KEY, "year"),
+    month: pickAllTimeHighOnCalendarGrid(points, OVERVIEW_NET_WORTH_KEY, "month", gaps),
+    year: pickAllTimeHighOnCalendarGrid(points, OVERVIEW_NET_WORTH_KEY, "year", gaps),
   };
   return { ...payload, overview: { ...payload.overview, ath } };
 }
