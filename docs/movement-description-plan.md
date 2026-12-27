@@ -22,7 +22,7 @@ The note is the source of three things it should only describe:
    gastos lists.
 2. **Description.** For every non-bank row, `stated_description = NEW.note`. A blank note gives a
    row with no name, and the checking statement throws (`expenseShownName.ts` `requireText`).
-   This is why Fintual USD shows no movements: movement 11348 (2026-06-30, `savings_earnings`
+   This is why Fintual USD shows no movements: a month-end movement (`savings_earnings`
    0,02 USD) has a NULL note. Of the 10 checking-page accounts only Fintual USD throws today.
 3. **Importer identity.** Several importers find their own earlier rows by note text.
 
@@ -158,9 +158,9 @@ the same principle, but are another table set. A later pass, using this plan's m
 The same principle applies to card lines: the line's kind should come from the type the
 document states, not from merchant text.
 
-**Symptom (user-confirmed).** «Últimos movimientos» shows «Lider Express (Plaza Olmo) ·
-Supermercado · $3.127 · 2026-12-03». The row is really Santander ·4444's «IMPTO. DECRETO LEY
-3475» (stamp tax) on a same-day «cuota comercio» purchase of 1.184.650.
+**Symptom (user-confirmed).** «Últimos movimientos» shows «Lider Express ·
+Supermercado · $<tax> · <day>». The row is really Santander ·4444's «IMPTO. DECRETO LEY
+3475» (stamp tax) on a same-day «cuota comercio» purchase.
 
 **Cause.**
 - The Santander feed gives the tax row the purchase's merchant. The type survives only in
@@ -177,7 +177,7 @@ Supermercado · $3.127 · 2026-12-03». The row is really Santander ·4444's «I
   rule matches it.
 
 **Measured on the 2026-12-02 copy:** DL 3475 lines are `financing_charge` 30 (PDF 27, other 3)
-and `card_purchase` 4 (listing 1, PDF 3). The 2026-12-03 rows are newer than that copy; count
+and `card_purchase` 4 (listing 1, PDF 3). The rows of the symptom are newer than that copy; count
 them again on the live DB.
 
 **Fix.**
@@ -198,10 +198,9 @@ them again on the live DB.
    with the cuota count still derived; a rule case for «IMPUESTO DL 3475 C. CONTADO».
 
 **The purchase is a card payment, and it is already detected (answered 2026-12-05).** The
-1.184.650 «CUOTA COMERCIO EXPRESS PLAZA OLMO» is Santander ·4444 paying the Lider ·5555
-facturado of 2026-11 (1.184.650) at a Lider Express till, in 3 cuotas. Live DB: plan 180
-(`source = manual`, created 2026-12-04) → financing link 15 (account 42, billing month 2026-11,
-created by the matcher 2026-12-04 02:33) → card-to-card transfer 13171 (32 → 42, `pago_tarjeta`).
+«CUOTA COMERCIO EXPRESS» purchase is Santander ·4444 paying the Lider ·5555 facturado at a Lider
+Express till, in 3 cuotas. Live DB: a manual plan → a financing link created by the matcher → a
+card-to-card transfer (`pago_tarjeta`).
 «Últimos movimientos» shows it as a `card_payment` row. Only the stamp-tax line is wrong.
 **Further fix:** the stamp tax is the financing cost of that payment, so a financing-charge line
 paired with a `finances_facturado` plan is named for the payment it finances (e.g. «Impuesto de

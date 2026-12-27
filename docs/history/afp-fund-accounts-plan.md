@@ -46,7 +46,7 @@ counts. The 2018 and 2020 switches and the 2027 one become the same shape.
    egreso row's printed pesos), `currency = 'clp'`, `units_delta` = the cuotas SOLD (the
    from-leg), a **new column `counter_units_delta`** = the cuotas BOUGHT (the to-leg),
    `flow_kind = 'afp_fund_switch'`. The certificate prints what each fund booked, and the two
-   figures differ: 2018 by 546 pesos, 2020 by 120.501 (2 %) — the receiving fund credited more
+   figures differ: twice, by up to 2 % — the receiving fund credited more
    than the sender sent. That gap is reported, kept in the note, and shows as the receiver's P/L
    on its first day (its cuotas × its price exceed the pesos that arrived); it is not an error.
    `counter_units_delta` is allowed only on a transfer (`account_id IS NULL`), enforced by the
