@@ -415,19 +415,21 @@ function statementMonthsOnFile(accountId: number, currency: string): ReadonlySet
 }
 
 /**
- * The highest cuota that fell due in a month whose statement is not on file while a later statement of the
- * plan's currency is: the bank billed it, on a statement nobody has. A month whose statement is on file and does
- * not print the cuota counts nothing. Without it a plan whose last cuotas were on missing statements stayed owed for good.
+ * `paid`, and the cuotas right after it that fell due in months whose statement is not on file while a later
+ * statement of the plan's currency is: the bank billed them, on statements nobody has. The first month whose statement
+ * is on file and does not print its cuota ends the count: nothing says the ones after it were billed. Without it a plan whose last cuotas were on missing statements stayed owed for good.
  */
-function cuotasBilledOnMissingStatements(pr: PurchaseRow, firstDueYm: string, accountId: number, referenceYm: string): number {
+function withCuotasOnMissingStatements(paid: number, pr: PurchaseRow, firstDueYm: string, accountId: number, referenceYm: string): number {
   const onFile = statementMonthsOnFile(accountId, pr.currency);
   let last = "";
   for (const month of onFile) if (month <= referenceYm && month > last) last = month;
-  for (let k = pr.cuotas_totales; k > 0; k--) {
-    const due = installmentDueYm(firstDueYm, k - 1);
-    if (due < last && !onFile.has(due)) return k;
+  let billed = paid;
+  while (billed < pr.cuotas_totales) {
+    const due = installmentDueYm(firstDueYm, billed);
+    if (due >= last || onFile.has(due)) break;
+    billed += 1;
   }
-  return 0;
+  return billed;
 }
 
 function buildPurchaseInstallmentSchedule(
@@ -441,9 +443,10 @@ function buildPurchaseInstallmentSchedule(
   const firstDueYm = purchaseFirstDueYm(pr, payList, accountId);
   const split = accountId != null ? ccCuotaSplitForAccount(accountId) : undefined;
   const printedPrincipal = accountId != null ? printedPrincipalOfPlan(accountId, pr.id) : null;
-  const unseen = accountId != null ? cuotasBilledOnMissingStatements(pr, firstDueYm, accountId, referenceYm ?? currentCalendarYm()) : 0;
-  const installmentsPaid = Math.max(unseen, ledgerInstallmentsPaid(pr, payList, referenceYm, split, printedPrincipal));
-  const planSlotsConsumed = Math.max(unseen, planInstallmentsConsumed(pr, payList, referenceYm, split, printedPrincipal));
+  const throughGaps = (paid: number) =>
+    accountId != null ? withCuotasOnMissingStatements(paid, pr, firstDueYm, accountId, referenceYm ?? currentCalendarYm()) : paid;
+  const installmentsPaid = throughGaps(ledgerInstallmentsPaid(pr, payList, referenceYm, split, printedPrincipal));
+  const planSlotsConsumed = throughGaps(planInstallmentsConsumed(pr, payList, referenceYm, split, printedPrincipal));
   return {
     purchase: pr,
     firstDueYm,

@@ -151,6 +151,10 @@ describe("a plan whose last cuotas were on missing statements", () => {
   it("still owes a cuota that the statement of its month, on file, does not print", () => {
     importAll([...ALL.slice(0, 3), later("2025-04", "2025-03"), later("2025-05", "2025-04"), later("2025-06", "2025-05")]);
     expect(owed()).toBe(20_000);
+    deleteCard();
+    // Nor the one after it, whose statement is missing.
+    importAll([...ALL.slice(0, 3), later("2025-04", "2025-03"), later("2025-06", "2025-05")]);
+    expect(owed()).toBe(20_000);
   });
 });
 
