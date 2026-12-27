@@ -6,6 +6,7 @@ import { loadableClass } from "../ui/Loadable";
 import { formatGroupedDecimal, formatPct } from "../../format";
 import { formatChileTaxPesos, formatForm1040Cents, formatForm1040Dollars } from "../../formatNative";
 import type { UsTaxReturnResponse, UsTaxReturnSchedule } from "../../types";
+import { MissingDividendsSection, missingDividendFacts } from "./MissingDividends";
 import { TaxCodeList, type TaxCodeRow } from "./TaxCodeList";
 import { TaxFacts, TaxFigures, type TaxFigure } from "./TaxHeader";
 import { TaxDetailList, TaxPairs, TaxSection } from "./TaxSection";
@@ -570,6 +571,7 @@ export function UsTaxReturnSections({
                         { key: "stubs", value: countLabel(t, "taxReturn.count.payStubs", "taxReturn.count.payStubsOne", data.stubs) },
                       ]
                     : []),
+                  ...missingDividendFacts(t, data.missing_dividends),
                 ]
               : null
           }
@@ -603,6 +605,7 @@ export function UsTaxReturnSections({
         <PageGridTile id="f1040-sections" key={data.tax_year} className={loadableClass(loading)}>
           <UsNotesSection data={data} />
           <UsSettlementSection data={data} />
+          <MissingDividendsSection dividends={data.missing_dividends} />
           {data.drafted ? <UsSchedulesSection data={data} /> : null}
           {data.drafted ? <UsScheduleBSection data={data} /> : null}
           {data.drafted ? <UsForm8949Section data={data} /> : null}

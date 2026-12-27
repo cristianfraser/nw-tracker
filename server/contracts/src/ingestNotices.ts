@@ -47,6 +47,9 @@ export const INGEST_NOTICE_FAMILIES = [
   // A broker's mails that were not booked: those a person must settle, those that wait, those no template reads
   // (the broker mail imports), by broker.
   "broker-mail-review",
+  // Old dividends a broker's statement prints and the ledger has no record of (the Fintual Acciones
+  // breakdowns step), by broker.
+  "broker-dividend-gap",
   // Old mails the first read of an inbox could not read and set aside (every mail step), by step.
   "mail-first-read-skipped",
   // The SEC's issuer records left unread: no contact e-mail to name to it (the SEC issuers step).
@@ -116,6 +119,7 @@ const INGEST_NOTICE_FAMILY_TITLES: Record<IngestNoticeFamily, string> = {
   "deposit-certificate-missing": "deposit certificate not obtained",
   "metlife-receipt-undecoded": "MetLife receipt not read",
   "broker-mail-review": "broker mail not booked",
+  "broker-dividend-gap": "old dividends missing from history",
   "mail-first-read-skipped": "old mail not read",
   "sec-contact-missing": "SEC contact e-mail not set",
   "backup-db-mail-size": "database backup mail size",
@@ -123,10 +127,18 @@ const INGEST_NOTICE_FAMILY_TITLES: Record<IngestNoticeFamily, string> = {
   "contribuciones-unfiled": "contribuciones payment not filed",
 };
 
+/** Bound of a notice's `facts`; a longer list is left out whole, never cut. */
+export const INGEST_NOTICE_FACTS_MAX = 2000;
+
 export const ingestKeyedNoticeSchema = z
   .object({
     key: z.string().regex(KEY_PATTERN, { message: "not an ingest-notice key of a known family" }),
     text: z.string().min(1).max(INGEST_RUN_STEP_LINE_MAX),
+    /**
+     * What the notice is made of, item by item, whole (the text may cut its list): closed by hand, it is
+     * raised again only when an item is added. Left out, it comes back on the next run that lists it.
+     */
+    facts: z.array(z.string().min(1).max(200)).min(1).max(INGEST_NOTICE_FACTS_MAX).optional(),
   })
   .strict();
 export type IngestKeyedNotice = z.infer<typeof ingestKeyedNoticeSchema>;

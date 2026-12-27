@@ -3578,6 +3578,18 @@
       "resolvePending": {
         "en": "Resolving…",
         "es": "Resolviendo…"
+      },
+      "acknowledged": {
+        "en": "Closed by hand, still true",
+        "es": "Cerrado a mano, sigue vigente"
+      },
+      "acknowledgedItems": {
+        "en": "{{count}} items",
+        "es": "{{count}} elementos"
+      },
+      "acknowledgedItemsOne": {
+        "en": "1 item",
+        "es": "1 elemento"
       }
     },
     "other": {
@@ -13790,6 +13802,36 @@
     "estimatedNote": {
       "en": "≈ estimated from the ledger: fund redemptions (FIFO, IPC-reajustado cost), mortgage interest and the real interest of term deposits and savings accounts. They are replaced by the DJs third parties file in March.",
       "es": "≈ estimado desde la app: rescates de fondos (FIFO, costo reajustado por IPC), intereses del crédito hipotecario e intereses reales de depósitos a plazo y cuentas de ahorro. Los reemplazan las DJ que los terceros presentan en marzo."
+    },
+    "missingDividends": {
+      "fact": {
+        "en": "{{count}} dividends of the year are missing from these figures",
+        "es": "Faltan {{count}} dividendos del año en estas cifras"
+      },
+      "factOne": {
+        "en": "1 dividend of the year is missing from these figures",
+        "es": "Falta 1 dividendo del año en estas cifras"
+      },
+      "title": {
+        "en": "Dividends missing from the figures",
+        "es": "Dividendos que faltan en las cifras"
+      },
+      "explain": {
+        "en": "A broker document prints them and the app has no record of their payment, so no figure of this return includes them. They are booked when the document that records the payment is imported.",
+        "es": "Un documento del corredor los informa y la app no tiene registro de su pago, así que ninguna cifra de esta declaración los incluye. Se registran al importar el documento que consigna el pago."
+      },
+      "date": {
+        "en": "Paid",
+        "es": "Pagado"
+      },
+      "ticker": {
+        "en": "Ticker",
+        "es": "Ticker"
+      },
+      "net": {
+        "en": "Net",
+        "es": "Neto"
+      }
     },
     "fundsNotEstimated": {
       "en": "Not in the fund-redemption estimate until the goal is declared (known only from its mails, with no fund or cuotas on file):",

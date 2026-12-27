@@ -168,6 +168,10 @@ describe("a broker's mail on an install with no broker account", () => {
       }
       expect(thrown).toBeInstanceOf(IngestRefusal);
       expect((thrown as IngestRefusal).code).toBe("undeclared_account");
+      // Once old, the dividend is a gap; beside a recent one the whole document still waits.
+      const later = "2098-09-01";
+      expect(applyBrokerDividendStatement(payload, later).dividends).toMatchObject([{ history_gap: true, conflict: null, movement_id: null, outcome: null }]);
+      expect(() => applyBrokerDividendStatement({ ...payload, dividends: [dividend, { ...dividend, date: "2098-08-12" }] }, later)).toThrow(IngestRefusal);
       // A document that prints no dividend has nothing to place.
       expect(applyBrokerDividendStatement({ ...payload, dividends: [] })).toEqual({ dividends: [] });
     });

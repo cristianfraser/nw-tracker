@@ -66,7 +66,8 @@ drafts nothing: a year whose return fails shows its error and no figures, and th
 - **The F22 chain must reproduce the filed return before it adds anything** (`buildF22Draft` throws otherwise).
   That is what makes its additions trustworthy.
 - **Unknown is listed, never guessed:** unparsed payslip months are named; a dividend without its gross and
-  withholding is pending and left out of 1104 / 748 / 1018.
+  withholding is pending and left out of 1104 / 748 / 1018. An old one a broker's document prints and the ledger lacks is
+  in no figure: both returns name it (`taxFacts/missingDividends.ts`), and it is never estimated in.
 - **Accepted gaps:** contributions on fees (900) are not drafted (rates not on file); the payment section is shown
   as filed; the lender's reported 2024 mortgage interest disagrees with the ledger (open).
 - **The art. 107 caja's `cash_fee` stays out of the return.**
