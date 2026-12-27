@@ -9,6 +9,7 @@ import type Database from "better-sqlite3";
 import { triageFamilyOf } from "nw-tracker-contracts/requests/conditionFindings";
 import { SEEDED_ASSET_GROUP_SLUGS } from "./assetGroupSeed.js";
 import { countAllTables, DEMO_MARKET_TABLES } from "./demoData/demoMarketArtifact.js";
+import { ownMoneyPairing, type OwnMoneyPairing } from "./ownMoneyPairing.js";
 
 /**
  * Tables that follow the runs, the clock or the public sources and not the documents: a second run
@@ -31,6 +32,8 @@ export type DocumentReplaySummary = {
   flows_by_kind: Record<string, number>;
   flow_evidence_by_source: Record<string, number>;
   flow_links_by_kind: Record<string, number>;
+  /** The owner's own money between two accounts, by family: paired, waiting for a person, or alone. */
+  own_money_pairing: OwnMoneyPairing;
   statements: Record<string, number>;
   /** Open «Needs attention» conditions by family. */
   open_conditions: Record<string, number>;
@@ -94,6 +97,7 @@ export function documentReplaySummary(db: Database.Database): DocumentReplaySumm
     flows_by_kind: grouped(db, "SELECT kind AS label, COUNT(*) AS n FROM flows WHERE retired_on IS NULL GROUP BY 1 ORDER BY 1"),
     flow_evidence_by_source: grouped(db, "SELECT source_kind AS label, COUNT(*) AS n FROM flow_evidence GROUP BY 1 ORDER BY 1"),
     flow_links_by_kind: grouped(db, "SELECT kind AS label, COUNT(*) AS n FROM flow_links GROUP BY 1 ORDER BY 1"),
+    own_money_pairing: ownMoneyPairing(db, kinds),
     statements: grouped(db, "SELECT 'card ' || currency AS label, COUNT(*) AS n FROM cc_statements GROUP BY 1 ORDER BY 1"),
     open_conditions: tally(open.map((o) => conditionFamilyLabel(o.key))),
     open_jobs: (db.prepare("SELECT COUNT(*) AS n FROM jobs WHERE status IN ('queued', 'running')").get() as { n: number }).n,

@@ -162,7 +162,8 @@ paths:
 - **`withdrawal-answer:<movement>` is raised once per answer lost**, whatever its age, outside `SECTIONS`: that loop would
   open one closed by hand again every night. `flow_withdrawal_answers.state` remembers that it was said.
 - **`own-transfer:<account>` waits for the other account's statement**, or for the day it is late, and counts recent lines
-  as above. With the owner's RUT unknown its open conditions are held: a line that prints it then names nobody.
+  as above. With the owner's RUT unknown its open conditions are held: a line that prints it then names nobody. On the
+  term-deposit account it counts the openings and payouts with no checking line.
 - **Not checked on purpose:** option units (signed), a contribution credit's amount (netted with commissions), and the
   owed walk against the printed saldo (no stored figure is proven to equal it).
 

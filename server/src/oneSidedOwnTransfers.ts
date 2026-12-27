@@ -15,6 +15,7 @@ import { db } from "./db.js";
 import { loadCapitalReturnClaims } from "./flowsCheckingInflows.js";
 import { bankPrintedText, counterpartReader } from "./mirrorCounterparts.js";
 import { listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts.js";
+import { unpairedTermDeposits } from "./termDepositPairs.js";
 
 export type OneSidedOwnTransfer = {
   movement_id: number;
@@ -52,7 +53,8 @@ function answeredMovements(): Set<number> {
 export function oneSidedOwnTransfers(claimed: ReadonlyMap<number, unknown> = loadCapitalReturnClaims().byCredit): OneSidedOwnTransfer[] {
   const reader = counterpartReader(accountKindSlugForAccountId);
   const answered = answeredMovements();
-  return listMovementBalanceCashAccountIds().flatMap((account_id) =>
+  const deposits = unpairedTermDeposits().filter((l) => !answered.has(l.movement_id));
+  const named = listMovementBalanceCashAccountIds().flatMap((account_id) =>
     (["in", "out"] as const).flatMap((side) =>
       listCheckingMovements(account_id, side).flatMap(({ id, occurred_on, amount_clp }): OneSidedOwnTransfer[] => {
         if (answered.has(id) || claimed.has(id)) return [];
@@ -61,4 +63,5 @@ export function oneSidedOwnTransfers(claimed: ReadonlyMap<number, unknown> = loa
       })
     )
   );
+  return [...named, ...deposits];
 }

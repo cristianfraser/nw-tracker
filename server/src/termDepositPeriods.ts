@@ -11,13 +11,13 @@
 import type { DateWindow } from "./dateWindow.js";
 import {
   RENEWAL_LENGTH_SLACK_DAYS,
-  bankDayFrom,
   dayNumber,
   termDepositPlan,
   type HandDepositRow,
   type PlannedDeposit,
   type TermDepositPeriod,
 } from "./termDeposits.js";
+import { bankDayFrom } from "./termDepositLines.js";
 
 export type PaidDepositPeriod = TermDepositPeriod & { bank: string | null };
 /**

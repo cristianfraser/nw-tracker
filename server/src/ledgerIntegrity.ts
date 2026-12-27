@@ -43,7 +43,7 @@ import { addDaysIso, monthEndUtcYmd } from "nw-tracker-contracts";
 import { accountKindSlugForAccountId } from "./accountBucket.js";
 import { hasOpenAppMessage, openAppMessageKeys, raiseConditionOnce, resolveAppMessages } from "./appMessages.js";
 import { reportCheckCompleted, reportCheckFailed } from "./checkFailures.js";
-import { accountProfileOptional } from "./accountProfile.js";
+import { accountProfileOptional, TERM_DEPOSIT_KIND } from "./accountProfile.js";
 import { BROKERAGE_SHARE_UNITS_FLOW_KINDS } from "./shareUnitsFlowKinds.js";
 import { FLOW_KIND_OPENING_UNITS } from "./movementFlowType.js";
 import { openingEntryCashAccountId } from "./positionOpeningHoldings.js";
@@ -493,9 +493,12 @@ export function checkOwnTransfers(
         key: `${OWN_TRANSFER_KEY_PREFIX}${accountId}`,
         title: `Transfers between your own accounts with one side only: ${accountName(accountId)}`,
         body:
-          `${own.length} bank movement${own.length === 1 ? " names" : "s name"} an account of yours as the other side (${credits} in, ${own.length - credits} out, ${daySpan(own)}) and no movement on file is it. ` +
-          `Until then a credit may count as income and a debit as spending. /flows/deposits/reconciliation lists them. ` +
-          `Pair the two sides in /panel/mirror-pairs, bring the other account's document, add that account if the app does not have it, or classify the movement if it is something else.`,
+          accountKindSlugForAccountId(accountId) === TERM_DEPOSIT_KIND
+            ? `${own.length} opening${own.length === 1 ? " or payout" : "s or payouts"} of a term deposit (${credits} in, ${own.length - credits} out, ${daySpan(own)}) ${own.length === 1 ? "has" : "have"} no checking line that names the deposit. ` +
+              `/flows/deposits/reconciliation lists them. Pair the two sides in /panel/mirror-pairs, or bring the statement of the account that paid it or was paid.`
+            : `${own.length} bank movement${own.length === 1 ? " names" : "s name"} an account of yours as the other side (${credits} in, ${own.length - credits} out, ${daySpan(own)}) and no movement on file is it. ` +
+              `Until then a credit may count as income and a debit as spending. /flows/deposits/reconciliation lists them. ` +
+              `Pair the two sides in /panel/mirror-pairs, bring the other account's document, add that account if the app does not have it, or classify the movement if it is something else.`,
       };
     }),
     // With the owner's RUT unknown, a line that prints it names nobody: an open condition is neither kept nor ended by that.
