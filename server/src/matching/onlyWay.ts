@@ -7,6 +7,8 @@
  *  - a pair that something on file names goes before those nothing names;
  *  - a group with as many rows on each side is paired when every row has one partner once the others have theirs, or when
  *    `decided` says that exchanging two pairs would change nothing or is ruled out;
+ *  - a group with more rows on one side is paired when those are all alike (`alikeLefts`, `alikeRights`): whichever are
+ *    left over, the result is the same, so the first of them in order are taken;
  *  - any other group is left whole: something in it would be a guess.
  */
 export type OnlyWayRules<L, R> = {
@@ -18,6 +20,9 @@ export type OnlyWayRules<L, R> = {
   compareRights: (a: R, b: R) => number;
   /** Of two pairs, whether `a.left` with `b.right` instead is no real alternative. */
   decided: (a: { left: L; right: R }, b: { left: L; right: R }) => boolean;
+  /** Whether nothing on file tells these rows apart, so that any of them may be the one left over. */
+  alikeLefts?: (rows: readonly L[]) => boolean;
+  alikeRights?: (rows: readonly R[]) => boolean;
 };
 
 export type OnlyWayPairs<L, R> = {
@@ -54,9 +59,17 @@ function groupsOf<L, R>(edges: readonly Edge<L, R>[]): Edge<L, R>[][] {
 const leftsOf = <L, R>(edges: readonly Edge<L, R>[]): L[] => [...new Set(edges.map((e) => e.left))];
 const rightsOf = <L, R>(edges: readonly Edge<L, R>[]): R[] => [...new Set(edges.map((e) => e.right))];
 
-/** The one way to pair every row of a group, or null. */
+/** The pairs of a group with more rows on one side, all of them alike and each a partner of every row of the other; or null. */
+function amongAlike<L, R>(group: readonly Edge<L, R>[], rules: OnlyWayRules<L, R>): Edge<L, R>[] | null {
+  const [lefts, rights] = [leftsOf(group).sort(rules.compareLefts), rightsOf(group).sort(rules.compareRights)];
+  if (group.length !== lefts.length * rights.length) return null;
+  if (!(lefts.length > rights.length ? rules.alikeLefts?.(lefts) : rules.alikeRights?.(rights))) return null;
+  return lefts.flatMap((left, i) => (i < rights.length ? [{ left, right: rights[i] as R }] : []));
+}
+
+/** The one way to pair the rows of a group, or null. */
 function onlyWayOfGroup<L, R>(group: readonly Edge<L, R>[], rules: OnlyWayRules<L, R>): Edge<L, R>[] | null {
-  if (leftsOf(group).length !== rightsOf(group).length) return null;
+  if (leftsOf(group).length !== rightsOf(group).length) return amongAlike(group, rules);
   // A row with one partner takes it, which may leave another with one.
   const pairs: Edge<L, R>[] = [];
   let rest = group;

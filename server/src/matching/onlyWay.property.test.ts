@@ -40,6 +40,21 @@ describe("pairing only where there is one way", () => {
     expect(run([1, 2], [1, 2], twins, [], true).pairs).toEqual([[1, 1], [2, 2]]);
   });
 
+  it("of more rows than partners, takes the first when they are all alike", () => {
+    const three = (alike: boolean, edges: readonly Pair[]) =>
+      pairOnlyWay([3, 1, 2], {
+        fits: (l) => [1, 2].filter((r) => has(edges, l, r)),
+        compareLefts: (a, b) => a - b,
+        compareRights: (a, b) => a - b,
+        decided: () => false,
+        alikeLefts: () => alike,
+      });
+    const all: Pair[] = [1, 2, 3].flatMap((l) => [[l, 1], [l, 2]] as Pair[]);
+    expect(three(true, all)).toEqual({ pairs: [{ left: 1, right: 1 }, { left: 2, right: 2 }], open: [] });
+    expect(three(false, all).pairs).toEqual([]);
+    expect(three(true, all.slice(1)).pairs).toEqual([]);
+  });
+
   it("answers the same whatever order the rows come in, one to one, and without names never where another way exists", () => {
     const ids = [1, 2, 3, 4];
     const cells = ids.flatMap((l) => ids.map((r): Pair => [l, r]));

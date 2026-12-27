@@ -679,7 +679,8 @@ function buildPesoCheckingGastosLinesForAccounts(
         a.row.id - b.row.id
     );
   for (const { builder, row } of queue) builder.processRow(row);
-  return builders.flatMap((builder) => builder.lines);
+  // Listed as the accounts list their rows, whatever order the deposits were given out in.
+  return builders.flatMap((builder) => builder.lines.sort((a, b) => a.occurred_on.localeCompare(b.occurred_on) || a.statement_line_id - b.statement_line_id));
 }
 
 /** What the debits of every account share: the deposits they paid, and what is left of the lump ones. */
@@ -779,16 +780,10 @@ function createCheckingGastosLineBuilder(
       derivedAutoMatchSlug = DEPOSITS_CC_EXPENSE_SLUG;
     }
 
-    const gateAllowsAutoMatch =
-      opts.depositByHand === true ||
-      isCheckingCorrienteVistaTraspasoOutflow(description) ||
-      checkingWithdrawalMayAutoMatchDeposit(description);
-
     // One a person cleared stays without a category, unless they linked it.
     const isAutoExcludedMatch =
       (!userClearedUnique || opts.depositByHand === true) &&
       !userAssignedCategorySlug &&
-      gateAllowsAutoMatch &&
       derivedAutoMatchSlug != null &&
       isCcExpenseTotalsExcludedSlug(derivedAutoMatchSlug);
 

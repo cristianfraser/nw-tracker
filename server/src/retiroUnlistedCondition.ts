@@ -6,8 +6,8 @@
  * not fail on it every night. It ends on the first check that no longer finds it: the bank listed it,
  * its credits took its place, or the movement is gone.
  *
- * And for a recent deposit on a goal alone that several bank lines may have paid, `deposit-line-tie:<movement>`: the
- * goal is right, and one of those lines still counts as money that left. A person who ends it is not told again.
+ * And for a recent deposit whose bank line only a person can say, `deposit-line-tie:<movement>` (`depositLineTies.ts`): the
+ * account is right, and its line still counts as money that left. A person who ends it is not told again.
  */
 import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { conditionEndedByHand, hasOpenAppMessage, openAppMessageKeys, raiseConditionOnce, resolveAppMessages } from "./appMessages.js";
@@ -52,25 +52,30 @@ export function reportUnlistedDeposits(today: string, dryRun = false): string[] 
   return unlisted.map((d) => d.text);
 }
 
-const TIE_KEY_PREFIX = "deposit-line-tie:";
-const DEPOSIT_TIE_TITLE = "Several bank movements may be one deposit to a goal";
-export const depositTieKey = (movementId: number): string => `${TIE_KEY_PREFIX}${movementId}`;
+export const DEPOSIT_TIE_KEY_PREFIX = "deposit-line-tie:";
+const DEPOSIT_TIE_TITLE = "A deposit waits for you to say which bank movement paid it";
+export const depositTieKey = (movementId: number): string => `${DEPOSIT_TIE_KEY_PREFIX}${movementId}`;
 
 /**
  * Raises the condition of each recent tie (`depositLineTies.ts`), and ends the ones that are no tie any more. An older one
- * is old history: the reconciliation page lists it, and nothing asks for it. One already raised stays until it is settled.
+ * is old history: the reconciliation page lists it, and nothing asks for it. One whose lines may not all be listed yet
+ * (`may_change`) is not asked for either. One already raised stays until it is settled. Returns the keys raised.
  */
-export function reportTiedDeposits(ties: readonly { movement_id: number; mail_day: string; lines: readonly { id: number }[] }[], today: string): void {
+export function reportTiedDeposits(
+  ties: readonly { movement_id: number; day: string; may_change: boolean; lines: readonly { id: number }[] }[],
+  today: string
+): string[] {
   const tied = new Map(ties.map((t) => [depositTieKey(t.movement_id), t]));
-  for (const key of openAppMessageKeys(TIE_KEY_PREFIX)) if (!tied.has(key)) resolveAppMessages(key);
+  for (const key of openAppMessageKeys(DEPOSIT_TIE_KEY_PREFIX)) if (!tied.has(key)) resolveAppMessages(key);
   const since = addDaysIso(today, -LATE_DOCUMENT_RECENT_DAYS);
-  for (const [key, t] of tied) {
-    if ((t.mail_day < since && !hasOpenAppMessage(key)) || conditionEndedByHand(key)) continue;
+  return [...tied].flatMap(([key, t]) => {
+    if (((t.day < since || t.may_change) && !hasOpenAppMessage(key)) || conditionEndedByHand(key)) return [];
     const lines = `checking movement${t.lines.length === 1 ? "" : "s"} ${t.lines.map((l) => l.id).join(", ")}`;
-    raiseConditionOnce(
+    const raised = raiseConditionOnce(
       key,
       DEPOSIT_TIE_TITLE,
-      `The deposit of ${t.mail_day} is on its goal (movement ${t.movement_id}), and ${lines} may be the money that paid it: amount and day do not say which, or another deposit fits the same one. Say which in /flows/deposits/reconciliation; until then it counts as money that left the account.`
+      `The deposit of ${t.day} is on its account (movement ${t.movement_id}), and ${lines} may be the money that paid it: what the bank and its mails state does not prove it, or fits several. Say which in /flows/deposits/reconciliation; until then it counts as money that left the account.`
     );
-  }
+    return raised ? [key] : [];
+  });
 }

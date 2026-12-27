@@ -199,6 +199,9 @@ paths:
 - **Which debit paid a deposit is decided over all of them at once** (`depositDebitPairs.ts`), never line by line: one
   way to pair them or a person's, on the reconciliation page. The panel's reach counts as competition there. A new
   matcher asks `pairOnlyWay` (`matching/onlyWay.ts`). Only a splittable kind takes several wires against one lump sum.
+  Of rows nothing tells apart no one is asked: the first of the statement is taken, never the first written.
+- **A match the app withdraws, or cannot prove, is offered to a person** (`DebitDepositPlan.unproved`), or its debit
+  would turn into spending with nothing said.
 - **A bank mail speaks for a line only when it can be no other line's** (`NoticeCounterpart.certain`): on one of two
   equal lines it neither names the account nor rules it out.
 - **Reading the lines writes no category.** One the app filed says nothing a person did: ask `appFiledCategorySql` or
@@ -264,8 +267,9 @@ paths:
   would make the pair again.
 - **The transfer keeps the legs' flow identity**, so what a person filed survives. Legs that cannot share one flow are
   left alone, never merged by dropping a record.
-- **Same-day siblings cannot be told apart by amount and date**: they are ambiguous, never auto-chosen, unless as many
-  equal rows stand on both sides and nothing tells them apart (`interchangeableRows.ts`): then any choice is the same.
+- **Same-day siblings cannot be told apart by amount and date**: they are ambiguous, never auto-chosen, unless nothing on
+  file tells them apart (`interchangeableRows.ts`), when any choice is the same. A pair that converts by itself also asks
+  for as many equal rows on both sides.
 - **The deposits reconciliation calls a transfer into checking linked only on a bank document** (`transferBankEvidence.ts`):
   one that a mail or a person wrote stays unlinked, with the reason.
 - **A debit a person linked to a deposit is no rival of another debit and converts with no other row.** One that fits an

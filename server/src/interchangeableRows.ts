@@ -1,6 +1,6 @@
 /**
- * Whether equal rows of one account are the same but for their place in the statement. N of them against N
- * on another account can then be paired in statement order: every choice leaves the same ledger. Anything
+ * Whether equal rows of one account are the same but for their place in the statement. Any of them against as many or
+ * fewer on another account can then be paired in statement order: every choice leaves the same ledger. Anything
  * that tells one from another, or that the choice would move (something filed on it, a link, a record
  * naming it, a refused pair), leaves them for a person.
  */
@@ -98,13 +98,13 @@ export function interchangeableRows<L extends SameRow>(rows: readonly L[], state
   return statedAlike(rows, statedOf) && rows.every((r) => nothingFiled(r.id));
 }
 
+/** The row's place in the document that lists it; 0 where none is stated. */
+export function statementPosition(movementId: number): number {
+  return (db.prepare(`SELECT stated_position AS p FROM flow_evidence WHERE source_table = 'movements' AND source_row_id = ?`).get(movementId) as { p: number | null } | undefined)?.p ?? 0;
+}
+
 /** Rows of one account and day in the order their document lists them; rows of a listing, which states none, as they were written. */
 export function inStatementOrder<L extends { id: number }>(rows: readonly L[]): L[] {
-  const position = new Map(
-    rows.map((r) => [
-      r.id,
-      (db.prepare(`SELECT stated_position AS p FROM flow_evidence WHERE source_table = 'movements' AND source_row_id = ?`).get(r.id) as { p: number | null } | undefined)?.p ?? 0,
-    ])
-  );
+  const position = new Map(rows.map((r) => [r.id, statementPosition(r.id)]));
   return [...rows].sort((a, b) => (position.get(a.id) ?? 0) - (position.get(b.id) ?? 0) || a.id - b.id);
 }

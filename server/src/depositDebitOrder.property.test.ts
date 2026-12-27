@@ -6,6 +6,7 @@
 import fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TransferNotice } from "nw-tracker-contracts";
+import { openAppMessageKeys } from "./appMessages.js";
 import { settleAutomaticMirrorPairs } from "./automaticMirrorSettle.js";
 import { applyBankTransferNotices, settleBankTransferNotices } from "./bankTransferNotices.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
@@ -13,7 +14,7 @@ import { checkingAccountId } from "./checkingCartolaImport.js";
 import { importCheckingPartialMovements } from "./checkingPartialMovementsImport.js";
 import { db } from "./db.js";
 import { depositsWaitingForDebit } from "./depositDebitPairs.js";
-import { confirmDepositLine } from "./depositLineTies.js";
+import { confirmDepositLine, settleDepositTieConditions } from "./depositLineTies.js";
 import { syncExpenseLinksNow } from "./expenseAssignmentWrites.js";
 import { buildFlowsExpensesPayload, loadFinalizedCheckingGastosLinesReadOnly } from "./flowsExpenses.js";
 import { classifyDepositsReconciliation } from "./flowsDepositsReconciliation.js";
@@ -112,19 +113,55 @@ describe("the debit that paid a deposit", () => {
     expect(left.lines).toEqual([`${ymd(1)} deposits ${AMOUNT}`]);
   });
 
-  it("is a person's to say between two alike, and their answer links it", () => {
+  it("is either of two that nothing tells apart, and no one is asked", () => {
     const docs = [debit(1), read, deposit(1), debit(1)];
+    const either = after(docs);
+    expect(either).toEqual(after([debit(1), debit(1), deposit(1)]));
+    expect(either).toEqual(after([deposit(1), debit(1), read, debit(1)]));
+    expect(either.links).toEqual([{ source: "auto", debit: ymd(1), deposit: ymd(1) }]);
+    expect(either.lines).toEqual([`${ymd(1)} deposits ${AMOUNT}`, spent]);
+    expect(either.waiting.filter((w) => w.includes("unlinked"))).toEqual([]);
+  });
+
+  it("is a person's to say between two of other days, and their answer links it", () => {
+    const docs = [debit(1), read, deposit(2), debit(2)];
     const tied = after(docs);
-    expect(tied).toEqual(after([debit(1), debit(1), deposit(1)]));
-    expect([tied.links, tied.transfers, tied.lines]).toEqual([[], [], [spent, spent]]);
-    expect(tied.waiting).toEqual([`${ymd(1)} unlinked_for_person ${ymd(1)},${ymd(1)}`]);
+    expect(tied).toEqual(after([debit(1), debit(2), deposit(2)]));
+    expect([tied.links, tied.transfers, tied.lines]).toEqual([[], [], [spent, `${ymd(2)} unclassified ${AMOUNT}`]]);
+    expect(tied.waiting).toEqual([`${ymd(2)} unlinked_for_person ${ymd(1)},${ymd(2)}`]);
 
     const answered = after(docs, () => {
-      const [asked] = [...depositsWaitingForDebit()].filter(([, debits]) => debits.every((d) => d.occurred_on === ymd(1)));
-      confirmDepositLine(asked![0], asked![1][0]!.id);
+      const [asked] = [...depositsWaitingForDebit()].filter(([, debits]) => debits.every((d) => d.occurred_on <= ymd(2)));
+      confirmDepositLine(asked![0], asked![1].find((d) => d.occurred_on === ymd(2))!.id);
     });
     expect(answered.lines.filter((l) => l === spent)).toHaveLength(1);
     expect(answered.waiting.filter((w) => w.includes("unlinked"))).toEqual([]);
+  });
+
+  it("is said in «Needs attention» once no other line can come, until it is answered", () => {
+    const open = () => openAppMessageKeys("deposit-line-tie:");
+    const before = open();
+    const added = () => open().filter((k) => !before.includes(k));
+    after([debit(1), deposit(2), debit(2)], () => {
+      const [asked] = [...depositsWaitingForDebit()].filter(([, debits]) => debits.every((d) => d.occurred_on >= ymd(1)));
+      const key = `deposit-line-tie:${asked![0]}`;
+      settleDepositTieConditions(ymd(4));
+      expect(added()).toEqual([]);
+      settleDepositTieConditions(ymd(6));
+      expect(added()).toEqual([key]);
+      confirmDepositLine(asked![0], asked![1][0]!.id);
+      expect(added()).toEqual([]);
+    });
+    after([debit(1), deposit(2), debit(2)], () => {
+      settleDepositTieConditions("2097-09-30");
+      expect(added()).toEqual([]);
+      settleDepositTieConditions(ymd(6));
+      expect(added()).toHaveLength(1);
+      const [asked] = [...depositsWaitingForDebit()].filter(([, debits]) => debits.every((d) => d.occurred_on >= ymd(1)));
+      rejectMirrorPairs([{ out_movement_id: asked![1][0]!.id, in_movement_id: asked![0] }]);
+      syncExpenseLinksNow();
+      expect(added()).toEqual([]);
+    });
   });
 
   it("is the other line once a person refuses one", () => {
@@ -139,18 +176,25 @@ describe("the debit that paid a deposit", () => {
   });
 
   it("stays a link by hand when its line is dated after the deposit", () => {
-    const answered = after([deposit(1), debit(2), debit(2)], () => {
-      const [asked] = [...depositsWaitingForDebit()].filter(([, debits]) => debits.every((d) => d.occurred_on === ymd(2)));
-      expect(confirmDepositLine(asked![0], asked![1][0]!.id)).toEqual({ transfer_movement_id: null });
+    const answered = after([deposit(1), debit(2), debit(3)], () => {
+      const [asked] = [...depositsWaitingForDebit()].filter(([, debits]) => debits.every((d) => d.occurred_on >= ymd(2)));
+      expect(confirmDepositLine(asked![0], asked![1].find((d) => d.occurred_on === ymd(2))!.id)).toEqual({ transfer_movement_id: null });
     });
     expect(answered.links).toEqual([{ source: "manual", debit: ymd(2), deposit: ymd(1) }]);
-    expect(answered.lines).toEqual([`${ymd(2)} deposits ${AMOUNT}`, `${ymd(2)} unclassified ${AMOUNT}`]);
+    expect(answered.lines).toEqual([`${ymd(2)} deposits ${AMOUNT}`, `${ymd(3)} unclassified ${AMOUNT}`]);
   });
 
   it("is not the one whose mail names the owner at another bank", () => {
     const left = after([deposit(1), debit(1), mail(1, "owner")]);
     expect([left.links, left.lines]).toEqual([[], [spent]]);
     expect(after([debit(1), mail(1, "owner"), read, deposit(1)])).toEqual(left);
+    // Nothing else can have paid it, so a person is asked, and may say the mail is wrong.
+    expect(left.waiting).toEqual([`${ymd(1)} unlinked_for_person ${ymd(1)}`]);
+    const answered = after([deposit(1), debit(1), mail(1, "owner")], () => {
+      const [asked] = [...depositsWaitingForDebit()].filter(([, debits]) => debits.every((d) => d.occurred_on === ymd(1)));
+      confirmDepositLine(asked![0], asked![1][0]!.id);
+    });
+    expect(answered.lines).toEqual([`${ymd(1)} deposits ${AMOUNT}`]);
   });
 
   it("is the one the mail names when it can only be that line's mail; on one of two alike the mail says nothing", () => {

@@ -554,7 +554,7 @@ export function classifyDepositsReconciliation(): DepositReconciliationLedger {
   const bankRow = bankRowReader(accountNameFor, () => (fxError = true));
   for (const [depositId, lines] of depositLinesOffered()) {
     const row = rows.find((r) => r.movement_id === depositId);
-    if (row == null || row.status === "linked") continue;
+    if (row == null || !row.status.startsWith("unlinked")) continue;
     row.status = "unlinked_for_person";
     row.lines = lines.map(bankRow);
   }

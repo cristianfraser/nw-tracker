@@ -19,6 +19,7 @@ import {
 import { dashboardBucketForAssetGroupSlug } from "./assetGroupTree.js";
 
 import { loadBudaBufferAccountId, loadCryptoCoinAccountIdsFundedByBuda } from "./budaAccounts.js";
+import { dbStateMemo } from "./dbStateMemo.js";
 import { partialMovementSupersededByCartola } from "./checkingCartolaPartialReconcile.js";
 import { CHECKING_GASTOS_CASH_GROUP, isCheckingOwnTraspasoInflow } from "./checkingDescriptionPredicates.js";
 import { bankRowText, movementDescription, type BankRowText } from "./bankRowFacts.js";
@@ -486,6 +487,10 @@ export function checkingGastosAccountCategorySlug(accountId: number): string {
 
 /** Frozen: the checking matcher indexes the list by amount once (`depositsOfAmount`). */
 export function loadDepositMatchCandidates(): readonly DepositMatchCandidate[] {
+  return dbStateMemo("checkingCartolaLoaders:depositMatchCandidates", "", buildDepositMatchCandidates);
+}
+
+function buildDepositMatchCandidates(): readonly DepositMatchCandidate[] {
   const budaFunded = loadCryptoCoinAccountIdsFundedByBuda();
   // A dollar checking account's credits (a US salary) are never deposits a checking debit funded.
   const dollarChecking = new Set(listForeignCheckingAccountIds());
@@ -500,6 +505,9 @@ export function loadDepositMatchCandidates(): readonly DepositMatchCandidate[] {
   const byAccount = loadMergedDepositInflowEventsBankDatedWithTransferCounter(ids);
   // A deposit a person said someone else paid in was funded by no own debit.
   const paidByOthers = new Set(listOutsideDeposits().map((d) => d.movement_id));
+  // A sale of coins stays in Buda's pesos: only an `abono` came from outside.
+  const budaId = loadBudaBufferAccountId();
+  const abonos = new Set(db.prepare(`SELECT movement_id FROM buda_wallet_movement_kinds WHERE kind = 'abono'`).pluck().all() as number[]);
   const out: DepositMatchCandidate[] = [];
   for (const [accountId, events] of byAccount) {
     const meta = metaById.get(accountId);
@@ -510,6 +518,7 @@ export function loadDepositMatchCandidates(): readonly DepositMatchCandidate[] {
       const identity = depositEventClaimIdentity(accountId, e);
       if (depositEventExplainedByTransfer(identity.claim_key)) continue;
       if (identity.movement_id != null && paidByOthers.has(identity.movement_id)) continue;
+      if (accountId === budaId && identity.movement_id != null && !abonos.has(identity.movement_id)) continue;
       out.push({
         occurred_on: e.occurred_on,
         amount_clp: Math.round(e.amt),
