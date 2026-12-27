@@ -4799,6 +4799,34 @@
     "linkedCards": "Credit cards",
     "ariaLabel": "Value map. Size is current value, colour is return."
   },
+  "unverifiedStatements": {
+    "title": "Statements no check verified",
+    "intro": "Their lines are on file, but nothing they print proves the lines were read whole. Accept one if you have looked at it and its lines stand as they are.",
+    "questionTitle": "Do the lines of the {{month}} statement stand as they are?",
+    "kind": {
+      "no_printed_total": "It prints no total its lines can be compared with, and no later statement on file proves it.",
+      "scan_misses_figure": "The lines read from it miss a figure it prints, as a scan does, or it prints none they can be held to.",
+      "figures_not_reproduced": "Its lines do not add up to the figures it prints.",
+      "successor_differs": "The next statement does not open with the balance this one's lines lead to."
+    },
+    "document": "Document",
+    "printedOpening": "Printed opening balance",
+    "printedBilled": "Printed billed total",
+    "notPrinted": "not printed",
+    "parsedLines": "Lines read",
+    "parsedLinesValue": "{{count}}, net {{amount}} (charges less payments and credits)",
+    "check": "What the check found",
+    "acceptedAt": "You accepted it as it stands on {{when}}.",
+    "changedSince": "You accepted it on {{when}}, and it has changed since.",
+    "accept": "Accept as it stands",
+    "acceptPending": "Accepting…",
+    "acceptHint": "It stays marked as not verified. Its notice ends at the next statement import, and returns if the statement changes.",
+    "undo": "Take the acceptance back",
+    "undoPending": "Undoing…",
+    "undoHint": "Its notice ends at the next statement import. Taken back, the notice stays or returns.",
+    "statusAccepted": "accepted",
+    "statusUnverified": "not verified"
+  },
   "fundNames": {
     "title": "Company names in the brokers' mails",
     "intro": "A trade mail that prints no ticker is booked by the company's name. This is the ticker each name is on file as; open one to confirm or correct it.",

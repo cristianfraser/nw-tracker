@@ -16,14 +16,15 @@
  */
 import { parseDdMmYyToIso } from "nw-tracker-contracts/formats/dates";
 import { statementLayoutFamily, type CardCanonicalStatement, type CardStatementStandingUnverified } from "nw-tracker-contracts";
+import type { StatementUnverifiedKind } from "nw-tracker-contracts/dto/creditCard";
 import { db } from "../db.js";
 import { fromMinorIn, toMinorIn } from "../displayUnits.js";
 import { CcStatementImportReconcileError, type CcImportReconcileEntry, type CcImportReconcileResult } from "../ccStatementImportReconcile.js";
+import { isAccepted, unverifiedStatementsOf } from "./statementAcceptance.js";
 import { chainVerdict } from "./statementChain.js";
 import { billingMonthForCcStatement } from "./statementMonth.js";
 
 export type StatementVerifiedBy = "printed_total" | "feed_close" | "successor_opening";
-type UnverifiedKind = "no_printed_total" | "scan_misses_figure" | "figures_not_reproduced" | "successor_differs";
 
 const NO_TOTAL_REASON = "the statement prints no total";
 
@@ -43,7 +44,7 @@ export function recordStatementVerifications(entries: readonly CcImportReconcile
   const ids: number[] = [];
   for (const { result, statement } of entries) {
     const failed = !result.ok && !result.skipped;
-    const kind: UnverifiedKind | null =
+    const kind: StatementUnverifiedKind | null =
       result.verified_by != null ? null : failed ? "figures_not_reproduced" : result.skipped ? "no_printed_total" : "scan_misses_figure";
     const opening = statement.header.saldo_anterior;
     const statementId = statementIdOf(statement);
@@ -63,7 +64,7 @@ export function recordStatementVerifications(entries: readonly CcImportReconcile
 type ChainRow = {
   statement_id: number;
   verified_by: StatementVerifiedBy | null;
-  unverified_kind: UnverifiedKind | null;
+  unverified_kind: StatementUnverifiedKind | null;
   unverified_reason: string | null;
   opening_minor: number | null;
   lines_minor: number;
@@ -187,26 +188,14 @@ export function settleStatementChains(accountId: number, writtenStatementIds: Re
   }
 }
 
-
-/** Every statement of the card that stands unverified, oldest first. */
+/**
+ * Every statement of the card that stands unverified and that no person accepted as it is
+ * (`statementAcceptance.ts`), oldest first. The one reader here an acceptance counts for.
+ */
 export function standingUnverifiedStatements(accountId: number): CardStatementStandingUnverified[] {
-  const rows = db
-    .prepare(
-      `SELECT s.source_pdf, s.card_last4, s.currency, s.statement_date, s.period_to, v.unverified_reason
-       FROM cc_statement_verifications v JOIN cc_statements s ON s.id = v.statement_id
-       WHERE s.account_id = ? AND v.verified_by IS NULL
-       ORDER BY s.id`
-    )
-    .all(accountId) as { source_pdf: string; card_last4: string | null; currency: string; statement_date: string; period_to: string | null; unverified_reason: string }[];
-  return rows
-    .map((r) => ({
-      statement: r.source_pdf,
-      card_last4: r.card_last4,
-      currency: r.currency,
-      billing_month: billingMonthForCcStatement({ statement_date: r.statement_date, period_to: r.period_to }) ?? r.statement_date,
-      reason: r.unverified_reason,
-    }))
-    .sort((a, b) => a.billing_month.localeCompare(b.billing_month) || a.statement.localeCompare(b.statement) || a.currency.localeCompare(b.currency));
+  return unverifiedStatementsOf(accountId)
+    .filter((s) => !isAccepted(s))
+    .map(({ statement, card_last4, currency, billing_month, reason }) => ({ statement, card_last4, currency, billing_month, reason }));
 }
 
 /** The ids, among `statementIds`, of the statements with no verification on record. */

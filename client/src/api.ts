@@ -5,6 +5,7 @@ import {
   isHomeCurrency,
 } from "nw-tracker-contracts/dto/apiConstants";
 import { applyWorstCase, breakUiMode } from "./breakUiWorstCase";
+import type { StatementAcceptance } from "nw-tracker-contracts/requests/creditCard";
 import type * as FlowsReq from "nw-tracker-contracts/requests/flows";
 import type * as AccountsReq from "nw-tracker-contracts/requests/accounts";
 import type * as GroceriesReq from "nw-tracker-contracts/requests/groceries";
@@ -500,6 +501,15 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ cuotas_totales }),
     }),
+  /** The card's statements no check verified, and the owner's acceptance of one (server `cards/statementAcceptance.ts`). */
+  cardUnverifiedStatements: (id: number) => j<import("./types").CardUnverifiedStatementsResponse>(`/api/accounts/${id}/cc-unverified-statements`),
+  acceptStatement: (id: number, statementId: number, body: StatementAcceptance) =>
+    j<import("./types").CardUnverifiedStatementsResponse>(`/api/accounts/${id}/cc-statements/${statementId}/acceptance`, {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }),
+  withdrawStatementAcceptance: (id: number, statementId: number) =>
+    j<import("./types").CardUnverifiedStatementsResponse>(`/api/accounts/${id}/cc-statements/${statementId}/acceptance`, { method: "DELETE" }),
   deleteCcStatementLine: (id: string | number, lineId: number) =>
     j<{ ok: boolean }>(`/api/accounts/${id}/cc-statement-lines/${lineId}`, { method: "DELETE" }),
   annulCcPurchase: (id: string | number, lineId: number, annulledOn: string) =>
