@@ -85,6 +85,11 @@ export function racionalNewPositionBucket(racionalUsdId: number | null): string 
   return buckets.length === 1 ? buckets[0]! : null;
 }
 
+/** `createPanelAccount` refusing what it was asked for, as opposed to a fault of the app. */
+function isCreatorRefusal(e: unknown): e is Error & { status: number } {
+  return e instanceof Error && "status" in e && typeof e.status === "number" && e.status >= 400 && e.status < 500;
+}
+
 /** The position of a registered `ticker`: the account that holds it, or a new one in `bucketSlug`. */
 export function ensureRacionalPosition(ticker: string, name: string, bucketSlug: string): { account_id: number; created: boolean } {
   const holders = accountsWithEquityTicker(ticker);
@@ -194,8 +199,14 @@ export function ensureListedAccounts(
       unresolved.set(symbol, `no account holds ${symbol}, and Racional's positions are in several buckets: where it goes is not certain`);
       continue;
     }
-    const made = ensureRacionalPosition(tickers[0]!, symbol, bucket);
-    if (made.created) created.push({ name: symbol, account_id: made.account_id });
+    try {
+      // Its own savepoint: an instrument the account creator refuses (a coin) holds its rows, not the list.
+      const made = db.transaction(() => ensureRacionalPosition(tickers[0]!, symbol, bucket))();
+      if (made.created) created.push({ name: symbol, account_id: made.account_id });
+    } catch (e) {
+      if (!isCreatorRefusal(e)) throw e;
+      unresolved.set(symbol, `no account holds ${symbol}, and none could be created: ${e.message}`);
+    }
   }
   return { created, unresolved };
 }

@@ -44,6 +44,9 @@ import {
 } from "./movementDividendDetails.js";
 import { pesosOrDollars } from "./ingestCurrencies.js";
 import { ensureListedAccounts, portfolioCajaClpAccountId, type ListedInstrumentRegistration } from "./racionalPortfolio.js";
+import { claimLedgerRows } from "./matching/ledgerClaims.js";
+import { daysBetweenIso } from "nw-tracker-contracts/formats/dates";
+import { isHomeCurrency } from "./displayUnits.js";
 
 type RacionalMovement = BrokerMovement;
 type RacionalScrapedDividend = BrokerDividend;
@@ -339,10 +342,37 @@ function markCashLegDuplicate(p: RacionalPlannedMovement, claimed: Set<number>):
   return { ...p, duplicate_of: hits[0]!.id, requires_manual: null };
 }
 
+/** How far from its listed day a portfolio commission may stand in the ledger. */
+const COMMISSION_DAY_WINDOW = 3;
+
+const findCommissionsNear = db.prepare(
+  `SELECT id, occurred_on, ${minorAmountSql("amount_minor", "currency")} AS amount FROM movements
+   WHERE account_id = ? AND currency = ? AND flow_kind = 'cash_fee' AND ABS(julianday(occurred_on) - julianday(?)) <= ?`
+);
+
+/**
+ * The ledger row each portfolio commission of the list is, one row per commission. The app has shown the
+ * same charge a day apart (its instant is UTC midnight, the list prints Chile's day), so one entered by hand
+ * may stand beside its listed day. Safe because the charge is monthly: two never fall within the window.
+ */
+function commissionsOnFile(planned: readonly RacionalPlannedMovement[]): (number | null)[] {
+  return claimLedgerRows(
+    planned.map((p) => {
+      if (p.source.kind !== "fee" || p.held != null || !isHomeCurrency(p.currency)) return null;
+      const rows = findCommissionsNear.all(p.account_id, p.currency, p.source.occurred_on, COMMISSION_DAY_WINDOW) as { id: number; occurred_on: string; amount: number }[];
+      return rows
+        .filter((r) => Math.abs(r.amount - p.amount) <= AMOUNT_TOLERANCE)
+        .map((r) => ({ id: r.id, distance: Math.abs(daysBetweenIso(p.source.occurred_on, r.occurred_on)) }));
+    })
+  );
+}
+
 export function markDuplicates(planned: RacionalPlannedMovement[]): RacionalPlannedMovement[] {
   const claimedCashLegs = new Set<number>();
-  return planned.map((p) => {
+  const commissions = commissionsOnFile(planned);
+  return planned.map((p, i) => {
     if (p.held != null) return p;
+    if (commissions[i] != null) return { ...p, duplicate_of: commissions[i]! };
     if (p.source.kind === "deposit" || p.source.kind === "withdrawal") return markCashLegDuplicate(p, claimedCashLegs);
     // A transfer that knows only its Racional cash leg — the paying position of an unopened
     // dividend whose detail was never read, the instrument of a trade whose title named none — is
