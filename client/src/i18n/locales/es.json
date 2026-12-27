@@ -4835,10 +4835,10 @@
     "accept": "Aceptar como está",
     "acceptPending": "Aceptando…",
     "cannotAccept": "No se puede aceptar como está: una cifra no coincide con sus líneas, así que una de las dos está mal.",
-    "acceptHint": "Sigue marcado como no verificado. Su aviso termina en la próxima importación de estados de cuenta, y vuelve si el estado cambia.",
+    "acceptHint": "Sigue marcado como no verificado. Su aviso termina, y vuelve si el estado cambia.",
     "undo": "Deshacer la aceptación",
     "undoPending": "Deshaciendo…",
-    "undoHint": "Su aviso termina en la próxima importación de estados de cuenta. Si deshaces la aceptación, el aviso se mantiene o vuelve.",
+    "undoHint": "Si la deshaces, su aviso vuelve en la próxima importación de estados de cuenta.",
     "statusAccepted": "aceptado",
     "statusUnverified": "no verificado"
   },

@@ -4835,10 +4835,10 @@
     "accept": "Accept as it stands",
     "acceptPending": "Accepting…",
     "cannotAccept": "It cannot be accepted as it stands: a figure disagrees with its lines, so one of the two is wrong.",
-    "acceptHint": "It stays marked as not verified. Its notice ends at the next statement import, and returns if the statement changes.",
+    "acceptHint": "It stays marked as not verified. Its notice ends, and returns if the statement changes.",
     "undo": "Take the acceptance back",
     "undoPending": "Undoing…",
-    "undoHint": "Its notice ends at the next statement import. Taken back, the notice stays or returns.",
+    "undoHint": "Taken back, its notice returns at the next statement import.",
     "statusAccepted": "accepted",
     "statusUnverified": "not verified"
   },

@@ -14434,8 +14434,8 @@
       "es": "No se puede aceptar como está: una cifra no coincide con sus líneas, así que una de las dos está mal."
     },
     "acceptHint": {
-      "en": "It stays marked as not verified. Its notice ends at the next statement import, and returns if the statement changes.",
-      "es": "Sigue marcado como no verificado. Su aviso termina en la próxima importación de estados de cuenta, y vuelve si el estado cambia."
+      "en": "It stays marked as not verified. Its notice ends, and returns if the statement changes.",
+      "es": "Sigue marcado como no verificado. Su aviso termina, y vuelve si el estado cambia."
     },
     "undo": {
       "en": "Take the acceptance back",
@@ -14446,8 +14446,8 @@
       "es": "Deshaciendo…"
     },
     "undoHint": {
-      "en": "Its notice ends at the next statement import. Taken back, the notice stays or returns.",
-      "es": "Su aviso termina en la próxima importación de estados de cuenta. Si deshaces la aceptación, el aviso se mantiene o vuelve."
+      "en": "Taken back, its notice returns at the next statement import.",
+      "es": "Si la deshaces, su aviso vuelve en la próxima importación de estados de cuenta."
     },
     "statusAccepted": {
       "en": "accepted",

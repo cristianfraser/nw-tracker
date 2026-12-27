@@ -6,8 +6,8 @@
  * An acceptance is no verification. It lives in its own table, and nothing that checks statements
  * reads it: the import gate, the successor check (`settleStatementChains`) and the backfill judge an
  * accepted statement as before, so a later one that breaks its chain is still refused. Its only
- * effect is that the statement leaves the standing list (`standingUnverifiedStatements`), and with it
- * the `card-statement-unverified` notice at the import's next run.
+ * effect is that the statement leaves the standing list (`standingUnverifiedStatements`), which ends its
+ * `card-statement-unverified` notice at once. Listed again, the import's next run raises a new one.
  *
  * It covers what was accepted and nothing else: {@link acceptanceBasis} is hashed again on every read,
  * so a changed line, printed figure or reason lists the statement again. A check that verifies the
@@ -17,6 +17,7 @@ import crypto from "node:crypto";
 import type { CardUnverifiedStatementDto, CardUnverifiedStatementsResponse, StatementUnverifiedKind } from "nw-tracker-contracts/dto/creditCard";
 import type { AppMessagesAttentionResponse } from "nw-tracker-contracts/dto";
 import { ingestNoticeConditionKey, ingestNoticeFamilyOfKey, unverifiedStatementNoticeSubject } from "nw-tracker-contracts";
+import { resolveAppMessages } from "../appMessages.js";
 import { db } from "../db.js";
 import { fromMinorIn } from "../displayUnits.js";
 import { InputError } from "../inputError.js";
@@ -148,6 +149,16 @@ export function unverifiedStatementsOf(accountId: number): CardUnverifiedStateme
 
 export const isAccepted = (s: Pick<CardUnverifiedStatementDto, "acceptance">): boolean => s.acceptance?.stands === true;
 
+const noticeKeyOf = (s: CardUnverifiedStatementDto): string =>
+  ingestNoticeConditionKey("card-statement-unverified", unverifiedStatementNoticeSubject(s.account_id, s));
+
+/** Ends the statement's notice, unless another one its key names still stands: two of a card, currency and month share it. */
+function endNoticeOf(statement: CardUnverifiedStatementDto): void {
+  const key = noticeKeyOf(statement);
+  if (unverifiedStatementDtos(null).some((s) => !isAccepted(s) && noticeKeyOf(s) === key)) return;
+  resolveAppMessages(key);
+}
+
 function requireStatementOf(accountId: number, statementId: number): void {
   if (db.prepare(`SELECT 1 FROM cc_statements WHERE id = ? AND account_id = ?`).get(statementId, accountId) == null) {
     throw new InputError(`account ${accountId} has no card statement ${statementId}`, 404);
@@ -173,6 +184,7 @@ export function acceptUnverifiedStatement(accountId: number, statementId: number
            unverified_reason = excluded.unverified_reason, accepted_by = excluded.accepted_by, accepted_at = excluded.accepted_at`
       ).run(statementId, basis, statement.kind, statement.reason);
     }
+    endNoticeOf(statement);
     return { statements: unverifiedStatementsOf(accountId) };
   })();
 }
@@ -196,7 +208,7 @@ export function withUnverifiedStatements(body: AppMessagesAttentionResponse): Ap
   if (!body.open.some((entry) => asks(entry.message.condition_key))) return body;
   const byKey = new Map<string, CardUnverifiedStatementDto[]>();
   for (const s of unverifiedStatementDtos(null)) {
-    const key = ingestNoticeConditionKey("card-statement-unverified", unverifiedStatementNoticeSubject(s.account_id, s));
+    const key = noticeKeyOf(s);
     byKey.set(key, [...(byKey.get(key) ?? []), s]);
   }
   return {

@@ -888,6 +888,7 @@ paths:
     statement import of the card. A new check records there, and never changes what an earlier check recorded.
   - **The owner's acceptance of an unverified statement is no verification** (`cards/statementAcceptance.ts`). Only the
     standing list that raises the notice reads it: no check, gate or successor rule may, or a chain that breaks would pass.
+    Only a statement nothing contradicts can be accepted; one whose figures disagree is repaired.
 
 **Payments known before the bank lists them**
 

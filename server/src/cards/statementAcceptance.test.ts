@@ -3,7 +3,7 @@ import type { Server } from "node:http";
 import express from "express";
 import { unverifiedStatementNoticeSubject, ingestNoticeConditionKey } from "nw-tracker-contracts";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { appMessagesAttention, raiseConditionOnce } from "../appMessages.js";
+import { appMessagesAttention, hasOpenAppMessage, raiseConditionOnce } from "../appMessages.js";
 import { applyCanonicalCardStatements } from "../ccParsedStatementsApply.js";
 import { CcStatementImportReconcileError } from "../ccStatementImportReconcile.js";
 import { db } from "../db.js";
@@ -209,5 +209,37 @@ describe("a person's acceptance of an unverified statement", () => {
     raiseConditionOnce(key, "Vitest unverified statement", "vitest");
     const entry = withUnverifiedStatements(appMessagesAttention()).open.find((c) => c.message.condition_key === key);
     expect(entry?.unverified_statements?.map((s) => s.statement_id)).toEqual([shown(id).statement_id]);
+  });
+
+  it("ends the statement's open condition at once, as a check does, and the check can raise it again once taken back", () => {
+    const id = card("9311");
+    imported(id, march("9311"));
+    const key = ingestNoticeConditionKey("card-statement-unverified", unverifiedStatementNoticeSubject(id, shown(id)));
+    keys.push(key);
+    raiseConditionOnce(key, "Vitest unverified statement", "vitest");
+    accept(id);
+    expect(hasOpenAppMessage(key)).toBe(false);
+    expect(db.prepare(`SELECT resolved_by FROM app_messages WHERE condition_key = ?`).pluck().all(key)).toEqual(["check"]);
+
+    withdrawStatementAcceptance(id, shown(id).statement_id);
+    expect(hasOpenAppMessage(key)).toBe(false);
+    expect(imported(id, march("9311"))).toEqual(["2037-03"]);
+    expect(raiseConditionOnce(key, "Vitest unverified statement", "vitest")).toBe(true);
+  });
+
+  it("leaves the condition open while another statement of its card, currency and month stands", () => {
+    const id = card("9312");
+    // The import refuses a second one in a month, so the month is moved on file.
+    imported(id, march("9312"), statement("9312", "2037-06", "20,00", [["APP STORE DEMO", "5,00"]]));
+    db.prepare(`UPDATE cc_statements SET statement_date = '23/03/2037', period_to = '23/03/2037' WHERE account_id = ? AND source_pdf = ?`).run(id, doc("9312", "2037-06"));
+    const [one, two] = unverifiedStatementsOf(id);
+    if (one == null || two == null) throw new Error("the card has no two unverified statements");
+    const key = ingestNoticeConditionKey("card-statement-unverified", unverifiedStatementNoticeSubject(id, one));
+    keys.push(key);
+    raiseConditionOnce(key, "Vitest unverified statement", "vitest");
+    acceptUnverifiedStatement(id, one.statement_id, one.basis);
+    expect(hasOpenAppMessage(key)).toBe(true);
+    acceptUnverifiedStatement(id, two.statement_id, two.basis);
+    expect(hasOpenAppMessage(key)).toBe(false);
   });
 });
