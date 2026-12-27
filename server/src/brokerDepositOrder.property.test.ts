@@ -265,6 +265,15 @@ describe("deposits to a broker and the bank's lines", () => {
     expect(left.waiting).not.toContainEqual(expect.objectContaining({ family: "deposit-line-tie:" }));
   }, 240_000);
 
+  it("a line the bank posted a day late ties once its mail dates it on the deposit's day, though the deposit had its line by then", () => {
+    const left = expectOneLedger([
+      { what: "deposit", shape: "goal", day: 1, double: false }, { what: "line", day: 1, double: false, named: false }, { what: "line", day: 2, double: false, named: false },
+      { what: "notices", broker_day: 1, other_day: 1 },
+    ]);
+    expect(left.ledger).toHaveLength(3);
+    expect(left.waiting).toContainEqual(expect.objectContaining({ family: "deposit-line-tie:" }));
+  }, 240_000);
+
   it("the expenses guess no line of a tied deposit, whatever category one of them has", () => {
     const deposit = { doc: { what: "deposit" as const, shape: "goal" as const, day: 1, double: false }, n: 0 };
     const line = (n: number) => ({ doc: { what: "line" as const, day: 1, double: false, named: false }, n });

@@ -5,7 +5,8 @@
  * again on the rows that leaves. Only matches the joint verdict contradicts are undone, so a send with
  * nothing new undoes none. A match is judged by what the send says of its mail now, not by what was known when
  * it was made: an announcement read later dates the deposit earlier, and a goal's deposit may have left any
- * checking account, so a line of another one contests it too.
+ * checking account, so a line of another one contests it too, and so does one the bank's mail
+ * has dated into its days since.
  *
  * Kept as they are: a transfer a person filed something on or paired, and one whose mail is not in the send, since
  * nothing would book it again. Two brokers' mails are never judged together: each broker sends its own.
@@ -17,6 +18,7 @@ import { heldByAPerson, openMailTransfers, recordedTransferLines, releaseTransfe
 import type { BrokerSlug } from "./brokerSlug.js";
 import { db } from "./db.js";
 import { brokerLineVerdicts } from "./matching/brokerLineVerdicts.js";
+import { bankPostedOn } from "./movementBankPostings.js";
 import { listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts.js";
 import { deleteMovements } from "./movementWrites.js";
 
@@ -106,9 +108,14 @@ export function releaseContestedLines(p: {
     for (const m of left) {
       const own: Line = { id: m.t.id, day: m.t.line.stored_day, signed_coins: m.t.signed_coins, account_id: m.account_id, printed: m.t.line.printed };
       const asked = asSeeker(m.t, m.account_id);
-      // The document that lists a line judges it for its own account's matches only.
-      const elsewhere = () => asked.account_ids.some((id) => id !== m.account_id && plain(id).some((l) => fits({ ...l, account_id: id }, asked)));
-      if (!seekers.some((s) => fits(own, s)) && !elsewhere()) continue;
+      // The document that lists a line judges it for its own account's matches, but by its day then: the bank's mail may
+      // have dated it since, and no document judges it again.
+      const redated = (l: { id: number; day: string }) => bankPostedOn(l.id, m.account_id) !== l.day;
+      const contested = () =>
+        [...new Set([...asked.account_ids, m.account_id])].some((id) =>
+          plain(id).some((l) => (id !== m.account_id || redated(l)) && fits({ ...l, account_id: id }, { ...asked, account_ids: [id] }))
+        );
+      if (!seekers.some((s) => fits(own, s)) && !contested()) continue;
       reached = true;
       lines.push(own);
       seekers.push(asked);
