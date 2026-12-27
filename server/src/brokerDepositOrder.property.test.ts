@@ -140,15 +140,26 @@ const joined = () => ({
 });
 
 /** Every movement of the month on checking and on the broker's accounts, without its id. */
-const ledger = () =>
-  db
+const ledger = () => [
+  // A flow says what its movement is now, whatever the movement was first written as.
+  ...db
+    .prepare(
+      `SELECT 'stale flow' AS flow, m.occurred_on, m.amount_minor FROM movements m JOIN flows f ON f.id = m.flow_id
+       WHERE m.occurred_on LIKE '2097-03-%' AND (f.occurred_on <> m.occurred_on OR f.amount_minor <> abs(m.amount_minor)
+         OR (m.account_id IS NULL AND (f.from_account_id, f.to_account_id) IS NOT (m.from_account_id, m.to_account_id))
+         OR (m.account_id IS NOT NULL AND COALESCE(f.from_account_id, f.to_account_id) IS NOT m.account_id))`
+    )
+    .all(),
+  ...db
     .prepare(
       `SELECT occurred_on AS day, amount_minor AS pesos, account_id AS alone, from_account_id AS f, to_account_id AS t, units_delta AS units, flow_kind AS kind,
-              (SELECT f.kind FROM flows f WHERE f.id = movements.flow_id) AS flow
+              (SELECT f.kind FROM flows f WHERE f.id = movements.flow_id) AS flow,
+              (SELECT COALESCE(c.rut, c.name) FROM bank_row_counterparts c WHERE c.movement_id = movements.id) AS counterpart
        FROM movements WHERE occurred_on LIKE '2097-03-%' AND COALESCE(note, '') NOT LIKE 'import:cartola|anchor|%' AND COALESCE(flow_kind, '') NOT IN ('opening_balance', 'history_gap')
-       ORDER BY 1, 2, 3, 4, 5, 6, 7`
+       ORDER BY 1, 2, 3, 4, 5, 6, 7, 9`
     )
-    .all();
+    .all(),
+];
 
 /** What waits for a person: how many conditions of each family are open. */
 const waiting = () =>

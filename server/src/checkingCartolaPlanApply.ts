@@ -29,7 +29,7 @@ import { assertCartolaMonthWrote, recordCartolaMonthImport } from "./checkingCar
 import { assertCheckingCartolaSaldoIdentity, validateCartolaSaldoChain } from "./checkingCartolaSaldoValidation.js";
 import { checkingMovementFlowKind } from "./checkingBankCharges.js";
 import { applyMailTransferVerdicts } from "./brokerMailTransfers.js";
-import { claimTransferLegForBankRow } from "./checkingTransferLegReconcile.js";
+import { claimTransferLegForBankRow, recordTransferLegCounterpart } from "./checkingTransferLegReconcile.js";
 import { confirmSyntheticRetiroForTransferLeg } from "./fintualSyntheticRetiros.js";
 import { confirmSyntheticCcPaymentForTransferLeg } from "./santanderSyntheticCcPayments.js";
 import { confirmTransferNoticeMovement, confirmTransferNoticeMovementForTransferLeg } from "./transferNoticeMovements.js";
@@ -140,6 +140,7 @@ export function applyCheckingCartolaPlan(
       const confirm = plan.confirm.find((c) => c.movement === index);
       if (confirm?.why === "transfer_leg") {
         claimTransferLegForBankRow(confirm.row_id, accountId, mv.occurred_on, dbHandle);
+        recordTransferLegCounterpart(confirm.row_id, accountId, mv.description, dbHandle);
         confirmSyntheticRetiroForTransferLeg(confirm.row_id, mv.occurred_on, "cartola", dbHandle);
         confirmSyntheticCcPaymentForTransferLeg(confirm.row_id, mv.occurred_on, "cartola", dbHandle);
         confirmTransferNoticeMovementForTransferLeg(confirm.row_id, mv.occurred_on, "cartola", mv.description, dbHandle);

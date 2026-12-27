@@ -9,7 +9,7 @@ import { brokerPrintedIn } from "./brokerBankLines.js";
 import { printExplains } from "./brokerMoneyLines.js";
 import { dailyListingFacts, recordBankListingFacts } from "./movementListingFacts.js";
 import { normalizeForPartialMatch, partialDescriptionsMatch, partialMovementSupersededByCartola } from "./checkingCartolaPartialReconcile.js";
-import { claimTransferLegForBankRow, loadTransferLegs, postingWindowStartOf } from "./checkingTransferLegReconcile.js";
+import { claimTransferLegForBankRow, loadTransferLegs, postingWindowStartOf, recordTransferLegCounterpart } from "./checkingTransferLegReconcile.js";
 import { priorChileBankDayYmd } from "./marketHolidays.js";
 import { applyMailTransferVerdicts, matchedMailTransfers, openMailTransfers } from "./brokerMailTransfers.js";
 import { assignTransferLegs } from "./transferLegAssignment.js";
@@ -224,6 +224,7 @@ function importPartialMovements(
       const transferLegId = assigned.leg_of.get(i);
       if (transferLegId != null) {
         claimTransferLegForBankRow(transferLegId, accountId, mv.occurred_on);
+        recordTransferLegCounterpart(transferLegId, accountId, mv.description);
         // The bank listed the money a synthesized retiro / card-payment / transfer-mail transfer promised —
         // stamp it confirmed (no-op for ordinary manual transfer legs).
         confirmSyntheticRetiroForTransferLeg(transferLegId, mv.occurred_on, "ultimos_xlsx");

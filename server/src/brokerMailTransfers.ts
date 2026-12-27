@@ -183,6 +183,7 @@ export function releaseTransferLine(movementId: number, restore: boolean, dbHand
     // The line's, not the goal's.
     dbHandle.prepare(`DELETE FROM flow_categories WHERE flow_id = (SELECT flow_id FROM movements WHERE id = ?) AND ${appFiledCategorySql()}`).run(movementId);
     dbHandle.prepare(`DELETE FROM movement_bank_postings WHERE movement_id = ?`).run(movementId);
+    dbHandle.prepare(`DELETE FROM bank_row_counterparts WHERE movement_id = ?`).run(movementId);
     demoteTransferToSingleLeg(movementId, { accountId: t.to_account_id, unitsDelta: t.units_delta, occurredOn: kept.last_day }, dbHandle);
     goalRow = movementId;
   } else if (toGoal) {

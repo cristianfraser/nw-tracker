@@ -18,6 +18,7 @@
  * it without a cycle — same rule as fintualSyntheticRetiros.ts.
  */
 import type { Database } from "better-sqlite3";
+import { recordBankCounterpart } from "./bankCounterpart.js";
 import { bankDocumentsCover } from "./bankDataCoverage.js";
 import { db } from "./db.js";
 import { nextChileBankDayYmd } from "./marketHolidays.js";
@@ -102,7 +103,8 @@ export function pickTransferNoticeMovementForBankRow(
 
 /**
  * The bank listed a mail-written movement: its day becomes the movement's posting day on the
- * account, and the first confirmation's day, source and description are kept.
+ * account, who the line prints is stated on it as on a line's own row, and the first confirmation's day,
+ * source and description are kept.
  */
 export function confirmTransferNoticeMovement(
   movementId: number,
@@ -113,6 +115,7 @@ export function confirmTransferNoticeMovement(
   dbHandle: Database = db
 ): void {
   recordBankPosting(movementId, accountId, bankDateYmd, dbHandle);
+  recordBankCounterpart(movementId, bankDescription, dbHandle);
   dbHandle
     .prepare(
       `UPDATE transfer_notice_movements

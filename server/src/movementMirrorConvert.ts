@@ -36,6 +36,7 @@ import {
   restoreMirrorLegListing,
   type MirrorLegListing,
 } from "./movementListingFacts.js";
+import { recordTransferLegCounterpart } from "./checkingTransferLegReconcile.js";
 import { listMirrorPairCandidates, mirrorLegIsMonthPrecision, resolveMirrorPairRef } from "./movementMirrorPairs.js";
 import { accountKindSlugForAccountId } from "./accountBucket.js";
 import { type MovementAmountFields } from "./movementAmounts.js";
@@ -260,6 +261,10 @@ function convertPairs(pairs: MirrorPairRef[], offered: (ref: MirrorPairRef) => b
       // as the transfer's posting day there (a bank cartola files it under that day).
       recordBankPosting(transferId, out.account_id, bankPostedOn(out.id, out.account_id));
       recordBankPosting(transferId, inn.account_id, bankPostedOn(inn.id, inn.account_id));
+      for (const leg of [inn, out]) {
+        const listed = listedFactsOfMovement(leg.id, db);
+        if (listed != null) recordTransferLegCounterpart(transferId, leg.account_id, listed.description);
+      }
       delIncomeOverride.run(out.id);
       delIncomeOverride.run(inn.id);
       // A deposit link between the two legs is the pairing itself: the transfer replaces it. A person's is kept for an undo.

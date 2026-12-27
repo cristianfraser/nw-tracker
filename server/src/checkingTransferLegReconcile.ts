@@ -29,9 +29,10 @@ import {
   MOVEMENT_CLP_LEG_SQL,
 } from "./movementAmounts.js";
 import { bucketSlugForAccountId } from "./accountBucket.js";
+import { recordBankCounterpart } from "./bankCounterpart.js";
 import type { BrokerSlug } from "./brokerSlug.js";
 import { brokerByAccount, lineMayBeOf, linesLeftFor } from "./brokerBankLines.js";
-import { isMovementBalanceCashCategory } from "./movementBalanceCashAccounts.js";
+import { isMovementBalanceCashCategory, listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts.js";
 
 
 import { BANK_POSTED_ON_SQL, BANK_POSTING_JOIN_SQL, recordBankPosting } from "./movementBankPostings.js";
@@ -206,6 +207,17 @@ export function claimTransferLegForBankRow(
   dbHandle: Database = db
 ): void {
   recordBankPosting(transferMovementId, accountId, bankDateYmd, dbHandle);
+}
+
+/**
+ * States who the bank line that lists a transfer prints (`bank_row_counterparts`), as a row of its own would have it:
+ * whether the transfer or its line was written first may leave nothing different. Between two accounts whose lines
+ * are both listed the paying side's speaks.
+ */
+export function recordTransferLegCounterpart(transferId: number, accountId: number, description: string, dbHandle: Database = db): void {
+  const legs = dbHandle.prepare(`SELECT from_account_id AS payer, to_account_id AS payee FROM movements WHERE id = ?`).get(transferId) as { payer: number | null; payee: number | null };
+  if (accountId === legs.payee && legs.payer != null && listMovementBalanceCashAccountIds().includes(legs.payer)) return;
+  recordBankCounterpart(transferId, description, dbHandle);
 }
 
 /** True when a bank movement dated `bankDate` could be a transfer effective on `transferDate`
