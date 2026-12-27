@@ -209,3 +209,14 @@ export type MortgageHistoryOnFileRequest = z.infer<typeof mortgageHistoryOnFileR
 export const mortgageHistoryOnFileResultSchema = z.object({ paid_through: z.iso.date().nullable() }).strict();
 
 export type MortgageHistoryOnFileResult = z.infer<typeof mortgageHistoryOnFileResultSchema>;
+
+/**
+ * Whether the accounts and cards a document can name changed (`POST /api/ingest/tasks/accounts_on_file`,
+ * server `accountsOnFile.ts`): a feeder that holds documents of an account not on file sends them again
+ * only when this differs from what it was when the server refused them.
+ */
+export const ACCOUNTS_ON_FILE_TASK = "accounts_on_file";
+
+export const accountsOnFileResultSchema = z.object({ digest: z.string().min(1) }).strict();
+
+export type AccountsOnFileResult = z.infer<typeof accountsOnFileResultSchema>;

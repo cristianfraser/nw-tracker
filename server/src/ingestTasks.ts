@@ -3,6 +3,7 @@
  * run inside the server — the one process that writes the database. Each answers with whether
  * the run's step passes and its report.
  */
+import { recheckCardPaymentTies } from "./cards/cardPaymentTies.js";
 import { describeForeignCardPayments, pairForeignCardPayments } from "./foreignCardPayments.js";
 import { ingestNoticeConditionKey, utilityBillOutcomeAlarms, type IngestKeyedNotices, type IngestTaskName, type IngestTaskResult, type UtilityBillSettlement } from "nw-tracker-contracts";
 import { describeAutomaticMirrorSettlement, settleAutomaticMirrorPairs } from "./automaticMirrorSettle.js";
@@ -79,10 +80,11 @@ function ccPaymentMirrors(o: TaskOptions): TaskOutcome {
  * documents although they cover its posting window, and card payments entered by hand whose card
  * line no bank listing confirmed.
  */
-function syntheticCcPaymentsCheck(): TaskOutcome {
+function syntheticCcPaymentsCheck(o: TaskOptions): TaskOutcome {
   const today = chileCalendarTodayYmd();
   const overdue = listOverdueUnconfirmedSyntheticCcPayments(today);
   const manual = listOverdueUnconfirmedManualCardPayments(today);
+  if (!o.dry_run) recheckCardPaymentTies();
   if (overdue.length === 0 && manual.length === 0) {
     return { ok: true, report: ["No synthesized or hand-entered card payment is overdue."] };
   }

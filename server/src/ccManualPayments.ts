@@ -12,13 +12,11 @@
  */
 import { minorAmountSql } from "./moneySql.js";
 import { isForeignCashAccount, isForeignCashAccountIn } from "./foreignCashAccounts.js";
-import { cardPrimaryStatementCurrency, requireCardCurrency } from "./cards/cardCurrencies.js";
+import { requireCardCurrency } from "./cards/cardCurrencies.js";
+import { plantCardPayment } from "./cards/plantCardPayment.js";
 import { isHomeCurrency, roundToCurrency, toMinorIn, roundToMinorIn } from "./displayUnits.js";
-import { importCcListingLines } from "./accountImports.js";
-
-import { confirmManualPaymentForPlanted, recordPlantedPaymentLine } from "./ccPlantedPayments.js";
-import { creditCardMasterMetaForAccount, webPasteLineDedupeKey } from "./ccWebPasteParse.js";
-import { listingLineFromCardListingLine } from "./cardListingLines.js";
+import { confirmManualPaymentForPlanted } from "./ccPlantedPayments.js";
+import { creditCardMasterMetaForAccount } from "./ccWebPasteParse.js";
 
 import { db } from "./db.js";
 import { supersedeForeignStatementRows } from "./foreignAccountRows.js";
@@ -26,8 +24,6 @@ import { insertMovement } from "./movementWrites.js";
 import { listCreditCardMasterAccountIds } from "./creditCardTree.js";
 import { nextChileBankDayYmd } from "./marketHolidays.js";
 import { FLOW_KIND_PAGO_TARJETA } from "./movementFlowType.js";
-
-import { ddMmYyyyFromIso } from "nw-tracker-contracts";
 
 export const MANUAL_PAYMENT_CONFIRM_BUSINESS_DAYS = 5;
 
@@ -76,21 +72,6 @@ function existingManualPayment(transferId: number): { id: number } | undefined {
     | undefined;
 }
 
-/** The card's credit line for the payment, as a debt-positive listing line (a credit: negative). */
-function manualPaymentListingLine(input: ManualCardPaymentInput, magnitude: number) {
-  // A payment in the currency the card's main statement is in is its «PAGO»; one of a debt billed
-  // in another currency is that side's «ABONO DE DIVISAS» (the bank's own wording).
-  const merchant = input.currency === cardPrimaryStatementCurrency(input.card_account_id) ? "PAGO" : "ABONO DE DIVISAS";
-  return {
-    date: input.paid_on,
-    merchant,
-    currency: input.currency,
-    amount: -magnitude,
-    raw_text: `${ddMmYyyyFromIso(input.paid_on)} ${merchant} (pago ingresado a mano)`,
-    holder: "titular" as const,
-  };
-}
-
 /**
  * Record a card payment entered by hand: the transfer (written or adopted), its row and the
  * card's planted credit line. Idempotent: a second call for the same transfer — or with the same
@@ -110,7 +91,7 @@ export function recordManualCardPayment(input: ManualCardPaymentInput): ManualCa
       `Account ${fromId} is a card: a facturado paid with another card is recorded by its facturado payment record, not by hand`
     );
   }
-  const cardGroup = creditCardMasterMetaForAccount(cardId).cardGroup;
+  const { cardLast4 } = creditCardMasterMetaForAccount(cardId);
   // The source holds the payment's currency: a foreign cash ledger in it, or — for pesos — an
   // account that is not a foreign cash ledger at all.
   const sourceHoldsCurrency = isHomeCurrency(currency) ? !isForeignCashAccount(fromId) : isForeignCashAccountIn(fromId, currency);
@@ -172,7 +153,7 @@ export function recordManualCardPayment(input: ManualCardPaymentInput): ManualCa
     } else {
       const note =
         input.note?.trim() ||
-        `Pago tarjeta ingresado a mano (${paidOn} → tarjeta ·${creditCardMasterMetaForAccount(cardId).cardLast4})`;
+        `Pago tarjeta ingresado a mano (${paidOn} → tarjeta ·${cardLast4})`;
       transferId = insertMovement({
         fromAccountId: fromId,
         toAccountId: cardId,
@@ -192,32 +173,21 @@ export function recordManualCardPayment(input: ManualCardPaymentInput): ManualCa
       .run(transferId, cardId, currency, toMinorIn(magnitude, currency), paidOn);
     const manualId = Number(ins.lastInsertRowid);
 
-    const line = listingLineFromCardListingLine(manualPaymentListingLine(input, magnitude));
-    const imported = importCcListingLines(cardId, { lines: [line], errors: [] }, "cc_manual_payment");
-    const payment = { currency, amount: magnitude, paid_on: paidOn };
-    const rec = recordPlantedPaymentLine(
-      cardId,
-      "cc_manual_payment",
-      payment,
-      webPasteLineDedupeKey(cardGroup, line),
-      imported.inserted > 0
-    );
-    const plantedRow = { line_id: 0, account_id: cardId, source: "cc_manual_payment" as const, ...payment };
+    const payment = { source: "cc_manual_payment" as const, currency, amount: magnitude, paid_on: paidOn };
+    const planted = plantCardPayment(cardId, payment);
     let cardLine: ManualCardPaymentResult["card_line"];
     let plantedLineId: number | null = null;
-    if (rec.kind === "planted" || rec.kind === "already_planted") {
-      cardLine = rec.kind;
-      plantedLineId = rec.line_id;
-    } else if (rec.kind === "bank_line_on_file") {
-      // The bank already lists this exact line: the payment is on the card.
-      cardLine = "bank_line_on_file";
-      confirmManualPaymentForPlanted(plantedRow, rec.merchant);
+    if (planted.card_line === "planted" || planted.card_line === "already_planted") {
+      cardLine = planted.card_line;
+      plantedLineId = planted.line_id;
+      db.prepare(`UPDATE cc_manual_payments SET planted_line_id = ? WHERE id = ?`).run(plantedLineId, manualId);
+    } else if (planted.card_line === "statement_missing") {
+      throw new Error(`card ${cardId}: only a receipt's line is left out for a missing statement`);
     } else {
-      // Skipped as the fuzzy twin of a same-day, same-amount line already on file.
-      cardLine = "fuzzy_twin_on_file";
-      confirmManualPaymentForPlanted(plantedRow, "(fuzzy twin on file)");
+      // The bank bills it already, on this exact line or in another form: the payment is on the card.
+      cardLine = planted.card_line === "bank_line_on_file" ? "bank_line_on_file" : "fuzzy_twin_on_file";
+      confirmManualPaymentForPlanted({ line_id: 0, account_id: cardId, ...payment }, ("merchant" in planted ? planted.merchant : null) ?? "");
     }
-    db.prepare(`UPDATE cc_manual_payments SET planted_line_id = ? WHERE id = ?`).run(plantedLineId, manualId);
     return {
       status: "recorded",
       manual_payment_id: manualId,

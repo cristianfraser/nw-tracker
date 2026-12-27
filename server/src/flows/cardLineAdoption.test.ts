@@ -16,7 +16,7 @@ import {
   getCcExpenseCategoryBySlug,
   resolveMerchantCategorySlug,
 } from "../ccExpenseCategories.js";
-import { replaceStatementLines } from "../cards/lineWrites.js";
+import { replaceStatementLines } from "../cards/statementLinePlanApply.js";
 import { statementKeysOf } from "../ccInstallmentLedgerMerge.js";
 import { createRealEstatePlace } from "../flowsRealEstateExpenses.js";
 import { VITEST_SANTANDER_CC_MASTER_NOTES } from "../test/vitestDbSeed.js";

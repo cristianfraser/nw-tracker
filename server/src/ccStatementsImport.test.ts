@@ -1,8 +1,8 @@
 import { parsedStatements, type ParsedRecord } from "./test/parsedStatementRecords.js";
 import { afterAll, describe, expect, it } from "vitest";
 import { db } from "./db.js";
-import { insertLines, replaceStatementLines } from "./cards/lineWrites.js";
-import { importStatementDocuments } from "./cards/statementLinePlanApply.js";
+import { insertLines } from "./cards/lineWrites.js";
+import { replaceStatementLines, importStatementDocuments } from "./cards/statementLinePlanApply.js";
 import { statementKeysOf } from "./ccInstallmentLedgerMerge.js";
 import type { CardCanonicalStatement } from "nw-tracker-contracts";
 

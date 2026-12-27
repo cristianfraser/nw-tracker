@@ -9,10 +9,9 @@
  * And for a recent deposit on a goal alone that several bank lines may have paid, `deposit-line-tie:<movement>`: the
  * goal is right, and one of those lines still counts as money that left. A person who ends it is not told again.
  */
-import { addDaysIso } from "nw-tracker-contracts/formats/dates";
+import { addDaysIso, LATE_DOCUMENT_RECENT_DAYS } from "nw-tracker-contracts";
 import { conditionEndedByHand, hasOpenAppMessage, openAppMessageKeys, raiseConditionOnce, resolveAppMessages } from "./appMessages.js";
 import { listOverdueUnlistedDeposits } from "./brokerMailTransfers.js";
-import { LATE_DOCUMENT_RECENT_DAYS } from "./documentLateDays.js";
 import type { UnlistedRetiro } from "./fintualSplitRetiros.js";
 
 const KEY_PREFIX = "retiro-unlisted:";

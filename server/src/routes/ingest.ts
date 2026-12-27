@@ -15,6 +15,7 @@ import {
   INGEST_TASK_NAMES,
   BANK_STATEMENT_GAPS_TASK,
   bankStatementGapsRequestSchema,
+  ACCOUNTS_ON_FILE_TASK,
   MORTGAGE_HISTORY_ON_FILE_TASK,
   mortgageHistoryOnFileRequestSchema,
   CC_MANUAL_PAYMENT_TASK,
@@ -36,6 +37,7 @@ import { storeReportedSourceSwitches } from "../sourceSwitches.js";
 import { recordManualCardPayment } from "../ccManualPayments.js";
 import { shipmentsToTrack } from "../shipments.js";
 import { bankStatementGaps } from "../bankStatementGaps.js";
+import { accountsOnFile } from "../accountsOnFile.js";
 import { mortgageHistoryOnFile } from "../mortgageLenderReadings.js";
 import { withAppMessageJob } from "../appMessages.js";
 import { jobById } from "../jobQueue.js";
@@ -264,6 +266,12 @@ export function registerIngestRoutes(app: express.Express, options: IngestRoutes
     const result = mortgageHistoryOnFile(request.data);
     console.log(`ingest-tasks: ${MORTGAGE_HISTORY_ON_FILE_TASK} — ${result.paid_through ?? "nothing yet"}`);
     res.json(result);
+  });
+
+  // Whether an account a held document names may have come (accountsOnFile.ts): a digest, not a report.
+  router.post(`/tasks/${ACCOUNTS_ON_FILE_TASK}`, (req, res) => {
+    if (requestJobId(req, res) === undefined) return;
+    res.json(accountsOnFile());
   });
 
   router.post("/tasks/:task", (req, res) => {

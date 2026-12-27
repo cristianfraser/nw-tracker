@@ -157,7 +157,7 @@ export type CardLineRemovedWithoutPair = {
   date: string | null;
   amount: number;
   currency: string;
-  reason: "replaced_statement_line_gone" | "settled_by_statement" | "not_annullable" | "payment_not_on_statement" | "covered_by_plan" | "another_shape";
+  reason: "replaced_statement_line_gone" | "settled_by_statement" | "not_annullable" | "payment_not_on_statement" | "payment_in_statement_header" | "covered_by_plan" | "another_shape";
   /** Why no pairing took it: its identity group's counts differ, or several candidates fit. */
   ambiguity: "counts_differ" | "several_candidates" | null;
   /** What the user had filed on it, lost with it; empty when nothing. */
