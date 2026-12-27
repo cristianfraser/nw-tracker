@@ -24,6 +24,7 @@ import type { CcCuotaSplit } from "./ccIssuers.js";
 import { paymentStatementMonthYm, statementPeriodMonthFromParsedRow } from "./cards/statementMonth.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { listCcStatementsForAccount } from "./ccStatementsDb.js";
+import { isStatementSourceKind } from "./ccStatementSourceKind.js";
 import { billingMonthContainingPurchase, billingMonthForLedgerPurchase, closeDateForBillingMonth } from "./cards/facturacion.js";
 import { isInstallmentContractSummaryMerchant } from "./ccInstallmentLineDedupe.js";
 import {
@@ -400,6 +401,35 @@ type PurchaseInstallmentSchedule = {
   planSlotsConsumed: number;
 };
 
+/** The billing months with a statement of `currency` on file. */
+function statementMonthsOnFile(accountId: number, currency: string): ReadonlySet<string> {
+  const memo = historyTierMemo<string, ReadonlySet<string>>("cc_statement_months_on_file");
+  const key = `${accountId}|${currency}`;
+  let months = memo.get(key);
+  if (!months) {
+    const own = listCcStatementsForAccount(accountId).filter((st) => st.currency === currency && isStatementSourceKind(st.source_kind));
+    months = new Set(own.flatMap((st) => st.billing_month ?? []));
+    memo.set(key, months);
+  }
+  return months;
+}
+
+/**
+ * The highest cuota that fell due in a month whose statement is not on file while a later statement of the
+ * plan's currency is: the bank billed it, on a statement nobody has. A month whose statement is on file and does
+ * not print the cuota counts nothing. Without it a plan whose last cuotas were on missing statements stayed owed for good.
+ */
+function cuotasBilledOnMissingStatements(pr: PurchaseRow, firstDueYm: string, accountId: number, referenceYm: string): number {
+  const onFile = statementMonthsOnFile(accountId, pr.currency);
+  let last = "";
+  for (const month of onFile) if (month <= referenceYm && month > last) last = month;
+  for (let k = pr.cuotas_totales; k > 0; k--) {
+    const due = installmentDueYm(firstDueYm, k - 1);
+    if (due < last && !onFile.has(due)) return k;
+  }
+  return 0;
+}
+
 function buildPurchaseInstallmentSchedule(
   pr: PurchaseRow,
   payList: PaymentRow[],
@@ -411,8 +441,9 @@ function buildPurchaseInstallmentSchedule(
   const firstDueYm = purchaseFirstDueYm(pr, payList, accountId);
   const split = accountId != null ? ccCuotaSplitForAccount(accountId) : undefined;
   const printedPrincipal = accountId != null ? printedPrincipalOfPlan(accountId, pr.id) : null;
-  const installmentsPaid = ledgerInstallmentsPaid(pr, payList, referenceYm, split, printedPrincipal);
-  const planSlotsConsumed = planInstallmentsConsumed(pr, payList, referenceYm, split, printedPrincipal);
+  const unseen = accountId != null ? cuotasBilledOnMissingStatements(pr, firstDueYm, accountId, referenceYm ?? currentCalendarYm()) : 0;
+  const installmentsPaid = Math.max(unseen, ledgerInstallmentsPaid(pr, payList, referenceYm, split, printedPrincipal));
+  const planSlotsConsumed = Math.max(unseen, planInstallmentsConsumed(pr, payList, referenceYm, split, printedPrincipal));
   return {
     purchase: pr,
     firstDueYm,

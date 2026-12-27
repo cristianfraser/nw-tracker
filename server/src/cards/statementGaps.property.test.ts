@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CardCanonicalStatement } from "nw-tracker-contracts";
 import { importCardStatements } from "../ccParsedStatementsApply.js";
 import { resolveMasterAccountIdForImportCardLast4 } from "../ccConsolidatedCards.js";
+import { liveCreditCardOutstanding } from "../ccInstallmentLedgerDb.js";
 import { clearAggregationCache } from "../cacheRegistry.js";
 import { db } from "../db.js";
 import { buildImportSyncDocumentYears, importSyncColumnEnds } from "../importSyncDocumentCoverage.js";
@@ -128,6 +129,28 @@ describe("a plan with any of its statements missing", () => {
       expect(ledger(), name).toEqual(full);
       deleteCard();
     }
+  });
+});
+
+describe("a plan whose last cuotas were on missing statements", () => {
+  /** What is left of the plan, its last cuota at the plain split until a statement prints it. */
+  const owed = () => liveCreditCardOutstanding(accountId()!, "clp");
+  const later = (month: string, before: string) => statement(month, before, 700);
+
+  it("owes nothing once a later statement closed after them, and only then", () => {
+    importAll(ALL.slice(0, 3));
+    expect(owed()).toBe(20_000);
+    // June closed after April and May, which are not on file: the bank billed both.
+    importAll([...ALL.slice(0, 3), later("2025-06", "2025-05")]);
+    expect(owed()).toBe(0);
+    // Their arrival leaves it settled.
+    importAll([...ALL, later("2025-06", "2025-05")]);
+    expect(owed()).toBe(0);
+  });
+
+  it("still owes a cuota that the statement of its month, on file, does not print", () => {
+    importAll([...ALL.slice(0, 3), later("2025-04", "2025-03"), later("2025-05", "2025-04"), later("2025-06", "2025-05")]);
+    expect(owed()).toBe(20_000);
   });
 });
 
