@@ -5,8 +5,8 @@
  *
  * - **Booking.com** (`booking`): the «Thanks! Your booking is confirmed at <property>» mail, and
  *   «Your updated booking at <property>» after a change. Who charges depends on the booking:
- *   Booking itself («You've paid € 112.50 for this booking», or a payment it schedules — «Jun 27,
- *   2025 •••• 1234 Scheduled £423»), or the property, at any time before the stay («Your payment
+ *   Booking itself («You've paid € 100.00 for this booking», or a payment it schedules — «Jun 27,
+ *   2030 •••• 1234 Scheduled £400»), or the property, at any time before the stay («Your payment
  *   will be handled by …», a prepayment) or at the stay («You'll pay when you stay at …»). The
  *   amount is what Booking charged or scheduled, else the price the mail states; a property may
  *   charge something else (a card surcharge, its own fees, in local currency) and when it does not
@@ -22,7 +22,7 @@
  *   its own payment (Booking hands the payment to it) mails through Stripe — e.g. a property manager
  *   charging a Booking stay at the full price plus cleaning, a different amount from Booking's.
  * - **Accor** (`accor`): ALL.com's «Confirmation of your reservation: <hotel> No.<ref>», with what
- *   was paid at booking («Amount already paid: EUR 550.99») and what is left for the hotel.
+ *   was paid at booking («Amount already paid: EUR 500.00») and what is left for the hotel.
  *
  * A mail that is not a booking's confirmation or a payment (messages, reminders, reviews, flights,
  * car rentals, marketing) decodes to null; a confirmation this decoder cannot read throws.
@@ -269,11 +269,11 @@ const LISTING_TYPE = String.raw`(?:Entire [a-z/ ]+|Private room(?: in [^,]+?)?|S
 
 /**
  * «Reservation confirmed for <city>»: 2020–2021 «You're going to <city>! <listing> <type> hosted
- * by <host> Thursday, 13 February 2020 Check-in … Friday, 14 February 2020 Checkout … Payment 1 of 2
- * $14,900 Feb 3, 2020 · 10:30PM -03 Referral Credit Payment 2 of 2 $7,915 … MASTERCARD •••• 1234
- * Amount paid (CLP) $22,815 Reservation code HM…»; 2023 «You're all set for <city> … <listing>
- * <type> hosted by <host> Check-in Mon, 6 Nov 14:00 Checkout Fri, 10 Nov 10:00 … Payments
- * MASTERCARD •••••1234 Nov 4, 2023 · 04:00 PM CLST $325.40 Amount paid (USD) $325.40 …
+ * by <host> Thursday, 13 February 2030 Check-in … Friday, 14 February 2030 Checkout … Payment 1 of 2
+ * $15,000 Feb 3, 2030 · 10:30PM -03 Referral Credit Payment 2 of 2 $8,000 … MASTERCARD •••• 1234
+ * Amount paid (CLP) $23,000 Reservation code HM…»; 2023 «You're all set for <city> … <listing>
+ * <type> hosted by <host> Check-in Wed, 6 Nov 14:00 Checkout Sun, 10 Nov 10:00 … Payments
+ * MASTERCARD •••••1234 Nov 4, 2030 · 04:00 PM CLST $300.00 Amount paid (USD) $300.00 …
  * Reservation code: HM…». The card's rows are the charge; credit and coupons are not.
  */
 function decodeAirbnb(mail: ArchivedMail): ProcessorReceipt | null {
@@ -314,7 +314,7 @@ function decodeAirbnb(mail: ArchivedMail): ProcessorReceipt | null {
   const amount = Math.round(amounts.reduce((s, x) => s + x, 0) * 100) / 100;
   const first = cards[0]!;
 
-  // 2020–2021 print the year beside each date; 2023 prints «Mon, 27 Nov», dated from the payment.
+  // 2020–2021 print the year beside each date; 2023 prints «Wed, 27 Nov», dated from the payment.
   let checkIn: string;
   let checkOut: string;
   const full = t.match(new RegExp(`(${DATE_WORDS}) Check-?in\\b.*?(${DATE_WORDS}) Check-?out\\b`, "i"));
@@ -359,8 +359,8 @@ const STRIPE_RECEIPT_SUBJECT = /^Your (.+) receipt \[#([\d-]+)\]$/;
 const STRIPE_TOKENS: Record<string, string> = { $: "usd", "US$": "usd", "NZ$": "nzd", "A$": "aud", "CA$": "cad", "€": "eur", "£": "gbp", "R$": "brl", CLP: "clp" };
 
 /**
- * «Your <merchant> receipt [#1234-5678]»: «Amount paid NZ$600.00 Date paid Nov 3, 2023, 3:13:51 PM
- * … Payment method - 1234 … Summary <item> NZ$600.00 … Amount charged NZ$600.00». The date is on
+ * «Your <merchant> receipt [#1234-5678]»: «Amount paid NZ$500.00 Date paid Nov 3, 2030, 3:00:00 PM
+ * … Payment method - 1234 … Summary <item> NZ$500.00 … Amount charged NZ$500.00». The date is on
  * the merchant's clock and Stripe mails the receipt as it charges, so `paid_at_chile` is the mail's
  * time.
  */
@@ -397,8 +397,8 @@ const ACCOR_CONFIRMED_SUBJECT = /^Confirmation of your reservation: (.+?) No\. ?
 
 /**
  * «Confirmation of your reservation: <hotel> No.<ref>»: «Your stay <hotel> <street> - <postcode>
- * <CITY> - <country> … Date of stay: From 11 Jul 2025 to 15 Jul 2025 … Amount already paid: EUR
- * 550.99 Remaining amount to be paid at the hotel: EUR 15.02 … Total EUR 566.01». The card is
+ * <CITY> - <country> … Date of stay: From 11 Jul 2030 to 15 Jul 2030 … Amount already paid: EUR
+ * 500.00 Remaining amount to be paid at the hotel: EUR 15.00 … Total EUR 515.00». The card is
  * charged what was paid at booking; the rest is the hotel's, at the stay.
  */
 function decodeAccor(mail: ArchivedMail): ProcessorReceipt | null {

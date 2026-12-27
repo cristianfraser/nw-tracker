@@ -6,19 +6,19 @@
  * Uber has mailed six layouts since 2014, each with its own number style, read explicitly:
  *
  * - **2014 «Receipt #»** (`Uber Ride Receipt`): «Amount Charged $0,00» (Chilean grouping).
- * - **2014–2016 «<date> CLP2,148.00 Thanks for choosing Uber»**: «CHARGED Personal 1234 CLP2,148.00»
- *   (CLP / CL$ with US grouping and .00) or «$2.690,00» (Chilean, the Spanish-locale fare table).
- * - **2016–2018 «CLP1,846.00 Thanks for choosing Uber, … <date> | uberX 01:33am | <from> …»**:
- *   «CHARGED CLP1,846.00 Personal 1234», «CHARGED $4,185 Personal 1234» (US grouping) or «$715,00».
- * - **2018–2020 «Total: $6,135 Wed, Oct 03, 2018»**: «Amount Charged 1234 | Switch $6,135».
- * - **2020–2025 «Total CLP 5,847 September 9, 2020»**: «Amount Charged 1234 | Switch CLP 5,847», or
- *   a payments block «Mastercard ••••1234 12/6/23 12:30 AM CLP 11,950» (one row per charge, Uber
+ * - **2014–2016 «<date> CLP2,000.00 Thanks for choosing Uber»**: «CHARGED Personal 1234 CLP2,000.00»
+ *   (CLP / CL$ with US grouping and .00) or «$2.000,00» (Chilean, the Spanish-locale fare table).
+ * - **2016–2018 «CLP1,000.00 Thanks for choosing Uber, … <date> | uberX 01:33am | <from> …»**:
+ *   «CHARGED CLP1,000.00 Personal 1234», «CHARGED $4,000 Personal 1234» (US grouping) or «$500,00».
+ * - **2018–2020 «Total: $6,000 Tue, Jan 01, 2030»**: «Amount Charged 1234 | Switch $6,000».
+ * - **2020–2025 «Total CLP 5,000 January 1, 2030»**: «Amount Charged 1234 | Switch CLP 5,000», or
+ *   a payments block «Mastercard ••••1234 1/2/30 12:30 AM CLP 11,000» (one row per charge, Uber
  *   Cash rows included). Since ~2021 a trip is first acknowledged by a «trip summary» («This is not
  *   a payment receipt»), and the receipt follows when the payment goes through.
- * - **2025 on «Sep 2, 2026 1:50 AM …»**: payments «Visa ••••1234 CLP 10,679 9/2/26 12:51 PM».
+ * - **2025 on «Jan 2, 2030 1:50 AM …»**: payments «Visa ••••1234 CLP 10,000 1/2/30 12:51 PM».
  *
- * A bare «$» is only read in the pre-2020 layouts, where it is the peso: «$715,00» (two decimals
- * after a comma) and «$4,185» (comma groups of three) cannot be mistaken for each other. The amount
+ * A bare «$» is only read in the pre-2020 layouts, where it is the peso: «$500,00» (two decimals
+ * after a comma) and «$4,000» (comma groups of three) cannot be mistaken for each other. The amount
  * is what the CARD was charged: Uber Cash and credit rows are left out, a mail that lists several
  * card charges (a tip or an adjustment added after the order, each with its own mail) carries the
  * last one, which is the one that mail announces. A ride or order the card paid nothing for decodes
@@ -92,8 +92,8 @@ const TOKEN = String.raw`(?:CLP|CL\$|US\$|USD|R\$|NZ\$|NZD|A\$|AUD|ARS|BRL|HRK|(
 const MONEY = String.raw`${TOKEN}\s?-?\d[\d.,]*\d`;
 
 /**
- * «4,965» / «1,846.00»: comma groups of three, optional decimals. The 2016 receipts print centavos
- * when credit or a split fare left a fraction («CL$108.35», «CLP4,980.50»); the card is charged in
+ * «5,000» / «1,000.00»: comma groups of three, optional decimals. The 2016 receipts print centavos
+ * when credit or a split fare left a fraction («CL$100.50», «CLP4,000.50»); the card is charged in
  * whole pesos, so they round.
  */
 function usGroupedPesos(s: string): number | null {
@@ -156,7 +156,7 @@ const MONTHS: Record<string, number> = {
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
-/** «September 9, 2020» / «Oct 03, 2018» / «Sep 2, 2026» → `YYYY-MM-DD`. */
+/** «January 1, 2030» / «Oct 03, 2018» / «Jan 2, 2030» → `YYYY-MM-DD`. */
 function englishDate(s: string, mail: ArchivedMail): string {
   const m = s.match(/^([A-Z][a-z]+) (\d{1,2}), (\d{4})$/);
   const month = m ? MONTHS[m[1]!.slice(0, 3).toLowerCase()] : undefined;
@@ -173,7 +173,7 @@ function clock(s: string, mail: ArchivedMail): string {
   return `${pad(h)}:${m[2]}`;
 }
 
-/** «12/6/23 12:30 AM» (month first) → `YYYY-MM-DD HH:MM`. */
+/** «1/2/30 12:30 AM» (month first) → `YYYY-MM-DD HH:MM`. */
 function slashStamp(date: string, time: string, mail: ArchivedMail): string {
   const m = date.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2})$/);
   if (!m) fail(mail, `unreadable payment date «${date}»`);
@@ -196,18 +196,18 @@ function xidOf(t: string): string | null {
   return t.match(/\b(xid[0-9a-z]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b/)?.[1] ?? t.match(/\b(xid[a-z]{6,})\s*$/)?.[1] ?? null;
 }
 
-/** `refund`: a row that took nothing from the card — a refund («-CLP 5,830») or a declined charge («Failed»). */
+/** `refund`: a row that took nothing from the card — a refund («-CLP 5,000») or a declined charge («Failed»). */
 type Payment = { method: string; card: string | null; stamp: string | null; money: Money; refund: boolean };
 
 /**
- * The charges a mail lists: the 2020–2025 «Payments» block («Mastercard ••••1234 12/6/23 12:30 AM
- * CLP 11,950», «Uber Cash 2/3/23 1:00 PM CLP 2,500»), the 2025-on one («Visa ••••1234 CLP 10,679
- * 9/2/26 12:51 PM») and the older «Amount Charged 1234 | Switch $9,120» rows.
+ * The charges a mail lists: the 2020–2025 «Payments» block («Mastercard ••••1234 1/2/30 12:30 AM
+ * CLP 11,000», «Uber Cash 2/3/30 1:00 PM CLP 2,500»), the 2025-on one («Visa ••••1234 CLP 10,000
+ * 1/2/30 12:51 PM») and the older «Amount Charged 1234 | Switch $9,000» rows.
  */
 function paymentsOf(t: string, bareDollarSignIsPeso: boolean, mail: ArchivedMail): Payment[] {
   const out: Payment[] = [];
   const method = String.raw`((?:(?!Payments )[A-Z][A-Za-z]*\s)?(?:[A-Z][A-Za-z]*)\s?••••(\d{4})|Uber Cash|Uber Credits?|Gift Card)`;
-  // A refund row prints a minus before its amount («Uber Cash 2/3/23 2:00 PM -CLP 5,830 Refund»).
+  // A refund row prints a minus before its amount («Uber Cash 2/3/30 2:00 PM -CLP 5,000 Refund»).
   const before = new RegExp(String.raw`${method} (\d{1,2}\/\d{1,2}\/\d{2}) (${TIME}) (-?)(${MONEY})`, "g");
   const after = new RegExp(String.raw`${method} (-?)(${MONEY}) (\d{1,2}\/\d{1,2}\/\d{2}) (${TIME})`, "g");
   const found: { at: number; p: Payment }[] = [];
@@ -219,14 +219,14 @@ function paymentsOf(t: string, bareDollarSignIsPeso: boolean, mail: ArchivedMail
     const p: Payment = { method: m[1]!.trim(), card: m[2] ?? null, stamp: slashStamp(m[5]!, m[6]!, mail), money: readMoney(m[4]!, bareDollarSignIsPeso, mail), refund: m[3] === "-" };
     found.push({ at: m.index!, p });
   }
-  // A charge the card declined prints «Failed» after the row («Visa ••••1234 7/2/25 2:30 AM €34.20 Failed»).
+  // A charge the card declined prints «Failed» after the row («Visa ••••1234 7/2/30 2:30 AM €30.00 Failed»).
   for (const f of found) {
     const end = t.indexOf(f.p.money.printed, f.at) + f.p.money.printed.length;
     if (t.startsWith(" Failed", end)) f.p.refund = true;
   }
   out.push(...found.sort((a, b) => a.at - b.at).map((f) => f.p));
   if (out.length > 0) return out;
-  // «Amount Charged 1234 | Switch $9,120 1234 | Switch $500», «Amount Charged Credits $2,200 1234 $5,412».
+  // «Amount Charged 1234 | Switch $9,000 1234 | Switch $500», «Amount Charged Credits $2,000 1234 $5,000».
   const charged = t.match(new RegExp(String.raw`Amount Charged ((?:(?:Credits|\d{4}(?: \| Switch)?) (?:${MONEY}) ?)+)`));
   if (charged) {
     for (const m of charged[1]!.matchAll(new RegExp(String.raw`(Credits|\d{4})(?: \| Switch)? (${MONEY})`, "g"))) {
@@ -367,7 +367,7 @@ function readRide(t: string, mail: ArchivedMail): Ride & { layout: "receipt#" | 
       product: null,
     };
   }
-  // 2016–2018: «… Thanks for choosing Uber, Ana December 3, 2016 | uberX 01:33am | <from> 01:50am | <to> You rode with …».
+  // 2016–2018: «… Thanks for choosing Uber, Ana December 3, 2030 | uberX 01:33am | <from> 01:50am | <to> You rode with …».
   const piped = t.match(
     new RegExp(String.raw`Thanks for choosing Uber, .*?([A-Z][a-z]+ \d{1,2}, \d{4}) \| (.+?) (${TIME}) \| (.+?) (${TIME}) \| (.+?) You (?:rode with|ordered from)`)
   );
@@ -383,7 +383,7 @@ function readRide(t: string, mail: ArchivedMail): Ride & { layout: "receipt#" | 
       product: piped[2]!.replace(/ \| .*$/, ""),
     };
   }
-  // 2014–2016: «May 11, 2016 CLP2,148.00 Thanks for choosing Uber, Ana 08:03pm <from> 08:12pm <to> CAR uberX kilometers 2.19».
+  // 2014–2016: «May 11, 2030 CLP2,000.00 Thanks for choosing Uber, Ana 08:03pm <from> 08:12pm <to> CAR uberX kilometers 2.19».
   const choosing = t.match(/^([A-Z][a-z]+ \d{1,2}, \d{4}) .*?(?:Thanks for choosing Uber|We'll connect another time)/);
   if (choosing) {
     const ymd = englishDate(choosing[1]!, mail);
@@ -393,9 +393,9 @@ function readRide(t: string, mail: ArchivedMail): Ride & { layout: "receipt#" | 
     }
     return { layout: "choosing", ymd, start: null, end: null, from: null, to: null, km: null, product: null };
   }
-  // 2018–2020: «Total: $6,135 Wed, Oct 03, 2018 …» / «Total: CLP2,310 November 6, 2019 …» / «Cancellation Fee: $1,000 Tue, Mar 5, 2019».
+  // 2018–2020: «Total: $6,000 Tue, Jan 01, 2030 …» / «Total: CLP2,000 November 6, 2030 …» / «Cancellation Fee: $1,000 Tue, Mar 5, 2030».
   const colon = t.match(/^(?:Total|Cancellation Fee): \S+ (?:[A-Z][a-z]{2}, )?([A-Z][a-z]+ \d{1,2}, \d{4}) /);
-  // 2020–2025: «Total CLP 5,847 September 9, 2020 …» / «Cancellation Fee R$3.00 October 5, 2021».
+  // 2020–2025: «Total CLP 5,000 January 1, 2030 …» / «Cancellation Fee R$3.00 October 5, 2030».
   const total = colon ? null : t.match(new RegExp(String.raw`^(?:Total|Cancellation Fee) ${MONEY} ([A-Z][a-z]+ \d{1,2}, \d{4}) `));
   if (colon || total) {
     const ymd = englishDate((colon ?? total)![1]!, mail);
@@ -408,7 +408,7 @@ function readRide(t: string, mail: ArchivedMail): Ride & { layout: "receipt#" | 
     if (ride) return { ...base, start: clock(ride[3]!, mail), end: clock(ride[5]!, mail), from: ride[4]!, to: ride[6]!, km: Number(ride[2]), product: ride[1]! };
     return { ...base, start: null, end: null, from: null, to: null, km: null, product: null };
   }
-  // 2025 on: «Sep 2, 2026 1:50 AM Sep 2, 2026 , 1:50 AM …», ride under «Trip details Priority 7.91 kilometers, 15 minutes 1:57 AM <from> 2:13 AM <to> 1:57 AM …».
+  // 2025 on: «Jan 2, 2030 1:50 AM Jan 2, 2030 , 1:50 AM …», ride under «Trip details Priority 7.50 kilometers, 15 minutes 1:57 AM <from> 2:13 AM <to> 1:57 AM …».
   const header = t.match(new RegExp(String.raw`^([A-Z][a-z]{2} \d{1,2}, \d{4}) (${TIME}) `));
   if (header) {
     const ymd = englishDate(header[1]!, mail);
@@ -445,7 +445,7 @@ function decodeTripMail(mail: ArchivedMail, want: "receipt" | "summary"): Proces
   let method: string | null = null;
   let charges: ReceiptCharge[] | null = null;
   if (isSummary) {
-    // A summary states the total to be charged and the card held: «Total CLP 4,965», «payment method 1234».
+    // A summary states the total to be charged and the card held: «Total CLP 5,000», «payment method 1234».
     const tot = t.match(new RegExp(String.raw`Total (${MONEY})`));
     if (!tot) fail(mail, "summary without a total");
     const money = readMoney(tot[1]!, false, mail);
@@ -523,7 +523,7 @@ function decodeTripMail(mail: ArchivedMail, want: "receipt" | "summary"): Proces
   });
 }
 
-/** The 2025-on header's own date and time («Sep 2, 2026 1:50 AM»): what a summary and its receipt share. */
+/** The 2025-on header's own date and time («Jan 2, 2030 1:50 AM»): what a summary and its receipt share. */
 function headerClock(t: string, mail: ArchivedMail): string {
   const header = t.match(new RegExp(String.raw`^[A-Z][a-z]{2} \d{1,2}, \d{4} (${TIME}) `)) ?? fail(mail, "no header time");
   return clock(header[1]!, mail);
@@ -542,7 +542,7 @@ function shopOf(t: string): string | null {
   return ordered && ordered !== "UberEATS" ? ordered.trim() : null;
 }
 
-/** Items as the 2018–2021 receipts list them: «… receipt for X. Total $9,890 1 Pizza Margarita $7,990 … Subtotal». */
+/** Items as the 2018–2021 receipts list them: «… receipt for X. Total $9,000 1 Pizza Margarita $7,000 … Subtotal». */
 function itemsOf(t: string): string | null {
   const block = t.match(new RegExp(String.raw`receipt for .+? Total ${MONEY} (.+?) Subtotal\b`))?.[1];
   if (!block || /To view your full receipt|Payments |Amount Charged/.test(block)) return null;
@@ -566,7 +566,7 @@ function decodeEatsMail(mail: ArchivedMail, want: "receipt" | "summary"): Proces
   if (isSummary !== (want === "summary")) return null;
   const slug = want === "summary" ? "uber_eats_summary" : "uber_eats";
 
-  // 2017: the order rides the trip layout («You ordered from UberEATS … CHARGED $11,300 Personal 1234»).
+  // 2017: the order rides the trip layout («You ordered from UberEATS … CHARGED $11,000 Personal 1234»).
   if (/Thanks for choosing Uber/.test(t)) {
     const ride = readRide(t, mail);
     const m = t.match(new RegExp(String.raw`CHARGED (${MONEY})(?: Personal (\d{4}))?`)) ?? fail(mail, "no CHARGED amount");
@@ -630,9 +630,9 @@ function decodeEatsMail(mail: ArchivedMail, want: "receipt" | "summary"): Proces
 const UBER_ONE_SUBJECT = /^Uber One payment confirmation$|^Tu Uber Pass está listo$/;
 
 /**
- * Uber One's monthly charge: «Total charged (includes VAT tax) CLP 4,090 Payment method MasterCard
- * **1234 Valid until Mar 3, 2023 at 1:30 PM»; its 2021 predecessor Uber Pass: «Total cobrado CLP
- * 5,830 Método de pago MasterCard **1234».
+ * Uber One's monthly charge: «Total charged (includes VAT tax) CLP 4,000 Payment method MasterCard
+ * **1234 Valid until Mar 3, 2030 at 1:30 PM»; its 2021 predecessor Uber Pass: «Total cobrado CLP
+ * 5,000 Método de pago MasterCard **1234».
  */
 function decodeUberOne(mail: ArchivedMail): ProcessorReceipt | null {
   if (!UBER_ONE_SUBJECT.test(mail.subject)) return null;
