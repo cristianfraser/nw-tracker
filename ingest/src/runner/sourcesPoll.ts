@@ -649,7 +649,7 @@ export async function runSourcesPoll(x: StepRunner, o: SourcesPollOptions): Prom
     });
 
     // The payments of the facturaciones just written, each paired with its checking debit; then the
-    // banks' own cupos against the app's, once the facturaciones are in: a reading is judged once,
+    // banks' own cupos against the app's, once the facturaciones are in: a cupo is judged once,
     // and one judged before them reports as a difference what the statement was about to explain. A failed
     // statement import does not stop it: the reading would go unjudged for as long as that lasts.
     const statementChecks = plan.unit("statement-checks", [statementJson], async (y) => {

@@ -4,6 +4,7 @@ import { markAllNotificationsRead, resolveAppMessagesByHand } from "./appMessage
 import { settleBankDifferences, type BankDifferenceReading } from "./bankDifferenceNotices.js";
 import { db } from "./db.js";
 import { runIngestTask } from "./ingestTasks.js";
+import { insertMovement } from "./movementWrites.js";
 
 const PREFIX = "vitest bank notices";
 const group = db.prepare(`SELECT id FROM asset_groups WHERE slug = 'cash_eqs__cuenta_corriente'`).get() as { id: number };
@@ -237,6 +238,46 @@ describe("bank difference notifications", () => {
       stated("03-03 12", 0);
       expect(notified().filter((m) => m.condition_key == null)).toHaveLength(1);
     } finally {
+      db.prepare(`DELETE FROM bank_account_balance_snapshots WHERE account_id = ?`).run(account);
+    }
+  });
+
+  it("ends once the rows the ledger lacked at the verdict are booked, and never starts over an old reading", () => {
+    const observed = "2024-03-01T12:00:00.000Z";
+    const stated = db.prepare(
+      `INSERT INTO bank_account_balance_snapshots (source_ref, issuer, number, product, currency, balance, label, status, observed_at, account_id)
+       VALUES ('vitest-bank-notices-late', 'santander', '0-000-00-00000-0', 'checking', ?, 1000, ?, 'active', ?, ?)`
+    );
+    const run = () => runIngestTask("cc_bank_cupo_check", { dry_run: false, recheck: false });
+    const verdict = () =>
+      db
+        .prepare(`SELECT c.status, c.diff FROM bank_account_balance_checks c JOIN bank_account_balance_snapshots s ON s.id = c.snapshot_id WHERE s.account_id = ?`)
+        .all(account);
+    const book = (amount: number, note: string) =>
+      insertMovement({ accountId: account, amount, currency: HOME_CURRENCY, occurredOn: "2024-02-20", note: `${PREFIX} ${note}` });
+    const isOpen = () => messages().some((m) => m.open === 1 && m.condition_key === keyOf(HOME_CURRENCY));
+    try {
+      stated.run(HOME_CURRENCY, PREFIX, observed, account);
+      run();
+      expect(verdict()).toEqual([{ status: "mismatch", diff: -1_000 }]);
+      expect(isOpen()).toBe(true);
+      // Part of what was missing proves nothing yet.
+      book(600, "first");
+      run();
+      expect(verdict()).toEqual([{ status: "mismatch", diff: -1_000 }]);
+      expect(isOpen()).toBe(true);
+      book(400, "second");
+      run();
+      expect(verdict()).toEqual([{ status: "ok", diff: 0 }]);
+      expect(isOpen()).toBe(false);
+      expect(notified()).toEqual([]);
+      // A movement the bank had not listed at that login is no difference of that reading.
+      book(50, "later");
+      run();
+      expect(verdict()).toEqual([{ status: "ok", diff: 0 }]);
+      expect(isOpen()).toBe(false);
+    } finally {
+      db.prepare(`DELETE FROM movements WHERE account_id = ?`).run(account);
       db.prepare(`DELETE FROM bank_account_balance_snapshots WHERE account_id = ?`).run(account);
     }
   });

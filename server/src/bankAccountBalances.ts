@@ -9,7 +9,10 @@
  * reported, never checked. The check reads the ledger at the Chile day of the observation through
  * the display readers (a row dated that day or known ahead of it counts), the bank's balance being
  * the one at login: equal to the cent, else a mismatch — a movement the ledger is missing or holds
- * twice. Each snapshot is judged once.
+ * twice. A snapshot is judged when it is new. A mismatch is held to the ledger again on every later
+ * check and ends once the two agree: the movement it lacked was booked since (a cartola that waited for
+ * its account). Nothing else is concluded from an old reading: later the ledger also holds movements
+ * the bank had not listed at the login, so neither a new difference nor another figure is read off it.
  *
  * Any currency the app knows (`currencies`) is recorded and judged in the account's own currency to
  * its coin: pesos against the peso checking ledger, any other currency against the cash ledger held
@@ -120,8 +123,8 @@ export type BankBalanceVerdict = {
   /** Judged by this run (false: an earlier run's verdict on the same snapshot). */
   fresh: boolean;
   /**
-   * The verdict at the latest earlier observation of the same account (the report marks a cleared
-   * mismatch; the check notifies a new one) — not the same observation sent twice in one session.
+   * The verdict that stood before (the report marks a cleared mismatch): this snapshot's own when it was
+   * judged again, else the latest earlier observation's — not the same observation sent twice in one session.
    */
   previous: { status: "ok" | "mismatch"; diff: number } | null;
 };
@@ -140,8 +143,9 @@ type SnapshotRow = {
 };
 
 /**
- * Judges the latest snapshot of every declared account; an already-judged one is judged again only
- * when `recheck` says so for its bank (by issuer slug).
+ * Judges the latest snapshot of every declared account. An already-judged one is judged again when
+ * `recheck` says so for its bank (by issuer slug); otherwise only a mismatch the ledger now explains
+ * to the coin changes, to an agreement.
  */
 export function judgeLatestBankAccountBalances(opts: { recheck?: (issuer: string) => boolean } = {}): BankBalanceVerdict[] {
   const rows = db
@@ -171,41 +175,20 @@ export function judgeLatestBankAccountBalances(opts: { recheck?: (issuer: string
   );
   const verdicts: BankBalanceVerdict[] = [];
   for (const r of rows) {
-    const previous = (previousOf.get(r.account_id, r.currency, r.observed_at) as BankBalanceVerdict["previous"]) ?? null;
-    if (r.checked_status != null && !(opts.recheck?.(r.issuer) ?? false)) {
-      verdicts.push({
-        snapshot_id: r.id,
-        account_id: r.account_id,
-        account_name: r.account_name,
-        currency: r.currency,
-        observed_at: r.observed_at,
-        bank_balance: r.balance,
-        ledger_balance: r.checked_ledger!,
-        diff: r.checked_diff!,
-        status: r.checked_status,
-        fresh: false,
-        previous,
-      });
+    const stated = { snapshot_id: r.id, account_id: r.account_id, account_name: r.account_name, currency: r.currency, observed_at: r.observed_at, bank_balance: r.balance };
+    const judged = r.checked_status == null ? null : { status: r.checked_status, ledger_balance: r.checked_ledger!, diff: r.checked_diff! };
+    const previous = judged ?? (previousOf.get(r.account_id, r.currency, r.observed_at) as BankBalanceVerdict["previous"]) ?? null;
+    const recheck = judged == null || (opts.recheck?.(r.issuer) ?? false);
+    const ledger = ledgerBalanceInOwnCurrency(r.account_id, r.currency, chileWallClockAt(new Date(r.observed_at)).ymd);
+    const diff = roundToCurrency(ledger - r.balance, r.currency);
+    const cleared = judged?.status === "mismatch" && diff === 0;
+    if (judged != null && !recheck && !cleared) {
+      verdicts.push({ ...stated, ...judged, fresh: false, previous });
       continue;
     }
-    const ymd = chileWallClockAt(new Date(r.observed_at)).ymd;
-    const ledger = ledgerBalanceInOwnCurrency(r.account_id, r.currency, ymd);
-    const diff = roundToCurrency(ledger - r.balance, r.currency);
     const status = diff === 0 ? "ok" : "mismatch";
     upsert.run(r.id, status, ledger, diff);
-    verdicts.push({
-      snapshot_id: r.id,
-      account_id: r.account_id,
-      account_name: r.account_name,
-      currency: r.currency,
-      observed_at: r.observed_at,
-      bank_balance: r.balance,
-      ledger_balance: ledger,
-      diff,
-      status,
-      fresh: true,
-      previous,
-    });
+    verdicts.push({ ...stated, status, ledger_balance: ledger, diff, fresh: true, previous });
   }
   return verdicts;
 }
