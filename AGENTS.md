@@ -74,7 +74,8 @@ found with `grep -rn` in `.claude/rules/`.
   `server/contracts/src/defaultPalette.ts`: a new creator calls it, and no workspace keeps a colour list of its own. An
   account's shade comes from its bucket's stored colour, not the palette's, and which one from its `import_key` alone,
   never from the accounts there are: documents arrive in any order. So two may share a shade, and an import that changes
-  an account's `import_key` or asset group does it inside `keepingDefaultAccountColor`. A
+  an account's `import_key` or asset group does it inside `keepingDefaultAccountColor`, which re-colours only an
+  account still on the default it was given (`default_color_rgb`; NULL on older ones, whose colour never changes). A
   group's NULL colour is a choice («follow my largest member»), not a missing value.
 - **Payloads have no top-level `source`**: the client always reads the database. How a row entered is its `origin`
   (`dataOrigin.ts`).

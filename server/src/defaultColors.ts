@@ -13,6 +13,8 @@
  *   each account must get the same colour in all of them. A document that changes the identity or the
  *   bucket later takes the colour along ({@link keepingDefaultAccountColor}). The cost is that two accounts of one bucket
  *   may share a shade; a person changes one from the control panel.
+ * - `accounts.default_color_rgb` keeps the colour the app gave by this rule. NULL: an account from before the rule, or one
+ *   a person has coloured. A bucket has some 40 shades, so such a colour is now and then this rule's by chance.
  *
  * No `db` import: a migration hook runs this on the connection it is given.
  */
@@ -146,24 +148,28 @@ export function assignDefaultAccountColor(dbi: DatabaseType, accountId: number):
       `default colours: account ${accountId} sits under no asset group of the default palette (${slugChain(assetGroups, account.asset_group_id).join(" < ")})`
     );
   }
-  dbi.prepare(`UPDATE accounts SET color_rgb = ? WHERE id = ?`).run(color, accountId);
+  dbi.prepare(`UPDATE accounts SET color_rgb = ?, default_color_rgb = ? WHERE id = ?`).run(color, color, accountId);
   return color;
 }
 
 /**
  * Runs a change of an account's `import_key` or asset group that a document asks for (an older plastic of
- * its card, the id of a goal known by name). An account still on its default colour takes the default of
- * what it became, as if created so: which document came first must not show. Any other colour stays.
+ * its card, the id of a goal known by name). An account still on the default colour it was given takes the default of
+ * what it became, as if created so: which document came first must not show. Any other colour stays, also one
+ * stored before accounts kept their default (`default_color_rgb` NULL) that happens to equal it.
  */
 export function keepingDefaultAccountColor<T>(dbi: DatabaseType, accountId: number, change: () => T): T {
   const read = () => {
-    const account = dbi.prepare(`SELECT id, asset_group_id, name, import_key, color_rgb FROM accounts WHERE id = ?`).get(accountId) as AccountRow | undefined;
+    const account = dbi.prepare(`SELECT id, asset_group_id, name, import_key, color_rgb, default_color_rgb FROM accounts WHERE id = ?`).get(accountId) as
+      | (AccountRow & { default_color_rgb: string | null })
+      | undefined;
     if (!account) throw new Error(`default colours: no account ${accountId}`);
-    return { stored: account.color_rgb, byDefault: accountColorIn(dbi, treeById(dbi, "asset_groups"), account) };
+    return { stored: account.color_rgb, given: account.default_color_rgb, byDefault: accountColorIn(dbi, treeById(dbi, "asset_groups"), account) };
   };
   const before = read();
   const result = change();
-  if (before.stored !== null && before.stored === before.byDefault && read().byDefault !== before.byDefault) assignDefaultAccountColor(dbi, accountId);
+  const onDefault = before.stored !== null && before.stored === before.given && before.stored === before.byDefault;
+  if (onDefault && read().byDefault !== before.byDefault) assignDefaultAccountColor(dbi, accountId);
   return result;
 }
 

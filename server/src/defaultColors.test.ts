@@ -86,7 +86,7 @@ function installBuiltBeforeThePalette(): DatabaseType {
     CREATE TABLE asset_groups (id INTEGER PRIMARY KEY, slug TEXT NOT NULL UNIQUE, label TEXT NOT NULL, sort_order INTEGER NOT NULL DEFAULT 0, color_rgb TEXT, parent_id INTEGER);
     CREATE TABLE portfolio_groups (id INTEGER PRIMARY KEY, parent_id INTEGER, slug TEXT NOT NULL UNIQUE, color_rgb TEXT);
     CREATE TABLE liability_groups (id INTEGER PRIMARY KEY, slug TEXT NOT NULL UNIQUE, color_rgb TEXT);
-    CREATE TABLE accounts (id INTEGER PRIMARY KEY, asset_group_id INTEGER NOT NULL, name TEXT NOT NULL, import_key TEXT, color_rgb TEXT);
+    CREATE TABLE accounts (id INTEGER PRIMARY KEY, asset_group_id INTEGER NOT NULL, name TEXT NOT NULL, import_key TEXT, color_rgb TEXT, default_color_rgb TEXT);
   `);
   seedAssetGroups(dbi);
   const group = dbi.prepare(`INSERT INTO portfolio_groups (slug, parent_id, color_rgb) VALUES (?, (SELECT id FROM portfolio_groups WHERE slug = ?), ?)`);
@@ -209,6 +209,16 @@ describe("migration 479 on a database built before the palette", () => {
     dbi.prepare(`UPDATE accounts SET color_rgb = '1,2,4' WHERE import_key = 'import:synthetic|older'`).run();
     rekey("import:synthetic|older", "import:synthetic|newer");
     expect(colorOf("import:synthetic|newer")).toBe("1,2,4");
+  });
+
+  it("leaves a colour stored before the rule as it is, also one that equals the rule's by chance", () => {
+    const dbi = installBuiltBeforeThePalette();
+    const byChance = newAccount(dbi, "credit_cards__credit_card", "import:synthetic|newer");
+    dbi.prepare(`UPDATE accounts SET default_color_rgb = NULL WHERE import_key = 'import:synthetic|newer'`).run();
+    const id = Number(dbi.prepare(`SELECT id FROM accounts WHERE import_key = 'import:synthetic|newer'`).pluck().get());
+    keepingDefaultAccountColor(dbi, id, () => dbi.prepare(`UPDATE accounts SET import_key = 'import:synthetic|older' WHERE id = ?`).run(id));
+    expect(dbi.prepare(`SELECT color_rgb FROM accounts WHERE id = ?`).pluck().get(id)).toBe(byChance);
+    expect(assignDefaultAccountColor(dbi, id)).not.toBe(byChance);
   });
 
   it("draws from shades told apart from each other, whatever colour a person picks for the bucket", () => {

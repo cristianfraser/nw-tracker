@@ -16,13 +16,13 @@ export function updateAccountColorRgb(
   const exists = db.prepare(`SELECT 1 AS o FROM accounts WHERE id = ?`).get(accountId) as { o: number } | undefined;
   if (!exists) return null;
   if (raw === null) {
-    db.prepare(`UPDATE accounts SET color_rgb = NULL WHERE id = ?`).run(accountId);
+    db.prepare(`UPDATE accounts SET color_rgb = NULL, default_color_rgb = NULL WHERE id = ?`).run(accountId);
     const resolved = getAccountColorRgb(accountId);
     return { color_rgb: null, color: rgbTripletToCss(resolved) };
   }
   const color_rgb = normalizeColorRgbInput(raw);
   if (!color_rgb) return null;
-  db.prepare(`UPDATE accounts SET color_rgb = ? WHERE id = ?`).run(color_rgb, accountId);
+  db.prepare(`UPDATE accounts SET color_rgb = ?, default_color_rgb = NULL WHERE id = ?`).run(color_rgb, accountId);
   return { color_rgb, color: rgbTripletToCss(color_rgb) };
 }
 
