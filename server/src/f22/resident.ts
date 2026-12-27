@@ -62,8 +62,8 @@ export function residentPart(input: F22ResidentInput): F22ResidentResult {
   // A return that already declared the APV as a worker independiente (code 770, AT2022) must not
   // get it again as an employee's rebate.
   // A year with fee income declares the APV as a worker independiente (code 770, in the fees box,
-  // also pesos at the 31-December UF): AT2022 filed 770 = 72.305 — the UF figure typed as pesos,
-  // ~2,1 M short. The draft states 770 in pesos and moves the fees' net (110) by the difference.
+  // also pesos at the 31-December UF): one filed return typed the UF
+  // figure as pesos, far short. The draft states 770 in pesos and moves the fees' net (110) by the difference.
   const apvIndependiente = filed?.[770] != null ? apvRegimeBDeductionClp(dj, incomeYear) : null;
   if (filed?.[770] != null) delete informed[765];
   const feeReceipts = filed ? null : blocks.feeReceipts;

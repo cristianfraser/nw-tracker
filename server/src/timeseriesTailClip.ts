@@ -76,7 +76,7 @@ export function trailingZeroRunClipStartIndex(
   // series actually reached zero. Nulls between the two are gaps (a monthly grid densified to
   // month-ends with no observation), not the series at zero: counting them as the run kept a
   // null gap month and dropped the liquidation zero after it, so the month that booked the
-  // sale never reached the performance rows (account 105, 2018-07, −2x.xxx CLP never counted).
+  // sale never reached the performance rows and its realized loss was never counted.
   let keepFrom = lastNonZeroIdx + 1;
   for (let i = lastNonZeroIdx + 1; i < n; i++) {
     if (isZero(values[i])) {

@@ -99,10 +99,9 @@ export type BrokerEmailEvent = {
   amount: number | null;
   /**
    * The amount as the mail STATES it when that figure is gross of a withholding the broker
-   * never credits — informational, never bookable. Racional's «Recibiste USD $2,94 en dividendos
-   * de SOXX» is the gross dividend; the wallet received 2,50 after the 15% US withholding
-   * (found 2026-09-22 when Racional USD would not close to 0), and the mail body carries no
-   * amount at all. So the event stays a nudge for the crawl, whose API prints gross, tax and net.
+   * never credits — informational, never bookable. Racional's «Recibiste USD $<amount> en dividendos
+   * de <ticker>» is the gross dividend; the wallet receives it less the 15% US withholding, and
+   * the mail body carries no amount at all. So the event stays a nudge for the crawl, whose API prints gross, tax and net.
    */
   gross_amount: number | null;
   currency: "clp" | "usd" | null; // convention-ok: Fintual and Racional mails state pesos or dollars only
@@ -218,8 +217,8 @@ export function brokerFromSender(sender: string): BrokerName | null {
 }
 
 // Subject amounts are Chilean numbers (`parseChileanNumber`); Racional's message BODY prints US
-// format in the same e-mail ("Precio promedio US$48.15"), where a dot is the decimal — reading it
-// as Chilean would turn 48,15 into 4.815. Hence `parseUsNumber` there, never one clever parser.
+// format in the same e-mail ("Precio promedio US$12.34"), where a dot is the decimal — reading it
+// as Chilean would turn 12,34 into 1.234. Hence `parseUsNumber` there, never one clever parser.
 
 function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -440,8 +439,8 @@ function fintualSharesSaleFromSnippet(m: RegExpExecArray, snippet: string): Part
 }
 
 /**
- * Racional's snippet: "Acciones compradas 25.86438214 Precio promedio US$48.15 Monto comprado
- * US$1245.37". The Margin-era template renders BOTH table column headers before each value
+ * Racional's snippet: "Acciones compradas 25 Precio promedio US$50 Monto comprado
+ * US$1250". The Margin-era template renders BOTH table column headers before each value
  * ("Acciones compradas Acciones vendidas 12.40518672 … Monto comprado Monto vendido US$6202.59")
  * — the subject («Invertiste en …» / «Vendiste …») is what says whether the single value is the
  * buy or the sale column. The sale mail uses the same template (first seen 2026-11-23).
@@ -660,8 +659,8 @@ const FINTUAL_MATCHERS: Matcher[] = [
   },
   {
     // "Compraste dólares": pesos of the Fintual balance converted to dollars — «Compraste US $
-    // 685,85 El miércoles 7 de octubre a las 11:24 con tus $700.000 pesos chilenos compraste US $
-    // 685,85 a un tipo de cambio de $984,46 CLP/USD». The same event as Racional's «Agregaste USD
+    // 500,00 El lunes 7 de octubre a las 12:00 con tus $500.000 pesos chilenos compraste US $
+    // 500,00 a un tipo de cambio de $1.000,00 CLP/USD». The same event as Racional's «Agregaste USD
     // … a tu Billetera»: dollars bought (amount), the pesos paid (clp_amount), the rate (price).
     kind: "wallet_funded",
     is_transaction: true,
@@ -764,10 +763,10 @@ const RACIONAL_MATCHERS: Matcher[] = [
     read: racionalTradeFromBody,
   },
   {
-    // "Recibiste USD $2,94 en dividendos de SOXX" — the template since 2026-09-18 carries an
+    // "Recibiste USD $<amount> en dividendos de <ticker>" — the template since 2026-09-18 carries an
     // amount in the subject, but it is the GROSS dividend: Racional credits the net after the
-    // 15% US withholding (2,50 for that mail), and nothing in the mail says so. Booking the
-    // subject figure overstated Racional USD by every dividend's tax (2026-09-22), so the
+    // 15% US withholding, and nothing in the mail says so. Booking the subject figure
+    // overstates Racional USD by every dividend's tax, so the
     // amount is kept as `gross_amount` for the record and the event stays a nudge — the crawl
     // reads gross, tax and net from Racional's own dividend record.
     kind: "dividend",
@@ -789,7 +788,7 @@ const RACIONAL_MATCHERS: Matcher[] = [
   {
     // "Agregaste USD $5.432,10 a tu Billetera" — the CLP→USD conversion, which the movements
     // list in the app does not show at all. The body carries the CLP leg: «Estos dólares los
-    // compraste con tu depósito de $4.xxx.xxx, a un precio promedio de $915,20 por dólar.»
+    // compraste con tu depósito de $4.xxx.xxx, a un precio promedio de $1.000,00 por dólar.»
     kind: "wallet_funded",
     is_transaction: true,
     re: /^Agregaste USD \$\s*([\d.,]+) a tu Billetera/i,

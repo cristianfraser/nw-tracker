@@ -543,7 +543,7 @@ function decodeEntities(s: string): string {
 /**
  * MercadoLibre's «Compraste <product>» mail: what was bought (the subject: the product, or the first
  * one «… y N productos más»), from whom (every seller with its RUT) and, until 2025, what was paid
- * and how it was charged: «Pagaste $ 14.725 1x $ 8.435 y 1x $ 6.290 con tarjeta de crédito Visa
+ * and how it was charged: «Pagaste $ 14.000 1x $ 8.000 y 1x $ 6.000 con tarjeta de crédito Visa
  * terminada en 3333» — one card charge per «Nx» term (an order from several sellers is charged once
  * per seller), a term with N > 1 a charge in N cuotas («6x $ 4.512 17 sin intereses», the cents
  * after the space); no term («Con tarjeta de crédito …») is one charge of the whole. Since 2026 the
