@@ -18,6 +18,8 @@ import { ingestClient } from "../serverApi.js";
 import { archiveSent, sendStaged, WAIT_FOR_ACCOUNT_FLAG } from "../stagedFiles.js";
 import { readUsdCapture, santanderUsdMovementsPayload, splitUsdCapturesByNumber, stagedUsdCaptureDirs } from "./checkingUsdFeed.js";
 import { reportStepResult } from "../stepResult.js";
+import { chileDayOf } from "nw-tracker-contracts/formats/dates";
+import { reportWaitingFeed } from "./bankFeedWaiting.js";
 
 const dryRun = process.argv.includes("--dry-run");
 const capturesDir = resolveCaptureDir("santander");
@@ -64,7 +66,7 @@ async function main(): Promise<number> {
     return 0;
   }
   const client = ingestClient();
-  const { exitCode } = await sendStaged(docs, {
+  const { exitCode, waiting } = await sendStaged(docs, {
     waitForAccount: process.argv.includes(WAIT_FOR_ACCOUNT_FLAG),
     path: (d) => d.dir,
     send: (d) =>
@@ -83,6 +85,7 @@ async function main(): Promise<number> {
     },
   });
   if (exitCode !== 0) return exitCode;
+  reportWaitingFeed("santander-checking-usd", waiting ? { fetchedAt: waiting.doc.capture.fetchedAt, notKnown: waiting.notKnown } : null, chileDayOf(new Date()));
   if (unexplained.length > 0) {
     console.error(`USD rows no ledger movement explains — enter them by hand (a card payment: cc:manual-payment; a conversion: a transfer):`);
     console.error(unexplained.map((l) => `  ${l}`).join("\n"));

@@ -50,7 +50,7 @@ export type BankFeedImport = (...extra: string[]) => Promise<StepOutcome>;
  * The imports of a bank session's data, in order. One that stops at a card or account not on file yet
  * passes and waits; once every import had its try, `createAccounts` runs the steps whose documents
  * create accounts, and each waiting import is tried a second and last time, under its own label: what
- * is still not known then fails the step.
+ * is still not known then waits, staged, for the next run (a notice once it is late, `bankFeedWaiting.ts`).
  */
 export async function importBankFeeds(x: StepRunner, imports: readonly BankFeedImport[], createAccounts: () => Promise<void>): Promise<void> {
   const waiting: BankFeedImport[] = [];
@@ -60,7 +60,7 @@ export async function importBankFeeds(x: StepRunner, imports: readonly BankFeedI
   if (waiting.length === 0) return;
   x.note("bank data names an account not on file yet: the documents that create accounts, then its import once more");
   await createAccounts();
-  for (const run of waiting) await run();
+  for (const run of waiting) await run(WAIT_FOR_ACCOUNT_FLAG);
 }
 
 /**

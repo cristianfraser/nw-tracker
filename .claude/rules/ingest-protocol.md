@@ -35,7 +35,8 @@ paths:
   step with that text and reads again the next night.
 - **A card or account not on file yet is a 422 `undeclared_account`**, never a 500: its statement or cartola creates it.
   A poll tries a bank session's import again once, after those documents (`importBankFeeds`), **under the same label**:
-  a second label would leave a failure no later pass covers.
+  a second label would leave a failure no later pass covers. What is still not known waits staged and is no failed step;
+  waiting past a month's documents it is a notice (`bankFeedWaiting.ts`).
 - **A disagreement is an `IngestConflict`:** everything rolls back and the feeder gets an answer, never a 500.
   Handlers never pick the status.
 - **A dry run is only the envelope's `dry_run`**, never a payload flag: the handler runs and is rolled back.
