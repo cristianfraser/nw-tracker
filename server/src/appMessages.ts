@@ -6,6 +6,7 @@ import type {
   AppMessagesJobFilter,
   AppMessagesKindFilter,
 } from "nw-tracker-contracts/dto/sync";
+import { acknowledgeConditionFacts, acknowledgedConditions, conditionFactsAcknowledged, forgetConditionFacts, storeConditionFacts } from "./conditionFacts.js";
 import { db, dbInTransaction } from "./db.js";
 import { conditionKeyPushes, pushChannel, pushNotificationForCondition } from "./pushNotify.js";
 
@@ -64,7 +65,11 @@ export type InsertAppMessageOptions = {
   push?: boolean;
 };
 
-/** Writes one message and returns its id (null for a dry run). */
+/**
+ * Writes one message and returns its id (null for a dry run). A condition has one open notification (its key
+ * is its identity, `idx_app_messages_open_condition`): raised again while it is open, that row takes the new
+ * text and job and is unread again, and what it said before is kept as a log on its own job.
+ */
 export function insertAppMessage(
   kind: AppMessageKind,
   title: string,
@@ -76,15 +81,43 @@ export function insertAppMessage(
   }
   if (options.dryRun) return null;
   const jobId = options.jobId === undefined ? scopeJobId : options.jobId;
+  const open = kind === "notification" && options.conditionKey != null ? openMessageOf(options.conditionKey) : undefined;
+  const id = open != null ? raiseAgain(open, { title, body, jobId, read: options.read === true }) : insertMessageRow(kind, title, body, options.conditionKey ?? null, jobId, options.read === true);
+  if (kind === "notification" && options.conditionKey != null && !options.read && options.push !== false) pushAfterCommit(id, title, options.conditionKey);
+  return id;
+}
+
+function insertMessageRow(kind: AppMessageKind, title: string, body: string, conditionKey: string | null, jobId: number | null, read: boolean): number {
   const r = db
     .prepare(
       `INSERT INTO app_messages (kind, title, body, condition_key, job_id, read_at)
        VALUES (?, ?, ?, ?, ?, CASE WHEN ? = 1 THEN datetime('now') END)`
     )
-    .run(kind, title, body, options.conditionKey ?? null, jobId, options.read ? 1 : 0);
-  const id = Number(r.lastInsertRowid);
-  if (kind === "notification" && options.conditionKey != null && !options.read && options.push !== false) pushAfterCommit(id, title, options.conditionKey);
-  return id;
+    .run(kind, title, body, conditionKey, jobId, read ? 1 : 0);
+  return Number(r.lastInsertRowid);
+}
+
+type OpenMessage = { id: number; title: string; body: string; job_id: number | null };
+
+/** The one open notification of a condition. */
+function openMessageOf(conditionKey: string): OpenMessage | undefined {
+  return db
+    .prepare(`SELECT id, title, body, job_id FROM app_messages WHERE kind = 'notification' AND condition_key = ? AND resolved_at IS NULL`)
+    .get(conditionKey) as OpenMessage | undefined;
+}
+
+function raiseAgain(open: OpenMessage, now: { title: string; body: string; jobId: number | null; read: boolean }): number {
+  db.transaction(() => {
+    if (open.title !== now.title || open.body !== now.body || open.job_id !== now.jobId) {
+      db.prepare(`INSERT INTO app_messages (kind, title, body, job_id, created_at) SELECT 'log', title, body, job_id, created_at FROM app_messages WHERE id = ?`).run(open.id);
+    }
+    db.prepare(
+      `UPDATE app_messages SET title = ?, body = ?, job_id = ?, raised_count = raised_count + 1, first_raised_at = COALESCE(first_raised_at, created_at),
+         created_at = datetime('now'), read_at = CASE WHEN ? = 1 THEN COALESCE(read_at, datetime('now')) END
+       WHERE id = ?`
+    ).run(now.title, now.body, now.jobId, now.read ? 1 : 0, open.id);
+  })();
+  return open.id;
 }
 
 /**
@@ -114,6 +147,7 @@ function pushAfterCommit(id: number, title: string, conditionKey: string): void 
 /** Ends a condition: stamps `resolved_at` on its open notifications. Returns how many it resolved. */
 export function resolveAppMessages(conditionKey: string, dryRun = false): number {
   if (dryRun) return 0;
+  forgetConditionFacts(conditionKey);
   return db
     .prepare(
       `UPDATE app_messages SET resolved_at = datetime('now'), resolved_by = 'check'
@@ -128,48 +162,54 @@ export function resolveAppMessages(conditionKey: string, dryRun = false): number
  * Where the reporting code re-notifies while the condition holds (a failed backup, the scheduler's
  * `next`, the late-document check failing, a failed run), it is raised again on its next occurrence;
  * a failing sync source (one notification per streak) and a late document (one per column and
- * month) stay quiet until a new streak or another month.
+ * month) stay quiet until a new streak or another month. One whose raiser states its facts comes
+ * back only when one is added (`conditionFacts.ts`).
  */
 export function resolveAppMessagesByHand(conditionKey: string): number {
-  return db
+  const resolved = db
     .prepare(
       `UPDATE app_messages SET resolved_at = datetime('now'), resolved_by = 'hand', read_at = COALESCE(read_at, datetime('now'))
        WHERE kind = 'notification' AND condition_key = ? AND resolved_at IS NULL`
     )
     .run(conditionKey).changes;
+  if (resolved > 0) acknowledgeConditionFacts(conditionKey);
+  return resolved;
 }
 
 /** Whether the condition has an open (unresolved) notification. */
 export function hasOpenAppMessage(conditionKey: string): boolean {
-  return (
-    db
-      .prepare(
-        `SELECT 1 FROM app_messages
-         WHERE kind = 'notification' AND condition_key = ? AND resolved_at IS NULL LIMIT 1`
-      )
-      .get(conditionKey) != null
-  );
+  return openMessageOf(conditionKey) != null;
+}
+
+/** Whether a person ended the condition («I know») and nothing has raised it since. */
+export function conditionEndedByHand(conditionKey: string): boolean {
+  const last = db.prepare(`SELECT resolved_by FROM app_messages WHERE kind = 'notification' AND condition_key = ? ORDER BY id DESC LIMIT 1`).get(conditionKey) as { resolved_by: string | null } | undefined;
+  return last?.resolved_by === "hand";
 }
 
 /**
  * Raises a condition once: writes its notification only while none of its key is open. While one is,
  * its text is brought up to date where the raiser states other facts now. That is the same notification
  * (its id, date, read mark and job stay, nothing is pushed): the triage knows an episode by its id.
- * Returns whether it wrote a new one (false for a dry run).
+ * Returns whether it wrote a new one (false for a dry run). With `facts` (what the condition is made
+ * of, item by item), one a person closed is not raised again while it holds nothing they did not see.
  */
 export function raiseConditionOnce(
   conditionKey: string,
   title: string,
   body: string,
-  options: Omit<InsertAppMessageOptions, "conditionKey"> = {}
+  { facts, factsPartial = false, ...options }: Omit<InsertAppMessageOptions, "conditionKey"> & { facts?: readonly string[]; factsPartial?: boolean } = {}
 ): boolean {
   if (options.dryRun) return false;
-  const open = db
-    .prepare(`SELECT id, title, body FROM app_messages WHERE kind = 'notification' AND condition_key = ? AND resolved_at IS NULL ORDER BY id DESC LIMIT 1`)
-    .get(conditionKey) as { id: number; title: string; body: string } | undefined;
+  const open = openMessageOf(conditionKey);
   if (open) {
     if (open.title !== title || open.body !== body) db.prepare(`UPDATE app_messages SET title = ?, body = ? WHERE id = ?`).run(title, body, open.id);
+    if (facts) storeConditionFacts(conditionKey, title, facts, factsPartial);
     return false;
+  }
+  if (facts) {
+    if (conditionFactsAcknowledged(conditionKey, facts, factsPartial)) return false;
+    storeConditionFacts(conditionKey, title, facts, factsPartial);
   }
   insertAppMessage("notification", title, body, { ...options, conditionKey });
   return true;
@@ -243,21 +283,15 @@ export function listAppMessages(kind: AppMessagesKindFilter, limit = 200, job: A
 
 /**
  * What needs the user's attention (`GET /api/messages/attention`), newest first in each block:
- * each condition still open, once (its newest open notification, how many are open and since
- * when), read or not; every unread one-shot finding; and whether any of them is unread.
+ * each condition still open (how often it was raised and since when), read or not; every unread one-shot finding; whether any of them is unread;
+ * and, apart, what a person closed and is still true.
  */
 export function appMessagesAttention(): AppMessagesAttentionResponse {
   const openRows = db
     .prepare(
-      `SELECT ${APP_MESSAGE_COLUMNS}, open_count, since FROM (
-         SELECT ${APP_MESSAGE_COLUMNS},
-           ROW_NUMBER() OVER (PARTITION BY condition_key ORDER BY created_at DESC, id DESC) AS rank_in_key,
-           COUNT(*) OVER (PARTITION BY condition_key) AS open_count,
-           MIN(created_at) OVER (PARTITION BY condition_key) AS since
-         FROM app_messages
-         WHERE kind = 'notification' AND condition_key IS NOT NULL AND resolved_at IS NULL
-       )
-       WHERE rank_in_key = 1
+      `SELECT ${APP_MESSAGE_COLUMNS}, raised_count AS open_count, COALESCE(first_raised_at, created_at) AS since
+       FROM app_messages
+       WHERE kind = 'notification' AND condition_key IS NOT NULL AND resolved_at IS NULL
        ORDER BY created_at DESC, id DESC`
     )
     .all() as (AppMessageRow & { open_count: number; since: string })[];
@@ -269,8 +303,7 @@ export function appMessagesAttention(): AppMessagesAttentionResponse {
        ORDER BY created_at DESC, id DESC`
     )
     .all() as AppMessageRow[];
-  // The badge's own count: an unread open notification of a listed condition counts, not only its newest.
-  return { open, unread, has_unread: unreadNotificationCount() > 0 };
+  return { open, unread, has_unread: unreadNotificationCount() > 0, acknowledged: acknowledgedConditions() };
 }
 
 /** The messages of each of `jobIds`, oldest first, in one query. A job without messages maps to []. */

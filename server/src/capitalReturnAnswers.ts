@@ -7,7 +7,9 @@
  */
 import { listCashWithdrawals } from "./cashWithdrawals.js";
 import { db } from "./db.js";
+import { claimDebit } from "./flows/debitClaims.js";
 import { movementFlowId } from "./flows/flowIdentity.js";
+import { WHOLE_FLOW_PIECE } from "./flows/flowKeyedAssignments.js";
 import { classifyDepositsReconciliation, type ReturnCredit } from "./flowsDepositsReconciliation.js";
 import { handReturnLinks } from "./handReturnLinks.js";
 import { InputError } from "./inputError.js";
@@ -26,10 +28,12 @@ function offeredSet(withdrawalId: number, creditIds: readonly number[]): ReturnC
 }
 
 function linkReturn(withdrawalId: number, credit: Pick<ReturnCredit, "movement_id" | "account_id">, sharedClp: number): void {
+  const [flowId, counterpartFlowId] = [movementFlowId(withdrawalId), movementFlowId(credit.movement_id)];
+  claimDebit({ flowId, portion: "gastos", pieceSeq: WHOLE_FLOW_PIECE, counterpartFlowId, paymentClp: sharedClp, source: "manual" });
   db.prepare(
     `INSERT INTO flow_links (flow_id, kind, counterpart_flow_id, account_id, payment_clp, amortization_clp, link_source)
      VALUES (?, 'funded_deposit', ?, ?, ?, 0, 'manual')`
-  ).run(movementFlowId(withdrawalId), movementFlowId(credit.movement_id), credit.account_id, sharedClp);
+  ).run(flowId, counterpartFlowId, credit.account_id, sharedClp);
 }
 
 export function confirmCapitalReturn(withdrawalId: number, creditIds: readonly number[]): { linked: number } {

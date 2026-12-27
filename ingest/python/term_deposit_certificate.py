@@ -4,12 +4,15 @@ Read Santander's yearly «Certificado sobre intereses u otras rentas por operaci
 (DJ 1890): one row per period a deposit was paid for in the year, so a deposit that renewed has one
 row per renewal, under one document number.
 
-  ingest/python/.venv/bin/python ingest/python/term_deposit_certificate.py <certificate.pdf>…
+  ingest/python/.venv/bin/python ingest/python/term_deposit_certificate.py [--decrypt] <certificate.pdf>…
 
-prints `{"certificates": [...]}` (shared schema `parsed-term-deposit-certificates`). A certificate
-that does not read fails only itself (`parse_status` `error`): every line of the table must be a row,
-each row's interest must be the difference of its amounts, and the rows must add up to the printed
-total and to the summary page, month by month. That page is printed upside down.
+prints `{"certificates": [...]}` (shared schema `parsed-term-deposit-certificates`). `--decrypt` first
+unlocks an encrypted file in place with the statement passwords: an uploaded one, since the inbox
+organizer has unlocked those it filed.
+
+A certificate that does not read fails only itself (`parse_status` `error`): every line of the table
+must be a row, each row's interest must be the difference of its amounts, and the rows must add up to
+the printed total and to the summary page, month by month. That page is printed upside down.
 
 The summary page updates each month to December: the month's positive real interest, and apart its
 negative one, times the month's printed factor, rounded to the peso. The page's updated totals are the
@@ -255,12 +258,31 @@ def read_certificate(path: Path) -> Dict[str, Any]:
     return parse_certificate(pages, text)
 
 
+def unlock(path: Path) -> None:
+    """Decrypt an encrypted certificate in place; raises when no statement password opens it."""
+    import fitz  # type: ignore  # pymupdf, from the uv environment
+
+    with fitz.open(str(path)) as doc:
+        locked = doc.needs_pass
+    if not locked:
+        return
+    from cc_pdf_qpdf import decrypt_in_place, encrypted_password_hint, statement_pdf_passwords_to_try
+
+    if not decrypt_in_place(path, statement_pdf_passwords_to_try(path)):
+        raise CertificateError(f"the PDF is encrypted and no statement password opens it ({encrypted_password_hint()})")
+
+
 def main(argv: List[str]) -> int:
+    decrypt = argv[:1] == ["--decrypt"]
     out: List[Dict[str, Any]] = []
-    for name in argv:
+    for name in argv[1:] if decrypt else argv:
         path = Path(name)
         try:
-            out.append({"source_file": path.name, "parse_status": "ok", **read_certificate(path)})
+            if decrypt:
+                unlock(path)
+            certificate = read_certificate(path)
+            file_name = certificate_file_name(CertificateHeader(certificate["year"], certificate["number"]))
+            out.append({"source_file": path.name, "parse_status": "ok", "file_name": file_name, **certificate})
         except Exception as e:  # one unreadable document fails only itself, named
             out.append({"source_file": path.name, "parse_status": "error", "parse_error": f"{e}" or e.__class__.__name__})
     json.dump({"certificates": out}, sys.stdout, ensure_ascii=False)

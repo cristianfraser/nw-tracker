@@ -843,6 +843,33 @@ export function useCardSplitAnswerMutation() {
   });
 }
 
+export function useCardUnverifiedStatements(accountId: number) {
+  return useQuery({ queryKey: queryKeys.cardUnverifiedStatements(accountId), queryFn: () => api.cardUnverifiedStatements(accountId) });
+}
+
+type ShownStatement = Pick<import("../types").CardUnverifiedStatementDto, "account_id" | "statement_id" | "basis">;
+
+/** The owner takes an unverified statement as it was shown; settled either way, a refusal says it changed. */
+export function useAcceptStatementMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (s: ShownStatement) => api.acceptStatement(s.account_id, s.statement_id, { basis: s.basis }),
+    onSettled: () => {
+      void invalidateResources(queryClient, resources.cardUnverifiedStatements());
+    },
+  });
+}
+
+export function useWithdrawStatementAcceptanceMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (s: ShownStatement) => api.withdrawStatementAcceptance(s.account_id, s.statement_id),
+    onSettled: () => {
+      void invalidateResources(queryClient, resources.cardUnverifiedStatements());
+    },
+  });
+}
+
 /** Resolves an open condition by hand; it leaves «Needs attention» and its job row's count. */
 export function useResolveMessageConditionMutation() {
   const queryClient = useQueryClient();

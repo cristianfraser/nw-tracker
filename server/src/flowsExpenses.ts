@@ -82,7 +82,7 @@ import { streamPaymentLineFrameResolver, type CcStreamPaymentLine } from "./ccFa
 import { isSettlementCreditLine } from "./ccStreamStatementBilled.js";
 import { expenseGastosAmountUsdAtDate } from "./flowMoneyAtDate.js";
 import { loadCheckingExpenseRefunds } from "./checkingExpenseRefunds.js";
-import { movementDescription } from "./bankRowFacts.js";
+import { creditDescription } from "./outsideDeposits.js";
 
 
 
@@ -899,7 +899,7 @@ function* checkingGastosLinesForExpenses(): Generator<void, FlowCcExpenseLineRow
 function checkingExpenseRefundLineDrafts(): FlowCcExpenseLineRowDraft[] {
   return loadCheckingExpenseRefunds().map((r) => {
     const month = monthKeyFromYmd(r.received_on);
-    const description = movementDescription(r.movement_id);
+    const description = creditDescription(r.movement_id, r.account_id);
     return {
       source: "checking",
       statement_line_id: r.movement_id,

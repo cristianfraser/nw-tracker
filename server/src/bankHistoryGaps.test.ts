@@ -415,7 +415,7 @@ describe("a gap's entry worth exactly what a mail states", () => {
     const account = createAccount("entry-credit");
     run(account, [JAN(), cartola("1807-03", 137_000, [mv("1807-03-03", -2_000, "Compra D")])]);
     expect(gapsOf(account)).toMatchObject([{ unexplained: 7_000 }]);
-    expect(matchRetiroCredits([{ account_id: account, amount: 7_000, paid_on: "1807-02-27", from: "goal" }])).toEqual([null]);
+    expect(matchRetiroCredits([{ account_id: account, amount: 7_000, paid_on: "1807-02-27", from: "goal", message_id: "" }])).toEqual([null]);
   }));
 
   it("is never taken for the card payment's debit: the payment is written and the entry goes", inRollback(() => {

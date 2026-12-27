@@ -121,6 +121,6 @@ export const FLOW_CATEGORY_ROWS_SQL = `(
 /** Writes an «Único» row as the old table's insert did (the key must name a row). */
 export const uniqueCategoryInsert = {
   run: (accountId: number, purchaseKey: string, categoryId: number | null): void => {
-    putFlowCategory(accountId, purchaseKey, categoryId, "replace");
+    putFlowCategory(accountId, purchaseKey, categoryId, "replace", "person");
   },
 };

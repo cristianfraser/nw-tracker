@@ -1,6 +1,7 @@
 import type { IngestRunStage } from "../runs.js";
 import type { CardAccountsJoin } from "../requests/creditCard.js";
 import type { BrokerFundNameQuestionDto } from "./brokerFundNames.js";
+import type { CardUnverifiedStatementDto } from "./creditCard.js";
 import type { ConditionFindingDto, ConditionTriageState } from "./conditionFindings.js";
 import type { CONDITION_TRIAGE_OUTCOMES, TriageVerdict } from "../requests/conditionFindings.js";
 
@@ -588,11 +589,11 @@ export interface AppMessagesResponse {
 
 /** One condition still open, as «Needs attention» lists it: once, however often it was reported. */
 export interface AppMessageOpenCondition {
-  /** Its newest open notification. */
+  /** Its open notification. */
   message: AppMessageDto;
-  /** How many of its notifications are open (1 = only `message`). */
+  /** How often it was raised while open. */
   open_count: number;
-  /** When its oldest open notification was written (UTC, `YYYY-MM-DD HH:MM:SS`). */
+  /** When it was first raised (UTC, `YYYY-MM-DD HH:MM:SS`). */
   since: string;
   /** The newest triage finding of this episode, or null (docs/condition-triage-plan.md §3.4). */
   finding: ConditionFindingDto | null;
@@ -603,6 +604,19 @@ export interface AppMessageOpenCondition {
   /** What the condition asks, when it asks which ticker a broker's company name is (absent otherwise). */
   fund_name_question?: BrokerFundNameQuestionDto;
   /** The two cards the condition asks about, when it asks whether their two accounts are one card (absent otherwise). */
+  card_split_question?: CardAccountSplitQuestionDto;
+  /** The card statements an unverified-statement notice is about, accepted ones included (absent otherwise). */
+  unverified_statements?: CardUnverifiedStatementDto[];
+}
+
+/** A condition a person closed («I know») that its raiser still finds true, and what it is made of now (`conditionFacts.ts`). */
+export interface AppMessageAcknowledgedCondition {
+  condition_key: string;
+  title: string;
+  /** When it was closed (UTC, `YYYY-MM-DD HH:MM:SS`). */
+  acknowledged_at: string;
+  facts: string[];
+  /** As in {@link AppMessageOpenCondition}: closed by hand, the question still waits for its answer. */
   card_split_question?: CardAccountSplitQuestionDto;
 }
 
@@ -616,12 +630,14 @@ export type CardAccountSplitQuestionDto = CardAccountsJoin;
  * read. `has_unread` = whether any notification listed here (any open one of a listed condition,
  * not only its newest) is unread — what the badge counts. Marking read clears `unread` and
  * `has_unread`; `open` empties only as its conditions end, or are resolved by hand
- * (`POST /api/messages/resolve`).
+ * (`POST /api/messages/resolve`). `acknowledged` = closed by hand and still true: listed so it stays
+ * findable, never counted nor unread.
  */
 export interface AppMessagesAttentionResponse {
   open: AppMessageOpenCondition[];
   unread: AppMessageDto[];
   has_unread: boolean;
+  acknowledged: AppMessageAcknowledgedCondition[];
 }
 
 /** `POST /api/messages/resolve`: how many open notifications of the condition were resolved (≥ 1). */

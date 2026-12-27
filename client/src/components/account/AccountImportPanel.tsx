@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react";
+import type { DepositCertificateUploadAnswer } from "nw-tracker-contracts/depositCertificateUpload";
 import { api } from "../../api";
 import { formatCcExpenseLineAmount } from "../../format";
 import { formatImportDollars } from "../../formatNative";
@@ -191,17 +192,36 @@ function FlowLine({
   );
 }
 
+/** The one import whose answer names the certificate's periods. */
+function isDepositCertificateAnswer(data: Record<string, unknown>): data is DepositCertificateUploadAnswer {
+  return "periods" in data && "year" in data && (data.status === "applied" || data.status === "duplicate" || data.status === "held");
+}
+
+function DepositCertificateResult({ answer }: { answer: DepositCertificateUploadAnswer }) {
+  const { t } = useTranslation();
+  const { year, periods } = answer;
+  if (answer.status === "held") return <p className="error">{t("accountDetail.import.depositCertificateHeld", { year, reason: answer.reason })}</p>;
+  if (answer.status === "duplicate") return <p className={styles.ok}>{t("accountDetail.import.depositCertificateDuplicate", { year, periods })}</p>;
+  return (
+    <>
+      <p className={styles.ok}>{t("accountDetail.import.depositCertificateApplied", { year, periods, rows: answer.rows_changed })}</p>
+      {answer.notices.length > 0 && <p className="muted">{t("accountDetail.import.summaryWarnings", { msgs: answer.notices.join("; ") })}</p>}
+    </>
+  );
+}
+
 /**
  * Renders the import result as a two-group bulleted list (inserted / skipped flows) when the
  * response carries per-flow arrays (checking recent/cartola, cuenta vista and CC paste/PDF
  * imports), with a summary line above for info the arrays don't carry (removed overlaps,
  * first-due nudges, warnings). Responses without arrays fall back to the count summary.
  */
-function ImportResultView({ data }: { data: Record<string, unknown> }) {
+export function ImportResultView({ data }: { data: Record<string, unknown> }) {
   const { t } = useTranslation();
   const inserted = flowArray(data, "inserted_flows");
   const skipped = flowArray(data, "skipped_flows") as SkippedImportFlowItem[] | null;
   const extras = summaryExtraParts(data, t);
+  if (isDepositCertificateAnswer(data)) return <DepositCertificateResult answer={data} />;
   if (!inserted && !skipped) {
     const parts = [...summaryCountParts(data, t), ...extras];
     return (
@@ -376,6 +396,7 @@ export function useAccountImportSlots(
     supports_checking_recent_xlsx?: boolean;
     supports_checking_cartola_xlsx?: boolean;
     supports_cuenta_vista_web_paste?: boolean;
+    supports_deposit_certificate_pdf?: boolean;
   } | null,
   t: (key: string) => string
 ): ImportSlot[] {
@@ -431,6 +452,16 @@ export function useAccountImportSlots(
       accept: ".xlsx,.xls",
       submitLabel: t("accountDetail.import.submit"),
       onSubmit: (file) => api.importCheckingCartolaXlsx(accountId, file),
+    });
+  }
+  if (specs.supports_deposit_certificate_pdf) {
+    slots.push({
+      kind: "file",
+      label: t("accountDetail.import.depositCertificate"),
+      hint: t("accountDetail.import.depositCertificateHint"),
+      accept: ".pdf",
+      submitLabel: t("accountDetail.import.submit"),
+      onSubmit: (file) => api.importDepositCertificatePdf(accountId, file),
     });
   }
   return slots;

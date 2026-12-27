@@ -1,11 +1,13 @@
 /**
  * «Are these two accounts one card?», asked in the open `card-account-split` condition when the statements that
  * would say so are not on file, and a person's answer. Yes: the two are joined (`joinCardAccounts.ts`). No: they stay
- * two for good, and what the older one owes counts again (`cardReplacements.ts`).
+ * two for good, and what the older one owes counts again (`cardReplacements.ts`). Closing the condition by hand is no
+ * answer: it stays listed as closed and still true (`conditionFacts.ts`), and can be answered there.
  */
 import { ingestNoticeConditionKey, ingestNoticeFamilyOfKey, ingestNoticeSubject, ingestNoticeSubjectOfKey } from "nw-tracker-contracts";
 import type { AppMessagesAttentionResponse, CardAccountSplitQuestionDto } from "nw-tracker-contracts/dto";
 import { hasOpenAppMessage, resolveAppMessages } from "../appMessages.js";
+import { acknowledgedConditionKeys } from "../conditionFacts.js";
 import { resolveMasterAccountIdForImportCardLast4 } from "../ccConsolidatedCards.js";
 import { db } from "../db.js";
 import { InputError } from "../inputError.js";
@@ -26,7 +28,7 @@ function questionOf(key: string): CardAccountSplitQuestionDto | null {
   return { older_last4: older, newer_last4: newer };
 }
 
-/** Adds to each open condition that asks whether two accounts are one card the two cards. */
+/** Adds the two cards to each condition, open or closed by hand, that asks whether two accounts are one card. */
 export function withCardSplitQuestions(body: AppMessagesAttentionResponse): AppMessagesAttentionResponse {
   return {
     ...body,
@@ -34,26 +36,28 @@ export function withCardSplitQuestions(body: AppMessagesAttentionResponse): AppM
       const question = entry.message.condition_key == null ? null : questionOf(entry.message.condition_key);
       return question == null ? entry : { ...entry, card_split_question: question };
     }),
+    acknowledged: body.acknowledged.map((entry) => {
+      const question = questionOf(entry.condition_key);
+      return question == null ? entry : { ...entry, card_split_question: question };
+    }),
   };
 }
 
-/** The two accounts an open condition asks about, with its key. */
+/** The two accounts a standing condition asks about, with its key. */
 function askedAccounts(older: string, newer: string): { key: string; a: number; b: number } {
   const key = conditionKey(older, newer);
-  if (!hasOpenAppMessage(key)) throw new InputError(`no open question about cards ·${older} and ·${newer}`, 404);
+  if (!hasOpenAppMessage(key) && !acknowledgedConditionKeys(key).includes(key)) throw new InputError(`no open question about cards ·${older} and ·${newer}`, 404);
   const [a, b] = [older, newer].map(resolveMasterAccountIdForImportCardLast4);
   if (a == null || b == null || a === b) throw new InputError(`cards ·${older} and ·${newer} are not on two accounts`, 409);
   return { key, a, b };
 }
 
-/** A person said the two cards of an open condition are one: joins their accounts and ends the condition. */
+/** A person said the two cards of an open condition are one: joins their accounts, which ends the condition. */
 export function confirmOneCard(older: string, newer: string): { account_id: number } {
-  const { key, a, b } = askedAccounts(older, newer);
+  const { a, b } = askedAccounts(older, newer);
   return db.transaction(() => {
     try {
-      const account_id = joinCardAccounts(a, b);
-      resolveAppMessages(key);
-      return { account_id };
+      return { account_id: joinCardAccounts(a, b) };
     } catch (e) {
       if (e instanceof CardAccountsNotOneError) throw new InputError(e.message, 409);
       throw e;

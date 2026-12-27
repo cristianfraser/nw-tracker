@@ -43,15 +43,18 @@ import {
   matchRetiroCredits,
   promoteSplitCredits,
   promoteBankCreditToTransfer,
+  releaseContestedRetiros,
   retiroDestinationAccount,
+  type RetiroCreditQuery,
 } from "./fintualWithdrawalPairing.js";
 import type { BrokerNotification } from "nw-tracker-contracts";
 import { brokerNotificationIsBookable, notificationChileYmd } from "./brokerNotifications.js";
 import { resettleOpenBankHistoryGaps } from "./bankHistoryGaps.js";
 import { matchConversionsOnFile, matchDepositsOnFile, matchPartsOnFile, onFileAmbiguousReason, type OnFileVerdict } from "./brokerMoneyOnFile.js";
+import { planUntilNothingReleased } from "./brokerLineRelease.js";
 import { requireAt } from "./requireAt.js";
 import { recordDepositMailClaim, recordPromotedLine, retiroLineDays, transferDayOfLine } from "./brokerMailTransfers.js";
-import { depositLinesAmbiguousReason, matchDepositCheckingLines, promoteCheckingLineToDeposit, type DepositMailQuery } from "./brokerDepositCheckingLines.js";
+import { claimedMovementId, depositLinesAmbiguousReason, goalRowWaitsForLine, matchDepositCheckingLines, promoteCheckingLineToDeposit, releaseContestedDeposits, type DepositMailQuery, type StatedDeposit } from "./brokerDepositCheckingLines.js";
 import { syntheticRetiroMovementIdForMessageId } from "./fintualSyntheticRetiros.js";
 import { bookedTradesOfMails, isNamedTrade, tradesOfSameFigures } from "./brokerBookedTrades.js";
 import { fundNameIsContradicted, fundNameLookupDue, storedSymbolForFundName } from "./brokerFundNames.js";
@@ -412,6 +415,9 @@ export function planFintualEmailMovement(
   }
 }
 
+const awaiting = (p: FintualPlannedMovement): RetiroCreditQuery | null =>
+  p.awaits_credit && p.to_account_id != null ? { account_id: p.to_account_id, amount: p.amount, paid_on: p.occurred_on, from: p.from_account_id ?? p.create_goal_account?.name ?? "", message_id: p.source.message_id } : null;
+
 /**
  * The retiros nothing on file stands for yet, held to the bank's credits, one to one across the batch
  * (`matchRetiroCredits`): the one credit that is it, else the credits of one day that add up to it, else
@@ -421,8 +427,6 @@ export function planFintualEmailMovement(
  * with the same verdict (`transferLegAssignment.ts`).
  */
 function bookRetiros(planned: readonly FintualPlannedMovement[]): FintualPlannedMovement[] {
-  const awaiting = (p: FintualPlannedMovement) =>
-    p.awaits_credit && p.to_account_id != null ? { account_id: p.to_account_id, amount: p.amount, paid_on: p.occurred_on, from: p.from_account_id ?? p.create_goal_account?.name ?? "" } : null;
   const verdicts = matchRetiroCredits(planned.map(awaiting));
   return planned.map((p, i): FintualPlannedMovement => {
     const q = awaiting(p);
@@ -457,9 +461,10 @@ function planOneRowPerRetiro(events: readonly BrokerNotification[]): FintualPlan
   const planned = events.map((e) => planFintualEmailMovement(e, events));
   const dayOf = db.prepare(`SELECT occurred_on FROM movements WHERE id = ?`);
   const isRetiro = (p: FintualPlannedMovement) => p.source.kind === "withdrawal_paid" || p.source.kind === "cash_returned";
-  /** The mail's own row first (its Message-ID wrote it), then the nearest day, then the older mail. */
+  const bookedBy = db.prepare(`SELECT message_id FROM movement_event_times WHERE movement_id = ?`);
+  /** The mail's own row first (its Message-ID wrote it or took its credit), then the nearest day, then the older mail. */
   const distance = (p: FintualPlannedMovement, id: number): number =>
-    syntheticRetiroMovementIdForMessageId(p.source.message_id) === id ? -1 : Math.abs(daysBetweenIso(eventChileYmd(p.source), (dayOf.get(id) as { occurred_on: string }).occurred_on));
+    syntheticRetiroMovementIdForMessageId(p.source.message_id) === id || (bookedBy.get(id) as { message_id: string } | undefined)?.message_id === p.source.message_id ? -1 : Math.abs(daysBetweenIso(eventChileYmd(p.source), (dayOf.get(id) as { occurred_on: string }).occurred_on));
   const writtenFrom = db.prepare(`SELECT message_id FROM fintual_synthetic_retiro_transfers WHERE movement_id = ?`);
   const holder = new Map<number, number>();
   /** Rows another retiro's mail wrote, in this batch or not. */
@@ -514,8 +519,13 @@ function nearbyTransferMatches(p: FintualPlannedMovement, r: NearbyTransferRow):
  * not a duplicate for another. A row the planner already named (`duplicate_of`) is claimed too.
  */
 export function markFintualDuplicates(
-  planned: readonly FintualPlannedMovement[]
+  mails: readonly FintualPlannedMovement[]
 ): FintualPlannedMovement[] {
+  // A deposit matched to its line is that transfer, wherever the bank dated it: a nearer mail may not take it.
+  const planned = mails.map((p) => {
+    const claimed = p.checking_line == null || !isOpen(p) ? null : claimedMovementId(p.source.message_id);
+    return claimed == null ? p : { ...p, duplicate_of: claimed };
+  });
   const taken = new Set<number>();
   for (const p of planned) if (p.duplicate_of != null) taken.add(p.duplicate_of);
 
@@ -597,9 +607,23 @@ function markFintualDepositsOnFile(planned: readonly FintualPlannedMovement[]): 
   return marked.map((p) => (p.split_deposit && isOpen(p) && refused.has(p.source.message_id) ? { ...p, requires_manual: refused.get(p.source.message_id)! } : p));
 }
 
+/** The goal's own row a deposit is on, with nothing saying what paid it. */
+const waitingGoalRow = (p: FintualPlannedMovement): number | null =>
+  p.checking_line?.if_none === "goal_alone" && p.requires_manual == null && p.duplicate_of != null && p.duplicate_is_single_leg && goalRowWaitsForLine(p.duplicate_of) ? p.duplicate_of : null;
+
 function depositQuery(p: FintualPlannedMovement): DepositMailQuery | null {
   if (p.checking_line == null || !isOpen(p)) return null;
-  return { broker: "fintual", message_id: p.source.message_id, occurred_on: p.checking_line.occurred_on, amount: p.amount, checking_account_ids: p.checking_line.account_ids, window_end: p.checking_line.window_end, arrived_in: p.to_account_id ?? p.create_goal_account?.name ?? "" };
+  return lineQuery(p, p.checking_line);
+}
+
+function lineQuery(p: FintualPlannedMovement, line: NonNullable<FintualPlannedMovement["checking_line"]>): DepositMailQuery {
+  return { broker: "fintual", message_id: p.source.message_id, occurred_on: line.occurred_on, amount: p.amount, checking_account_ids: line.account_ids, window_end: line.window_end, arrived_in: p.to_account_id ?? p.create_goal_account?.name ?? "" };
+}
+
+/** Every deposit that looks for its line, the ones on their goal alone included. */
+function openLineQuery(p: FintualPlannedMovement): DepositMailQuery | null {
+  const row = waitingGoalRow(p);
+  return row == null || p.checking_line == null ? depositQuery(p) : { ...lineQuery(p, p.checking_line), on_goal_row: row };
 }
 
 /**
@@ -611,7 +635,6 @@ function joinGoalRowsToTheirBalance(planned: readonly FintualPlannedMovement[]):
   if (!planned.some((p) => p.duplicate_is_single_leg && p.funded_by != null)) return [...planned];
   const balance = fintualClpBalanceAccountId();
   const arrivesOn = db.prepare(`SELECT to_account_id, occurred_on FROM movements WHERE id = ?`);
-  const goalRow = db.prepare(`SELECT account_id, occurred_on FROM movements WHERE id = ?`);
   const inBalance = new Set(
     planned
       .filter((p) => {
@@ -623,10 +646,7 @@ function joinGoalRowsToTheirBalance(planned: readonly FintualPlannedMovement[]):
   );
   return planned.map((p) => {
     if (!p.duplicate_is_single_leg || p.duplicate_of == null || p.funded_by == null || !inBalance.has(p.funded_by)) return p;
-    // The row stays on the goal it is booked on: its cuotas may have matched it under another name.
-    const { account_id, occurred_on } = goalRow.get(p.duplicate_of) as { account_id: number; occurred_on: string };
-    const { create_goal_account: _created, ...row } = p;
-    return { ...row, to_account_id: account_id, occurred_on, duplicate_of: null, promote_movement_id: p.duplicate_of, promote_goal_row: true };
+    return fromTheBalance(p, p.duplicate_of);
   });
 }
 
@@ -654,27 +674,64 @@ function refusePartCollisions(planned: readonly FintualPlannedMovement[]): Fintu
  * mail for a person, and a goal's inflow on the goal alone, for the mirror pairs to join.
  */
 function matchFintualDepositLines(planned: readonly FintualPlannedMovement[]): FintualPlannedMovement[] {
-  const verdicts = matchDepositCheckingLines(planned.map(depositQuery));
+  const verdicts = matchDepositCheckingLines(planned.map(openLineQuery));
+  const goalRow = db.prepare(`SELECT account_id, units_delta FROM movements WHERE id = ?`);
   const matched = planned.flatMap((p, index): FintualPlannedMovement[] => {
-    if (p.checking_line == null || p.duplicate_of != null || p.requires_manual != null) return [p];
+    const waiting = waitingGoalRow(p);
+    if (p.checking_line == null || (p.duplicate_of != null && waiting == null) || p.requires_manual != null) return [p];
     const verdict = verdicts[index] ?? null;
+    if (waiting != null) {
+      if (verdict == null || !("promote_movement_id" in verdict)) return [p];
+      // The goal and the cuotas are the row's: they may have matched the mail under another name.
+      const { account_id, units_delta } = goalRow.get(waiting) as { account_id: number; units_delta: number | null };
+      const { create_goal_account: _created, duplicate_is_single_leg: _alone, ...row } = p;
+      return [
+        {
+          ...row,
+          from_account_id: verdict.checking_account_id,
+          to_account_id: account_id,
+          units_delta: units_delta == null ? p.units_delta : String(units_delta),
+          occurred_on: verdict.occurred_on,
+          duplicate_of: null,
+          promote_movement_id: verdict.promote_movement_id,
+          joins_goal_row: waiting,
+        },
+      ];
+    }
     if (verdict != null && "duplicate_of" in verdict) return [{ ...p, duplicate_of: verdict.duplicate_of }];
     if (verdict != null && "promote_movement_id" in verdict) {
       return [{ ...p, from_account_id: verdict.checking_account_id, occurred_on: verdict.occurred_on, promote_movement_id: verdict.promote_movement_id }];
     }
-    // With no line yet the row still waits for one (`openMailTransfers`); between several it is the goal's for good.
-    if (p.checking_line.if_none === "goal_alone") return [verdict == null ? { ...onGoalAlone(p), checking_line: p.checking_line } : onGoalAlone(p)];
-    if (p.checking_line.if_none === "drop") return [];
+    // With no line, or several, the row waits on its goal for the one that is it.
+    if (p.checking_line.if_none === "goal_alone") return [{ ...onGoalAlone(p), checking_line: p.checking_line }];
+    if (p.checking_line.if_none === "drop" && verdict == null) return [];
     return verdict == null ? [p] : [{ ...p, code: "checking_line_ambiguous" as const, requires_manual: depositLinesAmbiguousReason(verdict.ambiguous) }];
   });
-  const arrived = new Set(matched.filter((p) => p.checking_line?.if_none === "drop").map((p) => p.source.message_id));
-  return matched.map((p) => (p.split_deposit && p.duplicate_of == null && p.requires_manual == null && !arrived.has(p.source.message_id) ? onGoalAlone(p) : p));
+  const arrived = new Set(matched.filter((p) => p.checking_line?.if_none === "drop" && p.requires_manual == null).map((p) => p.source.message_id));
+  return matched.map((p) => {
+    if (!p.split_deposit || p.requires_manual != null) return p;
+    if (!arrived.has(p.source.message_id)) return p.duplicate_of == null ? onGoalAlone(p) : p;
+    return p.duplicate_of != null && p.duplicate_is_single_leg ? fromTheBalance(p, p.duplicate_of) : p;
+  });
+}
+
+/** A goal's row on file becomes the transfer from the peso balance: it stays on the goal it is booked on, whose cuotas may have matched it under another name. */
+function fromTheBalance(p: FintualPlannedMovement, goalRowId: number): FintualPlannedMovement {
+  const { account_id, occurred_on } = db.prepare(`SELECT account_id, occurred_on FROM movements WHERE id = ?`).get(goalRowId) as { account_id: number; occurred_on: string };
+  const { create_goal_account: _created, ...row } = p;
+  return { ...row, from_account_id: fintualClpBalanceAccountId(), to_account_id: account_id, occurred_on, duplicate_of: null, promote_movement_id: goalRowId, promote_goal_row: true };
 }
 
 export type FintualEmailBatchPlan = {
   planned: FintualPlannedMovement[];
   /** Mails another mail's movement stands for: nothing of their own to book or to ask about. */
   covered: BrokerNotification[];
+  /** The deposits that look for their bank line. */
+  open_deposits: DepositMailQuery[];
+  /** The deposits to goals, with a line or without. */
+  stated_deposits: StatedDeposit[];
+  /** The retiros that look for their credit. */
+  open_retiros: RetiroCreditQuery[];
 };
 
 /**
@@ -722,15 +779,26 @@ export function planFintualEmailMails(events: readonly BrokerNotification[]): Fi
   const fintual = events.filter((e) => brokerNotificationIsBookable(e) && !isFintualGoalMail(e));
   const ordered = [...fintual].sort((a, b) => a.occurred_at.localeCompare(b.occurred_at));
   const booked = bookedTradesOfMails("fintual", ordered);
-  const moves = holdContradictedNames(neverBookedTwice(markFintualTradesOnFile(markFintualDuplicates(onBookedLegs(bookRetiros(planOneRowPerRetiro(ordered)), booked))), booked));
+  const retiros = planOneRowPerRetiro(ordered);
+  const moves = holdContradictedNames(neverBookedTwice(markFintualTradesOnFile(markFintualDuplicates(onBookedLegs(bookRetiros(retiros), booked))), booked));
   // The deposits come after: a wire checking → goal on file is the arrival's row and its investment's too.
   const goals = planFintualGoalMails(events, stoodFor(moves));
-  const planned = refusePartCollisions(joinGoalRowsToTheirBalance(matchFintualDepositLines(markFintualDepositsOnFile([...moves, ...goals.rows])))).sort((a, b) =>
+  const deposits = markFintualDepositsOnFile([...moves, ...goals.rows]);
+  const planned = refusePartCollisions(joinGoalRowsToTheirBalance(matchFintualDepositLines(deposits))).sort((a, b) =>
     a.source.occurred_at.localeCompare(b.source.occurred_at)
   );
   // A deposit mail with no amount that found its line is told by it.
   const told = planned.filter((p) => p.requires_manual == null && !brokerNotificationIsBookable(p.source)).map((p) => p.source);
-  return { planned, covered: [...goals.covered, ...told] };
+  return { planned, covered: [...goals.covered, ...told], open_deposits: deposits.flatMap((p) => openLineQuery(p) ?? []), stated_deposits: goals.deposits.flatMap((p) => (p.checking_line == null ? [] : [lineQuery(p, p.checking_line)])), open_retiros: retiros.flatMap((p) => awaiting(p) ?? []) };
+}
+
+/** {@link planFintualEmailMails} for a send about to be written: the matches its mails would not make together are taken back first. */
+export function settleAndPlanFintualMails(events: readonly BrokerNotification[]): FintualEmailBatchPlan {
+  const messageIds = new Set(events.map((e) => e.message_id));
+  return planUntilNothingReleased(
+    () => planFintualEmailMails(events),
+    (plan) => releaseContestedDeposits("fintual", plan.open_deposits, messageIds, plan.stated_deposits) + releaseContestedRetiros(plan.open_retiros, messageIds)
+  );
 }
 
 export function planFintualEmailBatch(events: readonly BrokerNotification[]): FintualPlannedMovement[] {
@@ -831,6 +899,7 @@ export function applyFintualEmailMovementsWithIds(planned: readonly FintualPlann
           mail_day: p.checking_line.occurred_on,
           window_end: p.checking_line.window_end,
           units_delta: p.units_delta,
+          ...(p.joins_goal_row == null ? {} : { goal_row: p.joins_goal_row }),
         });
         movement_ids[index] = p.promote_movement_id;
         continue;

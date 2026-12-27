@@ -6,6 +6,7 @@ import express from "express";
 import { parseEnvFlag } from "nw-tracker-contracts";
 import { parseRequestBody } from "nw-tracker-contracts/requests/issues";
 import type { z } from "zod";
+import { IngestServiceUnavailable } from "../ingestFeeder.js";
 import { InputError } from "../inputError.js";
 import { isResolvablePortfolioGroupSlug } from "../portfolioGroupTree.js";
 import { db } from "../db.js";
@@ -71,3 +72,19 @@ export function parseBody<S extends z.ZodType>(schema: S, req: express.Request):
   return r.data;
 }
 
+/** The ingest service down is a 503 the page words; everything else goes on. */
+export function answeringUnavailable(
+  fn: (req: express.Request, res: express.Response) => Promise<void>
+): (req: express.Request, res: express.Response) => Promise<void> {
+  return async (req, res) => {
+    try {
+      await fn(req, res);
+    } catch (err) {
+      if (err instanceof IngestServiceUnavailable && !res.headersSent) {
+        res.status(503).json({ error: err.message, reason: "ingest_unavailable" });
+        return;
+      }
+      throw err;
+    }
+  };
+}

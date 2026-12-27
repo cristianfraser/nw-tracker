@@ -66,6 +66,7 @@ function pairFlags(p: MirrorPairCandidate, t: (k: string, o?: Record<string, unk
   if (p.linked) flags.push(t("mirrorPairs.badgeLinked"));
   if (p.own_traspaso) flags.push(t("mirrorPairs.badgeOwnTraspaso"));
   if (p.bank_prints_apart) flags.push(t("mirrorPairs.badgeBankPrintsApart"));
+  if (p.renewed_amount != null) flags.push(t("mirrorPairs.badgeRenewal", { amount: formatMoney({ value: p.renewed_amount, currency: p.out.currency }) }));
   if (p.month_precision) flags.push(t("mirrorPairs.badgeMonthPrecision"));
   if (p.month_straddle) flags.push(t("mirrorPairs.badgeMonthStraddle"));
   if (!p.within_business_day_window && !p.month_precision && !p.linked) {
@@ -227,6 +228,7 @@ export function MirrorPairsPanelPage() {
   const [showConfirmed, setShowConfirmed] = useState(false);
   /** A confirmed pair to undo; `with` is the credit its withdrawal is paired with instead. */
   const [confirmUndo, setConfirmUndo] = useState<{ pair: ConfirmedMirrorPair; with: MirrorLegDto | null } | null>(null);
+  const [confirmUnlink, setConfirmUnlink] = useState<{ out: MirrorLegDto; deposit: MirrorLegDto } | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
   // Conversion rewrites movements — balances, flows, reconciliation, and dashboards all shift.
@@ -265,6 +267,14 @@ export function MirrorPairsPanelPage() {
     },
     onError: (e) => setActionError(e instanceof Error ? e.message : String(e)),
   });
+  const unlinkDeposit = useMutation({
+    mutationFn: (l: { debit: number; deposit: number }) => api.unlinkHandDeposit(l.debit, l.deposit),
+    onSuccess: () => {
+      setActionError(null);
+      invalidateAll();
+    },
+    onError: (e) => setActionError(e instanceof Error ? e.message : String(e)),
+  });
   const unreject = useMutation({
     mutationFn: (pairs: MirrorPairRef[]) => api.unrejectMovementMirrors(pairs),
     onSuccess: () => invalidateResources(queryClient, resources.movementMirrors()),
@@ -293,7 +303,7 @@ export function MirrorPairsPanelPage() {
 
   const selectedHigh = sectionPairs(high).filter((p) => !unchecked.has(pairKey(p)));
   const selectedCc = sectionPairs(cc).filter((p) => !ccUnchecked.has(ccPairKey(p)));
-  const busy = convert.isPending || reject.isPending || unreject.isPending || convertCc.isPending || undoAutomatic.isPending || undoConfirmed.isPending;
+  const busy = convert.isPending || reject.isPending || unreject.isPending || convertCc.isPending || undoAutomatic.isPending || undoConfirmed.isPending || unlinkDeposit.isPending;
 
   const setKeys =
     (set: (f: (prev: Set<string>) => Set<string>) => void) => (keys: string[], on: boolean) =>
@@ -388,7 +398,28 @@ export function MirrorPairsPanelPage() {
           </>
         ) : null,
       alternatives:
-        alts.length === 0 || mode === "blocked"
+        mode === "blocked"
+          ? p.hand_linked_deposits.length === 0
+            ? null
+            : p.hand_linked_deposits.map((leg) => (
+                <div key={leg.movement_id} className={styles.alt}>
+                  <span className={styles.altLabel}>{t("mirrorPairs.linkedDeposit")}</span>
+                  <span className="mono">{leg.occurred_on}</span>
+                  <AccountLink id={leg.account_id} name={leg.account_name} />
+                  <span className="mono">{legAmountText(leg)}</span>
+                  <NoteText text={leg.note} />
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={busy}
+                    aria-label={t("mirrorPairs.unlinkDepositFor", { leg: `${leg.occurred_on} ${leg.account_name}`, pair: name })}
+                    onClick={() => setConfirmUnlink({ out: p.out, deposit: leg })}
+                  >
+                    {t("mirrorPairs.unlinkDeposit")}
+                  </Button>
+                </div>
+              ))
+          : alts.length === 0
           ? null
           : alts.map(({ alt, side }) => (
               <div key={`${side}|${alt.leg.movement_id}`} className={styles.alt}>
@@ -396,6 +427,8 @@ export function MirrorPairsPanelPage() {
                   {t(side === "out" ? "mirrorPairs.altOut" : "mirrorPairs.altIn")}
                 </span>
                 <span className="mono">{alt.leg.occurred_on}</span>
+                {/* Only a deposit's renewal is offered lines of other pesos. */}
+                {p.renewed_amount != null ? <span className="mono">{legAmountText(alt.leg)}</span> : null}
                 <AccountLink id={alt.leg.account_id} name={alt.leg.account_name} />
                 <NoteText text={alt.leg.note} />
                 <Button
@@ -715,6 +748,29 @@ export function MirrorPairsPanelPage() {
           setConfirmSingle(null);
         }}
         onCancel={() => setConfirmSingle(null)}
+      />
+      <ConfirmDialog
+        open={confirmUnlink != null}
+        title={t("mirrorPairs.confirmUnlinkTitle")}
+        message={
+          confirmUnlink
+            ? t("mirrorPairs.confirmUnlinkMessage", {
+                amount: legAmountText(confirmUnlink.out),
+                date: confirmUnlink.out.occurred_on,
+                depositAmount: legAmountText(confirmUnlink.deposit),
+                depositDate: confirmUnlink.deposit.occurred_on,
+                to: confirmUnlink.deposit.account_name,
+              })
+            : ""
+        }
+        confirmLabel={t("mirrorPairs.unlinkDeposit")}
+        cancelLabel={t("mirrorPairs.confirmCancel")}
+        confirmDisabled={busy}
+        onConfirm={() => {
+          if (confirmUnlink) unlinkDeposit.mutate({ debit: confirmUnlink.out.movement_id, deposit: confirmUnlink.deposit.movement_id });
+          setConfirmUnlink(null);
+        }}
+        onCancel={() => setConfirmUnlink(null)}
       />
       <ConfirmDialog
         open={confirmUndo != null}

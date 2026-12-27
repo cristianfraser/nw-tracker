@@ -50,6 +50,8 @@ const KEYED_VALUE_TABLES: readonly { table: string; value: (alias: string) => st
   { table: "flow_big_groups", value: (a) => `${a}.group_slug`, code: "conflicting_big_group" },
 ];
 
+const HAND_DEPOSIT_LINK_SQL = `kind = 'funded_deposit' AND link_source = 'manual'`;
+
 /** Why legs cannot become one transfer: the code the panel words, and a line for errors and logs. */
 export type MirrorLegConflict = { code: MirrorPairBlockedReason; detail: string };
 
@@ -60,7 +62,8 @@ export type MirrorLegConflict = { code: MirrorPairBlockedReason; detail: string 
  * values of one key-named assignment; pieces on both (one set per flow); a bill link on both on one
  * portion and piece (`idx_flow_links_bill_flow`); a funding link from both legs to one deposit on one
  * portion and piece (`idx_flow_links_funded_deposit`; the link between the two legs is the pairing and
- * is deleted before the fold); a financing link of one record on both (`idx_flow_links_financing`);
+ * is deleted before the fold); a link a person made from either leg to a third row (the transfer would be the
+ * other leg's money and that deposit's at once); a financing link of one record on both (`idx_flow_links_financing`);
  * a facturado payment charge of one record on both (`cc_facturado_payment_charges` primary key). The
  * last two hang off card flows and never off a bank leg; they are checked so a refusal is the answer,
  * never a constraint error. Income overrides are deleted before the fold, so they never meet.
@@ -71,6 +74,13 @@ export function mirrorLegFlowsConflict(legFlowIds: readonly number[], dbHandle: 
       return { code: "refund_marked", detail: `flow ${f} is marked as a refund of spending, not a transfer leg` };
     }
   }
+  // Also of one leg alone: a renewal's difference has no row for its other leg yet.
+  const legs = JSON.stringify(legFlowIds);
+  const elsewhere = dbHandle
+    .prepare(`SELECT flow_id FROM flow_links WHERE ${HAND_DEPOSIT_LINK_SQL} AND flow_id IN (SELECT value FROM json_each(?)) AND counterpart_flow_id NOT IN (SELECT value FROM json_each(?))`)
+    .pluck()
+    .get(legs, legs);
+  if (elsewhere != null) return { code: "linked_to_other_deposit", detail: `flow ${String(elsewhere)} is linked by hand to another deposit` };
   if (legFlowIds.length < 2) return null;
   const [a, b] = legFlowIds as [number, number];
   if (a === b) return null;
@@ -124,23 +134,25 @@ export function flowLinksMergeConflict(a: number, b: number, dbHandle: Database 
 /**
  * Why a checking debit cannot become a `pago_tarjeta` transfer (null when it can): what was filed on
  * it would mean nothing on a card payment, which is no expense line — a refund mark, a bill link, a
- * split into pieces.
+ * split into pieces — or says the money went to a deposit.
  */
 export function cardPaymentDebitConflict(debitFlowId: number, dbHandle: Database = db): string | null {
   const has = (sql: string) => dbHandle.prepare(sql).get(debitFlowId) != null;
   if (has(`SELECT 1 FROM flow_refunds WHERE flow_id = ?`)) return "the debit is marked as a refund of spending";
   if (has(`SELECT 1 FROM flow_links WHERE flow_id = ? AND kind = 'bill'`)) return "the debit is linked to a bill";
   if (has(`SELECT 1 FROM flow_parts WHERE flow_id = ?`)) return "the debit is split into pieces";
+  if (has(`SELECT 1 FROM flow_links WHERE flow_id = ? AND ${HAND_DEPOSIT_LINK_SQL}`)) return "the debit is linked by hand to a deposit";
   return null;
 }
 
 /**
- * Whether anything hangs off a flow: the assignments the flow-retirement triggers keep a flow for, and a link a person made
- * to it (the credit they said is a withdrawal's), which goes with the flow's last movement.
+ * Whether anything hangs off a flow: the assignments the flow-retirement triggers keep a flow for (categories of
+ * `ignoredCategoriesSql` aside), and a link a person made to it (the credit they said is a withdrawal's), which goes with
+ * the flow's last movement.
  */
-export function flowHoldsAssignments(flowId: number, dbHandle: Database): boolean {
+export function flowHoldsAssignments(flowId: number, dbHandle: Database, ignoredCategoriesSql = "0"): boolean {
   const tables = [...FLOW_HOLDING_TABLES, "flow_links"];
-  if (tables.some((t) => dbHandle.prepare(`SELECT 1 FROM ${t} WHERE flow_id = ?`).get(flowId) != null)) return true;
+  if (tables.some((t) => dbHandle.prepare(`SELECT 1 FROM ${t} WHERE flow_id = ?${t === "flow_categories" ? ` AND NOT ${ignoredCategoriesSql}` : ""}`).get(flowId) != null)) return true;
   if (dbHandle.prepare(`SELECT 1 FROM flow_links WHERE counterpart_flow_id = ? AND link_source = 'manual'`).get(flowId) != null) return true;
   return dbHandle.prepare(`SELECT 1 FROM card_refund_links WHERE flow_id = ? OR purchase_flow_id = ?`).get(flowId, flowId) != null;
 }

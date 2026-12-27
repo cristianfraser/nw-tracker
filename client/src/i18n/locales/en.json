@@ -1262,7 +1262,10 @@
       "markReadPending": "Marking…",
       "repeated": "Reported {{count}} times since {{since}}.",
       "resolve": "Resolve",
-      "resolvePending": "Resolving…"
+      "resolvePending": "Resolving…",
+      "acknowledged": "Closed by hand, still true",
+      "acknowledgedItems": "{{count}} items",
+      "acknowledgedItemsOne": "1 item"
     },
     "other": {
       "title": "Other activity",
@@ -1882,6 +1885,11 @@
       "checkingRecentHint": "Checking-account “latest movements” export. Files with already-imported rows can be re-uploaded.",
       "checkingCartola": "Official bank statement (Excel)",
       "checkingCartolaHint": "Full monthly bank statement. If the month was already imported, only new movements are added.",
+      "depositCertificate": "Yearly deposit certificate (1890, PDF)",
+      "depositCertificateHint": "Santander's PDF of the interest its term deposits paid in a year, from the site's tax certificates. For a year the app could not download by itself.",
+      "depositCertificateApplied": "Certificate of {{year}} imported · deposit periods: {{periods}} · rows changed: {{rows}}",
+      "depositCertificateDuplicate": "The certificate of {{year}} was already imported · deposit periods: {{periods}}",
+      "depositCertificateHeld": "The certificate of {{year}} is on file but was not imported: {{reason}}. No need to upload it again: the nightly import retries it.",
       "resultInsertedFlows": "Inserted flows ({{n}})",
       "resultSkippedFlows": "Skipped flows ({{n}})",
       "resultFlowNone": "none",
@@ -2280,7 +2288,7 @@
     "owedUnknown": {
       "rowMark": "debt unknown",
       "title": "What this card owes after {{day}} is not known",
-      "hint": "Card ·{{newer}} may have replaced this one and taken its last bill and its cuotas with it, and the statements that would say so are not on file. Until that is settled in «Needs attention», what this card owes after {{day}} counts in no total."
+      "hint": "Card ·{{newer}} may have replaced this one and taken its last bill and its cuotas with it, and each still has its own account. Until you say on the Activity page whether they are one card, what this card owes after {{day}} counts in no total."
     },
     "historyMissing": {
       "rowMark": "history missing",
@@ -3000,6 +3008,7 @@
     "title": "Deposits reconciliation",
     "sectionLinked": "Linked to an expense",
     "sectionResolvedTaxRefund": "Tax refunds paid into the account (no own outflow)",
+    "sectionResolvedOutsideDeposit": "Paid in by someone else (income)",
     "sectionResolvedInternalTransfer": "Internal transfer between accounts (not through checking)",
     "sectionNoCheckingSource": "A bank statement is missing for those days",
     "sectionForPerson": "A movement fits: confirm the pair",
@@ -3010,6 +3019,9 @@
     "brokerLineBeforeFirst": "No broker document that old",
     "openMirrors": "Pair them in Historical mirrors",
     "offersIntro": "It may be the money of:",
+    "offersIntroDeposit": "The bank line that paid it may be:",
+    "confirmLineTitle": "Link the deposit to its bank line",
+    "confirmLineMessage": "{{credits}} paid {{out}}. The two become one transfer, and the line stops counting as an expense. You can undo it in Historical mirrors.",
     "offersIntroWire": "It may have come back as:",
     "confirmedIntro": "You said it is:",
     "confirmReturn": "This is it",
@@ -3059,6 +3071,7 @@
       "unlinked_no_checking_source": "No bank statement",
       "resolved_internal_transfer": "Internal transfer",
       "resolved_tax_refund": "Tax refund",
+      "resolved_outside_deposit": "Paid in by someone else",
       "linked": "Linked"
     },
     "rowCount": "{{count}} rows",
@@ -3067,6 +3080,12 @@
     "assertedCandidates": "{{count}} candidate deposits",
     "assertedCandidatesOne": "1 candidate deposit",
     "assertedLinkedSummaryOne": "1 outflow manually marked as Deposits was already linked automatically."
+  },
+  "outsideDeposits": {
+    "paidByOther": "Paid in by someone else",
+    "countAsIncome": "Count as income ({{count}})",
+    "explain": "They count as income of their date. The account's balance does not change.",
+    "undo": "Not paid in by someone else"
   },
   "expenses": {
     "spent": {
@@ -3431,7 +3450,7 @@
     "ambiguousTitle": "Ambiguous ({{n}})",
     "emptyAmbiguous": "No ambiguous candidates.",
     "blockedTitle": "To fix first ({{n}})",
-    "blockedHint": "Both legs carry something one transfer can hold only once. Remove it from one of them, or reject the pair.",
+    "blockedHint": "Both legs carry something one transfer can hold only once, or the withdrawal is already linked to another deposit. Remove what is wrong, or reject the pair.",
     "blockedReason": {
       "refund_marked": "a leg is marked as a refund of spending",
       "conflicting_category": "each leg has a different category",
@@ -3440,9 +3459,15 @@
       "conflicting_pieces": "both legs are split into pieces",
       "conflicting_bill_link": "both legs are linked to a bill",
       "conflicting_deposit_link": "both legs fund the same deposit",
+      "linked_to_other_deposit": "you linked the withdrawal to another deposit",
       "conflicting_financing_link": "both legs finance the same facturado",
       "conflicting_facturado_charge": "both legs pay the same facturado"
     },
+    "linkedDeposit": "Linked to",
+    "unlinkDeposit": "Remove link",
+    "unlinkDepositFor": "Remove the link to {{leg}}: {{pair}}",
+    "confirmUnlinkTitle": "Remove link",
+    "confirmUnlinkMessage": "Remove the link between the withdrawal of {{amount}} on {{date}} and the deposit of {{depositAmount}} on {{depositDate}} in {{to}}? The withdrawal can then be matched with another deposit, and that one is left without its money.",
     "refusedSome": "{{n}} pairs were not converted: their legs carry conflicting assignments.",
     "refusedSomeOne": "1 pair was not converted: its legs carry conflicting assignments.",
     "automaticTitle": "Paired automatically ({{n}})",
@@ -3483,6 +3508,7 @@
     "badgeMonthPrecision": "savings account: month-only date",
     "badgeMonthStraddle": "straddles months",
     "badgeWideGap": "outside the bank window (re-importing the statement may duplicate)",
+    "badgeRenewal": "part of a {{amount}} deposit, the rest was renewed",
     "badgeMultiCandidate": "{{n}} candidates with the same amount",
     "confirmBatchTitle": "Convert selected pairs",
     "confirmBatchMessage": "{{n}} pairs will be converted into single transfers. Month-end balances do not change.",
@@ -4649,6 +4675,15 @@
     "taxYearOption": "AT{{year}} (income {{income}})",
     "estimatedTitle": "Estimated from the ledger until the third party reports it",
     "estimatedNote": "≈ estimated from the ledger: fund redemptions (FIFO, IPC-reajustado cost), mortgage interest and the real interest of term deposits and savings accounts. They are replaced by the DJs third parties file in March.",
+    "missingDividends": {
+      "fact": "{{count}} dividends of the year are missing from these figures",
+      "factOne": "1 dividend of the year is missing from these figures",
+      "title": "Dividends missing from the figures",
+      "explain": "A broker document prints them and the app has no record of their payment, so no figure of this return includes them. They are booked when the document that records the payment is imported.",
+      "date": "Paid",
+      "ticker": "Ticker",
+      "net": "Net"
+    },
     "fundsNotEstimated": "Not in the fund-redemption estimate until the goal is declared (known only from its mails, with no fund or cuotas on file):",
     "bankInterestNotEstimated": {
       "title": "Not in the bank-interest estimate:",
@@ -4803,13 +4838,42 @@
   },
   "cardSplit": {
     "question": "Did card ·{{newer}} replace card ·{{older}}?",
-    "why": "The statements that would say so are not on file, so each has its own account and what the older one owes after its last bill is not known: it counts in no total until you answer.",
+    "why": "Each has its own account, and the newer one may have carried the older one's debt on. What the older one owes after its last bill is not known: it counts in no total until you answer.",
     "yes": "Yes, ·{{older}} and ·{{newer}} are one card",
     "no": "No, they are two cards",
     "confirm": "Join the two accounts",
     "confirmHint": "Everything on the newer account moves to the older one, and the newer one goes. This cannot be undone.",
     "pending": "Joining…",
     "cancel": "Cancel"
+  },
+  "unverifiedStatements": {
+    "title": "Statements no check verified",
+    "intro": "Their lines are on file, but nothing they print proves the lines were read whole. Accept one if you have looked at it and its lines stand as they are.",
+    "questionTitle": "Do the lines of the {{month}} statement stand as they are?",
+    "kind": {
+      "no_printed_total": "It prints no total its lines can be compared with, and no later statement on file proves it.",
+      "scan_misses_figure": "The lines read from it miss a figure it prints, as a scan does, or it prints none they can be held to.",
+      "figures_not_reproduced": "Its lines do not add up to the figures it prints.",
+      "successor_differs": "The next statement does not open with the balance this one's lines lead to."
+    },
+    "document": "Document",
+    "printedOpening": "Printed opening balance",
+    "printedBilled": "Printed billed total",
+    "notPrinted": "not printed",
+    "parsedLines": "Lines read",
+    "parsedLinesValue": "{{count}}, net {{amount}} (charges less payments and credits)",
+    "check": "What the check found",
+    "acceptedAt": "You accepted it as it stands on {{when}}.",
+    "changedSince": "You accepted it on {{when}}, and it has changed since.",
+    "accept": "Accept as it stands",
+    "acceptPending": "Accepting…",
+    "cannotAccept": "It cannot be accepted as it stands: a figure disagrees with its lines, so one of the two is wrong.",
+    "acceptHint": "It stays marked as not verified. Its notice ends, and returns if the statement changes.",
+    "undo": "Take the acceptance back",
+    "undoPending": "Undoing…",
+    "undoHint": "Taken back, its notice returns at the next statement import.",
+    "statusAccepted": "accepted",
+    "statusUnverified": "not verified"
   },
   "fundNames": {
     "title": "Company names in the brokers' mails",

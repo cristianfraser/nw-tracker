@@ -1,3 +1,5 @@
+import type { IncomeKind, OutsideDepositState } from "./flows.js";
+
 /**
  * What a row of a savings account can be, as a person picks it: one list for the add form, the row edit and
  * the server's check. Stored as `movements.flow_kind`, plus the part of a credit (`movement_interest_parts`).
@@ -38,6 +40,9 @@ export type SavingsLedgerRow = {
   currency: string;
   note: string | null;
   kind: SavingsRowKind | null;
+  outside_deposit: OutsideDepositState;
+  /** What a person said of a deposit someone else paid in: its income kind (null: unclassified), or a refund of spending. */
+  outside: { income_kind: IncomeKind | null; refund: boolean } | null;
 };
 
 /** `GET /api/accounts/:id/savings-rows`, each list newest first. */

@@ -443,6 +443,14 @@ describe("the 1040 by declared residency", () => {
     expect(d.lines["20"] ?? 0).toBeLessThanOrEqual(d.lines["16"]!);
     expect(d.firstUsYear).toBe(2026);
     const p = buildF1040Payload(2026, "2026-12-31");
+    // A dividend the ledger lacks is named and moves no figure; a year not drafted names none.
+    expect(p.missing_dividends).toEqual([]);
+    const addGap = db.prepare(`INSERT INTO broker_dividend_gaps (broker, paid_on, symbol, net_amount_minor, currency) VALUES ('fintual', ?, 'VTGAPU', 272, 'usd')`);
+    onTestFinished(() => void db.prepare(`DELETE FROM broker_dividend_gaps WHERE symbol = 'VTGAPU'`).run());
+    addGap.run("2026-08-31");
+    addGap.run("2025-03-31");
+    expect(buildF1040Payload(2026, "2026-12-31")).toEqual({ ...p, missing_dividends: [{ date: "2026-08-31", ticker: "VTGAPU", net: 2.72, currency: "usd" }] });
+    expect(buildF1040Payload(2025, TODAY)).toMatchObject({ drafted: false, missing_dividends: [] });
     expect(p).toMatchObject({ drafted: true, residency: { kind: "dual_status", from: "2026-07-01" } });
     expect(p.dual_status_statement?.rows.length).toBe(s.rows.length);
     expect(p.schedules.map((x) => x.form)).toEqual(expect.arrayContaining(["schedule_b", "schedule_d", "schedule_1", "schedule_2", "form_8960"]));

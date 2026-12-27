@@ -11,7 +11,7 @@ import { insertAppMessage } from "./appMessages.js";
 import type { CcIssuerSlug } from "./ccIssuers.js";
 import { groupInstallmentLoanChains, statementKeysOf } from "./ccInstallmentLedgerMerge.js";
 import { cardAccountsForStatements, cardLast4OfStatement } from "./cards/documentAccount.js";
-import { replaceOpenReplacements, saidToBeTwoCards } from "./cards/cardReplacements.js";
+import { openReplacement, replaceOpenReplacements, saidToBeTwoCards } from "./cards/cardReplacements.js";
 import { noteCardLineFinancingLinks, withCardLineSession } from "./cards/lineWriteSession.js";
 import { cardOwesNothingToday } from "./cards/idleSettled.js";
 import { cardAccountsOfOneCard, cardsWithSeveralAccounts, issuerOfStatement, placeNewPlastics, unplaceablePlastics } from "./cards/newPlastics.js";
@@ -30,6 +30,7 @@ import { reconcileImportStatements } from "./ccStatementImportReconcile.js";
 import { ccStatementSourceKindOf, isListingSourceKind } from "./ccStatementSourceKind.js";
 import { resolveCcStatementHeader } from "./ccStatementsImport.js";
 import { recordStatementVerifications, settleStatementChains, standingUnverifiedStatements, statementsWithNoPrintedTotal, statementsWithoutVerification } from "./cards/statementVerification.js";
+import { isAccepted, unverifiedStatementsOf } from "./cards/statementAcceptance.js";
 import { requireLoadedCurrency } from "./ingestCurrencies.js";
 import { requireCardCurrency } from "./cards/cardCurrencies.js";
 
@@ -120,11 +121,13 @@ export function importCardStatements(statements: readonly CardCanonicalStatement
     runPendingExpenseLinkSync();
     result = importInParts(statements, attempt);
   }
-  // A card that may have been replaced matters until it is known to owe nothing: the newer one may hold its debt.
-  const split = cardAccountsOfOneCard(statements).filter(
-    (c) => !saidToBeTwoCards(c.older_account_id, c.newer_account_id) && (c.proven || !cardOwesNothingToday(c.older_account_id))
-  );
-  for (const id of replaceOpenReplacements(split)) withCardLineSession(id, "a replacement in doubt", () => noteCardLineFinancingLinks(id));
+  // A card that was or may have been replaced is in doubt until it is known to owe nothing: the newer one may hold its debt.
+  const pairs = cardAccountsOfOneCard(statements).filter((c) => !saidToBeTwoCards(c.older_account_id, c.newer_account_id));
+  const owing = pairs.filter((c) => !cardOwesNothingToday(c.older_account_id));
+  for (const id of replaceOpenReplacements(owing)) withCardLineSession(id, "a replacement in doubt", () => noteCardLineFinancingLinks(id));
+  const split = pairs
+    .filter((c) => c.proven || owing.includes(c))
+    .map((c) => ({ ...c, debt_unknown: openReplacement(c.older_account_id) != null }));
   return { ...result, report: [...joins, ...result.report], ...(split.length > 0 ? { split_cards: split } : {}) };
 }
 
@@ -470,6 +473,8 @@ function reportStandingUnverified(
 ): void {
   verifyStatementsOnFile(accountId, statements);
   const standing = standingUnverifiedStatements(accountId);
+  const accepted = unverifiedStatementsOf(accountId).filter(isAccepted).length;
+  if (accepted > 0) report.push(`# account ${accountId}: ${accepted} statement(s) on file unverified, accepted by the owner as they stand`);
   if (standing.length > 0) row.unverified_standing = standing;
   for (const u of standing) {
     report.push(`# account ${accountId}: statement on file unverified — ${u.statement} (${u.currency.toUpperCase()} ${u.billing_month}): ${u.reason}`);

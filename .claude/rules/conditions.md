@@ -48,7 +48,7 @@ paths:
 `mortgage-field-differs:<loan>:<field>`, `mortgage-cuota-day-missing:<loan>`,
 `mortgage-agreed-payment-outdated:<loan>`, `mortgage-grace-missing:<loan>`, `mortgage-charged-outside-differs:<loan>`,
 `mortgage-fill-stopped:<loan>`,
-`fintual-login`, `fintual-goal-shares:<account>`, `fintual-goal-nav:<account>`, `fintual-goal-name:<name>`, `broker-fund-name:<broker>:<name>`, `broker-fund-name-contradicted:<broker>:<name>`, `pension-transfer:<account>`, `pension-pair-contradicted:<movement>`, `retiro-unlisted:<movement>`, `deposit-unlisted:<movement>`, `broker-lines:<broker>`, `broker-lines:withdrawals`, `broker-lines:sent-back-wires`, `withdrawal-answer:<movement>`, `own-transfer:<account>`, `unemployment-fund:<account>`,
+`fintual-login`, `fintual-goal-shares:<account>`, `fintual-goal-nav:<account>`, `fintual-goal-name:<name>`, `broker-fund-name:<broker>:<name>`, `broker-fund-name-contradicted:<broker>:<name>`, `pension-transfer:<account>`, `pension-pair-contradicted:<movement>`, `retiro-unlisted:<movement>`, `deposit-unlisted:<movement>`, `deposit-line-tie:<movement>`, `broker-lines:<broker>`, `broker-lines:withdrawals`, `broker-lines:sent-back-wires`, `withdrawal-answer:<movement>`, `own-transfer:<account>`, `unemployment-fund:<account>`,
 `unemployment-fund-month:<account>`, `unemployment-fund-statements-waiting`, `unemployment-fund-payments-waiting`, `unemployment-fund-withdrawals-differ`, `dj1929-broker:<broker>:<tax year>`, `bank-interest:<tax year>`, `savings-row-kinds:<account>`,
 `late-document:<account>:<kind>:<currency>:<month>`, `late-document-check`, `reminder:<id>`,
 `shipment-carrier:<id>`, `grocery-receipt:<root>/<dir>`,
@@ -70,10 +70,16 @@ paths:
   notification per account per day and family, none for the difference last notified, one when a notified one ends.
   Their conditions are raised already read wherever none is due, so an open condition is not proof the owner was
   notified.
+- **A key has one open notification** (a unique index). Raised again while open, `insertAppMessage` puts the new text on
+  that row, unread again, and keeps the old text as a log: never `INSERT` a keyed row elsewhere.
 - **One-shot findings carry no key**, and only a notification may carry one: a `log` is never resolved, so
   `insertAppMessage` throws on a keyed one.
 - **Resolving by hand means «I know».** A condition raised on each occurrence comes back on the next. A failing sync
   source or scheduled job stays quiet until a new failure streak. A late document or a reminder is never raised again.
+  - **One whose raiser states its `facts` comes back only when a fact is added** (`conditionFacts.ts`): the way for a
+    standing notice about something that may never be fixed. A fact is one item, whole and worded the same every run:
+    text that changes by itself (a count, «since») would raise it again each time. A list too long goes without, never cut.
+    Closed, it is in no count, open list or triage; the Activity page lists it below «Needs attention» while it stays true.
 - **`bank-login:lider`'s wait for a person pushes to the phone once a Chile day** (`bankLoginPushes`, the owner's call):
   the site asks again at every ended session. The condition and its unread notification are raised each time, and a push
   about another latch that day (a rejected clave) does not count.

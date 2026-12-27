@@ -816,3 +816,35 @@ export type PortfolioGroupCcLedgerResponse = AccountCcInstallmentsResponse & {
 
 /** `GET /api/portfolio-groups/:slug/mortgage-ledger` — mortgage sheet for liabilities groups. */
 export type PortfolioGroupMortgageLedgerResponse = AccountMortgageLedgerResponse;
+
+/** Why no check verified a card statement on file (`cc_statement_verifications.unverified_kind`). */
+export type StatementUnverifiedKind = "no_printed_total" | "scan_misses_figure" | "figures_not_reproduced" | "successor_differs";
+
+/** A card statement on file no check verified, and the person's acceptance of it (server `cards/statementAcceptance.ts`). */
+export type CardUnverifiedStatementDto = {
+  statement_id: number;
+  account_id: number;
+  /** The statement's document (file name or source). */
+  statement: string;
+  card_last4: string | null;
+  currency: string;
+  billing_month: string;
+  kind: StatementUnverifiedKind;
+  /** Whether a person may accept it: only one nothing contradicts, not one whose figures disagree. */
+  can_accept: boolean;
+  /** The check's own words, printed figure against parsed one where it has them. */
+  reason: string;
+  /** What the statement prints, in its currency; null for a figure it does not print. */
+  printed_opening: number | null;
+  printed_billed: number | null;
+  /** The net of its parsed lines, payments and credits subtracted (not the billed total), and how many are on file. */
+  parsed_net: number;
+  parsed_lines: number;
+  /** Names what is shown here: an acceptance sends it back, and is refused when the statement changed since. */
+  basis: string;
+  /** `stands` false: the statement changed after it was accepted, so it is listed again. */
+  acceptance: { accepted_at: string; stands: boolean } | null;
+};
+
+/** `GET /api/accounts/:id/cc-unverified-statements`, and what accepting one or taking it back answers. */
+export type CardUnverifiedStatementsResponse = { statements: CardUnverifiedStatementDto[] };

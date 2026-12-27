@@ -71,6 +71,8 @@ export type BrokerDividendStatementApplyDetails = {
     already_recorded: boolean;
     /** Why the dividend could not be paired: the document and the ledger disagree. */
     conflict: string | null;
+    /** No ledger row, and too old to expect one: not booked, no conflict. */
+    history_gap: boolean;
     /** What the write did (`inserted`, `updated`, `unchanged`, …); null in a dry run or on a conflict. */
     outcome: string | null;
   }[];

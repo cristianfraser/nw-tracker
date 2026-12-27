@@ -5,6 +5,7 @@ import {
   cardStatementKind,
   INGEST_RUN_STEP_LINE_MAX,
   ingestNoticeSubject,
+  unverifiedStatementNoticeSubject,
   type CardCanonicalStatementsPayload,
   type CardParsedStatementRows,
   type CardStatementsApplyDetails,
@@ -104,21 +105,30 @@ export function heldStatementNotices(details: CardStatementsApplyDetails): { sub
     }));
 }
 
-/** One keyed notice per pair of accounts that are, or may be, one card (`card-account-split`). */
-export function splitCardNotices(details: CardStatementsApplyDetails): { subject: string; text: string }[] {
-  return (details.split_cards ?? []).map((s) => ({
-    subject: ingestNoticeSubject(s.older_last4, s.newer_last4),
-    text: s.proven
-      ? `Cards ·${s.older_last4} (account ${s.older_account_id}) and ·${s.newer_last4} (account ${s.newer_account_id}) are one card by their statements, and have two accounts: what the first one shows as owed is counted twice.`
-      : `Card ·${s.newer_last4} (account ${s.newer_account_id}) may have replaced ·${s.older_last4} (account ${s.older_account_id}): the statements between them are not on file, so ·${s.older_last4} still shows its last bill as owed.`,
-  }));
+/**
+ * One keyed notice per pair of accounts that are, or may be, one card (`card-account-split`). Its fact is what is said
+ * of the pair, so closed by hand it stays listed with its question, and is raised again only when a doubt becomes a proof.
+ */
+export function splitCardNotices(details: CardStatementsApplyDetails): { subject: string; text: string; facts: string[] }[] {
+  return (details.split_cards ?? []).map((s) => {
+    const older = `·${s.older_last4} (account ${s.older_account_id})`;
+    const newer = `·${s.newer_last4} (account ${s.newer_account_id})`;
+    const debt = s.debt_unknown ? ` Until that is settled, what ·${s.older_last4} owes after its last bill counts in no total.` : "";
+    return {
+      subject: ingestNoticeSubject(s.older_last4, s.newer_last4),
+      text: s.proven
+        ? `Cards ${older} and ${newer} are one card by their statements, and the import did not join their accounts.${debt}`
+        : `Card ${newer} may have replaced ${older}, and the statements between them are not on file.${debt}`,
+      facts: [s.proven ? `·${s.older_last4} and ·${s.newer_last4} are one card by their statements` : `·${s.newer_last4} may have replaced ·${s.older_last4}`],
+    };
+  });
 }
 
-/** One keyed notice per statement on file that no check has verified (`card-statement-unverified`). */
+/** One keyed notice per statement on file that no check verified and nobody accepted (`card-statement-unverified`). */
 export function unverifiedStatementNotices(details: CardStatementsApplyDetails): { subject: string; text: string }[] {
   return details.accounts.flatMap((account) =>
     (account.unverified_standing ?? []).map((u) => ({
-      subject: ingestNoticeSubject(u.card_last4 ?? `account${account.account_id}`, u.currency, u.billing_month),
+      subject: unverifiedStatementNoticeSubject(account.account_id, u),
       text: `${account.label}: ${u.statement} (${u.currency.toUpperCase()} ${u.billing_month}) is not verified — ${u.reason}`,
     }))
   );

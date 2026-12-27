@@ -563,7 +563,7 @@ function fileOneShotAsInternalTransfer(accountId: number, lineId: number, mercha
   if (!cat) throw new Error(`expense category ${CHECKING_INTERNAL_TRANSFER_CC_EXPENSE_SLUG} missing`);
   const ruled = generalRuleCategoryIdReaching(merchant);
   if (ruled != null && (ruled === cat.id || ruled === getCcExpenseCategoryBySlug(NO_CUENTA_CC_EXPENSE_SLUG)?.id)) return false;
-  putFlowCategory(accountId, key, cat.id, "keep");
+  putFlowCategory(accountId, key, cat.id, "keep", "automatic");
   return true;
 }
 

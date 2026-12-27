@@ -23,6 +23,7 @@ import {
   capitalReturnUndoSchema,
   cashDepositRemoveSchema,
   cashWithdrawalConfirmSchema,
+  depositLineConfirmSchema,
   expenseLineCategoryPatchSchema,
   expenseLinePiecesPutSchema,
   incomeMovementPatchSchema,
@@ -40,9 +41,12 @@ import {
   refundLinkPutSchema,
   vendorBranchChoiceSchema,
   workEarningPatchSchema,
+  outsideDepositsMarkSchema,
+  outsideDepositsUndoSchema,
 } from "nw-tracker-contracts/requests/flows";
 import { parseBody } from "./shared.js";
 import { confirmCapitalReturn, confirmCashWithdrawal, removeCashDeposit, undoCapitalReturn } from "../capitalReturnAnswers.js";
+import { confirmDepositLine } from "../depositLineTies.js";
 import { buildDepositsReconciliationPagePayload, cashDepositSearch } from "../flowsDepositsReconciliation.js";
 import { buildFlowsDepositsResponse } from "../flowsDeposits.js";
 import { cachedMortgageCarryingEvents } from "../flowsMortgageCarrying.js";
@@ -77,7 +81,9 @@ import { checkingMovementShownName, loadDisplayNameContext } from "../expenseDis
 import {
   clearCheckingIncomeForceInclude,
   loadRentPlaceSlugByMovementId,
+  markOutsideDeposits,
   restoreCheckingIncomeMovement,
+  unmarkOutsideDeposits,
   upsertCheckingIncomeMovementOverride,
 } from "../flowsCheckingIncomeOverrides.js";
 import { updatePayrollWorkEarning } from "../flowsPayrollWorkEarnings.js";
@@ -186,6 +192,11 @@ app.get("/api/flows/deposits/reconciliation/cash/search", writeHandler((req, res
   const found = cashDepositSearch(withdrawal, unit);
   if (found == null) throw new InputError(`movement ${withdrawal} cannot be answered as taken in cash`, 409);
   res.json(found);
+}));
+
+app.post("/api/flows/deposits/reconciliation/bank-line", writeHandler((req, res) => {
+  const { deposit_movement_id, line_movement_id } = parseBody(depositLineConfirmSchema, req);
+  res.json(confirmDepositLine(deposit_movement_id, line_movement_id));
 }));
 
 app.get("/api/income", (req, res) => {
@@ -303,6 +314,16 @@ app.patch("/api/income/movements/:movement_id", linkSyncingWrite((req, res) => {
     income_kind: row.income_kind,
     note: row.note,
   });
+}));
+
+/** Savings deposits a person says someone else paid in (one is also `PATCH /api/income/movements/:movement_id`). */
+app.post("/api/income/outside-deposits", linkSyncingWrite((req, res) => {
+  const { movement_ids, income_kind } = parseBody(outsideDepositsMarkSchema, req);
+  res.json(markOutsideDeposits(movement_ids, income_kind));
+}));
+
+app.post("/api/income/outside-deposits/undo", linkSyncingWrite((req, res) => {
+  res.json(unmarkOutsideDeposits(parseBody(outsideDepositsUndoSchema, req).movement_ids));
 }));
 
 /** The places a rent credit can name (the income page's type select) and the place each rent line names. */

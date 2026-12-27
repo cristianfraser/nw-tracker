@@ -8,6 +8,7 @@ import { invalidateResources, resources } from "../queries/resources";
 import { useCashDepositSearch, useHeldFlowsDepositsReconciliation } from "../queries/hooks";
 import { PageGridTile } from "../components/layout/PageGridTile";
 import { FlowMonthList, MonthRowDay } from "../components/flows/FlowMonthList";
+import { OutsideDepositAnswer, OutsideDepositsBar, useOutsideDeposits } from "../components/flows/OutsideDeposits";
 import listStyles from "../components/flows/FlowMonthRows.module.css";
 import { loadableClass } from "../components/ui/Loadable";
 import { useDisplayPreferences } from "../context/DisplayPreferencesContext";
@@ -37,6 +38,7 @@ const DEPOSIT_SECTION_TITLE: Record<DepositReconciliationStatus, string> = {
   unlinked_no_checking_source: "depositsReconciliation.sectionNoCheckingSource",
   resolved_internal_transfer: "depositsReconciliation.sectionResolvedInternalTransfer",
   resolved_tax_refund: "depositsReconciliation.sectionResolvedTaxRefund",
+  resolved_outside_deposit: "depositsReconciliation.sectionResolvedOutsideDeposit",
   linked: "depositsReconciliation.sectionLinked",
 };
 
@@ -90,13 +92,14 @@ function money(v: number | null, unit: DisplayUnit): string {
   return v == null ? "—" : formatFlowMoney(v, unit);
 }
 
-type AskedKind = "confirm" | "cash" | "removeCash" | "undo";
+type AskedKind = "confirm" | "cash" | "removeCash" | "undo" | "line";
 
 const ASKED_TITLE: Record<AskedKind, string> = {
   confirm: "depositsReconciliation.confirmReturnTitle",
   cash: "depositsReconciliation.cashTitle",
   removeCash: "depositsReconciliation.cashTitle",
   undo: "depositsReconciliation.undoReturnTitle",
+  line: "depositsReconciliation.confirmLineTitle",
 };
 
 const ASKED_CONFIRM: Record<AskedKind, string> = {
@@ -104,10 +107,12 @@ const ASKED_CONFIRM: Record<AskedKind, string> = {
   cash: "depositsReconciliation.confirmReturn",
   removeCash: "depositsReconciliation.cashRemoveDeposit",
   undo: "depositsReconciliation.undoReturn",
+  line: "depositsReconciliation.confirmReturn",
 };
 
 /** The question before an answer is written: what changes in income and expenses. */
-function askedMessage(kind: AskedKind, row: ReturnRow, credits: number): string {
+function askedMessage(kind: AskedKind, row: AskedRow, credits: number): string {
+  if (kind === "line") return "depositsReconciliation.confirmLineMessage";
   if (kind === "removeCash") return "depositsReconciliation.cashRemoveMessage";
   if (kind === "cash" && "taken_in_cash" in row && row.taken_in_cash) return "depositsReconciliation.cashAddMessage";
   if (kind === "cash") return credits > 0 ? "depositsReconciliation.cashDepositedMessage" : "depositsReconciliation.cashSpentMessage";
@@ -149,10 +154,15 @@ function ListHeading({
 }
 
 type ReturnRow = DepositRedemptionRow | DepositSentBackWireRow;
+/** A row whose question is open: an outgoing movement, or a deposit that several bank lines may have paid. */
+type AskedRow = ReturnRow | DepositReconciliationRow;
 
-/** What a person says of an outgoing movement's bank credits: the page asks before it writes. */
+/** What a person says of the bank rows a movement may be: the page asks before it writes. */
 type ReturnActions = {
   busy: boolean;
+  /** `line` paid the deposit. */
+  line: (row: DepositReconciliationRow, line: DepositReturnCreditRow) => void;
+  refuseLine: (row: DepositReconciliationRow, line: DepositReturnCreditRow) => void;
   /** Taken in cash: `credit` is the cash deposit that is part of it, null when none is. */
   cash: (row: ReturnRow, credit: DepositReturnCreditRow | null) => void;
   /** One of several cash deposits is not part of it. */
@@ -316,6 +326,33 @@ function RedemptionAnswers({ row, unit, actions }: { row: DepositRedemptionRow; 
   );
 }
 
+/** The bank lines that may have paid a deposit, each with its buttons. */
+function DepositLines({ row, unit, actions }: { row: DepositReconciliationRow; unit: DisplayUnit; actions: ReturnActions }) {
+  const { t } = useTranslation();
+  if (row.lines.length === 0) return null;
+  return (
+    <>
+      <span className={listStyles.sub}>{t("depositsReconciliation.offersIntroDeposit")}</span>
+      {row.lines.map((l) => (
+        <span key={l.movement_id} className={styles.answer}>
+          <span className={styles.credit}>
+            {lineText(l, unit)}
+            <span className={listStyles.sub}>{l.description}</span>
+          </span>
+          <span className={styles.actions}>
+            <Button variant="ghost" disabled={actions.busy} onClick={() => actions.line(row, l)}>
+              {t("depositsReconciliation.confirmReturn")}
+            </Button>
+            <Button variant="ghost" disabled={actions.busy} onClick={() => actions.refuseLine(row, l)}>
+              {t("depositsReconciliation.refuseReturn")}
+            </Button>
+          </span>
+        </span>
+      ))}
+    </>
+  );
+}
+
 /** A deposit or a redemption: day, account with its category as a tag, the credits of a redemption, amount. */
 function movementRow(r: DepositReconciliationRow | DepositRedemptionRow, unit: DisplayUnit, answers: ReactNode): ReactNode {
   return (
@@ -341,6 +378,7 @@ function StatusSections<S extends DepositReconciliationStatus | DepositRedemptio
   titleKeys,
   rowKey,
   answers,
+  footer,
   unit,
   loading,
 }: {
@@ -350,6 +388,8 @@ function StatusSections<S extends DepositReconciliationStatus | DepositRedemptio
   rowKey: (row: R, index: number) => string | number;
   /** What a row lists under its account. */
   answers?: (row: R) => ReactNode;
+  /** What a section shows under its rows. */
+  footer?: (rows: R[]) => ReactNode;
   unit: DisplayUnit;
   loading: boolean;
 }) {
@@ -373,6 +413,7 @@ function StatusSections<S extends DepositReconciliationStatus | DepositRedemptio
             rowKey={rowKey}
             renderRow={(r) => movementRow(r, unit, answers?.(r))}
           />
+          {footer?.(s.months.flatMap((m) => m.rows))}
           {s.status === "unlinked_for_person" && s.count > 0 ? (
             <p className={cn("muted", styles.note)}>
               <Link to="/panel/mirror-pairs">{t("depositsReconciliation.openMirrors")}</Link>
@@ -566,9 +607,16 @@ export function DepositsReconciliationPage() {
   const query = useHeldFlowsDepositsReconciliation("flows.depositsReconciliation", displayUnit);
   const { data, error } = query;
   const queryClient = useQueryClient();
-  const [asked, setAsked] = useState<{ kind: AskedKind; row: ReturnRow; credits: DepositReturnCreditRow[] } | null>(null);
+  const outside = useOutsideDeposits();
+  const [asked, setAsked] = useState<{ kind: AskedKind; row: AskedRow; credits: DepositReturnCreditRow[] } | null>(null);
   const answer = useMutation({
-    mutationFn: ({ kind, row, credits }: { kind: AskedKind | "refuse"; row: ReturnRow; credits: DepositReturnCreditRow[] }): Promise<unknown> => {
+    mutationFn: ({ kind, row, credits }: { kind: AskedKind | "refuse" | "refuseLine"; row: AskedRow; credits: DepositReturnCreditRow[] }): Promise<unknown> => {
+      if (kind === "line") {
+        const [line] = credits;
+        if (line == null) throw new Error("no bank line was chosen");
+        return api.confirmDepositLine({ deposit_movement_id: row.movement_id, line_movement_id: line.movement_id });
+      }
+      if (kind === "refuseLine") return api.rejectMovementMirrors(credits.map((c) => ({ out_movement_id: c.movement_id, in_movement_id: row.movement_id })));
       if (kind === "undo") return api.undoCapitalReturn({ withdrawal_movement_id: row.movement_id });
       if (kind === "cash") return api.confirmCashWithdrawal({ withdrawal_movement_id: row.movement_id, credit_movement_id: credits[0]?.movement_id ?? null });
       if (kind === "removeCash") return Promise.all(credits.map((c) => api.removeCashDeposit({ withdrawal_movement_id: row.movement_id, credit_movement_id: c.movement_id })));
@@ -599,6 +647,8 @@ export function DepositsReconciliationPage() {
     removeCash: (row, credit) => setAsked({ kind: "removeCash", row, credits: [credit] }),
     undo: (row) => setAsked({ kind: "undo", row, credits: row.confirmed }),
     refuse: (row, credits) => answer.mutate({ kind: "refuse", row, credits }),
+    line: (row, line) => setAsked({ kind: "line", row, credits: [line] }),
+    refuseLine: (row, line) => answer.mutate({ kind: "refuseLine", row, credits: [line] }),
   };
   const answersOf = (intro: string) => (r: ReturnRow) => <ReturnAnswers row={r} intro={intro} unit={unit} actions={actions} />;
 
@@ -608,6 +658,12 @@ export function DepositsReconciliationPage() {
       {answer.error ? (
         <p className="error" role="alert">
           {answer.error instanceof Error ? answer.error.message : String(answer.error)}
+        </p>
+      ) : null}
+
+      {outside.error ? (
+        <p className="error" role="alert">
+          {outside.error.message}
         </p>
       ) : null}
 
@@ -625,6 +681,13 @@ export function DepositsReconciliationPage() {
           sections={page.deposits.sections}
           titleKeys={DEPOSIT_SECTION_TITLE}
           rowKey={(r) => r.movement_id}
+          answers={(r) => (
+            <>
+              <DepositLines row={r} unit={unit} actions={actions} />
+              <OutsideDepositAnswer movementId={r.movement_id} state={r.outside_deposit} control={outside} />
+            </>
+          )}
+          footer={(rows) => <OutsideDepositsBar movementIds={rows.map((r) => r.movement_id)} control={outside} />}
           unit={unit}
           loading={loading}
         />

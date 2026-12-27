@@ -3578,6 +3578,18 @@
       "resolvePending": {
         "en": "Resolving…",
         "es": "Resolviendo…"
+      },
+      "acknowledged": {
+        "en": "Closed by hand, still true",
+        "es": "Cerrado a mano, sigue vigente"
+      },
+      "acknowledgedItems": {
+        "en": "{{count}} items",
+        "es": "{{count}} elementos"
+      },
+      "acknowledgedItemsOne": {
+        "en": "1 item",
+        "es": "1 elemento"
       }
     },
     "other": {
@@ -5752,6 +5764,26 @@
         "en": "Full monthly bank statement. If the month was already imported, only new movements are added.",
         "es": "Cartola mensual completa. Si el mes ya fue importado, solo se agregan movimientos nuevos."
       },
+      "depositCertificate": {
+        "en": "Yearly deposit certificate (1890, PDF)",
+        "es": "Certificado anual de depósitos (1890, PDF)"
+      },
+      "depositCertificateHint": {
+        "en": "Santander's PDF of the interest its term deposits paid in a year, from the site's tax certificates. For a year the app could not download by itself.",
+        "es": "El PDF de Santander con los intereses que pagaron los depósitos a plazo en un año, desde los certificados tributarios del sitio. Para un año que la app no pudo descargar por sí misma."
+      },
+      "depositCertificateApplied": {
+        "en": "Certificate of {{year}} imported · deposit periods: {{periods}} · rows changed: {{rows}}",
+        "es": "Certificado de {{year}} importado · períodos de depósitos: {{periods}} · filas cambiadas: {{rows}}"
+      },
+      "depositCertificateDuplicate": {
+        "en": "The certificate of {{year}} was already imported · deposit periods: {{periods}}",
+        "es": "El certificado de {{year}} ya estaba importado · períodos de depósitos: {{periods}}"
+      },
+      "depositCertificateHeld": {
+        "en": "The certificate of {{year}} is on file but was not imported: {{reason}}. No need to upload it again: the nightly import retries it.",
+        "es": "El certificado de {{year}} quedó guardado pero no se importó: {{reason}}. No hace falta subirlo de nuevo: la importación nocturna lo reintenta."
+      },
       "resultInsertedFlows": {
         "en": "Inserted flows ({{n}})",
         "es": "Flujos insertados ({{n}})"
@@ -6697,8 +6729,8 @@
       "rowMark": { "en": "debt unknown", "es": "deuda desconocida" },
       "title": { "en": "What this card owes after {{day}} is not known", "es": "No se sabe cuánto se debe en esta tarjeta después del {{day}}" },
       "hint": {
-        "en": "Card ·{{newer}} may have replaced this one and taken its last bill and its cuotas with it, and the statements that would say so are not on file. Until that is settled in «Needs attention», what this card owes after {{day}} counts in no total.",
-        "es": "La tarjeta ·{{newer}} puede haber reemplazado a esta y haberse llevado su última facturación y sus cuotas, y los estados de cuenta que lo dirían no están guardados. Mientras no se resuelva en «Requiere atención», lo que esta tarjeta debe después del {{day}} no cuenta en ningún total."
+        "en": "Card ·{{newer}} may have replaced this one and taken its last bill and its cuotas with it, and each still has its own account. Until you say on the Activity page whether they are one card, what this card owes after {{day}} counts in no total.",
+        "es": "La tarjeta ·{{newer}} puede haber reemplazado a esta y haberse llevado su última facturación y sus cuotas, y cada una tiene todavía su propia cuenta. Mientras no digas en la página Actividad si son una sola tarjeta, lo que esta tarjeta debe después del {{day}} no cuenta en ningún total."
       }
     },
     "historyMissing": {
@@ -8545,6 +8577,10 @@
       "en": "Tax refunds paid into the account (no own outflow)",
       "es": "Devoluciones de impuestos pagadas en la cuenta (sin flujo propio)"
     },
+    "sectionResolvedOutsideDeposit": {
+      "en": "Paid in by someone else (income)",
+      "es": "Pagados por otra persona (ingreso)"
+    },
     "sectionResolvedInternalTransfer": {
       "en": "Internal transfer between accounts (not through checking)",
       "es": "Traspaso interno entre cuentas (sin pasar por checking)"
@@ -8584,6 +8620,18 @@
     "offersIntro": {
       "en": "It may be the money of:",
       "es": "Puede ser la plata de:"
+    },
+    "offersIntroDeposit": {
+      "en": "The bank line that paid it may be:",
+      "es": "El cargo del banco que lo pagó puede ser:"
+    },
+    "confirmLineTitle": {
+      "en": "Link the deposit to its bank line",
+      "es": "Vincular el depósito con su cargo"
+    },
+    "confirmLineMessage": {
+      "en": "{{credits}} paid {{out}}. The two become one transfer, and the line stops counting as an expense. You can undo it in Historical mirrors.",
+      "es": "{{credits}} pagó {{out}}. Los dos pasan a ser un solo traspaso y el cargo deja de contar como gasto. Puedes deshacerlo en Mirrors históricos."
     },
     "offersIntroWire": {
       "en": "It may have come back as:",
@@ -8778,6 +8826,10 @@
         "en": "Tax refund",
         "es": "Devolución de impuestos"
       },
+      "resolved_outside_deposit": {
+        "en": "Paid in by someone else",
+        "es": "Pagado por otra persona"
+      },
       "linked": {
         "en": "Linked",
         "es": "Vinculado"
@@ -8806,6 +8858,24 @@
     "assertedLinkedSummaryOne": {
       "en": "1 outflow manually marked as Deposits was already linked automatically.",
       "es": "1 egreso marcado manualmente como Depósitos ya quedó vinculado automáticamente."
+    }
+  },
+  "outsideDeposits": {
+    "paidByOther": {
+      "en": "Paid in by someone else",
+      "es": "Lo pagó otra persona"
+    },
+    "countAsIncome": {
+      "en": "Count as income ({{count}})",
+      "es": "Contar como ingreso ({{count}})"
+    },
+    "explain": {
+      "en": "They count as income of their date. The account's balance does not change.",
+      "es": "Cuentan como ingreso de su fecha. El saldo de la cuenta no cambia."
+    },
+    "undo": {
+      "en": "Not paid in by someone else",
+      "es": "No lo pagó otra persona"
     }
   },
   "expenses": {
@@ -10009,8 +10079,8 @@
       "es": "Por corregir antes ({{n}})"
     },
     "blockedHint": {
-      "en": "Both legs carry something one transfer can hold only once. Remove it from one of them, or reject the pair.",
-      "es": "Ambas patas tienen algo que una sola transferencia puede tener una vez. Quítalo de una de ellas, o rechaza el par."
+      "en": "Both legs carry something one transfer can hold only once, or the withdrawal is already linked to another deposit. Remove what is wrong, or reject the pair.",
+      "es": "Ambas patas tienen algo que una sola transferencia puede tener una vez, o el retiro ya está vinculado a otro depósito. Quita lo que esté mal, o rechaza el par."
     },
     "blockedReason": {
       "refund_marked": {
@@ -10041,6 +10111,10 @@
         "en": "both legs fund the same deposit",
         "es": "ambas patas financian el mismo depósito"
       },
+      "linked_to_other_deposit": {
+        "en": "you linked the withdrawal to another deposit",
+        "es": "vinculaste el retiro a otro depósito"
+      },
       "conflicting_financing_link": {
         "en": "both legs finance the same facturado",
         "es": "ambas patas financian el mismo facturado"
@@ -10049,6 +10123,26 @@
         "en": "both legs pay the same facturado",
         "es": "ambas patas pagan el mismo facturado"
       }
+    },
+    "linkedDeposit": {
+      "en": "Linked to",
+      "es": "Vinculado a"
+    },
+    "unlinkDeposit": {
+      "en": "Remove link",
+      "es": "Quitar vínculo"
+    },
+    "unlinkDepositFor": {
+      "en": "Remove the link to {{leg}}: {{pair}}",
+      "es": "Quitar el vínculo a {{leg}}: {{pair}}"
+    },
+    "confirmUnlinkTitle": {
+      "en": "Remove link",
+      "es": "Quitar vínculo"
+    },
+    "confirmUnlinkMessage": {
+      "en": "Remove the link between the withdrawal of {{amount}} on {{date}} and the deposit of {{depositAmount}} on {{depositDate}} in {{to}}? The withdrawal can then be matched with another deposit, and that one is left without its money.",
+      "es": "¿Quitar el vínculo entre el retiro de {{amount}} del {{date}} y el depósito de {{depositAmount}} del {{depositDate}} en {{to}}? El retiro podrá parearse con otro depósito, y ese queda sin ese dinero."
     },
     "refusedSome": {
       "en": "{{n}} pairs were not converted: their legs carry conflicting assignments.",
@@ -10209,6 +10303,10 @@
     "badgeWideGap": {
       "en": "outside the bank window (re-importing the statement may duplicate)",
       "es": "fuera de ventana bancaria (reimportar la cartola puede duplicar)"
+    },
+    "badgeRenewal": {
+      "en": "part of a {{amount}} deposit, the rest was renewed",
+      "es": "parte de un depósito de {{amount}}, el resto se renovó"
     },
     "badgeMultiCandidate": {
       "en": "{{n}} candidates with the same amount",
@@ -13791,6 +13889,36 @@
       "en": "≈ estimated from the ledger: fund redemptions (FIFO, IPC-reajustado cost), mortgage interest and the real interest of term deposits and savings accounts. They are replaced by the DJs third parties file in March.",
       "es": "≈ estimado desde la app: rescates de fondos (FIFO, costo reajustado por IPC), intereses del crédito hipotecario e intereses reales de depósitos a plazo y cuentas de ahorro. Los reemplazan las DJ que los terceros presentan en marzo."
     },
+    "missingDividends": {
+      "fact": {
+        "en": "{{count}} dividends of the year are missing from these figures",
+        "es": "Faltan {{count}} dividendos del año en estas cifras"
+      },
+      "factOne": {
+        "en": "1 dividend of the year is missing from these figures",
+        "es": "Falta 1 dividendo del año en estas cifras"
+      },
+      "title": {
+        "en": "Dividends missing from the figures",
+        "es": "Dividendos que faltan en las cifras"
+      },
+      "explain": {
+        "en": "A broker document prints them and the app has no record of their payment, so no figure of this return includes them. They are booked when the document that records the payment is imported.",
+        "es": "Un documento del corredor los informa y la app no tiene registro de su pago, así que ninguna cifra de esta declaración los incluye. Se registran al importar el documento que consigna el pago."
+      },
+      "date": {
+        "en": "Paid",
+        "es": "Pagado"
+      },
+      "ticker": {
+        "en": "Ticker",
+        "es": "Ticker"
+      },
+      "net": {
+        "en": "Net",
+        "es": "Neto"
+      }
+    },
     "fundsNotEstimated": {
       "en": "Not in the fund-redemption estimate until the goal is declared (known only from its mails, with no fund or cuotas on file):",
       "es": "Fuera de la estimación de rescates de fondos hasta declarar la meta (conocida solo por sus correos, sin fondo ni cuotas registradas):"
@@ -14306,8 +14434,8 @@
       "es": "¿La tarjeta ·{{newer}} reemplazó a la ·{{older}}?"
     },
     "why": {
-      "en": "The statements that would say so are not on file, so each has its own account and what the older one owes after its last bill is not known: it counts in no total until you answer.",
-      "es": "Los estados de cuenta que lo dirían no están guardados, así que cada una tiene su propia cuenta y no se sabe cuánto se debe en la antigua después de su última facturación: no cuenta en ningún total hasta que respondas."
+      "en": "Each has its own account, and the newer one may have carried the older one's debt on. What the older one owes after its last bill is not known: it counts in no total until you answer.",
+      "es": "Cada una tiene su propia cuenta, y la nueva puede haber seguido con la deuda de la antigua. No se sabe cuánto se debe en la antigua después de su última facturación: no cuenta en ningún total hasta que respondas."
     },
     "yes": {
       "en": "Yes, ·{{older}} and ·{{newer}} are one card",
@@ -14332,6 +14460,110 @@
     "cancel": {
       "en": "Cancel",
       "es": "Cancelar"
+    }
+  },
+  "unverifiedStatements": {
+    "title": {
+      "en": "Statements no check verified",
+      "es": "Estados de cuenta que ninguna revisión verificó"
+    },
+    "intro": {
+      "en": "Their lines are on file, but nothing they print proves the lines were read whole. Accept one if you have looked at it and its lines stand as they are.",
+      "es": "Sus líneas están guardadas, pero nada de lo que imprimen prueba que se leyeron completas. Acepta uno si ya lo miraste y sus líneas quedan como están."
+    },
+    "questionTitle": {
+      "en": "Do the lines of the {{month}} statement stand as they are?",
+      "es": "¿Las líneas del estado de cuenta de {{month}} quedan como están?"
+    },
+    "kind": {
+      "no_printed_total": {
+        "en": "It prints no total its lines can be compared with, and no later statement on file proves it.",
+        "es": "No imprime un total con el que comparar sus líneas, y ningún estado posterior guardado lo comprueba."
+      },
+      "scan_misses_figure": {
+        "en": "The lines read from it miss a figure it prints, as a scan does, or it prints none they can be held to.",
+        "es": "Las líneas leídas no llegan a una cifra que imprime, como pasa con un documento escaneado, o no imprime ninguna con la que compararlas."
+      },
+      "figures_not_reproduced": {
+        "en": "Its lines do not add up to the figures it prints.",
+        "es": "Sus líneas no suman las cifras que imprime."
+      },
+      "successor_differs": {
+        "en": "The next statement does not open with the balance this one's lines lead to.",
+        "es": "El estado siguiente no parte con el saldo al que llegan las líneas de este."
+      }
+    },
+    "document": {
+      "en": "Document",
+      "es": "Documento"
+    },
+    "printedOpening": {
+      "en": "Printed opening balance",
+      "es": "Saldo anterior impreso"
+    },
+    "printedBilled": {
+      "en": "Printed billed total",
+      "es": "Total facturado impreso"
+    },
+    "notPrinted": {
+      "en": "not printed",
+      "es": "no lo imprime"
+    },
+    "parsedLines": {
+      "en": "Lines read",
+      "es": "Líneas leídas"
+    },
+    "parsedLinesValue": {
+      "en": "{{count}}, net {{amount}} (charges less payments and credits)",
+      "es": "{{count}}, neto {{amount}} (cargos menos pagos y abonos)"
+    },
+    "check": {
+      "en": "What the check found",
+      "es": "Qué encontró la revisión"
+    },
+    "acceptedAt": {
+      "en": "You accepted it as it stands on {{when}}.",
+      "es": "Lo aceptaste como está el {{when}}."
+    },
+    "changedSince": {
+      "en": "You accepted it on {{when}}, and it has changed since.",
+      "es": "Lo aceptaste el {{when}}, y desde entonces cambió."
+    },
+    "accept": {
+      "en": "Accept as it stands",
+      "es": "Aceptar como está"
+    },
+    "acceptPending": {
+      "en": "Accepting…",
+      "es": "Aceptando…"
+    },
+    "cannotAccept": {
+      "en": "It cannot be accepted as it stands: a figure disagrees with its lines, so one of the two is wrong.",
+      "es": "No se puede aceptar como está: una cifra no coincide con sus líneas, así que una de las dos está mal."
+    },
+    "acceptHint": {
+      "en": "It stays marked as not verified. Its notice ends, and returns if the statement changes.",
+      "es": "Sigue marcado como no verificado. Su aviso termina, y vuelve si el estado cambia."
+    },
+    "undo": {
+      "en": "Take the acceptance back",
+      "es": "Deshacer la aceptación"
+    },
+    "undoPending": {
+      "en": "Undoing…",
+      "es": "Deshaciendo…"
+    },
+    "undoHint": {
+      "en": "Taken back, its notice returns at the next statement import.",
+      "es": "Si la deshaces, su aviso vuelve en la próxima importación de estados de cuenta."
+    },
+    "statusAccepted": {
+      "en": "accepted",
+      "es": "aceptado"
+    },
+    "statusUnverified": {
+      "en": "not verified",
+      "es": "no verificado"
     }
   },
   "fundNames": {

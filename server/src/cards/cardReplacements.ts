@@ -1,6 +1,6 @@
 /**
- * Two card accounts of which the newer may have replaced the older (`card_replacements`), kept from an import that
- * could not tell until a printed proof joins them (`joinCardAccounts.ts`) or a person answers
+ * Two card accounts of which the newer replaced the older, or may have (`card_replacements`), kept from an import that
+ * could not tell, or could not join them, until a printed proof joins them (`joinCardAccounts.ts`) or a person answers
  * (`cardAccountSplit.ts`). While one is open, what the older card owes after its last bill is not known: the newer
  * one may have carried that bill and the cuotas on, and paid them. Its owed figures then read as those of
  * a card with none on file (null), so no total counts them, and it has no months to come (`cardStoppedBilling`).
@@ -10,6 +10,14 @@ import type { CardAccountsOfOneCard } from "nw-tracker-contracts";
 import { listCcStatementsForAccount } from "../ccStatementsDb.js";
 import { db } from "../db.js";
 import { dbStateMemo } from "../dbStateMemo.js";
+
+/**
+ * Two of the owner's choices, each a switch. Accounts proved one card are joined by the import with nobody asked;
+ * false: the import proves, and a person joins them from the notice.
+ */
+export const JOIN_PROVEN_CARDS_UNASKED: boolean = true;
+/** What the older card owes also reads as unknown while a proven pair stays two accounts (its join was refused, or waits for a person); false: only while the pair is in doubt. */
+const PROVEN_PAIR_DEBT_UNKNOWN: boolean = true;
 
 /** The card that may have replaced this one, and what the last bill of this one closed: the last day, and billing month, its debt is known. */
 export type OpenReplacement = { newer_last4: string; known_through: string; last_billing_month: string };
@@ -62,10 +70,10 @@ export function recordTwoCards(older: number, newer: number, newerLast4: string)
 
 /**
  * The open pairs an import of every statement on file found, in place of those the last one did; returns the older
- * accounts whose reading changed. A pair the statements prove is no doubt about what is owed, and is not one.
+ * accounts whose reading changed.
  */
 export function replaceOpenReplacements(pairs: readonly CardAccountsOfOneCard[]): number[] {
-  const wanted = new Map(pairs.filter((p) => !p.proven).map((p) => [`${p.older_account_id}|${p.newer_account_id}`, p]));
+  const wanted = new Map(pairs.filter((p) => PROVEN_PAIR_DEBT_UNKNOWN || !p.proven).map((p) => [`${p.older_account_id}|${p.newer_account_id}`, p]));
   const stored = db.prepare(`SELECT older_account_id, newer_account_id FROM card_replacements WHERE state = 'open'`).all() as {
     older_account_id: number;
     newer_account_id: number;

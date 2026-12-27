@@ -91,8 +91,13 @@ describe("heldStatementNotices", () => {
 });
 
 describe("splitCardNotices", () => {
-  it("keys a pair of accounts by both plastics", () => {
-    const pair = { older_account_id: 1, newer_account_id: 2, older_last4: "0001", newer_last4: "0002", proven: false };
-    expect(splitCardNotices({ applied: true, report: [], problems: [], accounts: [], split_cards: [pair] }).map((n) => n.subject)).toEqual(["0001-0002"]);
+  it("keys a pair of accounts by both plastics, with a fact that changes only when a doubt becomes a proof", () => {
+    const pair = { older_account_id: 1, newer_account_id: 2, older_last4: "0001", newer_last4: "0002", proven: false, debt_unknown: true };
+    const said = (p: Partial<typeof pair>) => splitCardNotices({ applied: true, report: [], problems: [], accounts: [], split_cards: [{ ...pair, ...p }] })[0]!;
+    expect(said({}).subject).toBe("0001-0002");
+    expect(said({ debt_unknown: false }).facts).toEqual(said({}).facts);
+    expect(said({ proven: true }).facts).not.toEqual(said({}).facts);
+    expect(said({ proven: true }).text).toMatch(/one card by their statements.*counts in no total/);
+    expect(said({ proven: true, debt_unknown: false }).text).not.toMatch(/total/);
   });
 });

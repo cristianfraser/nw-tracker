@@ -13,12 +13,13 @@
  * throws and nothing is written. Every column that names an account is moved, read from the schema.
  */
 import Database from "better-sqlite3";
-import { parseDdMmYyToIso } from "nw-tracker-contracts";
+import { INGEST_NOTICE_KEY_PREFIX, ingestNoticeConditionKey, ingestNoticeSubjectOfKey, parseDdMmYyToIso } from "nw-tracker-contracts";
 import { openAppMessageKeys, resolveAppMessages } from "../appMessages.js";
 import { backfillMissingInstallmentPaymentsForPlans } from "../ccInstallmentPaymentBackfill.js";
-import { associatedCardLast4sForMaster } from "../ccConsolidatedCards.js";
+import { associatedCardLast4sForMaster, resolveMasterAccountIdForImportCardLast4 } from "../ccConsolidatedCards.js";
 import { ccIssuerBySlug } from "../ccIssuers.js";
 import { ccIssuerSlugForMasterAccount } from "../ccIssuerForAccount.js";
+import { acknowledgedConditionKeys } from "../conditionFacts.js";
 import { db } from "../db.js";
 import { buildExpenseKey, parseExpenseKey, type ExpenseKey } from "../expenseKeys.js";
 import { mergeFlowInto } from "../flows/flowIdentity.js";
@@ -99,18 +100,32 @@ function assertCanBeOneCard(kept: number, gone: number): void {
 
 /**
  * The figures derived from the rows of both accounts: the join's own write works them out again, and the bank's
- * cupo is compared afresh. The open conditions that name an account by its id go too: the account that goes would
- * leave them open for good, and the next checks raise what still holds of the other.
+ * cupo is compared afresh. The conditions that name an account by its id end too, those a person closed included: the
+ * account that goes would leave them standing for good, and the next checks raise what still holds of the other.
  */
 function dropDerived(accountId: number): void {
   db.prepare(`DELETE FROM bank_difference_notices WHERE account_id = ?`).run(accountId);
-  for (const family of ["bank-cupo", "card-history", "late-document"]) {
-    for (const key of openAppMessageKeys(`${family}:${accountId}:`)) resolveAppMessages(key);
+  const ofAccount = [
+    ...["bank-cupo", "card-history", "late-document"].map((family) => `${family}:${accountId}:`),
+    // A statement that prints no plastic is named by its account (`unverifiedStatementNoticeSubject`).
+    `${ingestNoticeConditionKey("card-statement-unverified", `account${accountId}`)}-`,
+  ];
+  for (const prefix of ofAccount) {
+    for (const key of [...openAppMessageKeys(prefix), ...acknowledgedConditionKeys(prefix)]) resolveAppMessages(key);
   }
   db.prepare(`DELETE FROM late_document_notifications WHERE account_id = ?`).run(accountId);
   db.prepare(`DELETE FROM valuations WHERE account_id = ? AND as_of_date IN (SELECT as_of_date FROM cc_owed_anchors WHERE account_id = ?)`).run(accountId, accountId);
   db.prepare(`DELETE FROM cc_owed_anchors WHERE account_id = ?`).run(accountId);
   db.prepare(`DELETE FROM cc_billing_month_metrics WHERE account_id = ?`).run(accountId);
+}
+
+/** Ends each «two accounts for one card» notice, open or closed by hand, of two plastics that are on one account now. */
+function endSplitNotices(): void {
+  const prefix = `${INGEST_NOTICE_KEY_PREFIX}card-account-split:`;
+  for (const key of [...openAppMessageKeys(prefix), ...acknowledgedConditionKeys(prefix)]) {
+    const accounts = ingestNoticeSubjectOfKey(key)!.split("-").map(resolveMasterAccountIdForImportCardLast4);
+    if (accounts.length === 2 && accounts[0] != null && accounts[0] === accounts[1]) resolveAppMessages(key);
+  }
 }
 
 /** The newer card's limits and cycle are the ones in force; the plastic that names the account stays the first. */
@@ -173,6 +188,11 @@ function joinPlans(kept: number, gone: number): number[] {
       db.prepare(`UPDATE ${table} SET purchase_id = ? WHERE purchase_id = ?`).run(into.id, from.id);
     }
     if (from.flow_id != null) {
+      // Where both are filed the older plan's stays, but never what the app filed by itself over what a person did.
+      db.prepare(
+        `DELETE FROM flow_categories WHERE flow_id = ? AND set_by = 'automatic' AND EXISTS (SELECT 1 FROM flow_categories n
+           WHERE n.flow_id = ? AND n.portion = flow_categories.portion AND n.piece_seq = flow_categories.piece_seq AND n.set_by = 'person')`
+      ).run(into.flow_id, from.flow_id);
       if (into.flow_id != null) mergeFlowInto(from.flow_id, into.flow_id, "to");
       else db.prepare(`UPDATE cc_installment_purchases SET flow_id = ? WHERE id = ?`).run(from.flow_id, into.id);
       db.prepare(`UPDATE cc_installment_purchases SET flow_id = NULL WHERE id = ?`).run(from.id);
@@ -255,6 +275,7 @@ function join(a: number, b: number): number {
     backfillMissingInstallmentPaymentsForPlans(plans);
     db.prepare(`UPDATE cc_statements SET import_fingerprint = NULL WHERE account_id = ?`).run(kept);
     db.prepare(`DELETE FROM accounts WHERE id = ?`).run(gone);
+    endSplitNotices();
   });
   seedLiabilitiesTree();
   return kept;

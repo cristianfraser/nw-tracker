@@ -24,7 +24,7 @@ import { insertImportedAccount } from "../importedAccounts.js";
 import { seedLiabilitiesTree } from "../seedLiabilitiesTree.js";
 import { merchantStemForInstallmentDedupe } from "../ccInstallmentLineDedupe.js";
 import { installmentContractAmount, statementLineRefs } from "../ccInstallmentLedgerMerge.js";
-import { saidToBeTwoCards } from "./cardReplacements.js";
+import { JOIN_PROVEN_CARDS_UNASKED, saidToBeTwoCards } from "./cardReplacements.js";
 import { cardAccountsForStatements, cardLast4OfStatement } from "./documentAccount.js";
 
 type Plastic = {
@@ -335,13 +335,15 @@ export function cardsWithSeveralAccounts(statements: readonly CardCanonicalState
         ? `all that says ·${weak.last4} replaced another card is that both billed nothing`
         : other
           ? `one of them also holds ·${other}, which no statement puts on this card`
-          : null;
+          : JOIN_PROVEN_CARDS_UNASKED
+            ? null
+            : "a person joins them";
     return [{ shown: line.map((p) => `·${p.last4}`).join(" → "), accounts, doubt }];
   });
 }
 
 /**
- * The pairs of accounts that are one card by the statements sent (`proven`: joining them was refused), or may be: both billed nothing, or the older one's last statement bills something, the newer
+ * The pairs of accounts that are one card by the statements sent (`proven`: the import did not join them), or may be: both billed nothing, or the older one's last statement bills something, the newer
  * one began later, restating a bill, and the statements between are not on file. The older account keeps
  * showing that last bill as owed, though the newer one may have carried it on.
  */
@@ -354,7 +356,13 @@ export function cardAccountsOfOneCard(statements: readonly CardCanonicalStatemen
     if (a == null || b == null || a === b) return;
     out.push({ older_account_id: a, newer_account_id: b, older_last4: older.last4, newer_last4: newer.last4, proven });
   };
-  for (const line of lines) line.slice(1).forEach((p, i) => add(line[i]!, p, !uncertain.has(p)));
+  for (const line of lines) {
+    // The account of the newest plastic was not replaced, though it may hold an older one too.
+    const current = resolveMasterAccountIdForImportCardLast4(line.at(-1)!.last4);
+    line.slice(1).forEach((p, i) => {
+      if (resolveMasterAccountIdForImportCardLast4(line[i]!.last4) !== current) add(line[i]!, p, !uncertain.has(p));
+    });
+  }
   for (const line of lines) {
     const older = line.at(-1)!;
     const last = older.statements.at(-1)!;

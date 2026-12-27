@@ -7,7 +7,8 @@
  *  - `for_a_person`: still a row alone, while a checking row nobody explains has its pesos the other way near its day;
  *  - `unpaired`: a row alone, and no such checking row.
  *
- * In pesos only. Left out, since no bank line is expected: a row whose kind says it is something else, a deposit
+ * In pesos only. Left out, since no bank line is expected: a row whose kind says it is something else, one a person
+ * classified as income (a savings deposit someone else paid in, a credit that is no own money), a deposit
  * renewed the same day, contributions to pension and unemployment funds (a payroll's), and coins (bought from the
  * broker's cash).
  */
@@ -54,7 +55,8 @@ export function ownMoneyPairing(db: Database.Database, kindOf: ReadonlyMap<numbe
       `SELECT m.id, m.account_id, m.from_account_id, m.to_account_id, m.occurred_on, m.amount_minor AS amount, m.flow_kind,
               EXISTS (SELECT 1 FROM flow_links l WHERE l.kind = 'funded_deposit' AND m.flow_id IN (l.flow_id, l.counterpart_flow_id)) AS linked,
               (SELECT e.stated_description FROM flow_evidence e WHERE e.source_table = 'movements' AND e.source_row_id = m.id) AS text
-       FROM movements m WHERE m.currency = 'clp' AND m.counter_currency IS NULL AND m.amount_minor <> 0`
+       FROM movements m WHERE m.currency = 'clp' AND m.counter_currency IS NULL AND m.amount_minor <> 0
+         AND NOT EXISTS (SELECT 1 FROM flow_income_overrides o WHERE o.flow_id = m.flow_id AND o.is_excluded = 0 AND (o.income_kind IS NOT NULL OR o.force_include = 1))`
     )
     .all() as Row[];
   const kind = (id: number | null): string => (id == null ? "" : (kindOf.get(id) ?? ""));

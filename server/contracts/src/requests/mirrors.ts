@@ -20,6 +20,10 @@ export type UndoAutomaticMirrorRequest = z.input<typeof undoAutomaticMirrorReque
 export const undoConfirmedMirrorRequestSchema = z.object({ transfer_movement_id: rowIdSchema, pair_with_movement_id: rowIdSchema.nullish() });
 export type UndoConfirmedMirrorRequest = z.input<typeof undoConfirmedMirrorRequestSchema>;
 
+/** `POST /api/movement-mirrors/unlink-deposit`: a debit and the deposit a person linked it to. */
+export const unlinkHandDepositRequestSchema = z.object({ debit_movement_id: rowIdSchema, deposit_movement_id: rowIdSchema });
+export type UnlinkHandDepositRequest = z.input<typeof unlinkHandDepositRequestSchema>;
+
 /** `POST /api/movement-mirrors/convert-cc-payments`: each checking debit and the card evidence it pays. */
 export const ccPaymentMirrorsRequestSchema = z.object({
   pairs: z

@@ -18,7 +18,7 @@ import {
   type GroceryStagedReceipt,
 } from "nw-tracker-contracts";
 import { db } from "./db.js";
-import { ingestFeederHeaders, resolveIngestServiceUrl } from "./ingestFeeder.js";
+import { feederAnswerJson, feederFetch as ingestFeederFetch } from "./ingestFeeder.js";
 import { startManualIngestUnitRun } from "./ingestRunScheduler.js";
 import { InputError } from "./inputError.js";
 import { jobKindForIngestRun, type JobRow } from "./jobQueue.js";
@@ -29,43 +29,10 @@ const IMPORT_UNIT = "imports";
 
 const FEEDER_TIMEOUT_MS = 60_000;
 
-/** The feeder did not answer: the routes answer 503 `{reason: "ingest_unavailable"}`. */
-export class IngestServiceUnavailable extends Error {
-  constructor(detail: string) {
-    super(`The ingest service at ${resolveIngestServiceUrl()} did not answer (${detail})`);
-  }
-}
+const feederFetch = (path: string, init: { method: "GET" | "POST"; body?: unknown }): Promise<Response> =>
+  ingestFeederFetch(`${GROCERY_RECEIPTS_FEEDER_PATH}${path}`, { ...init, timeoutMs: FEEDER_TIMEOUT_MS });
 
-async function feederFetch(path: string, init: { method: "GET" | "POST"; body?: unknown }): Promise<Response> {
-  try {
-    return await fetch(`${resolveIngestServiceUrl()}${GROCERY_RECEIPTS_FEEDER_PATH}${path}`, {
-      method: init.method,
-      headers: ingestFeederHeaders(),
-      ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
-      signal: AbortSignal.timeout(FEEDER_TIMEOUT_MS),
-    });
-  } catch (err) {
-    throw new IngestServiceUnavailable(err instanceof Error ? err.message : String(err));
-  }
-}
-
-/** A feeder refusal becomes the same status for the page; anything else unexpected throws. */
-async function feederJson(res: Response, what: string): Promise<unknown> {
-  const text = await res.text();
-  let json: unknown = null;
-  try {
-    // json-ok: not JSON reads as null; every caller parses the answer with its zod schema or ignores it
-    json = JSON.parse(text);
-  } catch {
-    json = null;
-  }
-  if (res.ok) return json;
-  const refused = groceryReceiptRefusalSchema.safeParse(json);
-  if (refused.success && (res.status === 400 || res.status === 404 || res.status === 409)) {
-    throw new InputError(refused.data.message, res.status, { reason: refused.data.error });
-  }
-  throw new Error(`ingest ${GROCERY_RECEIPTS_FEEDER_PATH} ${what} answered HTTP ${res.status}: ${text.slice(0, 300)}`);
-}
+const feederJson = (res: Response, what: string): Promise<unknown> => feederAnswerJson(res, `${GROCERY_RECEIPTS_FEEDER_PATH} ${what}`, groceryReceiptRefusalSchema);
 
 function requireDir(dir: string): string {
   if (!GROCERY_STAGED_DIR_RE.test(dir)) throw new InputError(`No staged receipt ${dir}`, 404, { reason: "unknown_receipt" });

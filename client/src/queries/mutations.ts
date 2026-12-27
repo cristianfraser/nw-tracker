@@ -641,7 +641,15 @@ export function useAccountImportMutation(opts: { accountId: number }) {
   return useMutation({
     mutationFn: (run: () => Promise<Record<string, unknown>>) => run(),
     onSettled: () => {
-      void invalidateResources(queryClient, ...cardWriteResources(opts.accountId));
+      void invalidateResources(
+        queryClient,
+        ...cardWriteResources(opts.accountId),
+        // A deposit certificate writes the account's rows, is what the tax drafts check the bank's
+        // interest against, and ends the condition of its year.
+        resources.accountMovements(opts.accountId),
+        resources.taxReturn(),
+        resources.messageReadState()
+      );
     },
   });
 }
@@ -770,7 +778,7 @@ export function usePatchIncomeMovementMutation() {
       return api.patchIncomeMovement(movement_id, body);
     },
     onSettled: () => {
-      void invalidateResources(queryClient, resources.income(), resources.expenseLines(), resources.taxReturn());
+      void invalidateResources(queryClient, resources.income(), resources.expenseLines(), resources.taxReturn(), resources.outsideDeposits());
     },
   });
 }
@@ -783,7 +791,7 @@ export function useIncomeRefundMutation() {
       vars.refund ? api.markIncomeRefund(vars.movement_id) : api.unmarkIncomeRefund(vars.movement_id),
     onSettled: () => {
       // A refund is a negative line on the Expenses page.
-      void invalidateResources(queryClient, resources.income(), resources.expenseLines());
+      void invalidateResources(queryClient, resources.income(), resources.expenseLines(), resources.outsideDeposits());
     },
   });
 }

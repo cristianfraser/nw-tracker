@@ -7,7 +7,7 @@
  *  - `named_counterpart`: the bank's line or its mail names the other account, both sides prove they are a
  *    transfer's, and nothing else could be either side (`namedCounterpartPairs.ts`);
  *  - `term_deposit`: the bank's line names the term deposit whose opening or payout the other row is
- *    (`termDepositPairs.ts`). Also settled after each of the deposits' own documents.
+ *    (`termDepositPairs.ts`), or what its renewal added or took out. Also settled after each of the deposits' own documents.
  *
  * Every other candidate waits for a person in the mirrors panel, a high-confidence one included: amount and
  * day alone paired rows that a person then refused. A pair also waits until a bank document settles its day
@@ -35,6 +35,7 @@ import {
 import { listMirrorPairCandidates, type MirrorPairCandidate } from "./movementMirrorPairs.js";
 import { movementWrite } from "./movementWrites.js";
 import { judgeNamedCounterpartPairs, type NamedCounterpartVerdict } from "./namedCounterpartPairs.js";
+import { differenceHoldsDepositAnswer } from "./termDepositDifferences.js";
 import { judgeTermDepositPairs } from "./termDepositPairs.js";
 
 const settled = (leg: { movement_id: number; account_id: number }): boolean =>
@@ -69,11 +70,12 @@ function convert(pairs: MirrorPairRef[], rule: AutomaticMirrorRule): ConvertedMi
 }
 
 /**
- * Gives back the rows of a transfer the rule would not make now. One a record names keeps standing: the record would be lost.
+ * Gives back the rows of a transfer the rule would not make now. One a record names, or one whose undo would lose what a
+ * person filed, keeps standing.
  * A row keeps the day a mail gave the transfer: on its earlier day the pair would fit again, and every run would make and withdraw it.
  */
 function withdraw({ transfer: transferId, out_day, in_day }: NamedCounterpartVerdict["withdrawn"][number]): boolean {
-  if (recordsLost(transferId).length > 0) return false;
+  if (recordsLost(transferId).length > 0 || differenceHoldsDepositAnswer(transferId)) return false;
   const legs = undoMirrorConversion(transferId);
   for (const [id, day] of [[legs.restored_out_id, out_day], [legs.restored_in_id, in_day]] as const) {
     const row = db.prepare(`SELECT account_id, occurred_on FROM movements WHERE id = ?`).get(id) as { account_id: number; occurred_on: string };

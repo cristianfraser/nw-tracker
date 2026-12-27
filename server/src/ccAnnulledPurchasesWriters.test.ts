@@ -209,7 +209,7 @@ describe("annulled purchases: the writers", () => {
     // The line's override went with it; the purchase keeps the category as its «Único» row, and
     // the flow it hangs on is the one the annulment records.
     expect(row!.flow_id).not.toBeNull();
-    expect(getFlowCategory(accountId, key)).toEqual({ category_id: catId });
+    expect(getFlowCategory(accountId, key)).toMatchObject({ category_id: catId });
     expect(row!.evidence).toMatch(/^card-movements-vitest-annul-/);
     expect(result.mirror?.removed).toEqual([]);
     expect(result.mirror?.annulled.map((a) => a.id)).toEqual([voided]);

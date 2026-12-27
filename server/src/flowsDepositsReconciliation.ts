@@ -11,6 +11,7 @@ import { pairOneToOne } from "./matching/pairing.js";
 import { MATCH_WINDOWS } from "./matching/windows.js";
 import { PAYROLL_FUNDED_KINDS, TERM_DEPOSIT_KIND } from "./accountProfile.js";
 import { db } from "./db.js";
+import { openDepositLineTies } from "./depositLineTies.js";
 import { accountKindSlugForAccountId } from "./accountBucket.js";
 import { CASH_FEE_FLOW_KIND, SAVINGS_EARNINGS_FLOW_KIND } from "./accountDeposits.js";
 import {
@@ -45,12 +46,13 @@ import {
   listForeignCheckingMovements,
   loadNetWorthCapitalReturnLedgerOutflows,
 } from "./checkingCartolaLoaders.js";
+import { outsideDepositState, savingsDepositsByMovement } from "./outsideDeposits.js";
 import { listCashWithdrawals } from "./cashWithdrawals.js";
 import { handReturnLinks } from "./handReturnLinks.js";
 import { oneSidedOwnTransfers } from "./oneSidedOwnTransfers.js";
 import { movementDescription } from "./bankRowFacts.js";
 import { loadCapitalReturnClaimsAndOffers, type CashDepositChoices } from "./flowsCheckingInflows.js";
-import type { CashDepositSearchPayload } from "nw-tracker-contracts/dto/flows";
+import type { CashDepositSearchPayload, OutsideDepositState } from "nw-tracker-contracts/dto/flows";
 import { OPTION_UNITS_FLOW_KINDS } from "./optionFlowKinds.js";
 import {
   clearFxConversionWarnings,
@@ -61,6 +63,7 @@ import {
 export type DepositReconciliationStatus =
   | "linked"
   | "resolved_tax_refund"
+  | "resolved_outside_deposit"
   | "resolved_internal_transfer"
   | "unlinked_no_checking_source"
   | "unlinked_for_person"
@@ -81,11 +84,16 @@ export type DepositReconciliationRow = {
    */
   native?: { currency: string; amount: number };
   status: DepositReconciliationStatus;
+  /** The bank lines that may have paid it, when nothing says which (`depositLineTies.ts`); else empty. */
+  lines: ReturnCredit[];
+  /** Whether a person may say, or said, that someone else paid it in (`outsideDeposits.ts`). */
+  outside_deposit: OutsideDepositState;
 };
 
 const DEPOSIT_RECONCILIATION_STATUSES: readonly DepositReconciliationStatus[] = [
   "linked",
   "resolved_tax_refund",
+  "resolved_outside_deposit",
   "resolved_internal_transfer",
   "unlinked_no_checking_source",
   "unlinked_for_person",
@@ -285,7 +293,7 @@ const UNLINKED_STATUSES: ReadonlySet<string> = new Set<UnlinkedStatus>(["unlinke
  * Why a peso row has no bank line, in this order:
  *  - `unlinked_for_person`: a line fits it and nothing proves the pair, or more than one fits: it waits in the
  *    mirrors panel (`listMirrorPairCandidates`). So does a redemption the page itself offers credits for
- *    (`CapitalReturnOffers`), further apart or in parts;
+ *    (`CapitalReturnOffers`), further apart or in parts, and a broker's deposit it offers lines for;
  *  - `unlinked_no_checking_source`: the cuenta corriente has no cartola that month, or any peso checking account
  *    has a history gap (`bankHistoryGaps.ts`) on the days its line could be: the line may be in the missing one;
  *  - `unlinked_checking_present`: the statements are on file and none lists it.
@@ -376,7 +384,8 @@ export function resolveInternalNetWorthTransfers(
   const isUnlinked = (s: DepositReconciliationStatus | DepositRedemptionStatus): boolean =>
     UNLINKED_STATUSES.has(s);
 
-  const deposits = rows.filter((r) => isUnlinked(r.status));
+  // One with a bank line that fits is a person's: money that left the bank came from no other account.
+  const deposits = rows.filter((r) => isUnlinked(r.status) && r.lines.length === 0);
   const redeemed = redemptions.filter((r) => isUnlinked(r.status));
 
   // Closest gap first, then larger amounts, so the most confident pairs claim their legs first.
@@ -449,6 +458,7 @@ export function classifyDepositsReconciliation(): DepositReconciliationLedger {
 
   const linkSourceByMovementId = loadBestLinkSourceByMovementId();
   const taxRefundMovementIds = new Set(loadF22RefundMovements().map((r) => r.movement_id));
+  const savingsDeposits = savingsDepositsByMovement();
   const mirrorCandidates = listMirrorPairCandidates();
   const whyUnlinked = unlinkedReader(mirrorCandidates);
   const foreignCheckingMonths = new Map<string, Set<string>>();
@@ -490,6 +500,7 @@ export function classifyDepositsReconciliation(): DepositReconciliationLedger {
     const amount_usd = amount_usd_raw != null && Number.isFinite(amount_usd_raw) ? amount_usd_raw : null;
 
     const linkSource = linkSourceByMovementId.get(m.id);
+    const savingsDeposit = savingsDeposits.get(m.id);
     let status: DepositReconciliationStatus;
     if (linkSource === "auto" || linkSource === "manual") {
       status = "linked";
@@ -497,6 +508,8 @@ export function classifyDepositsReconciliation(): DepositReconciliationLedger {
       // A tax refund paid by the Tesorería straight into this account (f22_settlements): income
       // from outside, never a checking outflow.
       status = "resolved_tax_refund";
+    } else if (savingsDeposit?.funding === "outside") {
+      status = "resolved_outside_deposit";
     } else if (foreign != null) {
       const month = monthKeyFromYmd(m.occurred_on);
       status =
@@ -504,8 +517,8 @@ export function classifyDepositsReconciliation(): DepositReconciliationLedger {
           ? "unlinked_checking_present"
           : "unlinked_no_checking_source";
     } else {
-      // A deposit no debit explains stays unlinked, whoever funded it (the fabricated mirrors and
-      // the family / own funding splits were retired, migration 294: history is not recreated).
+      // A deposit no debit explains stays unlinked until a person says someone else paid it in (the fabricated
+      // mirrors and the family / own funding splits were retired, migration 294: history is not recreated).
       status = whyUnlinked({ movement_id: m.id, account_id: m.account_id, occurred_on: m.occurred_on, side: "deposit" });
     }
 
@@ -519,6 +532,8 @@ export function classifyDepositsReconciliation(): DepositReconciliationLedger {
       amount_usd,
       ...(foreign != null ? { native: foreign } : {}),
       status,
+      lines: [],
+      outside_deposit: outsideDepositState(savingsDeposit),
     });
   }
 
@@ -537,6 +552,12 @@ export function classifyDepositsReconciliation(): DepositReconciliationLedger {
   // Built before the deposit totals so the internal-transfer pass can reclassify both sides first.
   const { claims: capitalReturnClaims, offers } = loadCapitalReturnClaimsAndOffers();
   const bankRow = bankRowReader(accountNameFor, () => (fxError = true));
+  for (const tie of openDepositLineTies()) {
+    const row = rows.find((r) => r.movement_id === tie.movement_id);
+    if (row == null) continue;
+    row.status = "unlinked_for_person";
+    row.lines = tie.lines.map((l) => bankRow(l.id));
+  }
   const confirmed = new Map<number, ReturnCredit[]>();
   for (const l of handReturnLinks()) confirmed.set(l.withdrawal_movement_id, [...(confirmed.get(l.withdrawal_movement_id) ?? []), bankRow(l.credit_movement_id)]);
   const spentInCash = new Map<number, CashSpent>();
@@ -690,6 +711,7 @@ export type DepositReconciliationUnitByMonth = {
   month: string;
   linked: number | null;
   resolved_tax_refund: number | null;
+  resolved_outside_deposit: number | null;
   resolved_internal_transfer: number | null;
   unlinked_no_checking_source: number | null;
   unlinked_for_person: number | null;
@@ -700,7 +722,7 @@ export type DepositReconciliationUnitByMonth = {
 /** The reconciliation in one display unit: each amount its legs in the unit (`flowLegsInUnit`), totals summed from them. */
 export type DepositReconciliationUnitPayload = {
   unit: string;
-  rows: Unitless<DepositReconciliationRow>[];
+  rows: DepositInUnit[];
   by_status: Record<DepositReconciliationStatus, DepositReconciliationUnitTotals>;
   by_month: DepositReconciliationUnitByMonth[];
   redemptions: RedemptionInUnit[];
@@ -738,6 +760,8 @@ type InUnitWithAnswer<R> = Omit<Unitless<R>, "offers" | "confirmed"> & ReturnAns
 function inUnitWithAnswer<R extends ReturnAnswer<ReturnCredit> & Parameters<typeof inUnit>[0]>(r: R, unit: string): InUnitWithAnswer<R> {
   return { ...inUnit(r, unit), offers: r.offers.map((set) => set.map((c) => inUnit(c, unit))), confirmed: r.confirmed.map((c) => inUnit(c, unit)) };
 }
+
+type DepositInUnit = Omit<Unitless<DepositReconciliationRow>, "lines"> & { lines: Unitless<ReturnCredit>[] };
 
 type RedemptionInUnit = Omit<InUnitWithAnswer<DepositRedemptionRow>, "cash_credits" | "cash_spent" | "cash_search"> & CashAnswer<Unitless<ReturnCredit>, Unitless<CashSpent>>;
 
@@ -781,7 +805,7 @@ export function buildDepositsReconciliationPayload(unit: string): DepositReconci
 }
 
 export function depositsReconciliationInUnit(p: DepositReconciliationLedger, unit: string): DepositReconciliationUnitPayload {
-  const rows = p.rows.map((r) => inUnit(r, unit));
+  const rows = p.rows.map((r) => ({ ...inUnit(r, unit), lines: r.lines.map((l) => inUnit(l, unit)) }));
   const redemptions = p.redemptions.map((r) => redemptionInUnit(r, unit));
   const byMonth = new Map<string, DepositReconciliationUnitByMonth>();
   for (const r of rows) {
@@ -792,6 +816,7 @@ export function depositsReconciliationInUnit(p: DepositReconciliationLedger, uni
         month,
         linked: 0,
         resolved_tax_refund: 0,
+        resolved_outside_deposit: 0,
         resolved_internal_transfer: 0,
         unlinked_no_checking_source: 0,
         unlinked_for_person: 0,
@@ -831,6 +856,7 @@ const DEPOSIT_SECTION_ORDER: readonly DepositReconciliationStatus[] = [
   "unlinked_no_checking_source",
   "resolved_internal_transfer",
   "resolved_tax_refund",
+  "resolved_outside_deposit",
   "linked",
 ];
 
@@ -869,7 +895,7 @@ export type DepositReconciliationPagePayload = {
   deposits: {
     count: number;
     total: number | null;
-    sections: DepositReconciliationSection<DepositReconciliationStatus, Unitless<DepositReconciliationRow>>[];
+    sections: DepositReconciliationSection<DepositReconciliationStatus, DepositInUnit>[];
     by_month: DepositReconciliationMonthStatuses[];
   };
   redemptions: {

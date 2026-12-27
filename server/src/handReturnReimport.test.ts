@@ -275,7 +275,7 @@ describe("a linked credit and the other readers", () => {
   it("is no retiro's of a later mail", world((w) => {
     const out = withdrawal(w);
     const inn = daily(w, DEPOSIT);
-    const query = [{ account_id: w.bank, amount: DEPOSIT, paid_on: DAY, from: "vitest" }];
+    const query = [{ account_id: w.bank, amount: DEPOSIT, paid_on: DAY, from: "vitest", message_id: "<vitest>" }];
     expect(matchRetiroCredits(query)).toEqual([{ id: inn, occurred_on: DAY }]);
     confirmCashWithdrawal(out, inn);
     expect(matchRetiroCredits(query)).toEqual([null]);

@@ -18,7 +18,8 @@ import { isHomeCurrency } from "./displayUnits.js";
 import { InputError } from "./inputError.js";
 import { validateMovementCreate } from "./movementUnitsPolicy.js";
 import { insertMovement } from "./movementWrites.js";
-import { HOUSING_SAVINGS_KIND, insertSavingsRow, savingsRowKindOfInput } from "./savingsRows.js";
+import { HOUSING_SAVINGS_KIND } from "./monthPrecisionAccountKinds.js";
+import { insertSavingsRow, savingsRowKindOfInput } from "./savingsRows.js";
 
 /**
  * The ledger already disagreed with its cartolas before this write (not the write's doing):

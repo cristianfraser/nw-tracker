@@ -198,6 +198,14 @@ paths:
 
 - **A deposit is claimed once across all checking accounts**, outflows taken in date order (the splittable kinds
   take several wires against one lump sum).
+- **The deposits linked to a debit never take more pesos than it has** (`flows/debitClaims.ts`): every writer of a
+  `funded_deposit` link calls `claimDebit`, which throws. The sync runs on reads, so a pass that plans links asks
+  `debitCanFund` first. A link a person made takes its debit and its deposit out of every search, and the app's link gives
+  way to it. Look a debit's links up by flow, never by purchase key: the two portions have different keys.
+- **A debit a person linked whole is a deposit by its link, never by its text** (`splitOfHandLinkedDebit`), and that is
+  never stored as its category, or it would outlive the link. The line stays on the portion the link is filed on, with
+  its notes, and a spending category a person filed on the debit wins. Linked for part, it stays one line as filed,
+  except beside a splittable deposit.
 - **A checking credit counts as an internal arrival only when both sides print the client's own traspaso**: any other
   credit was funded by nobody here.
 - **Money whose other side is on file is never paired by amount and day** (`matching/capitalReturns.ts`): a transfer
@@ -220,6 +228,11 @@ paths:
   `payment_clp` is what the two share, restated on every link when a deposit is added or removed; the rest of the withdrawal is an expense line of the savings account, and the rest of the deposit is income, also of a deposit a
   person kept out of income: the exclusion waits on file until the link is undone, or the month would not add up.
   Read a linked credit's pesos through `restOfLinkedCredits`, or the shared part counts twice.
+- **A savings deposit is presumed to come from an own account until a person says someone else paid it in**
+  (`outsideDeposits.ts`). The mark is the income classification a checking credit has, not a state of its own: undoing it
+  deletes the classification whole, and excluding the row is undoing it. The row stays a `deposit`, so the account's
+  value, deposits and returns never read the mark. A linked deposit cannot be marked, and a marked one is no candidate
+  of the matcher or the mirror pairs until it is undone.
 
 ## Historical mirror pairs + movement search
 
@@ -250,6 +263,8 @@ paths:
   equal rows stand on both sides and nothing tells them apart (`interchangeableRows.ts`): then any choice is the same.
 - **The deposits reconciliation calls a transfer into checking linked only on a bank document** (`transferBankEvidence.ts`):
   one that a mail or a person wrote stays unlinked, with the reason.
+- **A debit a person linked to a deposit is no rival of another debit and converts with no other row.** One that fits an
+  inflow nothing else could be is listed blocked, where the person can take the link back (`handDepositLinks.ts`).
 - **What a person classified is never a leg** (income, a checking debit categorized as spending); the other exclusions
   are in the `movementMirrorPairs.ts` header. Legs in two currencies never pair.
 - **Date each side of a transfer as its valuation evidence moves** (`accountDeposits.ts`): a month-precision leg keeps
@@ -303,6 +318,7 @@ paths:
 
 - **Rules are global and keyed on the vendor.** Precedence: the line's own «Único», then the specific rule (vendor and
   link), then the general one.
+- **Every writer of `flow_categories` says who files it** (`set_by`): what the app may undo by itself is only its own.
 - **A category change on an additional-card line is always its own «Único»** (`ownCategoryOnly`): such lines never
   change a shared rule.
 - **A cartola restatement never loses a category**: what cannot be kept refuses the cartola

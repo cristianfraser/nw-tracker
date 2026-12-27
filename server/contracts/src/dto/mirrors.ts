@@ -22,7 +22,7 @@ export interface MirrorPairAlternative {
 
 /**
  * Why a pair cannot be converted as it stands (`mirrorLegFlowsConflict`): a leg is marked as a
- * refund of spending, or both legs carry a different one of something one transfer holds once.
+ * refund of spending, a person linked one to a third row, or both legs carry a different one of something one transfer holds once.
  */
 export type MirrorPairBlockedReason =
   | "refund_marked"
@@ -32,6 +32,7 @@ export type MirrorPairBlockedReason =
   | "conflicting_pieces"
   | "conflicting_bill_link"
   | "conflicting_deposit_link"
+  | "linked_to_other_deposit"
   | "conflicting_financing_link"
   | "conflicting_facturado_charge";
 
@@ -57,8 +58,12 @@ export interface MirrorPairCandidate {
   out_alternatives: MirrorPairAlternative[];
   in_alternatives: MirrorPairAlternative[];
   confidence: "high" | "ambiguous";
+  /** The whole pesos of the deposit account's row, when the pair is only what a term deposit's renewal added or took out. */
+  renewed_amount: number | null;
   /** Set when the pair cannot be converted until the user removes one of the legs' assignments. */
   blocked_reason: MirrorPairBlockedReason | null;
+  /** The deposits a person linked the outflow to, when that is what blocks the pair: taking the link back frees it. */
+  hand_linked_deposits: MirrorLegDto[];
 }
 
 export interface RejectedMirrorPair {

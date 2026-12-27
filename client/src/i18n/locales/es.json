@@ -1262,7 +1262,10 @@
       "markReadPending": "Marcando…",
       "repeated": "Informado {{count}} veces desde {{since}}.",
       "resolve": "Resolver",
-      "resolvePending": "Resolviendo…"
+      "resolvePending": "Resolviendo…",
+      "acknowledged": "Cerrado a mano, sigue vigente",
+      "acknowledgedItems": "{{count}} elementos",
+      "acknowledgedItemsOne": "1 elemento"
     },
     "other": {
       "title": "Otra actividad",
@@ -1882,6 +1885,11 @@
       "checkingRecentHint": "Export «últimos movimientos» de la cuenta corriente. Se pueden volver a subir archivos con filas ya importadas.",
       "checkingCartola": "Cartola oficial (Excel)",
       "checkingCartolaHint": "Cartola mensual completa. Si el mes ya fue importado, solo se agregan movimientos nuevos.",
+      "depositCertificate": "Certificado anual de depósitos (1890, PDF)",
+      "depositCertificateHint": "El PDF de Santander con los intereses que pagaron los depósitos a plazo en un año, desde los certificados tributarios del sitio. Para un año que la app no pudo descargar por sí misma.",
+      "depositCertificateApplied": "Certificado de {{year}} importado · períodos de depósitos: {{periods}} · filas cambiadas: {{rows}}",
+      "depositCertificateDuplicate": "El certificado de {{year}} ya estaba importado · períodos de depósitos: {{periods}}",
+      "depositCertificateHeld": "El certificado de {{year}} quedó guardado pero no se importó: {{reason}}. No hace falta subirlo de nuevo: la importación nocturna lo reintenta.",
       "resultInsertedFlows": "Flujos insertados ({{n}})",
       "resultSkippedFlows": "Flujos omitidos ({{n}})",
       "resultFlowNone": "ninguno",
@@ -2280,7 +2288,7 @@
     "owedUnknown": {
       "rowMark": "deuda desconocida",
       "title": "No se sabe cuánto se debe en esta tarjeta después del {{day}}",
-      "hint": "La tarjeta ·{{newer}} puede haber reemplazado a esta y haberse llevado su última facturación y sus cuotas, y los estados de cuenta que lo dirían no están guardados. Mientras no se resuelva en «Requiere atención», lo que esta tarjeta debe después del {{day}} no cuenta en ningún total."
+      "hint": "La tarjeta ·{{newer}} puede haber reemplazado a esta y haberse llevado su última facturación y sus cuotas, y cada una tiene todavía su propia cuenta. Mientras no digas en la página Actividad si son una sola tarjeta, lo que esta tarjeta debe después del {{day}} no cuenta en ningún total."
     },
     "historyMissing": {
       "rowMark": "historia incompleta",
@@ -3000,6 +3008,7 @@
     "title": "Reconciliación de depósitos",
     "sectionLinked": "Vinculados a gasto",
     "sectionResolvedTaxRefund": "Devoluciones de impuestos pagadas en la cuenta (sin flujo propio)",
+    "sectionResolvedOutsideDeposit": "Pagados por otra persona (ingreso)",
     "sectionResolvedInternalTransfer": "Traspaso interno entre cuentas (sin pasar por checking)",
     "sectionNoCheckingSource": "Falta una cartola de esos días",
     "sectionForPerson": "Hay un movimiento que calza: confirma el par",
@@ -3010,6 +3019,9 @@
     "brokerLineBeforeFirst": "No hay un documento de la corredora tan antiguo",
     "openMirrors": "Parea los movimientos en Mirrors históricos",
     "offersIntro": "Puede ser la plata de:",
+    "offersIntroDeposit": "El cargo del banco que lo pagó puede ser:",
+    "confirmLineTitle": "Vincular el depósito con su cargo",
+    "confirmLineMessage": "{{credits}} pagó {{out}}. Los dos pasan a ser un solo traspaso y el cargo deja de contar como gasto. Puedes deshacerlo en Mirrors históricos.",
     "offersIntroWire": "Puede haber vuelto como:",
     "confirmedIntro": "Dijiste que es:",
     "confirmReturn": "Es este",
@@ -3059,6 +3071,7 @@
       "unlinked_no_checking_source": "Sin cartola",
       "resolved_internal_transfer": "Traspaso interno",
       "resolved_tax_refund": "Devolución de impuestos",
+      "resolved_outside_deposit": "Pagado por otra persona",
       "linked": "Vinculado"
     },
     "rowCount": "{{count}} filas",
@@ -3067,6 +3080,12 @@
     "assertedCandidates": "{{count}} depósitos candidatos",
     "assertedCandidatesOne": "1 depósito candidato",
     "assertedLinkedSummaryOne": "1 egreso marcado manualmente como Depósitos ya quedó vinculado automáticamente."
+  },
+  "outsideDeposits": {
+    "paidByOther": "Lo pagó otra persona",
+    "countAsIncome": "Contar como ingreso ({{count}})",
+    "explain": "Cuentan como ingreso de su fecha. El saldo de la cuenta no cambia.",
+    "undo": "No lo pagó otra persona"
   },
   "expenses": {
     "spent": {
@@ -3431,7 +3450,7 @@
     "ambiguousTitle": "Ambiguos ({{n}})",
     "emptyAmbiguous": "Sin candidatos ambiguos.",
     "blockedTitle": "Por corregir antes ({{n}})",
-    "blockedHint": "Ambas patas tienen algo que una sola transferencia puede tener una vez. Quítalo de una de ellas, o rechaza el par.",
+    "blockedHint": "Ambas patas tienen algo que una sola transferencia puede tener una vez, o el retiro ya está vinculado a otro depósito. Quita lo que esté mal, o rechaza el par.",
     "blockedReason": {
       "refund_marked": "una pata está marcada como reembolso de gasto",
       "conflicting_category": "cada pata tiene otra categoría",
@@ -3440,9 +3459,15 @@
       "conflicting_pieces": "ambas patas están divididas en partes",
       "conflicting_bill_link": "ambas patas están enlazadas a una cuenta",
       "conflicting_deposit_link": "ambas patas financian el mismo depósito",
+      "linked_to_other_deposit": "vinculaste el retiro a otro depósito",
       "conflicting_financing_link": "ambas patas financian el mismo facturado",
       "conflicting_facturado_charge": "ambas patas pagan el mismo facturado"
     },
+    "linkedDeposit": "Vinculado a",
+    "unlinkDeposit": "Quitar vínculo",
+    "unlinkDepositFor": "Quitar el vínculo a {{leg}}: {{pair}}",
+    "confirmUnlinkTitle": "Quitar vínculo",
+    "confirmUnlinkMessage": "¿Quitar el vínculo entre el retiro de {{amount}} del {{date}} y el depósito de {{depositAmount}} del {{depositDate}} en {{to}}? El retiro podrá parearse con otro depósito, y ese queda sin ese dinero.",
     "refusedSome": "{{n}} pares no se convirtieron: sus patas tienen asignaciones en conflicto.",
     "refusedSomeOne": "1 par no se convirtió: sus patas tienen asignaciones en conflicto.",
     "automaticTitle": "Pareados automáticamente ({{n}})",
@@ -3483,6 +3508,7 @@
     "badgeMonthPrecision": "cuenta de ahorro: fecha solo mes",
     "badgeMonthStraddle": "cruza mes",
     "badgeWideGap": "fuera de ventana bancaria (reimportar la cartola puede duplicar)",
+    "badgeRenewal": "parte de un depósito de {{amount}}, el resto se renovó",
     "badgeMultiCandidate": "{{n}} candidatos del mismo monto",
     "confirmBatchTitle": "Convertir pares seleccionados",
     "confirmBatchMessage": "Se convertirán {{n}} pares en transferencias únicas. Los saldos de fin de mes no cambian.",
@@ -4649,6 +4675,15 @@
     "taxYearOption": "AT{{year}} (ingresos {{income}})",
     "estimatedTitle": "Estimado desde la app hasta que el tercero lo informe",
     "estimatedNote": "≈ estimado desde la app: rescates de fondos (FIFO, costo reajustado por IPC), intereses del crédito hipotecario e intereses reales de depósitos a plazo y cuentas de ahorro. Los reemplazan las DJ que los terceros presentan en marzo.",
+    "missingDividends": {
+      "fact": "Faltan {{count}} dividendos del año en estas cifras",
+      "factOne": "Falta 1 dividendo del año en estas cifras",
+      "title": "Dividendos que faltan en las cifras",
+      "explain": "Un documento del corredor los informa y la app no tiene registro de su pago, así que ninguna cifra de esta declaración los incluye. Se registran al importar el documento que consigna el pago.",
+      "date": "Pagado",
+      "ticker": "Ticker",
+      "net": "Neto"
+    },
     "fundsNotEstimated": "Fuera de la estimación de rescates de fondos hasta declarar la meta (conocida solo por sus correos, sin fondo ni cuotas registradas):",
     "bankInterestNotEstimated": {
       "title": "Fuera de la estimación de intereses bancarios:",
@@ -4803,13 +4838,42 @@
   },
   "cardSplit": {
     "question": "¿La tarjeta ·{{newer}} reemplazó a la ·{{older}}?",
-    "why": "Los estados de cuenta que lo dirían no están guardados, así que cada una tiene su propia cuenta y no se sabe cuánto se debe en la antigua después de su última facturación: no cuenta en ningún total hasta que respondas.",
+    "why": "Cada una tiene su propia cuenta, y la nueva puede haber seguido con la deuda de la antigua. No se sabe cuánto se debe en la antigua después de su última facturación: no cuenta en ningún total hasta que respondas.",
     "yes": "Sí, ·{{older}} y ·{{newer}} son una sola tarjeta",
     "no": "No, son dos tarjetas",
     "confirm": "Unir las dos cuentas",
     "confirmHint": "Todo lo de la cuenta nueva pasa a la antigua, y la nueva desaparece. Esto no se puede deshacer.",
     "pending": "Uniendo…",
     "cancel": "Cancelar"
+  },
+  "unverifiedStatements": {
+    "title": "Estados de cuenta que ninguna revisión verificó",
+    "intro": "Sus líneas están guardadas, pero nada de lo que imprimen prueba que se leyeron completas. Acepta uno si ya lo miraste y sus líneas quedan como están.",
+    "questionTitle": "¿Las líneas del estado de cuenta de {{month}} quedan como están?",
+    "kind": {
+      "no_printed_total": "No imprime un total con el que comparar sus líneas, y ningún estado posterior guardado lo comprueba.",
+      "scan_misses_figure": "Las líneas leídas no llegan a una cifra que imprime, como pasa con un documento escaneado, o no imprime ninguna con la que compararlas.",
+      "figures_not_reproduced": "Sus líneas no suman las cifras que imprime.",
+      "successor_differs": "El estado siguiente no parte con el saldo al que llegan las líneas de este."
+    },
+    "document": "Documento",
+    "printedOpening": "Saldo anterior impreso",
+    "printedBilled": "Total facturado impreso",
+    "notPrinted": "no lo imprime",
+    "parsedLines": "Líneas leídas",
+    "parsedLinesValue": "{{count}}, neto {{amount}} (cargos menos pagos y abonos)",
+    "check": "Qué encontró la revisión",
+    "acceptedAt": "Lo aceptaste como está el {{when}}.",
+    "changedSince": "Lo aceptaste el {{when}}, y desde entonces cambió.",
+    "accept": "Aceptar como está",
+    "acceptPending": "Aceptando…",
+    "cannotAccept": "No se puede aceptar como está: una cifra no coincide con sus líneas, así que una de las dos está mal.",
+    "acceptHint": "Sigue marcado como no verificado. Su aviso termina, y vuelve si el estado cambia.",
+    "undo": "Deshacer la aceptación",
+    "undoPending": "Deshaciendo…",
+    "undoHint": "Si la deshaces, su aviso vuelve en la próxima importación de estados de cuenta.",
+    "statusAccepted": "aceptado",
+    "statusUnverified": "no verificado"
   },
   "fundNames": {
     "title": "Nombres de empresas en los correos de las corredoras",

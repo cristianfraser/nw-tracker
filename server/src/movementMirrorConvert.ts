@@ -6,6 +6,7 @@
  * it takes the inflow (real-day cartola) leg's date so the checking timeline and its re-import
  * dedupe stay intact. It carries the cuota leg's `units_delta` when one leg moves cuotas (cuota
  * readers add transferLegUnitsThroughDate on top of the account_id ledger, so balances stay exact).
+ * Of a term deposit's renewal, one leg is only a part of its row: that part is taken off first (`termDepositDifferences.ts`).
  * Both legs are deleted; their exact content (ids, dates, amounts, units, notes) is preserved in
  * `movement_mirror_merges` (keyed by the transfer movement, ON DELETE CASCADE) so the conversion
  * is fully undoable. The transfer's note is a human summary only.
@@ -23,8 +24,9 @@
  * the earliest stated event time and every assignment (`flows/mirrorLegFlows.ts`, which says what
  * a conflict between the legs refuses and how an undo splits the transfer's flow back).
  */
+import { claimDebit } from "./flows/debitClaims.js";
 import { minorAmountSql } from "./moneySql.js";
-import { bankPostedOn, recordBankPosting } from "./movementBankPostings.js";
+import { bankPostedOn, recordBankPosting, redateMovementKeepingBankDay } from "./movementBankPostings.js";
 import { db } from "./db.js";
 import { deleteMovements, insertMovement } from "./movementWrites.js";
 import {
@@ -43,6 +45,7 @@ import { checkingMovementPurchaseKey } from "./expenseKeys.js";
 import { cartolaRowPurchaseKey } from "./bankRowFacts.js";
 import { movementFlowId } from "./flows/flowIdentity.js";
 import { brokerMailSide } from "./interchangeableRows.js";
+import { differenceRows, giveDifferenceBack, recordDifference, takeDifferenceOff } from "./termDepositDifferences.js";
 import { foldMirrorLegFlowsIntoTransfer, mirrorLegFlowsConflict, restoreMirrorLegFlows } from "./flows/mirrorLegFlows.js";
 
 function mirrorMergeHumanNote(outYmd: string, inYmd: string): string {
@@ -124,6 +127,23 @@ function signedMirrorLegAmount(leg: LegRow, side: "out" | "in"): number {
  * conversions no person asked for, with the rule that made them (`automaticMirrorSettle.ts`).
  */
 export function convertMirrorPairs(pairs: MirrorPairRef[], opts: { automatic?: AutomaticMirrorRule } = {}): { converted: ConvertedMirrorPair[]; refused: RefusedMirrorPair[] } {
+  const candidates = pairs.length === 0 ? [] : listMirrorPairCandidates();
+  return convertPairs(pairs, (ref) => resolveMirrorPairRef(candidates, ref) != null, opts);
+}
+
+/**
+ * Converts one pair a person answered on another page, whose caller checked that it was offered (`depositLineTies.ts`),
+ * and dates the transfer `occurredOn`. Returns the transfer. Undone like any other confirmed pair.
+ */
+export function convertAnsweredPair(ref: MirrorPairRef, occurredOn: string): number {
+  const made = convertPairs([ref], () => true, {}).converted[0];
+  if (made == null) throw new Error(`mirror pair ${ref.out_movement_id}→${ref.in_movement_id}: neither converted nor refused`);
+  const movementId = made.transfer_movement_id;
+  redateMovementKeepingBankDay({ movementId, accountId: made.from_account_id, occurredOn, bankPostedOn: bankPostedOn(movementId, made.from_account_id) });
+  return made.transfer_movement_id;
+}
+
+function convertPairs(pairs: MirrorPairRef[], offered: (ref: MirrorPairRef) => boolean, opts: { automatic?: AutomaticMirrorRule }): { converted: ConvertedMirrorPair[]; refused: RefusedMirrorPair[] } {
   if (pairs.length === 0) return { converted: [], refused: [] };
   const legStmt = db.prepare(
     `SELECT id, account_id, occurred_on, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, ${minorAmountSql("counter_amount_minor", "counter_currency")} AS counter_amount, counter_currency, units_delta, note, flow_kind
@@ -156,16 +176,26 @@ export function convertMirrorPairs(pairs: MirrorPairRef[], opts: { automatic?: A
   );
 
   const run = db.transaction((requested: MirrorPairRef[]) => {
-    const candidates = listMirrorPairCandidates();
     const converted: ConvertedMirrorPair[] = [];
     const refused: RefusedMirrorPair[] = [];
     const refusedDetails: string[] = [];
     for (const ref of requested) {
-      const cand = resolveMirrorPairRef(candidates, ref);
-      if (!cand) throw new MirrorConvertStaleError(ref, "not a current candidate or alternative");
-      const out = legStmt.get(ref.out_movement_id) as LegRow | undefined;
-      const inn = legStmt.get(ref.in_movement_id) as LegRow | undefined;
-      if (!out || !inn) throw new MirrorConvertStaleError(ref, "leg no longer exists");
+      if (!offered(ref)) throw new MirrorConvertStaleError(ref, "not a current candidate or alternative");
+      const legOf = (id: number): LegRow => {
+        const leg = legStmt.get(id) as LegRow | undefined;
+        if (!leg) throw new MirrorConvertStaleError(ref, "leg no longer exists");
+        return leg;
+      };
+      let [out, inn] = [legOf(ref.out_movement_id), legOf(ref.in_movement_id)];
+      // Only a renewal's difference is offered with other pesos: the row that holds it keeps the rest.
+      let renewedRowId: number | null = null;
+      if (Math.abs(out.amount) > Math.abs(inn.amount)) {
+        renewedRowId = out.id;
+        out = legOf(takeDifferenceOff(out.id, Math.abs(inn.amount)));
+      } else if (Math.abs(inn.amount) > Math.abs(out.amount)) {
+        renewedRowId = inn.id;
+        inn = legOf(takeDifferenceOff(inn.id, Math.abs(out.amount)));
+      }
       // Both legs are in one currency by construction — throw, don't guess.
       const outAmount = signedMirrorLegAmount(out, "out");
       const innAmount = signedMirrorLegAmount(inn, "in");
@@ -175,7 +205,8 @@ export function convertMirrorPairs(pairs: MirrorPairRef[], opts: { automatic?: A
       const inFlow = movementFlowId(inn.id);
       const conflict = mirrorLegFlowsConflict([outFlow, inFlow]);
       if (conflict) {
-        refused.push({ out_movement_id: out.id, in_movement_id: inn.id, reason: conflict.code });
+        if (renewedRowId != null) giveDifferenceBack(renewedRowId, renewedRowId === ref.out_movement_id ? out.id : inn.id);
+        refused.push({ ...ref, reason: conflict.code });
         refusedDetails.push(conflict.detail);
         continue;
       }
@@ -223,6 +254,7 @@ export function convertMirrorPairs(pairs: MirrorPairRef[], opts: { automatic?: A
         opts.automatic != null ? 1 : 0
       );
       if (opts.automatic != null) insRule.run(transferId, opts.automatic);
+      if (renewedRowId != null) recordDifference(transferId, renewedRowId);
       // Each deleted leg was its account's own listing of the money: its bank day (its own
       // posting row, else its date — a post-cutoff daily row is stored on an earlier day) stays
       // as the transfer's posting day there (a bank cartola files it under that day).
@@ -243,12 +275,12 @@ export function convertMirrorPairs(pairs: MirrorPairRef[], opts: { automatic?: A
         db.prepare(`UPDATE term_deposit_movements SET movement_id = ? WHERE movement_id = ?`).run(transferId, leg);
       }
       const brokerLeg = [out, inn].find((leg) => leg.account_id === brokerMailSide(out.account_id, inn.account_id));
-      if (brokerLeg != null) carryBrokerMailTime(brokerLeg.id, transferId);
+      if (brokerLeg != null) carryBrokerMail(brokerLeg.id, transferId, null);
       deleteMovements([out.id, inn.id]);
       converted.push({
         transfer_movement_id: transferId,
-        out_movement_id: out.id,
-        in_movement_id: inn.id,
+        out_movement_id: ref.out_movement_id,
+        in_movement_id: ref.in_movement_id,
         from_account_id: out.account_id,
         to_account_id: inn.account_id,
         occurred_on: transferDate,
@@ -263,9 +295,15 @@ export function convertMirrorPairs(pairs: MirrorPairRef[], opts: { automatic?: A
   return run(pairs);
 }
 
-/** A broker's mail stays known for the money it booked, on whichever row holds it now (`movement_event_times`). */
-function carryBrokerMailTime(from: number, to: number): void {
+/**
+ * A broker's mail stays known for the money it booked, on whichever row holds it now: its time
+ * (`movement_event_times`) and a deposit's claim, which waits for no bank line any more. Given back by an
+ * undo it waits again, from the row's own day (`waitsFrom`) until the next send of the mail states its days: with
+ * none, the expenses would guess its line in between.
+ */
+function carryBrokerMail(from: number, to: number, waitsFrom: string | null): void {
   db.prepare(`UPDATE movement_event_times SET movement_id = ? WHERE movement_id = ?`).run(to, from);
+  db.prepare(`UPDATE broker_deposit_mail_claims SET movement_id = ?, unlisted_mail_day = ?, unlisted_window_end = ? WHERE movement_id = ?`).run(to, waitsFrom, waitsFrom, from);
 }
 
 /**
@@ -318,11 +356,13 @@ function restoredLegKey(movementId: number, accountId: number): () => string {
 
 /**
  * Deletes a mirror-merge transfer and re-inserts the two original single-leg rows exactly as
- * they were (dates, amounts, units, notes, the listing facts a bank leg stated — new ids). Rejections/links that referenced the old
+ * they were (dates, amounts, units, notes, the listing facts a bank leg stated — new ids; the pesos of a renewal's
+ * difference go back to the row they came off, which kept its id). Rejections/links that referenced the old
  * ids already cascaded at conversion time and do not come back. The restored legs take the
  * transfer's flow identity back (`restoreMirrorLegFlows`): its arrival and event time on both, its
  * assignments on the outflow leg except the category and note rows filed under the inflow leg's
- * account, which go to the inflow leg.
+ * account, which go to the inflow leg. Of a renewal's difference the checking leg takes all of it: the other leg goes back
+ * into its row.
  */
 export function undoMirrorConversion(transferMovementId: number): {
   restored_out_id: number;
@@ -402,6 +442,9 @@ export function undoMirrorConversion(transferMovementId: number): {
   }
   const fromId = row.from_account_id;
   const toId = row.to_account_id;
+  const renewedRowId = differenceRows().get(transferMovementId);
+  const renewedAccountId =
+    renewedRowId == null ? null : (db.prepare(`SELECT account_id FROM movements WHERE id = ?`).pluck().get(renewedRowId) as number);
 
   const run = db.transaction(() => {
     const outId = insertMovement({
@@ -425,23 +468,28 @@ export function undoMirrorConversion(transferMovementId: number): {
     // A deposit's principal is the money coming into its account, its payout the money leaving it.
     db.prepare(`UPDATE term_deposit_movements SET movement_id = CASE part WHEN 'principal' THEN ? ELSE ? END WHERE movement_id = ?`).run(inId, outId, transferMovementId);
     const brokerSide = brokerMailSide(fromId, toId);
-    if (brokerSide != null) carryBrokerMailTime(transferMovementId, brokerSide === fromId ? outId : inId);
+    if (brokerSide != null) carryBrokerMail(transferMovementId, brokerSide === fromId ? outId : inId, brokerSide === fromId ? merge.out_occurred_on : merge.in_occurred_on);
     restoreMirrorLegListing(outId, keptListing(merge, "out"), db);
     restoreMirrorLegListing(inId, keptListing(merge, "in"), db);
-    const flows = restoreMirrorLegFlows(
-      transferMovementId,
-      { movementId: outId, accountId: fromId, key: restoredLegKey(outId, fromId) },
-      { movementId: inId, accountId: toId, key: restoredLegKey(inId, toId) }
-    );
+    const outLeg = { movementId: outId, accountId: fromId, key: restoredLegKey(outId, fromId) };
+    const inLeg = { movementId: inId, accountId: toId, key: restoredLegKey(inId, toId) };
+    const [taker, rest] = renewedAccountId === fromId ? [inLeg, outLeg] : [outLeg, inLeg];
+    const flows = restoreMirrorLegFlows(transferMovementId, taker, rest);
     // The link a person had made between the legs, on their flows again.
+    const [outFlow, inFlow] = [movementFlowId(outId), movementFlowId(inId)];
+    const links = db.prepare(`SELECT portion, piece_seq, payment_clp FROM movement_mirror_merge_links WHERE transfer_movement_id = ?`).all(transferMovementId) as
+      { portion: string; piece_seq: number; payment_clp: number }[];
+    for (const l of links) claimDebit({ flowId: outFlow, portion: l.portion, pieceSeq: l.piece_seq, counterpartFlowId: inFlow, paymentClp: l.payment_clp, source: "manual" });
     db.prepare(
       `INSERT INTO flow_links (flow_id, portion, piece_seq, kind, counterpart_flow_id, account_id, payment_clp, amortization_clp, link_source, created_at)
        SELECT ?, portion, piece_seq, 'funded_deposit', ?, account_id, payment_clp, amortization_clp, 'manual', created_at
        FROM movement_mirror_merge_links WHERE transfer_movement_id = ?`
-    ).run(movementFlowId(outId), movementFlowId(inId), transferMovementId);
+    ).run(outFlow, inFlow, transferMovementId);
     deleteMovements([transferMovementId]);
     flows.finish();
-    return { restored_out_id: outId, restored_in_id: inId };
+    if (renewedRowId == null) return { restored_out_id: outId, restored_in_id: inId };
+    giveDifferenceBack(renewedRowId, renewedAccountId === fromId ? outId : inId);
+    return renewedAccountId === fromId ? { restored_out_id: renewedRowId, restored_in_id: inId } : { restored_out_id: outId, restored_in_id: renewedRowId };
   });
   return run();
 }
