@@ -18,6 +18,10 @@ export type FintualPlannedMovement = {
   funded_by?: string;
   /** `duplicate_of` is a single-leg row of the goal: nothing on file says where its pesos came from. */
   duplicate_is_single_leg?: boolean;
+  /** The goal's own row that `promote_movement_id`, its bank line, takes the place of: the transfer is one row. */
+  joins_goal_row?: number;
+  /** The bank lines that may have paid a deposit on its goal alone, when nothing says which. */
+  tied_lines?: number[];
   /** A withdrawal the bank received as several credits of one day: each becomes a transfer with its share of the cuotas. */
   promote_split?: SplitCredit[];
   /** A retiro nothing on file stands for, before it is held to the bank's credits. */

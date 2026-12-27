@@ -169,7 +169,11 @@ paths:
     is a person's. A matched transfer is judged again when a later document lists another line that fits, until the
     documents answer for all its days (`broker_transfer_lines`). A new writer of a transfer from a broker's mail records
     it (`brokerMailTransfers.ts`): one not recorded is never judged, so a re-import re-points no older transfer.
-    A deposit booked on a goal alone waits for its line the same way; several lines leave it there.
+  - **Each send of a broker's mails judges again every mail with no line, against the lines earlier mails took too**
+    (`brokerLineRelease.ts`): a match the whole set would not make is taken back before the plan. So a mail may never
+    be «done» because its goal's row is on file: a deposit on its goals alone, split over several included, still
+    looks for its line. Several that fit are `deposit-line-tie:<movement>`, or the split's own mail waits for a person.
+  - **Equals are ordered by what they state** (mail day and Message-ID, line day), never by id or by their place in a batch.
   - **A retiro is written with no bank credit only while the bank's documents do not cover its days**: past that it is
     several credits of one day that add up to it, or a person's. The bank listing it later in parts matches no
     transfer leg, so `fintualSplitRetiros.ts` runs after every import of a bank document and in the pipeline's

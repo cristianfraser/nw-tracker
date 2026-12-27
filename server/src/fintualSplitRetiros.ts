@@ -45,7 +45,7 @@ const settlementNames = (movementId: number): boolean =>
 export function judgeOverdueRetiros(today = chileCalendarTodayYmd()): { split: SplitRetiro[]; unlisted: UnlistedRetiro[] } {
   // One not due yet may be the owner of the same credits: it counts among the claims.
   const open = listUnconfirmedSyntheticRetiros(today).map(({ overdue, ...o }) => ({ o, overdue, ends: writtenRetiro(o.movement_id) }));
-  const wholes = matchRetiroCredits(open.map(({ o, ends }) => ({ account_id: ends.to_account_id, amount: o.amount_clp, paid_on: o.paid_on, from: ends.from_account_id })));
+  const wholes = matchRetiroCredits(open.map(({ o, ends }) => ({ account_id: ends.to_account_id, amount: o.amount_clp, paid_on: o.paid_on, from: ends.from_account_id, message_id: o.message_id })));
   const found = open.map(({ o, overdue, ends }, i) => ({ o, overdue, parts: findSplitBankCredits(ends.to_account_id, o.amount_clp, o.paid_on), whole: wholes[i] }));
   const claims = new Map<number, number>();
   for (const { parts } of found) if (Array.isArray(parts)) for (const c of parts) claims.set(c.id, (claims.get(c.id) ?? 0) + 1);

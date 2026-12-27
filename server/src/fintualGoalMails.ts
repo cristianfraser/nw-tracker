@@ -28,7 +28,7 @@
 import { addDaysIso, daysBetweenIso, type BrokerNotification, type GoalAllocation } from "nw-tracker-contracts";
 import { accountOrNull, BROKER_SETTLEMENT_WINDOW_DAYS, fintualClpBalanceAccountId } from "./brokerAdapter.js";
 import type { BrokerPlanRefusalCode } from "./brokerAccountsFromMail.js";
-import { claimedMovementId } from "./brokerDepositCheckingLines.js";
+import { claimedMovementId, goalRowWaitsForLine } from "./brokerDepositCheckingLines.js";
 import { brokerNotificationIsBookable, notificationEventYmd } from "./brokerNotifications.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { db } from "./db.js";
@@ -225,6 +225,8 @@ export type FintualGoalMailsPlan = {
   rows: FintualPlannedMovement[];
   /** Mails another one's rows stand for, whatever the checking lines say. */
   covered: BrokerNotification[];
+  /** Every deposit straight to goals, on file or not: the days and accounts of its line, as the whole batch tells them. */
+  deposits: FintualPlannedMovement[];
 };
 
 /**
@@ -340,8 +342,11 @@ export function planFintualGoalMails(events: readonly BrokerNotification[], take
     legs.push(out, into);
   }
 
+  // A mail's own row first, wherever the bank dated it: a nearer mail of the same pesos may not take it.
+  const own = legs.map((l) => (l.row.checking_line ? claimedMovementId(l.row.source.message_id) : null));
+  taken = new Set([...taken, ...own.flatMap((id) => id ?? [])]);
   const candidatesOf = (side: "in" | "out") =>
-    legs.map((l) => (l.side !== side || l.row.requires_manual != null ? null : goalCandidates(side, l.row.amount, l.units, l.row.occurred_on, l.goal_account_id)));
+    legs.map((l, i) => (l.side !== side || l.row.requires_manual != null || own[i] != null ? null : goalCandidates(side, l.row.amount, l.units, l.row.occurred_on, l.goal_account_id)));
   // The two sides apart: one goal → goal row on file is both rows of its mail.
   const outflows = claimLedgerRows(candidatesOf("out"), taken);
   const inflows = claimLedgerRows(
@@ -356,8 +361,7 @@ export function planFintualGoalMails(events: readonly BrokerNotification[], take
   // A row with a kind of its own (a state bonus) came from nowhere on file.
   const isSingleLeg = db.prepare(`SELECT 1 FROM movements WHERE id = ? AND account_id IS NOT NULL AND flow_kind IS NULL`);
   const settled = legs.map((l, i): FintualPlannedMovement => {
-    // A line the mail was matched to on an earlier run is its movement, wherever the bank dated it.
-    const onFile = (l.side === "in" ? inflows : outflows)[i] ?? (l.row.checking_line ? claimedMovementId(l.row.source.message_id) : null);
+    const onFile = own[i] ?? (l.side === "in" ? inflows : outflows)[i] ?? null;
     if (l.row.requires_manual != null) return l.row;
     if (onFile != null) return { ...l.row, duplicate_of: onFile, ...(isSingleLeg.get(onFile) !== undefined ? { duplicate_is_single_leg: true } : {}) };
     if (declaredHistoryRunsThrough(l.goal_account_id, l.row.occurred_on)) return { ...l.row, requires_manual: HISTORY_MISMATCH };
@@ -372,9 +376,11 @@ export function planFintualGoalMails(events: readonly BrokerNotification[], take
     return { ...row, requires_manual: "another part of the same mail is on file already or could not be booked — enter this part by hand" };
   });
   const writes = new Set(whole.filter((r) => r.duplicate_of == null && r.requires_manual == null).map((r) => r.source.message_id));
+  // Its parts on the goals alone wait for its line; one a person has settled waits for nothing.
+  const waits = (messageId: string): boolean => (byMail.get(messageId) ?? []).every((r) => r.duplicate_of != null && r.duplicate_is_single_leg === true && goalRowWaitsForLine(r.duplicate_of));
   const rows = [
     // A split deposit's own row is written with its goals' parts, never on its own.
-    ...funding.filter((f) => f.source.kind !== "goal_investment" || writes.has(f.source.message_id)),
+    ...funding.filter((f) => f.source.kind !== "goal_investment" || writes.has(f.source.message_id) || waits(f.source.message_id)),
     ...whole,
     ...announcedAlone.map(({ row }, i): FintualPlannedMovement => {
       const onFile = inflows[legs.length + i];
@@ -383,5 +389,6 @@ export function planFintualGoalMails(events: readonly BrokerNotification[], take
         : { ...row, requires_manual: "the mail announces a deposit, and no mail on file states the goal and the cuotas it bought — enter it by hand on its goal" };
     }),
   ];
-  return { rows, covered };
+  const deposits = [...legs.map((l) => l.row), ...funding].filter((r) => r.checking_line != null && r.source.kind === "goal_investment");
+  return { rows, covered, deposits };
 }

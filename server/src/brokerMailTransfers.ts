@@ -9,18 +9,20 @@
  * would have given it; several may be it, and the transfer is withdrawn. The mail, sent again on the
  * next run, then finds those lines and is a person's, as when the bank came first.
  *
- * A deposit that went straight to a goal is on the goal alone until its line is listed. One line makes that
- * row the transfer, in place; several leave it on the goal, as the mail does when it finds them first.
+ * A deposit that went straight to a goal is on the goal alone until its line is found. One line makes that
+ * row the transfer, in place; several leave it there, waiting, and it is judged again with every document
+ * and every send of its mail.
  *
  * The line a mail's transfer was matched to, by either side, is kept as printed (`broker_transfer_lines`)
  * and judged again when a later document lists another that fits, until the documents answer for all its
- * days: a transfer that would no longer be that line is withdrawn and the line gets its row back.
+ * days: a transfer that would no longer be that line gives it back ({@link releaseTransferLine}). A mail that
+ * arrives later asks the same of the lines earlier mails took (`brokerDepositCheckingLines.ts`).
  */
 import type { Database } from "better-sqlite3";
 import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { bankDocumentsCover } from "./bankDataCoverage.js";
-import { bankRowText } from "./bankRowFacts.js";
-import { brokerPrintedIn } from "./brokerBankLines.js";
+import { bankRowText, isBankListedRow } from "./bankRowFacts.js";
+import { brokerPrintedIn, brokerPrintedOn, lineMayBeOf } from "./brokerBankLines.js";
 import type { BrokerSlug } from "./brokerSlug.js";
 import { settleCashOpeningsOfBroker } from "./cashOpeningBalances.js";
 import { chileCalendarAddDays } from "./chileDate.js";
@@ -28,12 +30,15 @@ import { bankDateMatchesTransferDate } from "./checkingTransferLegReconcile.js";
 import { db } from "./db.js";
 import { flowHoldsAssignments } from "./flows/mirrorLegFlows.js";
 import { MATCH_WINDOWS } from "./matching/windows.js";
+import { CHECKING_INTERNAL_TRANSFER_CC_EXPENSE_SLUG, DEPOSITS_CC_EXPENSE_SLUG } from "./ccExpenseCategories.js";
 import { checkingMovementFlowKind } from "./checkingBankCharges.js";
 import { HOME_CURRENCY, currencyMinorDigits } from "./displayUnits.js";
 import { listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts.js";
 import { bankPostedOn, recordBankPosting } from "./movementBankPostings.js";
-import { dailyListingFacts } from "./movementListingFacts.js";
-import { deleteMovements, insertBankPesoMovement, promoteSingleLegToTransfer, restateMovementDay } from "./movementWrites.js";
+import { fintualGoalAccountIds } from "./fintualNamedGoals.js";
+import { dailyListingFacts, recordBankListingFacts } from "./movementListingFacts.js";
+import { mirrorEligibleOutflowsOf } from "./movementMirrorPairs.js";
+import { deleteMovements, demoteTransferToSingleLeg, insertBankPesoMovement, insertMovement, promoteSingleLegToTransfer, restateMovementDay } from "./movementWrites.js";
 import { partialMovementNote, type PartialBankMovement } from "./partialBankMovement.js";
 import type { MailTransferVerdicts, MatchedMailTransfer, OpenMailTransfer } from "./transferLegAssignment.js";
 
@@ -47,6 +52,15 @@ export function recordDepositMailClaim(p: {
   db.prepare(
     `INSERT INTO broker_deposit_mail_claims (message_id, broker, movement_id, unlisted_mail_day, unlisted_window_end) VALUES (?, ?, ?, ?, ?)`
   ).run(p.message_id, p.broker, p.movement_id, p.unlisted?.mail_day ?? null, p.unlisted?.window_end ?? null);
+}
+
+/** A deposit with no line looks from the day the mails on file give it now: one on its goal alone always waits, also after a pair of it was undone. */
+export function restateUnlistedDeposit(d: { message_id: string; occurred_on: string; window_end: string }): void {
+  db.prepare(
+    `UPDATE broker_deposit_mail_claims SET unlisted_mail_day = ?, unlisted_window_end = ?
+     WHERE message_id = ? AND (unlisted_mail_day IS NOT ? OR unlisted_window_end IS NOT ?)
+       AND (unlisted_mail_day IS NOT NULL OR EXISTS (SELECT 1 FROM movements m WHERE m.id = movement_id AND m.account_id IS NOT NULL))`
+  ).run(d.occurred_on, d.window_end, d.message_id, d.occurred_on, d.window_end);
 }
 
 /**
@@ -80,52 +94,164 @@ export function recordPromotedLine(movementId: number, p: Pick<TransferLine, "ac
   recordTransferLine(movementId, { ...p, bank_day: bankPostedOn(movementId, p.account_id), stored_day: occurred_on, description: text.description, document_no: text.document_no ?? "" }, db);
 }
 
-/**
- * The mails' transfers of `accountId` that have their line, while the bank's documents on file do not answer
- * for every day another may have (through the day after the last, as a listing's own day can still change).
- * One a person filed something on stays as it is.
- */
-export function matchedMailTransfers(accountId: number, dbHandle: Database = db): MatchedMailTransfer[] {
+/** The mails' transfers of `accountId` that have their line. */
+export function recordedTransferLines(accountId: number, dbHandle: Database = db): MatchedMailTransfer[] {
   const rows = dbHandle
     .prepare(
-      `SELECT m.id, l.broker, l.mail_day, l.first_day, l.last_day, l.bank_day, l.stored_day, l.description,
+      `SELECT m.id, l.broker, COALESCE(c.message_id, t.message_id, '') AS message_id, l.mail_day, l.first_day, l.last_day, l.bank_day, l.stored_day, l.description,
               CASE WHEN m.to_account_id = l.account_id THEN m.amount_minor ELSE -m.amount_minor END AS signed_coins,
               CASE WHEN m.to_account_id = l.account_id THEN m.from_account_id ELSE m.to_account_id END AS other_account_id
        FROM broker_transfer_lines l JOIN movements m ON m.id = l.movement_id
+       LEFT JOIN broker_deposit_mail_claims c ON c.movement_id = m.id LEFT JOIN movement_event_times t ON t.movement_id = m.id
        WHERE l.account_id = ? ORDER BY l.mail_day, m.id`
     )
     .all(accountId) as (OpenMailTransfer & { bank_day: string; stored_day: string; description: string })[];
-  return rows
-    .filter((r) => !bankDocumentsCover(accountId, r.first_day, addDaysIso(r.last_day, 1), dbHandle) && !heldByAPerson(r.id, dbHandle))
-    .map(({ bank_day, stored_day, description, ...t }) => ({ ...t, line: { bank_day, stored_day, printed: brokerPrintedIn(description) } }));
+  return rows.map(({ bank_day, stored_day, description, ...t }) => ({ ...t, line: { bank_day, stored_day, printed: brokerPrintedIn(description) } }));
 }
 
-/** Gives the line of a transfer about to be deleted its own row back. */
-function restoreLine(l: TransferLine & { signed_minor: number }, dbHandle: Database): void {
-  const line: PartialBankMovement = { occurred_on: l.bank_day, description: l.description, document_no: l.document_no, amount_clp: l.signed_minor / 10 ** currencyMinorDigits(HOME_CURRENCY) };
+/**
+ * {@link recordedTransferLines}, while the bank's documents on file do not answer for every day another line
+ * may have (through the day after the last, as a listing's own day can still change). One a person filed
+ * something on stays as it is.
+ */
+export function matchedMailTransfers(accountId: number, dbHandle: Database = db): MatchedMailTransfer[] {
+  return recordedTransferLines(accountId, dbHandle).filter((t) => !bankDocumentsCover(accountId, t.first_day, addDaysIso(t.last_day, 1), dbHandle) && !heldByAPerson(t.id, dbHandle));
+}
+
+/** The line as its bank printed it. */
+const lineOf = (l: TransferLine, t: { to_account_id: number; amount_minor: number }): PartialBankMovement => ({
+  occurred_on: l.bank_day,
+  description: l.description,
+  document_no: l.document_no,
+  amount_clp: (t.to_account_id === l.account_id ? t.amount_minor : -t.amount_minor) / 10 ** currencyMinorDigits(HOME_CURRENCY),
+});
+
+/** Gives the line of a transfer that is no longer its own row back. */
+function restoreLine(l: TransferLine, line: PartialBankMovement, dbHandle: Database): number {
   const id = insertBankPesoMovement(
     { accountId: l.account_id, amount: line.amount_clp, occurredOn: l.stored_day, note: partialMovementNote(line), flowKind: checkingMovementFlowKind(line.description, line.amount_clp), listed: dailyListingFacts(line) },
     dbHandle
   );
   if (l.stored_day !== l.bank_day) recordBankPosting(id, l.account_id, l.bank_day, dbHandle, "fetch");
+  return id;
+}
+
+/** The parts a deposit's mail put on its goals from the peso balance the deposit went to. */
+function splitPartsOf(messageId: string, balanceAccountId: number, amountMinor: number, dbHandle: Database): { id: number; to_account_id: number; units_delta: number | null; occurred_on: string }[] {
+  const parts = dbHandle
+    .prepare(
+      `SELECT m.id, m.to_account_id, m.units_delta, m.occurred_on, m.amount_minor FROM movement_event_times t JOIN movements m ON m.id = t.movement_id
+       WHERE t.message_id = ? AND m.from_account_id = ? AND m.currency = '${HOME_CURRENCY}'`
+    )
+    .all(messageId, balanceAccountId) as { id: number; to_account_id: number; units_delta: number | null; occurred_on: string; amount_minor: number }[];
+  return parts.reduce((sum, p) => sum + p.amount_minor, 0) === amountMinor && parts.every((p) => !heldByAPerson(p.id, dbHandle)) ? parts : [];
 }
 
 /**
- * The deposits on a goal alone whose line no document listed yet: their mail names no account, so the line
- * may be on any checking account. One already linked to a line keeps that link.
+ * Undoes the match of a mail's transfer to its line: the line is a plain row again (`restore`; not when the
+ * document being read is about to write it), and what the mail alone states stays, a deposit's pesos and
+ * cuotas on its goals. A deposit into the peso balance and a retiro are gone until their mail is planned again.
  */
-function openGoalRows(accountId: number, dbHandle: Database): OpenMailTransfer[] {
-  if (!listMovementBalanceCashAccountIds().includes(accountId)) return [];
+export function releaseTransferLine(movementId: number, restore: boolean, dbHandle: Database = db): void {
+  const kept = dbHandle.prepare(`SELECT * FROM broker_transfer_lines WHERE movement_id = ?`).get(movementId) as TransferLine | undefined;
+  if (kept == null) throw new Error(`transfer ${movementId}: no bank line on file to give back`);
+  const t = dbHandle.prepare(`SELECT from_account_id, to_account_id, amount_minor, units_delta, note FROM movements WHERE id = ?`).get(movementId) as {
+    note: string | null;
+    from_account_id: number;
+    to_account_id: number;
+    amount_minor: number;
+    units_delta: number | null;
+  };
+  const claim = dbHandle.prepare(`SELECT message_id FROM broker_deposit_mail_claims WHERE movement_id = ?`).get(movementId) as { message_id: string } | undefined;
+  const toGoal = claim != null && fintualGoalAccountIds().includes(t.to_account_id);
+  const parts = claim == null || toGoal ? [] : splitPartsOf(claim.message_id, t.to_account_id, t.amount_minor, dbHandle);
+  // The row is the bank's own when the mail found the line first, else the mail's.
+  const isTheLine = isBankListedRow(movementId);
+  dbHandle.prepare(`DELETE FROM broker_transfer_lines WHERE movement_id = ?`).run(movementId);
+  dbHandle.prepare(`DELETE FROM broker_deposit_mail_claims WHERE movement_id = ?`).run(movementId);
+
+  if (!isTheLine) {
+    // The bank's mail of the transfer is the line's: on the goal's row it would keep it from looking for its line.
+    const line = restore ? restoreLine(kept, lineOf(kept, t), dbHandle) : null;
+    if (line != null) dbHandle.prepare(`UPDATE movement_transfer_notices SET movement_id = ? WHERE movement_id = ? AND account_id = ?`).run(line, movementId, kept.account_id);
+    // With no line yet, the settle after the document pairs it again.
+    dbHandle.prepare(`DELETE FROM movement_transfer_notices WHERE movement_id = ? AND account_id = ?`).run(movementId, kept.account_id);
+  }
+  let goalRow: number | null = null;
+  if (toGoal && !isTheLine) {
+    // The line's, which the next reading of the expenses files again.
+    dbHandle.prepare(`DELETE FROM flow_categories WHERE flow_id = (SELECT flow_id FROM movements WHERE id = ?) AND ${FILED_BY_READING_SQL}`).run(movementId);
+    dbHandle.prepare(`DELETE FROM movement_bank_postings WHERE movement_id = ?`).run(movementId);
+    demoteTransferToSingleLeg(movementId, { accountId: t.to_account_id, unitsDelta: t.units_delta, occurredOn: kept.last_day }, dbHandle);
+    goalRow = movementId;
+  } else if (toGoal) {
+    // An investment's window ends on its own day.
+    goalRow = insertMovement(
+      { accountId: t.to_account_id, amount: t.amount_minor / 10 ** currencyMinorDigits(HOME_CURRENCY), currency: HOME_CURRENCY, occurredOn: kept.last_day, note: `Fintual · deposit mail of ${kept.mail_day}`, unitsDelta: t.units_delta },
+      dbHandle
+    );
+  }
+  if (goalRow !== movementId) {
+    // Before a deletion too: what is filed on the line keeps its flow for the row the document writes.
+    if (isTheLine) {
+      dbHandle.prepare(`DELETE FROM movement_event_times WHERE movement_id = ?`).run(movementId);
+      demoteTransferToSingleLeg(movementId, { accountId: kept.account_id, unitsDelta: null, occurredOn: kept.stored_day }, dbHandle);
+    }
+    if (restore && isTheLine) {
+      recordBankPosting(movementId, kept.account_id, kept.bank_day, dbHandle, "fetch");
+      // Its evidence lost what the listing printed when it became a transfer: the place in a cartola was not kept.
+      const period = /^import:cartola\|(\d{4}-\d{2})\|/.exec(t.note ?? "")?.[1] ?? null;
+      recordBankListingFacts(movementId, { ...dailyListingFacts(lineOf(kept, t)), period_month: period }, dbHandle, { restoring: true });
+    } else deleteMovements([movementId], dbHandle);
+  }
+  for (const p of parts) demoteTransferToSingleLeg(p.id, { accountId: p.to_account_id, unitsDelta: p.units_delta, occurredOn: p.occurred_on }, dbHandle);
+  if (goalRow != null && claim != null) {
+    recordDepositMailClaim({ broker: kept.broker, message_id: claim.message_id, movement_id: goalRow, unlisted: { mail_day: kept.mail_day, window_end: kept.last_day } });
+  }
+}
+
+type GoalClaimRow = Pick<OpenMailTransfer, "id" | "broker" | "message_id" | "mail_day" | "last_day" | "other_account_id"> & { amount_minor: number };
+
+/** The deposits on a goal alone that wait for their line, and the plain lines of any checking account that fit each. */
+function goalRowsWithTheirLines(dbHandle: Database): { t: OpenMailTransfer; lines: number }[] {
   const rows = dbHandle
     .prepare(
-      `SELECT m.id, c.broker, c.unlisted_mail_day AS mail_day, c.unlisted_window_end AS last_day, m.amount_minor, m.account_id AS other_account_id
+      `SELECT m.id, c.broker, c.message_id, c.unlisted_mail_day AS mail_day, c.unlisted_window_end AS last_day, m.amount_minor, m.account_id AS other_account_id
        FROM broker_deposit_mail_claims c JOIN movements m ON m.id = c.movement_id
        WHERE c.unlisted_mail_day IS NOT NULL AND m.account_id IS NOT NULL
          AND NOT EXISTS (SELECT 1 FROM flow_links k WHERE k.kind = 'funded_deposit' AND k.counterpart_flow_id = m.flow_id)
        ORDER BY c.unlisted_mail_day, m.id`
     )
-    .all() as (Pick<OpenMailTransfer, "id" | "broker" | "mail_day" | "last_day" | "other_account_id"> & { amount_minor: number })[];
-  return rows.map(({ amount_minor, ...r }) => ({ ...r, ...depositLineDays(r.mail_day, r.last_day), signed_coins: -amount_minor, goal_alone: true }));
+    .all() as GoalClaimRow[];
+  if (rows.length === 0) return [];
+  const plain = listMovementBalanceCashAccountIds().flatMap((id) => mirrorEligibleOutflowsOf(id));
+  const coins = 10 ** currencyMinorDigits(HOME_CURRENCY);
+  return rows.map(({ amount_minor, ...r }) => {
+    const t: OpenMailTransfer = { ...r, ...depositLineDays(r.mail_day, r.last_day), signed_coins: -amount_minor, goal_alone: true };
+    const fits = plain.filter(
+      (l) => l.currency === HOME_CURRENCY && Math.round(l.amount * coins) === t.signed_coins && l.occurred_on >= t.first_day && l.occurred_on <= t.last_day && lineMayBeOf(brokerPrintedOn(l.id), t.broker)
+    );
+    return { t, lines: fits.length };
+  });
+}
+
+/**
+ * The broker deposits a plain line on file fits: the next send of their mail makes the one line the transfer, or
+ * leaves several to a person. A link of the expenses would end that search, on whichever line was read first.
+ */
+export function depositsTheirMailDecides(): Set<number> {
+  return new Set(goalRowsWithTheirLines(db).flatMap(({ t, lines }) => (lines > 0 ? [t.id] : [])));
+}
+
+/**
+ * The deposits on a goal alone whose line no document listed yet: their mail names no account, so the line
+ * may be on any checking account. One already linked to a line keeps that link. One a plain line on file
+ * already fits is not open to a document's lines, which are not all that may be it: the next send of its
+ * mail judges them together (`brokerDepositCheckingLines.ts`).
+ */
+function openGoalRows(accountId: number, dbHandle: Database): OpenMailTransfer[] {
+  if (!listMovementBalanceCashAccountIds().includes(accountId)) return [];
+  return goalRowsWithTheirLines(dbHandle).flatMap(({ t, lines }) => (lines === 0 ? [t] : []));
 }
 
 /** The goal's row becomes the transfer from `accountId`, in place: its cuotas and its note stay. */
@@ -143,20 +269,20 @@ function promoteGoalRow(t: OpenMailTransfer, accountId: number, dbHandle: Databa
 export function openMailTransfers(accountId: number, dbHandle: Database = db): OpenMailTransfer[] {
   const deposits = dbHandle
     .prepare(
-      `SELECT m.id, c.broker, c.unlisted_mail_day AS mail_day, c.unlisted_window_end AS last_day, m.amount_minor, m.to_account_id AS other_account_id
+      `SELECT m.id, c.broker, c.message_id, c.unlisted_mail_day AS mail_day, c.unlisted_window_end AS last_day, m.amount_minor, m.to_account_id AS other_account_id
        FROM broker_deposit_mail_claims c JOIN movements m ON m.id = c.movement_id
        WHERE c.unlisted_mail_day IS NOT NULL AND m.from_account_id = ?
        ORDER BY c.unlisted_mail_day, m.id`
     )
-    .all(accountId) as (Pick<OpenMailTransfer, "id" | "broker" | "mail_day" | "last_day" | "other_account_id"> & { amount_minor: number })[];
+    .all(accountId) as (Pick<OpenMailTransfer, "id" | "broker" | "message_id" | "mail_day" | "last_day" | "other_account_id"> & { amount_minor: number })[];
   const retiros = dbHandle
     .prepare(
-      `SELECT m.id, s.paid_on AS mail_day, m.amount_minor, m.from_account_id AS other_account_id
+      `SELECT m.id, s.message_id, s.paid_on AS mail_day, m.amount_minor, m.from_account_id AS other_account_id
        FROM fintual_synthetic_retiro_transfers s JOIN movements m ON m.id = s.movement_id
        WHERE s.confirmed_on IS NULL AND m.to_account_id = ?
        ORDER BY s.paid_on, m.id`
     )
-    .all(accountId) as (Pick<OpenMailTransfer, "id" | "mail_day" | "other_account_id"> & { amount_minor: number })[];
+    .all(accountId) as (Pick<OpenMailTransfer, "id" | "message_id" | "mail_day" | "other_account_id"> & { amount_minor: number })[];
   return [
     ...openGoalRows(accountId, dbHandle),
     ...deposits.map(({ amount_minor, ...d }) => ({ ...d, ...depositLineDays(d.mail_day, d.last_day), signed_coins: -amount_minor })),
@@ -164,10 +290,17 @@ export function openMailTransfers(accountId: number, dbHandle: Database = db): O
   ];
 }
 
+/**
+ * The categories that reading the expenses files on a plain bank line by itself (`registerUniquePurchaseMode`):
+ * none, on a transfer that prints no name, or the one that says the pesos stayed the owner's. A person who
+ * filed one of them said nothing a broker's transfer contradicts.
+ */
+const FILED_BY_READING_SQL = `(category_id IS NULL OR category_id IN (SELECT id FROM cc_expense_categories WHERE slug IN ('${CHECKING_INTERNAL_TRANSFER_CC_EXPENSE_SLUG}', '${DEPOSITS_CC_EXPENSE_SLUG}')))`;
+
 /** What a person filed on the transfer would go with it, or a tax settlement names it. */
-function heldByAPerson(movementId: number, dbHandle: Database): boolean {
+export function heldByAPerson(movementId: number, dbHandle: Database): boolean {
   const { flow_id } = dbHandle.prepare(`SELECT flow_id FROM movements WHERE id = ?`).get(movementId) as { flow_id: number | null };
-  if (flow_id != null && flowHoldsAssignments(flow_id, dbHandle)) return true;
+  if (flow_id != null && flowHoldsAssignments(flow_id, dbHandle, FILED_BY_READING_SQL)) return true;
   return ["f22_settlements", "us_f1040_settlements"].some((t) => dbHandle.prepare(`SELECT 1 FROM ${t} WHERE movement_id = ?`).get(movementId) !== undefined);
 }
 
@@ -177,6 +310,8 @@ function heldByAPerson(movementId: number, dbHandle: Database): boolean {
  * condition reports (`retiroUnlistedCondition.ts`).
  */
 export function applyMailTransferVerdicts(accountId: number, assigned: MailTransferVerdicts, dbHandle: Database = db): void {
+  const restate = dbHandle.prepare(`UPDATE broker_transfer_lines SET bank_day = ?, stored_day = ?, description = ?, document_no = ? WHERE movement_id = ? AND account_id = ?`);
+  for (const [id, l] of assigned.relisted) restate.run(l.bank_day, l.stored_day, l.description, l.document_no, id, accountId);
   if (assigned.listed_mail_transfers.size === 0 && assigned.withdrawn.length === 0) return;
   const settledBrokers = new Set<BrokerSlug>();
   const closeClaim = dbHandle.prepare(`UPDATE broker_deposit_mail_claims SET unlisted_mail_day = NULL, unlisted_window_end = NULL WHERE movement_id = ?`);
@@ -185,18 +320,14 @@ export function applyMailTransferVerdicts(accountId: number, assigned: MailTrans
   );
   for (const t of matchedMailTransfers(accountId, dbHandle)) {
     if (!assigned.withdrawn.includes(t.id)) continue;
-    const kept = dbHandle.prepare(`SELECT * FROM broker_transfer_lines WHERE movement_id = ?`).get(t.id) as TransferLine;
-    deleteMovements([t.id], dbHandle);
-    if (assigned.restored.includes(t.id)) restoreLine({ ...kept, signed_minor: t.signed_coins }, dbHandle);
+    releaseTransferLine(t.id, assigned.restored.includes(t.id), dbHandle);
     console.log(`${t.broker} transfer ${t.id}, matched to a bank line of ${t.line.bank_day}, withdrawn: another line that fits its mail of ${t.mail_day} was listed, so the mail decides again`);
     settledBrokers.add(t.broker);
   }
   for (const t of settled) {
     const line = assigned.listed_mail_transfers.get(t.id);
-    if (line == null && t.goal_alone) {
-      closeClaim.run(t.id);
-      continue;
-    }
+    // On its goal it stays, waiting: a line or a mail that comes later may settle it.
+    if (line == null && t.goal_alone) continue;
     if (line == null) {
       deleteMovements([t.id], dbHandle);
       console.log(`${t.broker} transfer ${t.id}, written from its mail of ${t.mail_day}, withdrawn: several bank lines or transfers fit, so the mail is for a person`);
