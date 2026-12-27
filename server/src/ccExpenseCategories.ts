@@ -1,5 +1,6 @@
 import { minorAmountSql } from "./moneySql.js";
 import { FLOW_CATEGORIES_SQL, getFlowCategory, putFlowCategory } from "./flows/flowCategories.js";
+import { movementFlowId } from "./flows/flowIdentity.js";
 import { oneShotCardLineExpenseKey } from "./cards/oneShotLineKey.js";
 import { InputError } from "./inputError.js";
 import { db, dbInTransaction } from "./db.js";
@@ -507,6 +508,25 @@ export function registerUniquePurchaseMode(
   }
   uniquePurchaseModeKeys.add(uniquePurchaseMapKey(accountId, purchaseKey));
   return stored?.set_by !== "person" || stored.category_id === categoryId;
+}
+
+/**
+ * Takes back a category that reading the expenses filed on a line for its pesos, once the line proves to be no deposit's:
+ * left there, it would read as a person's word for one. A person's own stays. Writes only when there is one.
+ */
+export function dropCategoryFiledByReading(
+  movementId: number,
+  accountId: number,
+  purchaseKey: string,
+  uniquePurchases: Map<string, string>,
+  uniquePurchaseModeKeys: Set<string>
+): void {
+  const mine = `flow_id = ? AND category_id IS NOT NULL AND ${FILED_BY_READING_SQL}`;
+  const flowId = movementFlowId(movementId);
+  if (db.prepare(`SELECT 1 FROM flow_categories WHERE ${mine}`).get(flowId) == null) return;
+  db.prepare(`DELETE FROM flow_categories WHERE ${mine}`).run(flowId);
+  uniquePurchases.delete(uniquePurchaseMapKey(accountId, purchaseKey));
+  uniquePurchaseModeKeys.delete(uniquePurchaseMapKey(accountId, purchaseKey));
 }
 
 export type CcStatementLineExpenseCtx = {

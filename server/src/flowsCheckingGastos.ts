@@ -16,6 +16,7 @@ import { db } from "./db.js";
 import {
   getCcExpenseCategoryBySlug,
   categoryUniqueForExpenseLine,
+  dropCategoryFiledByReading,
   isCcExpenseTotalsExcludedSlug,
   loadCcExpenseCategoryMaps,
   normalizeCcExpenseMerchantKey,
@@ -147,7 +148,8 @@ export function checkingGastosMovementBelongs(movementId: number): {
   if (
     expenseMonth &&
     internalMcMonths.has(expenseMonth) &&
-    isMercadoCapitalesCargoDescription(row.description)
+    isMercadoCapitalesCargoDescription(row.description) &&
+    !withdrawalNamesTermDeposit(row, termDepositLineReader())
   ) {
     return { ok: false };
   }
@@ -275,7 +277,7 @@ export function computeMercadoCapitalesInternalTransferMonths(
   for (const row of withdrawals) {
     const desc = row.description;
     if (!isMercadoCapitalesCargoDescription(desc)) continue;
-    if (withdrawalOpensTermDeposit(row, openedDeposits) || withdrawalIsReversedByDapAbono(row, credits)) continue;
+    if (withdrawalNamesTermDeposit(row, openedDeposits) || withdrawalIsReversedByDapAbono(row, credits)) continue;
     const month = monthKeyFromYmd(row.occurred_on);
     if (!month) continue;
     mcByMonth.set(month, (mcByMonth.get(month) ?? 0) + Math.round(Math.abs(row.amount_clp)));
@@ -303,6 +305,14 @@ export function computeMercadoCapitalesInternalTransferMonths(
  */
 export function withdrawalOpensTermDeposit(withdrawal: { occurred_on: string; amount_clp: number } & BankRowText, reader: TermDepositLineReader): boolean {
   return reader.openedBy({ ...withdrawal, amount: Math.abs(withdrawal.amount_clp) }) != null;
+}
+
+/**
+ * True when the charge names a term deposit on file: one it opened, or one renewed with money added. No deposit on
+ * another account is its other side, whatever its pesos.
+ */
+function withdrawalNamesTermDeposit(withdrawal: { occurred_on: string; amount_clp: number } & BankRowText, reader: TermDepositLineReader): boolean {
+  return isMercadoCapitalesCargoDescription(withdrawal.description) && reader.namesAnother({ ...withdrawal, amount: Math.abs(withdrawal.amount_clp) }, new Set());
 }
 
 /**
@@ -1182,6 +1192,11 @@ function createCheckingGastosLineBuilder(opts?: CheckingGastosLineBuilderOptions
 
     const expenseMonth = monthKeyFromYmd(row.occurred_on);
     if (!expenseMonth) return;
+    if (withdrawalNamesTermDeposit(row, openedDeposits)) {
+      dropCategoryFiledByReading(row.id, accountId, checkingGastosMovementPurchaseKey(row.id, "gastos"), uniquePurchases, uniquePurchaseModeKeys);
+      pushCheckingLine(row, Math.round(Math.abs(row.amount_clp)), expenseMonth, description);
+      return;
+    }
     if (
       internalMcMonths.has(expenseMonth) &&
       isMercadoCapitalesCargoDescription(description)
