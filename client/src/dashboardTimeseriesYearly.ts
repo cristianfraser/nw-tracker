@@ -22,14 +22,25 @@ export function rollupTimeseriesBlockYearEnd(block: TimeseriesBlock): Timeseries
   }
 
   const years = [...byYear.keys()].sort((a, b) => a - b);
+  const gaps = block.card_debt_gaps ?? [];
+  // A year shows its last point, so only a year that closes in a gap is marked.
+  const yearGaps: typeof gaps = [];
   const newPoints = years.map((y) => {
     const rows = byYear.get(y)!.sort((a, b) => String(a.as_of_date).localeCompare(String(b.as_of_date)));
     const last = { ...rows[rows.length - 1]! };
+    const day = String(last.as_of_date);
     last.as_of_date = `${y}-12-31`;
+    if (gaps.some((g) => g.from <= day && day <= g.to)) yearGaps.push({ from: last.as_of_date, to: last.as_of_date });
     return last;
   });
 
-  return { accounts, lines, points: newPoints, referenceMilestoneByDate: block.referenceMilestoneByDate };
+  return {
+    accounts,
+    lines,
+    points: newPoints,
+    referenceMilestoneByDate: block.referenceMilestoneByDate,
+    ...(yearGaps.length > 0 ? { card_debt_gaps: yearGaps } : {}),
+  };
 }
 
 function numField(v: unknown): number {

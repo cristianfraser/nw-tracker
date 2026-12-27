@@ -166,8 +166,10 @@ export function MonthlyPerfDetailTable({
     return {
       key: row.as_of_date,
       period: formatPerfPeriodLabel(row.as_of_date, isYearly),
-      closing: fmtPerf(row.closing_value),
+      // `unknown`: the figure is an earlier month's, from before a card's debt stopped being known.
+      closing: row.card_debt === "unknown" ? "—" : fmtPerf(row.closing_value),
       closingNote: (() => {
+        if (row.card_debt != null) return { amount: t("accountDetail.owedUnknown.rowMark"), title: t(`accountDetail.perf.cardDebt.${row.card_debt}`) };
         const uf = isMortgageAccount ? ufBalance(row) : undefined;
         return uf ? { amount: uf, title: t("accountDetail.balanceUfColumn") } : undefined;
       })(),

@@ -7,11 +7,14 @@ import { cn } from "../../cn";
 import styles from "../AccountDetailPage.module.css";
 import type { CcBillingDetailMonthDto } from "../../types";
 import { rollupCcBillingDetailYearly } from "../../ccYearlyRollup";
+import type { StatementGapSpanDto } from "nw-tracker-contracts/dto/creditCard";
+import { monthEndInSpans } from "../../components/charts/statementGapRuns";
 import { PaginatedTable, pageForFirstMatch, useClientPagination } from "../../components/ui/PaginatedTable";
 import { ColumnTable, type TableColumn } from "../../components/ui/ColumnTable";
 import { FacturadoIncompleteMark } from "../../components/credit-card/FacturadoIncompleteMark";
 import { Tooltip } from "../../components/ui/Tooltip";
 
+const NO_GAPS: readonly StatementGapSpanDto[] = [];
 const PAGE_SIZE = 12;
 
 function renderFacturado(row: CcBillingDetailMonthDto, projectedHint: string, billingCurrency: string): ReactNode {
@@ -54,6 +57,7 @@ function periodLabel(row: CcBillingDetailMonthDto, isYearly: boolean): string {
 export function CreditCardDetallePorMesTable({
   rows,
   period,
+  statementGaps = NO_GAPS,
   billingCurrency,
 }: {
   rows: readonly CcBillingDetailMonthDto[];
@@ -61,6 +65,8 @@ export function CreditCardDetallePorMesTable({
   period: "month" | "year";
   /** The card (or group) ledger's `billing_currency`. */
   billingCurrency: string;
+  /** The ledger's `statement_gaps`: a month that ends in one has no balance, and says why. */
+  statementGaps?: readonly StatementGapSpanDto[];
 }) {
   const { t } = useTranslation();
   const isYearly = period === "year";
@@ -99,13 +105,18 @@ export function CreditCardDetallePorMesTable({
       key: "balance",
       header: t("accountDetail.creditCard.colBalanceTotal"),
       className: "mono",
-      cell: (row) => formatOrDash(row.balance_total, formatBilling),
+      cell: (row) =>
+        row.balance_total == null && monthEndInSpans(row.billing_month, statementGaps) ? (
+          <span className="muted">{t("accountDetail.owedUnknown.rowMark")}</span>
+        ) : (
+          formatOrDash(row.balance_total, formatBilling)
+        ),
     },
   ];
 
   const displayRows = useMemo(
-    () => (isYearly ? rollupCcBillingDetailYearly(rows) : rows),
-    [rows, isYearly]
+    () => (isYearly ? rollupCcBillingDetailYearly(rows, statementGaps) : rows),
+    [rows, statementGaps, isYearly]
   );
 
   const sortedRows = useMemo(

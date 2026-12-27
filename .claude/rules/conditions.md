@@ -83,6 +83,8 @@ paths:
 - **`bank-login:lider`'s wait for a person pushes to the phone once a Chile day** (`bankLoginPushes`, the owner's call):
   the site asks again at every ended session. The condition and its unread notification are raised each time, and a push
   about another latch that day (a rejected clave) does not count.
+- **`history-gaps:<account>` holds every missing stretch of one account** (`historyGapCondition.ts`): bank, card and before
+  its first document. An old month is raised already read, a recent one unread. A new kind of gap is a fact there, not a key.
 - **A figure a source states against the app's notifies after two reads that differ alike** (`differenceStreak.ts`):
   one read may only be the source running ahead. A new check of that kind uses it.
 - **An open condition's text follows its facts** (`raiseConditionOnce` edits it in place, without a new notification), so

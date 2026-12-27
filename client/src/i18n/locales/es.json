@@ -637,6 +637,8 @@
       "invested": "Invertido"
     },
     "liabilitiesCoverage": "Cobertura de los pasivos",
+    "statementGap": "sin estados de cuenta",
+    "cardDebtGap": "deuda de una tarjeta desconocida",
     "liabilitiesCoverageOwed": "Total adeudado"
   },
   "dashboard": {
@@ -1474,6 +1476,7 @@
       "legendFileOnly": "archivo en disco, sin importar",
       "legendMissing": "falta",
       "legendNotDue": "mes en curso, aún no corresponde",
+      "cardHistoryGap": "{{account}}: falta el estado de cuenta de {{month}}. Historia faltante del {{from}} al {{to}}: la llenan los estados de cuenta de {{firstMonth}} a {{lastMonth}}",
       "historyGap": "{{account}}: falta la cartola de {{month}}. Historia faltante del {{from}} al {{to}} (variación neta {{net}}): la llenan las cartolas de {{firstMonth}} a {{lastMonth}}",
       "notDue": "{{account}}: {{month}} está en curso, su documento aún no corresponde",
       "fileNotImported": "{{account}}: archivo de {{month}} en disco, sin importar"
@@ -1856,6 +1859,10 @@
       "ytdInvestmentMonthly": "P/L YTD",
       "cumMortgage": "P/L acum.",
       "cumInvestment": "P/L acum.",
+      "cardDebt": {
+        "unknown": "No se sabe cuánto se debía en la tarjeta al cierre del año: faltan sus estados de cuenta de ese tiempo",
+        "partial": "No incluye la deuda de una tarjeta que no se conoce en esta fecha"
+      },
       "inflowAfp": "Cuotas (aportes)",
       "inflowDefault": "Stock inflows"
     },
@@ -2288,9 +2295,12 @@
     "owedUnknown": {
       "rowMark": "deuda desconocida",
       "title": "No se sabe cuánto se debe en esta tarjeta después del {{day}}",
-      "hint": "La tarjeta ·{{newer}} puede haber reemplazado a esta y haberse llevado su última facturación y sus cuotas, y cada una tiene todavía su propia cuenta. Mientras no digas en la página Actividad si son una sola tarjeta, lo que esta tarjeta debe después del {{day}} no cuenta en ningún total."
+      "hint": "La tarjeta ·{{newer}} puede haber reemplazado a esta y haberse llevado su última facturación y sus cuotas, y cada una tiene todavía su propia cuenta. Mientras no digas en la página Actividad si son una sola tarjeta, lo que esta tarjeta debe después del {{day}} no cuenta en ningún total.",
+      "statementHint": "El estado de cuenta de {{first}} de esta tarjeta no está registrado, así que no se sabe cuánto se debe después del {{day}} y no cuenta en ningún total hasta que uno posterior lo diga. Importar el que falta lo completa.",
+      "statementsHint": "Los estados de cuenta de {{first}} a {{last}} de esta tarjeta no están registrados, así que no se sabe cuánto se debe después del {{day}} y no cuenta en ningún total hasta que uno posterior lo diga. Importar los que faltan lo completa."
     },
     "historyMissing": {
+      "earlyHint": "El primer documento registrado de esta cuenta parte el {{day}}, y documentos de otras cuentas muestran que movía dinero antes. Sus propios movimientos de ese tiempo no están registrados; importar sus documentos más antiguos los agrega.",
       "rowMark": "historia incompleta",
       "before": "Falta la historia anterior al {{day}}",
       "beforeHint": "Los documentos registrados parten el {{day}}: lo que esta cuenta tenía antes no está registrado, así que sus cifras cubren solo lo que los documentos dicen.",

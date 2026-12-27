@@ -39,6 +39,7 @@ import {
 } from "./ccBillingBalances.js";
 import { streamDebtPaymentsForAccount } from "./ccFacturacionStreamRate.js";
 import { cardOwedUnknownOn } from "./cards/cardReplacements.js";
+import { cardCurrencyUnknownOn } from "./cards/cardStatementGaps.js";
 import { assertCardFrameIsHome, cardBillingCurrency, cardStreams } from "./cards/cardCurrencies.js";
 import { cacheKeyCcBillingPart } from "./cacheFamilies.js";
 import { getAggregationCached } from "./cacheRegistry.js";
@@ -135,14 +136,24 @@ function assertPesoValuationAnchors(accountId: number, where: string): void {
  * a card with nothing on file. A peso-frame card reads null before its first anchor: its readers
  * take the billing balance there (`creditCardBillingBalanceTotalClpAsOf`), which the walk from zero
  * does not reproduce (the home copy's cards move on the days before their first anchor). Null too on a day
- * whose debt is not known (`cards/cardReplacements.ts`).
+ * whose debt is not known (`cards/cardReplacements.ts`); a currency other than the frame's with no statement for the day
+ * is left out.
  */
 export function ccOwedByCurrencyAtYmd(
   accountId: number,
   asOfYmd: string,
   opts?: { strictlyBefore?: boolean }
 ): CcOwedByCurrencyMark | null {
-  return cardOwedUnknownOn(accountId, asOfYmd) ? null : ccOwedOnFileAtYmd(accountId, asOfYmd, opts);
+  if (cardOwedUnknownOn(accountId, asOfYmd)) return null;
+  const mark = ccOwedOnFileAtYmd(accountId, asOfYmd, opts);
+  return mark && { ...mark, owed: knownOwed(accountId, asOfYmd, mark.owed) };
+}
+
+/** What is owed on `ymd` less the currencies whose statement of that day is missing (`cards/cardStatementGaps.ts`). */
+function knownOwed(accountId: number, ymd: string, owed: CcOwedNative): CcOwedNative {
+  const unknown = Object.keys(owed).filter((c) => cardCurrencyUnknownOn(accountId, c, ymd));
+  if (unknown.length === 0) return owed;
+  return Object.fromEntries(Object.entries(owed).filter(([c]) => !unknown.includes(c)));
 }
 
 /** {@link ccOwedByCurrencyAtYmd} by what is on file, for a card that may have been replaced too: only to tell whether that matters. */
@@ -284,9 +295,9 @@ export function ccRevaluationCostByDate(accountId: number, unit: CurrencyCode): 
   const today = chileCalendarTodayYmd();
   const past = pastRevaluation(accountId, unit, today);
   const out = new Map(past.byDate);
-  if (past.lastPast != null) {
+  if (past.lastPast != null && !cardOwedUnknownOn(accountId, today) && !cardOwedUnknownOn(accountId, past.lastPastDay!)) {
     const cur: CcOwedNative = ccOwedByCurrencyAtYmd(accountId, today)?.owed ?? emptyCcOwed(cardBillingCurrency(accountId));
-    const term = revaluationTerm(unit, past.lastPast, cur, past.lastPastDay!, today, past.paymentsByDay.get(today));
+    const term = revaluationTerm(accountId, unit, past.lastPast, cur, past.lastPastDay!, today, past.paymentsByDay.get(today));
     if (term != null && term !== 0) out.set(today, term);
   }
   return out;
@@ -318,6 +329,7 @@ function subBalanceRate(c: CurrencyCode, unit: CurrencyCode, qty: number, day: s
 type RealRatePayments = Map<string, Map<string, { amount: number; paid: number }>>;
 
 function revaluationTerm(
+  accountId: number,
   unit: CurrencyCode,
   prev: Readonly<CcOwedNative>,
   cur: Readonly<CcOwedNative>,
@@ -325,11 +337,13 @@ function revaluationTerm(
   day: string,
   paid: RealRatePayments | undefined
 ): number | null {
+  // A sub-balance on no document on either day has no revaluation between them.
+  const skip = (c: string) => c === unit || cardCurrencyUnknownOn(accountId, c, day) || cardCurrencyUnknownOn(accountId, c, prevDay);
   let term = 0;
   // Each sub-balance the card owes in another currency than the unit (the card's NATIVE
   // currencies, what its statements bill in — not display units).
   for (const [c, owedPrev] of Object.entries(prev)) {
-    if (c === unit) continue;
+    if (skip(c)) continue;
     if (owedPrev !== 0) {
       const rPrev = subBalanceRate(c, unit, owedPrev, prevDay);
       const rCur = subBalanceRate(c, unit, ccOwedIn(cur, c), day);
@@ -338,7 +352,7 @@ function revaluationTerm(
     }
   }
   for (const [c, byPaidCurrency] of paid ?? []) {
-    if (c === unit) continue;
+    if (skip(c)) continue;
     for (const [paidCurrency, p] of byPaidCurrency) {
       if (p.amount === 0) continue;
       // The paid amount leaves the debt at what actually left for it, in `unit`: that money as a
@@ -477,7 +491,9 @@ function buildRevaluation(accountId: number, unit: CurrencyCode, today: string):
   for (let i = 1; i < owedByDay.length; i++) {
     const prev = owedByDay[i - 1]!;
     const cur = owedByDay[i]!;
-    const term = revaluationTerm(unit, prev.owed, cur.owed, prev.day, cur.day, paymentsByDay.get(cur.day));
+    // A debt that is not known on either day has no revaluation between them.
+    if (cardOwedUnknownOn(accountId, cur.day) || cardOwedUnknownOn(accountId, prev.day)) continue;
+    const term = revaluationTerm(accountId, unit, prev.owed, cur.owed, prev.day, cur.day, paymentsByDay.get(cur.day));
     if (term != null && term !== 0) byDate.set(cur.day, term);
   }
   const last = owedByDay.at(-1)!;

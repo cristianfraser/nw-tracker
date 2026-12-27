@@ -7,6 +7,7 @@ import {
 } from "./groupMonthlyPerfConsolidation.js";
 import { buildInversionesConsolidatedMonthly, buildNetWorthConsolidatedMonthly } from "./netWorthConsolidation.js";
 import { paginate, type Paginated } from "./pagination.js";
+import { cardsCountedInGroup, withCardDebtMarks } from "./cards/cardDebtGaps.js";
 import { rollupMonthlyPerfYearly } from "./monthlyPerfRollup.js";
 import { computePeriodReturns, type PeriodReturnsPayload } from "./periodReturns.js";
 import { withShortHorizonCells } from "./periodReturnsShortHorizon.js";
@@ -70,13 +71,14 @@ export function getGroupConsolidatedTables(
   );
 
   const period_returns = groupPeriodReturnsFromMonthly(groupSlug, unit, consolidated_monthly, rows);
+  const cardIds = cardsCountedInGroup(groupSlug, rows.map((r) => r.account_id));
 
   return {
     unit,
     group_slug: groupSlug,
     account_monthly,
-    consolidated_monthly,
-    consolidated_yearly: rollupMonthlyPerfYearly(consolidated_monthly),
+    consolidated_monthly: withCardDebtMarks(consolidated_monthly, cardIds),
+    consolidated_yearly: withCardDebtMarks(rollupMonthlyPerfYearly(consolidated_monthly), cardIds, { monthly: consolidated_monthly }),
     period_returns,
   };
 }
@@ -161,7 +163,9 @@ export function getGroupConsolidatedMonthlyPage(
     getGroupConsolidatedMonthlyRows(groupSlug, unit, tabSubgroup),
     tabSubgroup
   );
-  const rows = period === "year" ? rollupMonthlyPerfYearly(all) : all;
+  const cardIds = cardsCountedInGroup(groupSlug, listAccountsForGroupTab(groupSlug, tabSubgroup).map((r) => r.account_id));
+  const rows =
+    period === "year" ? withCardDebtMarks(rollupMonthlyPerfYearly(all), cardIds, { monthly: all }) : withCardDebtMarks(all, cardIds);
   const shown =
     groupSlug === "net_worth" && installmentMode != null && unit !== "uf" // convention-ok: income and expenses have no UF frame (the flows overview builds currencies only)
       ? withIncomeAndExpenses(rows, unit, installmentMode, period)

@@ -15,6 +15,7 @@
  * the frame on the day ({@link cardOwedInFrameAtYmd}) — never its value in pesos.
  */
 import { cardOwedUnknownOn, openReplacement } from "./cards/cardReplacements.js";
+import { cardCurrencyUnknownOn } from "./cards/cardStatementGaps.js";
 import { accountMarkClpAtYmd } from "./accountMarkClpAtYmd.js";
 import { billingDetailCacheForAccount } from "./ccBillingDetailCache.js";
 import {
@@ -264,6 +265,7 @@ export function ccInstallmentDebtDailyFrame(
     if (cardOwedUnknownOn(accountId, d)) return null;
     let v: number | null = own[i] ?? null;
     for (const o of others) {
+      if (cardCurrencyUnknownOn(accountId, o.currency, d)) continue;
       const q = o.series[i];
       if (q == null) continue;
       v = (v ?? 0) + planDebtInFrameAt(q, o.currency, loaded.frame, d, accountId);

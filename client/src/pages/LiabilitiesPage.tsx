@@ -310,6 +310,7 @@ function ChartsRow({ slug, glance, loading }: { slug: string; glance: Liabilitie
             />
           </>
         }
+        gaps={daily ? (dailyPending ? undefined : dailySeries.data?.reference_coverage_gaps) : bundle.data?.ts?.reference_coverage_gaps}
         loading={coverageLoading}
       />
     </PageGridTile>
