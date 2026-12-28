@@ -17,6 +17,7 @@ import { reportCashOpenings } from "./cashOpeningCondition.js";
 import { streamDebtPaymentsForAccount } from "./ccFacturacionStreamRate.js";
 import { ccRevaluationCostByDate } from "./ccOwedWalk.js";
 import { cashBalanceMissingBeforeDay, cashOpeningBalanceDto } from "./cashOpeningView.js";
+import { recordUnbookedCash, unbookedCashOf } from "./brokerUnbookedCash.js";
 import { buildCheckingStatement } from "./checkingStatement.js";
 import { db } from "./db.js";
 import { loadForeignCashCapitalSortFlows } from "./equityBrokerageCapitalFlows.js";
@@ -460,6 +461,20 @@ describe("what each reader makes of the balance held before the documents", () =
       expect(balance(8)).toBe(5);
       expect(foreignOutflowPesoCostByMovement().get(purchase())!.clp).toBeGreaterThan(0);
       expect(db.prepare(`SELECT COUNT(*) AS n FROM broker_unbooked_cash`).get()).toEqual({ n: 0 });
+    });
+  });
+
+  it("counts a sale that waits in a mail and in the broker's list once, on its earlier day, and two sales as two", () => {
+    onCleanInstall(() => {
+      const row = (document_key: string, d: number, amount: number | null) => ({ document_key, flow_kind: "stock_sell" as const, occurred_on: day(d), currency: "usd", direction: "in" as const, amount });
+      const state = (kind: "mail" | "list", rows: ReturnType<typeof row>[]) => recordUnbookedCash("racional", kind, new Set(rows.map((r) => r.document_key)), rows);
+      state("mail", [row("m1", 6, 40)]);
+      state("list", [row("l1", 5, 40), row("l2", 7, 40), row("l3", 7, null)]);
+      expect(unbookedCashOf("racional", "usd")).toEqual([
+        { day: day(5), direction: "in", minor: 4000 },
+        { day: day(7), direction: "in", minor: 4000 },
+        { day: day(7), direction: "in", minor: null },
+      ]);
     });
   });
 
