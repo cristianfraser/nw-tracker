@@ -183,6 +183,8 @@ describe("linked rail and the activity feed", () => {
   it("drops a link the five lines cut, and puts the newest open condition first", () => {
     insertAppMessage("notification", "Synthetic condition A", "body", { conditionKey: "test-activity:a" });
     insertAppMessage("notification", "Synthetic condition B", "body", { conditionKey: "test-activity:b" });
+    // Raised after every other open one, A among them.
+    db.prepare(`UPDATE app_messages SET created_at = datetime('now', '+1 minute') WHERE condition_key = 'test-activity:b'`).run();
     const gate = enqueueClaimedJob({ kind: "deploy.gate", sha: SHA, reason: "main moved" }, T0).job;
     claimJob(gate.id, "deploy-agent", at(1));
     for (let i = 0; i < 3; i++) {

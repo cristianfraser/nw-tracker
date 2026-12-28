@@ -9,7 +9,7 @@ import { brokerNotificationIsBookable, isHomeCurrencyWithdrawalRequest, notifica
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { isNamedTrade } from "./brokerBookedTrades.js";
 import { applyFundNameLookups, carryOverBookedNames, recordFundNameTrade, settleFundNameContradictions, settleFundNameQuestions } from "./brokerFundNames.js";
-import { applyFintualEmailMovementsWithIds, pairedDividendTicker, settleAndPlanFintualMails, tickerFromFundName } from "./fintualEmailImport.js";
+import { applyFintualEmailMovementsWithIds, settleAndPlanFintualMails, tickerFromFundName } from "./fintualEmailImport.js";
 import { recordPaidWithdrawals, stampMailTimes } from "./fintualPaidWithdrawals.js";
 import { judgeOverdueRetiros } from "./fintualSplitRetiros.js";
 import { listOverdueUnconfirmedSyntheticRetiros } from "./fintualSyntheticRetiros.js";
@@ -65,9 +65,8 @@ function applyFintualNotifications(payload: BrokerNotificationsPayload): BrokerN
   const { broker, notifications } = payload;
   const accountsCreated = ensureBrokerCashAccountsStated(broker, notifications);
   // Before the plan: a name whose trades are booked is their ticker, and one a lookup settles books in this same send.
-  const pairedWithDividend = (n: BrokerNotificationsPayload["notifications"][number]) => pairedDividendTicker(n, notifications) != null;
-  carryOverBookedNames(broker, notifications, pairedWithDividend);
-  const fundNamesResolved = applyFundNameLookups(payload, (name) => tickerFromFundName(name) != null, pairedWithDividend);
+  carryOverBookedNames(broker, notifications);
+  const fundNamesResolved = applyFundNameLookups(payload, (name) => tickerFromFundName(name) != null);
   // A requested withdrawal is not a movement: a dollar one is kept until the wire's own mail
   // arrives, a peso one is a pending arrival until its paid retiro lands it.
   const { planned, covered } = settleAndPlanFintualMails(notifications.filter((n) => !NOT_MOVEMENTS.has(n.kind)));
@@ -83,11 +82,6 @@ function applyFintualNotifications(payload: BrokerNotificationsPayload): BrokerN
   recordUnbookedCash(broker, "mail", new Set(notifications.map((n) => n.message_id)), unbookedCashOfMails(planned));
   settleDepositTieConditions();
   settleFundNameQuestions(broker, planned.flatMap((p) => (p.requires_manual != null && p.unknown_fund ? [p.unknown_fund.name] : [])), notifications);
-  for (const [index, { source }] of planned.entries()) {
-    const movementId = applied.movement_ids[index];
-    if (movementId != null && isNamedTrade(source)) recordFundNameTrade(broker, source.fund_name, movementId);
-  }
-  settleFundNameContradictions(broker);
   // «Pediste un retiro total» prints no pesos: the paid retiro of that goal says them.
   for (const n of notifications) {
     if (n.kind !== "withdrawal_requested" || n.amount != null || n.goal_name == null) continue;
@@ -107,6 +101,13 @@ function applyFintualNotifications(payload: BrokerNotificationsPayload): BrokerN
   // The mail's send time orders the movement within its day (`movement_event_times`): a
   // re-sent mail stamps the movement it matched too, and the earliest mail's time stays.
   const eventTimesStamped = stampMailTimes(planned, applied.movement_ids);
+  // Again once each row has its mail: a reinvestment just booked by its dividend tells its name too.
+  carryOverBookedNames(broker, notifications);
+  for (const [index, { source }] of planned.entries()) {
+    const movementId = applied.movement_ids[index];
+    if (movementId != null && isNamedTrade(source)) recordFundNameTrade(broker, source.fund_name, movementId);
+  }
+  settleFundNameContradictions(broker);
   const requests = notifications
     .filter((n) => n.kind === "withdrawal_requested" && !isHomeCurrencyWithdrawalRequest(n) && brokerNotificationIsBookable(n))
     .map((n) => withdrawalRequestFromNotification(n, "fintual"));

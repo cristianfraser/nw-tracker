@@ -38,6 +38,7 @@ async function main(): Promise<number> {
       for (const n of result.notices) console.log(`NOTICE — ${n}`);
       reportStepResult({ notices: result.notices });
     }
+    if (result.logged && result.logged.length > 0) reportStepResult({ logged: result.logged });
     // A keyed notice (and the families the task judged) reaches the server with the step's report.
     if (result.keyed_notices) {
       for (const n of result.keyed_notices.notices) console.log(`NOTICE (${n.key}) — ${n.text}`);

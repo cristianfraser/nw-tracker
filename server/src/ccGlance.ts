@@ -46,7 +46,7 @@ import { billingDetailCacheForAccount } from "./ccBillingDetailCache.js";
 import { getCreditCardAccountConfig } from "./ccAccountConfig.js";
 import { ccOwedByCurrency, owedFrameStream, type CcOwedByCurrency } from "./ccOwedByCurrency.js";
 import { installmentRemainderByFacturacion } from "./ccInstallmentLedgerDb.js";
-import { cardStoppedBilling } from "./cards/lifecycle.js";
+import { cardHasOpenCycle } from "./cards/cardDebtKnown.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { roundToCurrency } from "./displayUnits.js";
 import { cardBillingCurrency, cardNonFramePlanCurrencies, cardStreams } from "./cards/cardCurrencies.js";
@@ -405,11 +405,11 @@ function sideSegments(
 
 /**
  * The block for a card master as of today (Chile day), from the DB, in the card's frame
- * (`cardBillingCurrency`); null for a card that stopped billing (the «Upcoming» rule: it has
- * no open cycle to show).
+ * (`cardBillingCurrency`); null for a card with no open cycle to show
+ * (`cardHasOpenCycle`, the «Upcoming» rule).
  */
 export function buildCcGlanceForAccount(accountId: number): CcGlance | null {
-  if (cardStoppedBilling(accountId)) return null;
+  if (!cardHasOpenCycle(accountId)) return null;
   const billingCurrency = cardBillingCurrency(accountId);
   const today = chileCalendarTodayYmd();
   const facturaciones = billingDetailCacheForAccount(accountId).facturaciones;

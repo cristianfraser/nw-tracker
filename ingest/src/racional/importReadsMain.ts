@@ -13,6 +13,8 @@
  * A row whose account is not on file and could not be created is held by the server, which writes the others:
  * the read stays staged, the step passes, and `ingest-notice:racional-held:racional` stands until it books.
  *
+ * A corporate event waits the same way until its split is on the ledger; past the limit it fails the step (`waitingSince.ts`).
+ *
  * Then the newest staged cash and shares read (`holdings-<stamp>.json`, `holdingsRead.ts`) is sent as
  * `broker.balances` and `broker.holdings` broker `racional`, after the movements so the ledger is as
  * current as the mails and the crawl make it; the server holds the cash to Racional USD and each
@@ -51,6 +53,8 @@ import {
 } from "./stagedReads.js";
 import type { RacionalHoldingsRead } from "./holdingsRead.js";
 import { heldRowsNotices } from "./heldRows.js";
+import { resolveCfraserDir } from "../paths.js";
+import { settleWaiting } from "../waitingSince.js";
 import { reportKeyedNotices, reportStepResult } from "../stepResult.js";
 import {
   archiveRacionalCatalog,
@@ -188,6 +192,7 @@ async function sendMovementReads(reads: ReturnType<typeof listStagedRacionalRead
   let cleanThrough: string | null = null;
   let inserted = 0;
   const held: NonNullable<BrokerMovementsApplyDetails["held"]> = [];
+  const waiting = new Map<string, string>();
   for (const read of reads) {
     const name = path.basename(read.movements_file);
     let decoded;
@@ -223,6 +228,7 @@ async function sendMovementReads(reads: ReturnType<typeof listStagedRacionalRead
     for (const a of details.accounts_created ?? []) console.log(`  ${apply ? "created" : "would create"} the account «${a.name}»: the list states it and none was on file`);
     for (const p of details.problems) console.log(`  PROBLEM: ${p}`);
     held.push(...(details.held ?? []));
+    for (const w of details.waiting ?? []) waiting.set(`${w.occurred_on} ${w.kind}`, w.reason);
     if (details.problems.length > 0) failed += 1;
     cleanThrough = details.clean_through;
 
@@ -237,7 +243,12 @@ async function sendMovementReads(reads: ReturnType<typeof listStagedRacionalRead
   if (apply) {
     reportStepResult({ inserted });
     // Only a run that read every staged list judged them all.
-    if (failed === 0) reportKeyedNotices("racional-held", heldRowsNotices(held));
+    if (failed === 0) {
+      reportKeyedNotices("racional-held", heldRowsNotices(held));
+      const overdue = settleWaiting(path.join(resolveCfraserDir(), ".racional-waiting.json"), waiting);
+      for (const o of overdue) console.log(`  PROBLEM: ${o}`);
+      failed += overdue.length;
+    }
   }
   console.log(
     `\n${apply ? "" : "Report only — nothing written. "}Notifications sent before ${cleanThrough ?? "(no clean read yet)"} are answered by a read.`

@@ -16,7 +16,8 @@
  * the mails the server applied for the first time as `staged`. A mail that does not decode, a
  * conflict, a failed send or a mail pending for 45 days fails the step; the other mails still go.
  * `--days=N` is a window read (staged as `cfraser/shipment-mails/<source>-window.json`) that touches
- * neither cursor nor pending; a dry run writes neither.
+ * neither cursor nor pending; an old mail of a first read that does not decode is recorded in the run's
+ * report once and given up on; a dry run writes neither.
  *
  * The default run is the polls' «Shipment check»: once the mails are in, it asks the server which
  * shipments a carrier should read now (`shipments_to_track`) and reports how many as
@@ -105,6 +106,8 @@ async function streamMain(session: MailSession): Promise<number> {
     },
     assemble: (decoded) => groupDecoded(decoded, (d: Decoded) => d.mail.message_id),
     perItem: true,
+    // A parcel of years ago is on its way to nobody: its mail is recorded once, not tried on every poll.
+    giveUpOnOld: true,
     send: client ? ([d]) => client.send(purchaseShipmentsKind, d!.payload, { channel: "email", ref: d!.mail.message_id, label: d!.mail.subject }) : null,
   });
   log(`${mails.length} pending shipment mail(s), ${reads.reduce((n, r) => n + r.read.fresh, 0)} new`);
@@ -130,6 +133,7 @@ async function streamMain(session: MailSession): Promise<number> {
   reportStepResult({
     staged: fresh,
     ...(notices.length > 0 ? { notices: notices.slice(0, 20) } : {}),
+    ...(!dryRun && sent.givenUp.length > 0 ? { logged: sent.givenUp.map((l) => `old mail left unread for good: ${l}`) } : {}),
     ...(due != null ? { shipments_due: due } : {}),
     ...(problems.length > 0 ? { problems: problems.slice(0, 20) } : {}),
   });

@@ -7,11 +7,11 @@
  * broken fetch can go unnoticed for weeks while the app looks healthy. So every run records an
  * `app_messages` row: a failed run is a `notification` (unread badge in the app) under the
  * condition key {@link NIGHTLY_RUN_CONDITION_KEY}, open until a later clean run resolves it; a
- * clean run is a `log` that resolves the key — except a nightly run whose steps reported a notice
- * (a file the inbox organizer held), a keyless `notification` the user must see though nothing
- * failed. A notice never makes a step failed, so it is no outage, names no failed step and changes
- * no title. (An hourly poll's notices ride on its own notification, or get one of their own — see
- * `recordHourlyEmailRun`.)
+ * clean run is a `log` that resolves the key. **A run's report never asks for attention by itself**: a
+ * notice of a step (a file the inbox organizer held) gets its own keyless `notification` once, when no
+ * recent run said it ({@link newRunNotices}), and only the failure's own notification carries one
+ * instead. A notice never makes a step failed, so it is no outage, names no failed step and changes
+ * no title.
  *
  * It also reports the gap since the last successful run, which catches the failure mode a
  * per-run status cannot: a run that never happened at all (Mac asleep or off at the daily slot, agent
@@ -30,6 +30,8 @@ export const DAILY_POLL_MESSAGE_TITLE = "Sources poll (full)";
 export const DAILY_POLL_FAILED_TITLE = "Sources poll (full) failed";
 /** The condition a failed nightly run's notification reports; a clean nightly run resolves it. */
 export const NIGHTLY_RUN_CONDITION_KEY = "ingest:nightly";
+/** The new notices of a run whose own row is a log, as their own notification. */
+export const DAILY_POLL_NOTICES_TITLE = "Sources poll (full) notices";
 
 // The hourly poll records under its own titles, so a person can tell the two runs apart.
 export const HOURLY_POLL_MESSAGE_TITLE = "Sources poll";
@@ -59,8 +61,10 @@ export type DailyRunStep = {
   seconds?: number | null;
   /** Why the step failed, as the step reported it (listed under the step in the message). */
   problems?: string[];
-  /** What the user should see although nothing failed (listed under the step; the run is a notification). */
+  /** What the user should see although nothing failed (listed under the step, notified once). */
   notices?: string[];
+  /** What the report keeps and asks nobody to look at (`ingestRunStepSchema.logged`). */
+  logged?: string[];
   /** The runner killed the step at its time limit (also `ok: false`). */
   timed_out?: boolean;
   /**
@@ -160,8 +164,13 @@ function unitOutcomeLines(shape: RunFailureShape | null): string[] {
   return lines;
 }
 
-/** How many notices the steps carry: any makes the run's message a notification. */
-export function runNoticeCount(steps: readonly DailyRunStep[]): number {
+/** The steps with only the notices no recent run said (`seen`): what one run repeats from another is not news. */
+function newRunNotices(steps: readonly DailyRunStep[], seen: ReadonlySet<string>): { label: string; notices: string[] }[] {
+  return steps.map((s) => ({ label: s.label, notices: (s.notices ?? []).filter((n) => !seen.has(n)) })).filter((s) => s.notices.length > 0);
+}
+
+/** How many notices the steps carry. */
+function runNoticeCount(steps: readonly DailyRunStep[]): number {
   return steps.reduce((n, s) => n + (s.notices?.length ?? 0), 0);
 }
 
@@ -248,6 +257,7 @@ export function formatRunStepLines(steps: readonly DailyRunStep[]): string[] {
     lines.push(`${s.ok ? "ok  " : "FAIL"}  ${s.label}${secs}${latched}`);
     for (const p of s.problems ?? []) lines.push(`        ${p}`);
     for (const n of s.notices ?? []) lines.push(`        notice: ${n}`);
+    for (const n of s.logged ?? []) lines.push(`        logged: ${n}`);
     for (const n of s.keyed_notices?.notices ?? []) lines.push(`        notice (${n.key}): ${n.text}`);
   }
   return lines;
@@ -271,15 +281,15 @@ export type RecordDailyRunResult = {
   message_id: number | null;
   kind: "log" | "notification";
   body: string;
+  /** The separate notification of the run's new notices, when its own row is a log. */
+  notice_message_id: number | null;
 };
 
 /**
  * Record one run. A failure the run's own key reports writes a `notification` under
  * {@link NIGHTLY_RUN_CONDITION_KEY}, so the app shows an unread badge until a run without one
- * resolves it; a clean run writes a `log` alongside the sync/import entries and resolves the key —
- * a clean run with a notice is a keyless `notification` under the clean title instead, and resolves
- * the key too. A run whose every failure is a unit's (`shape`, {@link RunFailureShape}) is titled
- * failed but its message is keyless — a `log`, or a `notification` for a notice —, since each
+ * resolves it; a clean run writes a `log` alongside the sync/import entries and resolves the key. A run whose every failure is a unit's (`shape`, {@link RunFailureShape}) is titled
+ * failed but its message is a keyless `log`, since each
  * failed unit raises its own key (`ingestRunConditions.ts`): one failure, one notification. It
  * resolves the run's key: nothing the key reports (a crash, a lost run, a unit not started) happened.
  */
@@ -293,6 +303,8 @@ export function recordDailyRun(
     jobId?: number | null;
     /** The run's failures by unit; null (or left out) for a run without units: every failure is the run's. */
     shape?: RunFailureShape | null;
+    /** The notices recent runs said already (`recentRunNotices`): not notified again. */
+    seenNotices?: ReadonlySet<string>;
   }
 ): RecordDailyRunResult {
   const ok = runStepsSucceeded(steps);
@@ -300,16 +312,17 @@ export function recordDailyRun(
   const shape = opts.shape ?? null;
   const body = formatDailyRunBody(steps, opts.lastSuccessAt, opts.nowYmd, shape);
   const jobId = opts.jobId ?? null;
-  // A run whose only failures are quiet ones is titled failed but is no outage: a keyless log (a
-  // notification, keyless, only for a notice), and it resolves the key like a clean run. A run whose
+  // A run whose only failures are quiet ones is titled failed but is no outage: a keyless log, and
+  // it resolves the key like a clean run. A run whose
   // failures are all units' is the same for the run's key: the units' keys report them.
   const runKeyClear = runStepsLoudSucceeded(steps) || everyFailureKeyed(shape);
-  const kind: "log" | "notification" = runKeyClear && runNoticeCount(steps) === 0 ? "log" : "notification";
+  const kind: "log" | "notification" = runKeyClear ? "log" : "notification";
   const message_id = ok
     ? insertAppMessage(kind, DAILY_POLL_MESSAGE_TITLE, body, { dryRun, jobId })
     : insertAppMessage(kind, DAILY_POLL_FAILED_TITLE, body, { dryRun, conditionKey: runKeyClear ? null : NIGHTLY_RUN_CONDITION_KEY, jobId });
   if (runKeyClear) resolveAppMessages(NIGHTLY_RUN_CONDITION_KEY, dryRun);
-  return { ok, message_id, kind, body };
+  const notice_message_id = kind === "log" ? notifyNewNotices(steps, opts.seenNotices, DAILY_POLL_NOTICES_TITLE, "full sources", { dryRun, jobId }) : null;
+  return { ok, message_id, kind, body, notice_message_id };
 }
 
 export type RecordHourlyEmailRunResult = {
@@ -353,8 +366,8 @@ export function hourlyFailureBadges(previous: PreviousRun | null, failedLabels: 
  * page shows the outage ended. A clean poll is never a notification.
  *
  * Notices never touch the poll's own row beyond listing them: its kind and title are what they
- * would be without them (a quiet success with a notice is recorded, as a `log`), and when that row
- * is a `log` the notices also get their own keyless `notification` under
+ * would be without them (a quiet success with a notice or a logged line is recorded, as a `log`),
+ * and when that row is a `log` the new notices also get their own keyless `notification` under
  * `HOURLY_POLL_NOTICES_TITLE`.
  */
 export function recordHourlyEmailRun(
@@ -369,6 +382,8 @@ export function recordHourlyEmailRun(
     shape?: RunFailureShape | null;
     /** Which of the two frequent polls this is (default hourly): its titles and condition key. */
     poll?: "hourly" | "mail";
+    /** See `recordDailyRun`. */
+    seenNotices?: ReadonlySet<string>;
   }
 ): RecordHourlyEmailRunResult {
   const rec = FREQUENT_POLL_RECORDING[opts.poll ?? "hourly"];
@@ -376,7 +391,8 @@ export function recordHourlyEmailRun(
   const dryRun = opts.dryRun ?? false;
   const shape = opts.shape ?? null;
   const body = [...formatRunStepLines(steps), ...unitOutcomeLines(shape)].join("\n");
-  const noticed = runNoticeCount(steps) > 0;
+  const seen = opts.seenNotices ?? new Set<string>();
+  const noticed = newRunNotices(steps, seen).length > 0 || steps.some((s) => (s.logged ?? []).length > 0);
   // A quiet failure (a step whose atom says so) is recorded in the body and the title but decides
   // nothing: a poll with no other failure ends the outage the key reports, whichever steps are quiet.
   // Failures that are all units' end it too: each unit's key reports its own.
@@ -400,18 +416,21 @@ export function recordHourlyEmailRun(
         conditionKey: kind === "notification" ? rec.key : null,
         jobId,
       });
-  const notice_message_id =
-    noticed && kind === "log" ? insertAppMessage("notification", rec.notices, noticeBody(steps, rec.name), { dryRun, jobId }) : null;
+  const notice_message_id = kind === "log" ? notifyNewNotices(steps, seen, rec.notices, rec.name, { dryRun, jobId }) : null;
   return { ok, recorded: true, message_id, kind, body, notice_message_id };
 }
 
-/** The notices of a poll, by step, for their own notification. */
-function noticeBody(steps: readonly DailyRunStep[], poll: string): string {
-  const lines = [`${runNoticeCount(steps)} notice(s) from the ${poll} poll.`];
-  for (const s of steps) {
-    if (!s.notices?.length) continue;
-    lines.push(s.label);
-    for (const n of s.notices) lines.push(`        ${n}`);
-  }
-  return lines.join("\n");
+/** The notices no recent run said, by step, as one notification of their own; null when there is none. */
+function notifyNewNotices(
+  steps: readonly DailyRunStep[],
+  seen: ReadonlySet<string> | undefined,
+  title: string,
+  poll: string,
+  opts: { dryRun: boolean; jobId: number | null }
+): number | null {
+  const fresh = newRunNotices(steps, seen ?? new Set());
+  if (fresh.length === 0) return null;
+  const count = fresh.reduce((n, s) => n + s.notices.length, 0);
+  const lines = [`${count} notice(s) from the ${poll} poll.`, ...fresh.flatMap((s) => [s.label, ...s.notices.map((n) => `        ${n}`)])];
+  return insertAppMessage("notification", title, lines.join("\n"), opts);
 }

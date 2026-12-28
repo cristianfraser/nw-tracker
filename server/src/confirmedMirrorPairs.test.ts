@@ -54,6 +54,21 @@ describe("a leg stamped with its month's end", () => {
   }));
 });
 
+describe("the confirmed list", () => {
+  it("reads two transfers of one day in the same order, whichever was filed first", () => {
+    const orders = [[1, 2], [2, 1]].map((sizes) => {
+      let amounts: number[] = [];
+      world((w) => {
+        for (const n of sizes) confirm(row(w.savings, "1812-05-04", -AMOUNT * n), row(w.bank, "1812-05-04", AMOUNT * n));
+        amounts = listConfirmedMirrorPairs().filter((p) => p.out.account_id === w.savings).map((p) => p.in.amount);
+      })();
+      return amounts;
+    });
+    expect(orders[0]).toHaveLength(2);
+    expect(orders[1]).toEqual(orders[0]);
+  });
+});
+
 describe("undoing a pair a person confirmed", () => {
   it("gives both rows back, refuses the pair and drops the link that made it", world((w) => {
     const [out, inn] = [row(w.savings, "1812-02-29", -AMOUNT), row(w.bank, "1812-02-20", AMOUNT)];

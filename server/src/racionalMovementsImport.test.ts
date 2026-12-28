@@ -378,14 +378,20 @@ describe("racional reads — incomplete rows, read isolation, coverage", () => {
     expect(brokerCleanThrough("racional")).toBe("2097-07-05T01:00:00.000Z");
   });
 
-  it("reports an unmappable movement as a problem and writes nothing from the list", () => {
-    const out = read("2097-07-06T01:00:00.000Z", [
-      interest("2097-07-06", 0.02),
-      brokerMovement({ kind: "corporate_action", title: "Evento Corporativo", occurred_on: "2097-07-06", amount: 1, currency: "usd" }),
-    ]);
-    expect(out.problems[0]).toMatch(/no split recorded near its day/);
-    expect(out.clean).toBe(false);
-    expect(interestOn("2097-07-06")).toEqual([]);
+  it("a corporate event waits for its split, the other rows are written, and the read sent again after the split is clean", () => {
+    const event = brokerMovement({ kind: "corporate_action", title: "Evento Corporativo", occurred_on: "2097-07-06", amount: 1, currency: "usd" });
+    const list = () => read("2097-07-06T01:00:00.000Z", [interest("2097-07-06", 0.02), event]);
+    const first = list();
+    expect(first).toMatchObject({ clean: false, problems: [], movements_blocked: false, inserted: 1, waiting: [{ occurred_on: "2097-07-06", kind: "corporate_action" }] });
+    expect(first.held).toBeUndefined();
+    db.prepare(
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, units_delta, flow_kind)
+       VALUES (?, 0, 'usd', '2097-07-05', 'vitest-racional-import', 7, 'stock_split')`
+    ).run(equity);
+    const second = list();
+    expect(second).toMatchObject({ clean: true, inserted: 0 });
+    expect(second.waiting).toBeUndefined();
+    expect(interestOn("2097-07-06")).toHaveLength(1);
   });
 
   it("recognises a corporate event as the split recorded on the ledger near its day", () => {

@@ -19,9 +19,10 @@ const dividend = (date: string, symbol = "VTAAA"): StatementDividend => ({
 
 describe("dividend history gaps", () => {
   it("keeps a document with a gap unrecorded, so it is sent again when the payout arrives", () => {
-    const row = { dividend: dividend("2024-01-31"), movement_id: null, already_recorded: false, conflict: null, outcome: null };
+    const row = { dividend: dividend("2024-01-31"), movement_id: null, already_recorded: false, conflict: null, waiting: null, outcome: null };
     expect(answerIsClean({ dividends: [{ ...row, history_gap: true }] })).toBe(false);
     expect(answerIsClean({ dividends: [{ ...row, movement_id: 1, history_gap: false }] })).toBe(true);
+    expect(answerIsClean({ dividends: [{ ...row, waiting: "its mail", history_gap: false }] })).toBe(false);
   });
 
   it("is one notice, counting a dividend two documents print once", () => {

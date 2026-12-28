@@ -129,14 +129,15 @@ export function runStepRecord(
   // The line that says why a killed step ended comes before what the step itself reported.
   const timeoutLine = timedOutAfterMs != null ? [`timed out after ${formatTimeout(timedOutAfterMs)}`] : [];
   const problems = !ok ? [...timeoutLine, ...(result.problems ?? [])].slice(0, INGEST_RUN_STEP_PROBLEMS_MAX).map(line) : [];
-  const all = result.notices ?? [];
-  const notices =
+  const bounded = (all: readonly string[], what: string): string[] =>
     all.length <= INGEST_RUN_STEP_NOTICES_MAX
       ? all.map(line)
       : [
           ...all.slice(0, INGEST_RUN_STEP_NOTICES_MAX - 1).map(line),
-          `… and ${all.length - (INGEST_RUN_STEP_NOTICES_MAX - 1)} more notice(s): see the run log`,
+          `… and ${all.length - (INGEST_RUN_STEP_NOTICES_MAX - 1)} more ${what}: see the run log`,
         ];
+  const notices = bounded(result.notices ?? [], "notice(s)");
+  const logged = bounded(result.logged ?? [], "line(s)");
   // A count only from a step that reported one; an import that found nothing staged counts zero.
   const counted = result.staged !== undefined || result.inserted !== undefined;
   const found = counted ? (result.staged ?? 0) + (result.inserted ?? 0) : result.nothing_to_do !== undefined ? 0 : undefined;
@@ -149,6 +150,7 @@ export function runStepRecord(
     ...(result.first_read ? { first_read: result.first_read } : {}),
     ...(problems.length > 0 ? { problems } : {}),
     ...(notices.length > 0 ? { notices } : {}),
+    ...(logged.length > 0 ? { logged } : {}),
     ...(timedOutAfterMs != null ? { timed_out: true as const } : {}),
     // Only on a failed step: a report where the step passed is the same as before the field.
     ...(failure ? { failure } : {}),

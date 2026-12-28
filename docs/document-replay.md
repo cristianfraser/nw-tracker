@@ -90,6 +90,6 @@ fewer mails than it imported.
 A copy of `cfraser/` on an empty database imports little: these files say a document was already handled,
 so a capture never takes them (`DOCUMENT_RULES` in `capture.ts` lists what it takes, and anything else
 is named in the output). `.scraper-documents.json`, the `imported/` and `archive/` folders, the
-`imported.json` and `parsed.json` stamps, `.recorded.json`, `.sent.json`, `mail-cursor/`, `mail-pending/`,
+`imported.json` and `parsed.json` stamps, `.recorded.json`, `.waiting.json`, `.racional-waiting.json`, `.sent.json`, `mail-cursor/`, `mail-pending/`,
 `mail-first-read/`, `.broker-email-state.json`, `.cartola-pending.json`, `inbox-organize-manifest.json`, the
 parsers' output folders and the Lider card numbers learned in `cc-cards.json`.

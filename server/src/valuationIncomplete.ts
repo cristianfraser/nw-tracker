@@ -284,18 +284,21 @@ export function returnViewOfDepositEvents<E extends DepositInflowEvent>(accountI
 export function valuationIncompleteBlock(accountIds: Iterable<number>): ValuationIncompleteBlockDto | undefined {
   const idx = index();
   if (idx.size === 0) return undefined;
-  const ids = [...new Set(accountIds)].filter((id) => idx.has(id)).sort((a, b) => a - b);
+  const ids = [...new Set(accountIds)].filter((id) => idx.has(id));
   if (ids.length === 0) return undefined;
   const names = new Map(
     (db.prepare(`SELECT id, name FROM accounts WHERE id IN (${ids.map(() => "?").join(",")})`).all(...ids) as { id: number; name: string }[]).map((r) => [r.id, r.name])
   );
+  // A sentence names them: by name, the older gap first between two of one name.
+  const nameOf = (id: number) => names.get(id) ?? "";
+  ids.sort((a, b) => nameOf(a).localeCompare(nameOf(b)) || idx.get(a)!.from_day.localeCompare(idx.get(b)!.from_day) || a - b);
   return {
     accounts: ids.flatMap((id) => {
       const e = idx.get(id);
       if (e == null) return [];
       return {
         account_id: id,
-        name: names.get(id) ?? "",
+        name: nameOf(id),
         reason: e.reason,
         from_day: e.from_day,
         to_day: e.to_day,

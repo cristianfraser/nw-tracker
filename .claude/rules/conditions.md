@@ -86,7 +86,8 @@ paths:
   the site asks again at every ended session. The condition and its unread notification are raised each time, and a push
   about another latch that day (a rejected clave) does not count.
 - **`history-gaps:<account>` holds every missing stretch of one account** (`historyGapCondition.ts`): bank, card and before
-  its first document. An old month is raised already read, a recent one unread. A new kind of gap is a fact there, not a key.
+  its first document. It is unread only while a recent month nobody was told of is missing, and
+  marked read once only old ones are left. A new kind of gap is a fact there, not a key.
 - **A figure a source states against the app's notifies after two reads that differ alike** (`differenceStreak.ts`):
   one read may only be the source running ahead. A new check of that kind uses it.
 - **An open condition's text follows its facts** (`raiseConditionOnce` edits it in place, without a new notification), so
@@ -115,6 +116,9 @@ paths:
 
 - **One failure is one notification.** A unit's loud failure is its `ingest-unit:` key. `ingest:<poll>` keeps only what
   is no unit's failure (a crash, a lost run, a unit that threw), and a run whose every failure is a unit's is keyless.
+- **A run's report is a log.** Only its failure raises the unread count. A step's keyless `notices` get one notification
+  of their own when no run of the last two days said them; what is a condition already, or is only for the record, is
+  reported as `logged`, never as a notice.
 - **A skipped step is no pass.** A unit's key resolves only once every step that failed has passed since, in any poll:
   one label is one check. A step that judges less in some poll is listed in `LABELS_JUDGING_LESS` (`runUnits.ts`).
 - **A unit run by hand never raises or resolves `ingest:<poll>`.**

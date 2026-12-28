@@ -48,6 +48,36 @@
       "folder": "cotizaciones-de-seguros",
       "titles": ["SIMULACION DE SEGURO AUTOMOTRIZ"],
       "verified": true
+    },
+    {
+      "rule": "card-delivery-receipt",
+      "folder": "contratos",
+      "titles": ["COMPROBANTE DE ENTREGA Y RECEPCION DE PRODUCTOS FINANCIEROS"],
+      "verified": true
+    },
+    {
+      "rule": "car-insurance-policy",
+      "folder": "polizas-de-seguros",
+      "titles": ["CODIGO CMF DE LA POLIZA POLIZA Nº", "TIPO DE RIESGO ASEGURADO"],
+      "verified": true
+    },
+    {
+      "rule": "car-insurance-proposal",
+      "folder": "polizas-de-seguros",
+      "titles": ["PROPUESTA DE SEGUROS DE VEHICULOS MOTORIZADOS"],
+      "verified": true
+    },
+    {
+      "rule": "payment-order-from-abroad",
+      "folder": "pagos-del-exterior",
+      "titles": ["AVISO DE RECEPCION DE ORDEN DE PAGO DESDE EL EXTERIOR"],
+      "verified": true
+    },
+    {
+      "rule": "swift-message",
+      "folder": "pagos-del-exterior",
+      "titles": ["<SAA:BODY>", "<FININSTNID>", "</SAA:BODY>"],
+      "verified": true
     }
   ]
 }

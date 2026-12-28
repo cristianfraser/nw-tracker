@@ -3,7 +3,7 @@
  * stopped billing and owes nothing. Apart from `lifecycle.ts` because what a card owes today is read
  * through the owed walk, which itself reads the card's lifecycle.
  */
-import { ccOwedOnFileAtYmd } from "../ccOwedWalk.js";
+import { ccOwedOnFileAtYmd } from "../ccOwedOnFile.js";
 import { chileCalendarTodayYmd } from "../chileDate.js";
 import { dbStateMemo } from "../dbStateMemo.js";
 import { roundToCurrency } from "../displayUnits.js";

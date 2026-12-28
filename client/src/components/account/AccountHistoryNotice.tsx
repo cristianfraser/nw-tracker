@@ -11,7 +11,7 @@ import { invalidateResources, resources } from "../../queries/resources";
 import { Tooltip } from "../ui/Tooltip";
 import styles from "./AccountHistoryNotice.module.css";
 
-/** What the server states of an account whose history is not all on file (`positionOpeningView.ts`, `equityPriceHistory.ts`, `unemploymentFundStatements.ts`, `cards/cardReplacements.ts`, `accountEarlyHistory.ts`). */
+/** What the server states of an account whose history is not all on file (`positionOpeningView.ts`, `equityPriceHistory.ts`, `unemploymentFundStatements.ts`, `cards/cardDebtKnown.ts`, `accountEarlyHistory.ts`). */
 export type AccountHistoryMarks = {
   history_missing_before?: string;
   price_history_missing_from?: string;
@@ -22,6 +22,7 @@ export type AccountHistoryMarks = {
 /** Why a card's debt is not known, in one sentence. */
 export function CardOwedUnknownReason({ unknown }: { unknown: CardOwedUnknownDto }) {
   const { t } = useTranslation();
+  if ("no_statement" in unknown) return t("accountDetail.owedUnknown.noStatementHint");
   if ("newer_last4" in unknown) return t("accountDetail.owedUnknown.hint", { day: unknown.after, newer: unknown.newer_last4 });
   const { first_missing_month: first, last_missing_month: last } = unknown;
   return t(first === last ? "accountDetail.owedUnknown.statementHint" : "accountDetail.owedUnknown.statementsHint", { day: unknown.after, first, last });
@@ -80,7 +81,7 @@ export function CardOwedUnknownNotice({ unknown }: { unknown: NonNullable<Accoun
   const { t } = useTranslation();
   return (
     <section className={styles.notice}>
-      <h2>{t("accountDetail.owedUnknown.title", { day: unknown.after })}</h2>
+      <h2>{"after" in unknown ? t("accountDetail.owedUnknown.title", { day: unknown.after }) : t("accountDetail.owedUnknown.noStatementTitle")}</h2>
       <p className="muted">
         <CardOwedUnknownReason unknown={unknown} />
       </p>

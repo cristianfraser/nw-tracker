@@ -125,6 +125,8 @@ const upsertCheck = db.prepare(
      diff = excluded.diff, tolerance = excluded.tolerance, detail = excluded.detail`
 );
 
+const setCheckDetail = db.prepare(`UPDATE cc_bank_cupo_checks SET detail = ? WHERE snapshot_id = ?`);
+
 type CheckDetail = {
   reason: string | null;
   owed: CcOwedByCurrency | null;
@@ -227,7 +229,8 @@ const selJudgedSnapshots = db.prepare(
  * What is on file by now may hold purchases made after the reading, which the bank's figure lacks.
  * So what is dated the reading's day or later counts as it stood when it was first judged. When that
  * part has changed since and the two sides still differ, the difference proves nothing and the stored
- * verdict stands until the next reading.
+ * verdict stands until the next reading. A verdict that stands on the same figures still takes the terms they
+ * follow from now, so the stored detail is the same whichever document came first.
  */
 export function rejudgeCardBankCupo(accountId: number, settle: (verdicts: readonly BankCupoVerdict[]) => void): void {
   const rows = selJudgedSnapshots.all(accountId) as (BankCupoSnapshot & {
@@ -239,6 +242,8 @@ export function rejudgeCardBankCupo(accountId: number, settle: (verdicts: readon
   const owed = ccOwedByCurrency(accountId, day);
   let datedNow: Record<string, number> | null = null;
   const changed: { verdict: BankCupoVerdict; detail: CheckDetail }[] = [];
+  /** Verdicts that stand, with the app's terms they follow from now. */
+  const terms: { snapshotId: number; detail: CheckDetail }[] = [];
   const verdicts = rows.map((row): BankCupoVerdict => {
     const { status, app_owed, diff, tolerance, detail: detailText, ...snapshot } = row;
     // json-ok: detail is this module's own CheckDetail
@@ -255,14 +260,19 @@ export function rejudgeCardBankCupo(accountId: number, settle: (verdicts: readon
         Object.assign(judged, { status: "ok", app_owed: asRead, diff: 0 });
       }
     }
-    if (judged.status === status && judged.diff === diff) return kept;
     const detail: CheckDetail = { reason: judged.reason, owed, dated_from_day: stored.dated_from_day };
+    if (judged.status === status && judged.diff === diff) {
+      if (JSON.stringify(detail) !== detailText) terms.push({ snapshotId: row.id, detail });
+      return { ...kept, reason: judged.reason, owed };
+    }
     const verdict: BankCupoVerdict = { ...judged, snapshot, owed, fresh: true };
     changed.push({ verdict, detail });
     return verdict;
   });
-  if (changed.length === 0) return;
+  if (changed.length === 0 && terms.length === 0) return;
   db.transaction(() => {
+    for (const t of terms) setCheckDetail.run(JSON.stringify(t.detail), t.snapshotId);
+    if (changed.length === 0) return;
     for (const { verdict: v, detail } of changed) upsertCheck.run(v.snapshot.id, v.status, v.app_owed, v.diff, v.tolerance, JSON.stringify(detail));
     settle(verdicts);
   })();

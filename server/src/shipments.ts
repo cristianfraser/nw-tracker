@@ -4,12 +4,15 @@
  * Stores and carriers are rows (`purchase_stores`, `shipment_carriers`), which name them; an order's
  * day is null until a mail states it.
  * Never money — nothing here reaches a flow, balance or valuation; the calendar lists every open one
- * until it is closed, dated or not (`listOpenShipments`, its one reader): nothing hides it on its own.
+ * until it is closed, dated or not (`listOpenShipments`, its one reader): age never hides one the app
+ * saw on its way. One already past its window the day it was filed (a first import's old mails) has an
+ * **unknown outcome**: nobody will ever say it arrived, so it is kept and never listed (`outcomeUnknown`).
  *
  * - **Store and courier mails** (`purchase.shipments`, `applyPurchaseShipments`): a store mail
  *   creates its order and shipments; a courier mail speaks of an order already on file (`retry`
  *   until the store's mail is in). A stated date is a reading; «shipped» moves a shipment in
- *   transit, «delivered» / «cancelled» close it (a closed shipment never reopens).
+ *   transit, «delivered» / «cancelled» close it (a closed shipment never reopens). Mails come in any order: the
+ *   earliest day stated for an arrival stands, and an arrival over a cancelling mail.
  * - **Carrier reads** (`shipment.tracking`, `applyShipmentTracking`): the shipments a reader should
  *   read come from `shipmentsToTrack` (hourly while in transit or due within two days, daily once
  *   two days past its latest date or when not due soon, until it closes or its tracking window passes); an estimated arrival that differs from the carrier's own
@@ -28,7 +31,7 @@
  *   A printed name with a 17TRACK code on file is a known carrier and is never asked about, with
  *   17TRACK on or off.
  * - **Tracking window** (`TRACKING_WINDOW_DAYS`): an open shipment with no news for longer than that
- *   is marked (`tracking_window_passed_on`): not read and not asked about, but still open and listed.
+ *   is marked with the day the window ended (`tracking_window_passed_on`): not read and not asked about, but still open and listed.
  *   News is a mail about it, a carrier event, or a carrier or number set by hand; newer news unmarks
  *   it. A row with no dated news is in the window.
  *
@@ -79,6 +82,7 @@ type ShipmentRow = {
   last_event_place: string | null;
   last_news_on: string | null;
   tracking_window_passed_on: string | null;
+  created_at: string;
 };
 
 type ReadingRow = { source: ReadingSource; read_at: string; date_from: string; date_to: string; precision: Precision };
@@ -171,7 +175,18 @@ function setInTransit(id: number): void {
   db.prepare(`UPDATE shipments SET state = 'in_transit' WHERE id = ? AND state = 'expected'`).run(id);
 }
 
+/**
+ * Closes an open shipment. One a mail or the carrier closed takes an earlier day of arrival, and an
+ * arrival over a mail's cancellation, so what is on file is the same whichever was read first; one a
+ * person closed stays as they left it.
+ */
 function close(id: number, state: "delivered" | "cancelled", by: "mail" | "carrier" | "hand", deliveredOn: string | null): void {
+  if (state === "delivered") {
+    db.prepare(
+      `UPDATE shipments SET state = 'delivered', delivered_on = ?, closed_by = ?
+       WHERE id = ? AND ((state = 'delivered' AND closed_by <> 'hand' AND delivered_on > ?) OR (state = 'cancelled' AND closed_by = 'mail'))`
+    ).run(deliveredOn, by, id, deliveredOn);
+  }
   db.prepare(
     `UPDATE shipments SET state = ?, delivered_on = ?, closed_by = ?, closed_at = datetime('now')
      WHERE id = ? AND state IN ('expected', 'in_transit')`
@@ -228,11 +243,27 @@ function carrierQuestionApplies(s: ShipmentRow): boolean {
   );
 }
 
-/** Whether a shipment's latest news (a mail, a carrier event, a carrier or number set by hand) is older than the tracking window. */
-function trackingWindowPassed(s: Pick<ShipmentRow, "last_news_on" | "last_event_at">, today: string): boolean {
+/** The day of a shipment's latest news: a mail, a carrier event, a carrier or number set by hand. */
+function latestNewsDay(s: Pick<ShipmentRow, "last_news_on" | "last_event_at">): string | undefined {
   const eventDay = s.last_event_at == null ? null : chileWallClockAt(new Date(s.last_event_at)).ymd;
-  const news = [s.last_news_on, eventDay].filter((d): d is string => d != null).sort().at(-1);
-  return news != null && addDaysIso(news, TRACKING_WINDOW_DAYS) < today;
+  return [s.last_news_on, eventDay].filter((d): d is string => d != null).sort().at(-1);
+}
+
+/** The first day past the tracking window of its latest news, once `today` reached it; else null. */
+function trackingWindowPassedOn(s: Pick<ShipmentRow, "last_news_on" | "last_event_at">, today: string): string | null {
+  const news = latestNewsDay(s);
+  const passed = news == null ? null : addDaysIso(news, TRACKING_WINDOW_DAYS + 1);
+  return passed != null && passed <= today ? passed : null;
+}
+
+/**
+ * Whether an open shipment was already history when the app first filed it: its latest news and the last day anyone
+ * promised it for both ended a tracking window before that day. Read from stated days, so a newer mail, whenever it
+ * comes, puts it back on its way, and one that grew old while the app followed it is never one of these.
+ */
+function outcomeUnknown(s: Pick<ShipmentRow, "last_news_on" | "last_event_at" | "created_at">, promisedTo: string | null): boolean {
+  const last = [latestNewsDay(s), promisedTo].filter((d): d is string => d != null).sort().at(-1);
+  return last != null && addDaysIso(last, TRACKING_WINDOW_DAYS) < s.created_at.slice(0, 10);
 }
 
 /** Why nothing reads an open shipment's number although it is to be tracked; null when something does, or there is nothing to read. */
@@ -241,7 +272,7 @@ function unreadReason(
   today: string
 ): ShipmentTrackingDto["unread"] {
   if (s.tracking_ref == null || s.tracking_enabled !== 1) return null;
-  if (trackingWindowPassed(s, today)) return "window_passed";
+  if (trackingWindowPassedOn(s, today) != null) return "window_passed";
   return trackingReaderOf(s) == null ? "track17_off" : null;
 }
 
@@ -252,13 +283,12 @@ function unreadReason(
 function syncTrackingWindow(id: number, today: string): void {
   const s = loadShipment(id);
   if (!s) throw new Error(`no shipment ${id}`);
-  if (!isOpen(s)) return;
-  const passed = trackingWindowPassed(s, today);
-  if (passed !== (s.tracking_window_passed_on != null)) {
+  const passed = isOpen(s) ? trackingWindowPassedOn(s, today) : null;
+  if (passed !== s.tracking_window_passed_on) {
     // `carrier_asked_at` is cleared so a shipment that comes back into the window is asked again.
-    db.prepare(`UPDATE shipments SET tracking_window_passed_on = ?, carrier_asked_at = NULL WHERE id = ?`).run(passed ? today : null, id);
+    db.prepare(`UPDATE shipments SET tracking_window_passed_on = ?, carrier_asked_at = NULL WHERE id = ?`).run(passed, id);
   }
-  if (!carrierQuestionApplies({ ...s, tracking_window_passed_on: passed ? today : null })) {
+  if (!carrierQuestionApplies({ ...s, tracking_window_passed_on: passed })) {
     resolveAppMessages(shipmentCarrierConditionKey(id));
   }
 }
@@ -622,6 +652,8 @@ export type OpenShipment = {
   id: number;
   store: PurchaseStore;
   store_name: string;
+  /** What names it whatever order its mails came in: its order's number and its own in it. */
+  ref: string;
   label: string;
   /** The shown reading: its days, how precise, and who stated it; null while nobody stated a date. */
   date_from: string | null;
@@ -642,7 +674,7 @@ export type OpenShipment = {
 };
 
 /**
- * Every shipment not delivered nor cancelled, as the calendar shows it on `today`: `unconfirmed` two
+ * Every shipment not delivered nor cancelled nor of unknown outcome, as the calendar shows it on `today`: `unconfirmed` two
  * days past the shown reading's last day; a shipment with no date yet has null days. Listed until
  * it is closed (a mail, the carrier or by hand), however long that takes.
  */
@@ -650,14 +682,16 @@ export function listOpenShipments(today: string): OpenShipment[] {
   const rows = db
     .prepare(
       `SELECT s.id, s.label, s.state, s.carrier_stage, s.last_event_at, s.last_event_place,
-              s.carrier, s.carrier_printed, s.tracking_ref, s.tracking_enabled, s.last_news_on, o.store, st.name AS store_name
+              s.carrier, s.carrier_printed, s.tracking_ref, s.tracking_enabled, s.last_news_on, s.created_at,
+              o.order_key || '|' || s.shipment_ref AS ref, o.store, st.name AS store_name
          FROM shipments s JOIN purchase_orders o ON o.id = s.order_id JOIN purchase_stores st ON st.slug = o.store
         WHERE s.state IN ('expected', 'in_transit') ORDER BY s.id`
     )
     .all() as (Pick<
       ShipmentRow,
-      "id" | "label" | "state" | "carrier_stage" | "last_event_at" | "last_event_place" | "carrier" | "carrier_printed" | "tracking_ref" | "tracking_enabled" | "last_news_on"
+      "id" | "label" | "state" | "carrier_stage" | "last_event_at" | "last_event_place" | "carrier" | "carrier_printed" | "tracking_ref" | "tracking_enabled" | "last_news_on" | "created_at"
     > & {
+    ref: string;
     store: PurchaseStore;
     store_name: string;
   })[];
@@ -670,11 +704,13 @@ export function listOpenShipments(today: string): OpenShipment[] {
   for (const r of rows) {
     const readings = readingsOf.all(r.id) as ReadingRow[];
     const shown = readings[0];
+    if (outcomeUnknown(r, readings.map((x) => x.date_to).sort().at(-1) ?? null)) continue;
     const previous = shown ? readings.find((x) => x.date_from !== shown.date_from) : undefined;
     out.push({
       id: r.id,
       store: r.store,
       store_name: r.store_name,
+      ref: r.ref,
       label: r.label,
       date_from: shown?.date_from ?? null,
       date_to: shown?.date_to ?? null,
@@ -698,13 +734,14 @@ export function listOpenShipments(today: string): OpenShipment[] {
   }
   // Dated by their first day; one with no date yet stands on today.
   const day = (s: OpenShipment) => s.date_from ?? today;
-  return out.sort((a, b) => day(a).localeCompare(day(b)) || a.store.localeCompare(b.store) || a.label.localeCompare(b.label) || a.id - b.id);
+  return out.sort((a, b) => day(a).localeCompare(day(b)) || a.store.localeCompare(b.store) || a.label.localeCompare(b.label) || a.ref.localeCompare(b.ref));
 }
 
 export type DeliveredShipment = {
   id: number;
   store: PurchaseStore;
   store_name: string;
+  ref: string;
   label: string;
   /** The day it arrived (a mail's day when a delivered mail closed it). */
   delivered_on: string;
@@ -715,20 +752,21 @@ export type DeliveredShipment = {
 
 /**
  * Shipments delivered from `from` through `to` (ISO days, inclusive), for the calendar's past days
- * (docs/calendar-plan.md §2.8), by day then id. A cancelled shipment is not listed: it did not arrive.
+ * (docs/calendar-plan.md §2.8), by day, store and order. A cancelled shipment is not listed: it did not arrive.
  */
 export function listDeliveredShipments(from: string, to: string): DeliveredShipment[] {
   const rows = db
     .prepare(
-      `SELECT s.id, s.label, s.delivered_on, s.closed_by, o.store, st.name AS store_name,
+      `SELECT s.id, s.label, s.delivered_on, s.closed_by, o.order_key || '|' || s.shipment_ref AS ref, o.store, st.name AS store_name,
               (SELECT r.date_from FROM shipment_date_readings r WHERE r.shipment_id = s.id ORDER BY r.read_at DESC, r.id DESC LIMIT 1) AS shown_from,
               (SELECT r.date_to FROM shipment_date_readings r WHERE r.shipment_id = s.id ORDER BY r.read_at DESC, r.id DESC LIMIT 1) AS shown_to
          FROM shipments s JOIN purchase_orders o ON o.id = s.order_id JOIN purchase_stores st ON st.slug = o.store
         WHERE s.state = 'delivered' AND s.delivered_on BETWEEN ? AND ?
-        ORDER BY s.delivered_on, o.store, s.label, o.order_key, s.id`
+        ORDER BY s.delivered_on, o.store, s.label, o.order_key, s.shipment_ref`
     )
     .all(from, to) as {
     id: number;
+    ref: string;
     label: string;
     delivered_on: string;
     closed_by: DeliveredShipment["closed_by"];
@@ -741,6 +779,7 @@ export function listDeliveredShipments(from: string, to: string): DeliveredShipm
     id: r.id,
     store: r.store,
     store_name: r.store_name,
+    ref: r.ref,
     label: r.label,
     delivered_on: r.delivered_on,
     closed_by: r.closed_by,

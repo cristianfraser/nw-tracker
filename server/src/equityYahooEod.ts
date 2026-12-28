@@ -79,22 +79,29 @@ export type YahooNyseEodFetch = {
 type YahooChartJson = {
   chart?: {
     result?: YahooChartResult[];
-    error?: { description?: string };
+    error?: { code?: string; description?: string };
   };
 };
+
+/** Yahoo answered, and has nothing under that symbol. Any other failure means it could not be asked. */
+export class YahooUnknownSymbolError extends Error {}
 
 async function fetchYahooChart(symbol: string, query: string): Promise<YahooChartResult> {
   const sym = encodeURIComponent(symbol);
   const url = `https://query2.finance.yahoo.com/v8/finance/chart/${sym}?${query}`;
   const res = await fetchOutboundText({ label: `yahoo:${symbol}`, url, userAgent: BROWSER_USER_AGENT, accept: "application/json" });
   if (!res.ok) {
-    throw new Error(`Yahoo chart HTTP ${res.status} for ${symbol}`);
+    const message = `Yahoo chart HTTP ${res.status} for ${symbol}`;
+    throw res.status === 404 ? new YahooUnknownSymbolError(message) : new Error(message);
   }
   const j = JSON.parse(res.text) as YahooChartJson;
-  const err = j.chart?.error?.description;
-  if (err) throw new Error(`Yahoo chart error (${symbol}): ${err}`);
+  const err = j.chart?.error;
+  if (err) {
+    const message = `Yahoo chart error (${symbol}): ${err.description ?? err.code ?? "no reason given"}`;
+    throw err.code === "Not Found" ? new YahooUnknownSymbolError(message) : new Error(message);
+  }
   const result = j.chart?.result?.[0];
-  if (!result) throw new Error(`Yahoo chart empty result for ${symbol}`);
+  if (!result) throw new YahooUnknownSymbolError(`Yahoo chart empty result for ${symbol}`);
   return result;
 }
 

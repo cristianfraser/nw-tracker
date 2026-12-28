@@ -3,6 +3,7 @@ import {
   activePurchaseFirstDueYm,
   activePurchaseLastDueYm,
   compareActivePurchases,
+  compareCompletedPurchases,
   sortActivePurchases,
   sortCuotaLinesInActiveOrder,
   type CcActivePurchaseOrderKey,
@@ -14,7 +15,7 @@ function plan(
   first_due_month: string,
   installment_count = 3
 ): CcActivePurchaseOrderKey {
-  return { label, remaining_installments, first_due_month, installment_count };
+  return { label, remaining_installments, first_due_month, installment_count, purchase_date: null, principal: 1000 };
 }
 
 describe("activePurchaseFirstDueYm", () => {
@@ -30,6 +31,18 @@ describe("activePurchaseLastDueYm", () => {
     expect(activePurchaseLastDueYm(plan("A", 3, "2026-11", 3))).toBe("2027-01");
     expect(activePurchaseLastDueYm(plan("A", 1, "2025-12", 12))).toBe("2026-11");
     expect(activePurchaseLastDueYm(plan("A", 3, "", 3))).toBeNull();
+  });
+});
+
+describe("two plans of one name", () => {
+  it("read by their day and amount, whichever was filed first", () => {
+    const at = (purchase_date: string, principal: number) => ({ ...plan("ZZ SHOP", 0, "2026-10"), purchase_month: "2026-09", purchase_date, principal });
+    const plans = [at("2026-09-03", 500), at("2026-09-03", 900), at("2026-09-01", 100)];
+    const want = [plans[2], plans[1], plans[0]];
+    for (const filed of [plans, [...plans].reverse()]) {
+      expect(sortActivePurchases(filed)).toEqual(want);
+      expect([...filed].sort(compareCompletedPurchases)).toEqual(want);
+    }
   });
 });
 

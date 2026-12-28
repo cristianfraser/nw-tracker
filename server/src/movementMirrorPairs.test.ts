@@ -112,6 +112,18 @@ describe("listMirrorPairCandidates", () => {
     expect(p!.month_straddle).toBe(false);
   });
 
+  it("names a side by what the bank printed or the person typed, never by the stored note", () => {
+    const day = "2026-03-11";
+    const out = insLeg(ids.checking, -1_010_113, day, null, `import:cartola-partial|${day}|-1010113|Traspaso a Cuenta VITESTMP`);
+    const inn = insLeg(ids.generic2, 1_010_113, day);
+    try {
+      const p = pairFor(listMirrorPairCandidates(), out);
+      expect([p?.out.name, p?.in.name]).toEqual([{ kind: "text", text: "Transf. a Cuenta VITESTMP" }, { kind: "text", text: NOTE }]);
+    } finally {
+      db.prepare(`DELETE FROM movements WHERE id IN (?, ?)`).run(out, inn);
+    }
+  });
+
   it("never pairs an inflow dated before the outflow", () => {
     const out = insLeg(ids.generic, -1_010_107, "2026-03-12");
     insLeg(ids.generic2, 1_010_107, "2026-03-11");

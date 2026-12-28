@@ -10,6 +10,7 @@
  */
 import type { CalendarEventDto, UpcomingPaymentsDto, UpcomingTimelineDto, UpcomingTimelineLaneDto, UpcomingTimelineTickDto, UpcomingTimelineWindowDto } from "nw-tracker-contracts/dto";
 import { addCalendarMonths, addDaysIso, daysBetweenIso, isoWeekdayOf, monthEndUtcYmd } from "nw-tracker-contracts";
+import { compareEventsAsStated } from "./eventOrder.js";
 
 /** Lanes drawn; the rest is a count that links to the calendar. */
 export const UPCOMING_TIMELINE_MAX_LANES = 3;
@@ -217,7 +218,7 @@ function buildWindow(
   const candidates = rangeEvents
     .filter(isLaneEvent)
     .filter((e) => e.date <= last && e.date_to >= first)
-    .sort((a, b) => Number(a.date > today) - Number(b.date > today) || a.date.localeCompare(b.date) || a.key.localeCompare(b.key));
+    .sort((a, b) => Number(a.date > today) - Number(b.date > today) || a.date.localeCompare(b.date) || compareEventsAsStated(a, b));
   const drawn = candidates.slice(0, UPCOMING_TIMELINE_MAX_LANES);
   const rowEnds: { from: number; to: number }[][] = [];
   const lanes: UpcomingTimelineLaneDto[] = drawn.map((e) => {

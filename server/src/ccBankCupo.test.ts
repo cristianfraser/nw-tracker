@@ -1,3 +1,4 @@
+import { resettleCardBankCupo } from "./ccBankCupoConditions.js";
 import { minorAmountSql } from "./moneySql.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cardUnbilledMovementsKind, EMPTY_CARD_STATEMENT_HEADER, type CardCanonicalStatement } from "nw-tracker-contracts";
@@ -403,7 +404,7 @@ describe("bank cupo check", () => {
     const outcome = () => ({
       verdicts: db
         .prepare(
-          `SELECT s.currency, k.status, k.diff, k.app_owed FROM cc_bank_cupo_checks k JOIN cc_bank_cupo_snapshots s ON s.id = k.snapshot_id
+          `SELECT s.currency, k.status, k.diff, k.app_owed, k.detail FROM cc_bank_cupo_checks k JOIN cc_bank_cupo_snapshots s ON s.id = k.snapshot_id
            WHERE s.account_id = ? ORDER BY s.currency`
         )
         .all(accountId),
@@ -451,6 +452,15 @@ describe("bank cupo check", () => {
       };
       const readingFirst = inOrder([() => read(bankClp), statementLands]);
       expect(readingFirst).toEqual(inOrder([statementLands, () => read(bankClp)]));
+    });
+
+    it("keeps a verdict that stands, on the terms it follows from now", () => {
+      statementLands();
+      read(BANK_CLP_USED + PLAN_LEFT);
+      const judged = outcome();
+      db.prepare(`UPDATE cc_bank_cupo_checks SET detail = json_set(detail, '$.owed', NULL) WHERE snapshot_id IN (SELECT id FROM cc_bank_cupo_snapshots WHERE account_id = ?)`).run(accountId);
+      resettleCardBankCupo(accountId);
+      expect(outcome()).toEqual(judged);
     });
 
     it("holds the reading to no purchase made after it", () => {

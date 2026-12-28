@@ -28,7 +28,7 @@
  * «Upcoming» converts). A card whose frame is the unit is never converted, so with every frame
  * the unit the sums are the raw frame sums.
  */
-import { cardOwedUnknownWhy } from "./cards/cardReplacements.js";
+import { cardHasOpenCycle, cardOwedUnknownWhy } from "./cards/cardDebtKnown.js";
 import { addDaysIso, daysBetweenIso } from "nw-tracker-contracts";
 import type {
   CcGlanceAmountDto,
@@ -48,7 +48,6 @@ import {
   type CcUpcomingPaymentRow,
 } from "./dashboardCcUpcomingPayments.js";
 import { resolveCcMasterAccountIds } from "./creditCardGroupLedger.js";
-import { cardHasGroupLane } from "./cards/lifecycle.js";
 import { creditCardInstallmentsResponse } from "./creditCardInstallments.js";
 import { listLiabilitiesTabAccountRows } from "./liabilityTabAccounts.js";
 import { getAccountColorRgb } from "./accountDrawnColors.js";
@@ -367,7 +366,7 @@ function buildCcGroupLanes(portfolioGroupSlug: string, unit: CurrencyCode): CcGr
       owed_unknown.push({ account_id: accountId, name, ...why });
     }
     // The rule the nav states on each card leaf (`has_cc_lane`), which frames the pending rows.
-    if (!cardHasGroupLane(accountId)) continue;
+    if (!cardHasOpenCycle(accountId)) continue;
     const ledger = creditCardInstallmentsResponse(accountId);
     const glance = buildCcGlanceForAccount(accountId);
     if (glance == null) throw new Error(`Credit-card lanes: card ${accountId} has a lane but no glance`);

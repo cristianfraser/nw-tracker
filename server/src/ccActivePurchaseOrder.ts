@@ -10,6 +10,8 @@ export type CcActivePurchaseOrderKey = {
   installment_count: number;
   /** Facturación month the first cuota bills (YYYY-MM); the plan's schedule anchor. */
   first_due_month: string;
+  purchase_date?: string | null;
+  principal: number;
 };
 
 /** The plan's first-cuota facturación month as YYYY-MM, or null when it carries none parseable. */
@@ -45,7 +47,8 @@ function compareNullableYm(a: string | null, b: string | null): number {
  *    stored as cuota 0 shifted it, 2026-10-28).
  * 3. `first_due_month` ascending (a plan without one sorts last) — plans that also end together
  *    read in the order their schedules start, not by name.
- * 4. `label`, Spanish collation, so the order is stable and readable.
+ * 4. `label`, Spanish collation, then the purchase's day and amount, so the order is the same
+ *    whichever plan was filed first.
  */
 export function compareActivePurchases(a: CcActivePurchaseOrderKey, b: CcActivePurchaseOrderKey): number {
   const byRemaining = a.remaining_installments - b.remaining_installments;
@@ -54,7 +57,18 @@ export function compareActivePurchases(a: CcActivePurchaseOrderKey, b: CcActiveP
   if (byLast !== 0) return byLast;
   const byFirst = compareNullableYm(activePurchaseFirstDueYm(a), activePurchaseFirstDueYm(b));
   if (byFirst !== 0) return byFirst;
-  return a.label.localeCompare(b.label, "es");
+  return a.label.localeCompare(b.label, "es") || byDayAndAmount(a, b);
+}
+
+/** Two plans of one name: the earlier purchase first, then the larger; never the row filed first. */
+function byDayAndAmount(a: CcActivePurchaseOrderKey, b: CcActivePurchaseOrderKey): number {
+  return (a.purchase_date ?? "").localeCompare(b.purchase_date ?? "") || b.principal - a.principal || a.installment_count - b.installment_count;
+}
+
+/** «Compras completadas» order: the latest purchase month first, then by label and what the plan states. */
+export function compareCompletedPurchases<T extends CcActivePurchaseOrderKey & { purchase_month: string | null }>(a: T, b: T): number {
+  const month = (p: T) => p.purchase_month ?? "1970-01";
+  return month(b).localeCompare(month(a)) || a.label.localeCompare(b.label) || byDayAndAmount(a, b) || a.first_due_month.localeCompare(b.first_due_month);
 }
 
 /** A new array of `purchases` in «Compras activas» order (the input is left as it is). */

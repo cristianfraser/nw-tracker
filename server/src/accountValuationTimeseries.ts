@@ -1,4 +1,4 @@
-import { cardOwedUnknownOn } from "./cards/cardReplacements.js";
+import { cardOwedUnknownOn } from "./cards/cardDebtKnown.js";
 import { isHomeCurrency } from "./displayUnits.js";
 import { storedValuationInUnit, valuationsAreAppraisals } from "./valuationValue.js";
 import { accountProfileOptional, CUOTA_LEDGER_KINDS } from "./accountProfile.js";

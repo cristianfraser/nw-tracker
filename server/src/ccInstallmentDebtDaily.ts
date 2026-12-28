@@ -14,7 +14,7 @@
  * purchase is its principal in the frame, and «saldo total» is the card's owed sub-balances valued in
  * the frame on the day ({@link cardOwedInFrameAtYmd}) — never its value in pesos.
  */
-import { cardOwedUnknownOn, openReplacement } from "./cards/cardReplacements.js";
+import { cardDebtKnownThrough, cardOwedUnknownOn } from "./cards/cardDebtKnown.js";
 import { cardCurrencyUnknownOn } from "./cards/cardStatementGaps.js";
 import { accountMarkClpAtYmd } from "./accountMarkClpAtYmd.js";
 import { billingDetailCacheForAccount } from "./ccBillingDetailCache.js";
@@ -351,8 +351,8 @@ type CcPlanTailEvents = {
 };
 
 function ccPlanTailEvents(accountId: number): CcPlanTailEvents | null {
-  // Nothing to come is known of a card another may have replaced.
-  if (openReplacement(accountId) != null) return null;
+  // Nothing to come is known of a card whose debt is not.
+  if (cardDebtKnownThrough(accountId) != null) return null;
   const loaded = ccInstallmentDebtEvents(accountId);
   if (loaded == null) return null;
   // The future has no rate: every other plan stream counts in the frame at today's (the tail's first
@@ -530,7 +530,7 @@ export function ccHistorialLinesAtMonthEndsFrame(
     tailBalanceOn: (d) => tailByDate.get(d)?.balance ?? null,
   });
   // No line at all makes the chart draw the bills' own balances: right for a card with no daily data, not for one whose debt is not known.
-  return lines ?? (accountIds.some((id) => openReplacement(id) != null) ? new Map(months.map((m) => [m, { balance: null, plan_debt: null }])) : null);
+  return lines ?? (accountIds.some((id) => cardDebtKnownThrough(id) != null) ? new Map(months.map((m) => [m, { balance: null, plan_debt: null }])) : null);
 }
 
 /**

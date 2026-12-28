@@ -1,6 +1,6 @@
 import { openFacturacionCredits } from "./ccBillingBalances.js";
 import { billingDetailCacheForAccount } from "./ccBillingDetailCache.js";
-import { cardStoppedBilling } from "./cards/lifecycle.js";
+import { cardHasOpenCycle } from "./cards/cardDebtKnown.js";
 import { facturadoOtherStreamIn, facturacionNetByStream, type CcFacturacionRow } from "./ccBillingViews.js";
 import { listCcPaymentEvidenceRows } from "./ccPaymentMirrorEvidence.js";
 import { streamDebtPaymentsForAccount } from "./ccFacturacionStreamRate.js";
@@ -284,7 +284,7 @@ export function buildDashboardCcUpcomingPayments(): CcUpcomingPaymentsBlock {
     payments: CcCardPayments;
   }[] = [];
   for (const accountId of listCreditCardMasterAccountIds()) {
-    if (cardStoppedBilling(accountId)) continue;
+    if (!cardHasOpenCycle(accountId)) continue;
     const row = accountNameStmt.get(accountId) as { name: string } | undefined;
     if (!row) throw new Error(`Credit-card master ${accountId} not found`);
     const facturaciones = billingDetailCacheForAccount(accountId).facturaciones;

@@ -78,15 +78,14 @@ export function tradesOfSameFigures(broker: BrokerCatalogBroker, n: BrokerNotifi
 
 /**
  * The tickers the trades of each name in a batch are on file on, by name key: by their mails and, for a
- * row no mail is known for, by exact figures that are one row's and one mail's. `inferred`: a trade whose
- * ticker was told by something else than its name, which says nothing of the name.
+ * row no mail is known for, by exact figures that are one row's and one mail's. A reinvestment booked by its
+ * dividend's ticker counts: the row states what the name is, in whichever batch the dividend came.
  */
 export function bookedSymbolsByName(
   broker: BrokerCatalogBroker,
-  batch: readonly BrokerNotification[],
-  inferred: (n: BrokerNotification) => boolean
+  batch: readonly BrokerNotification[]
 ): Map<string, { name: string; currency: string; symbols: string[] }> {
-  const trades = batch.filter(isNamedTrade).filter((n) => !inferred(n));
+  const trades = batch.filter(isNamedTrade);
   const byMail = bookedTradesOfMails(broker, trades);
   const byFigures = trades.map((n) => (byMail.has(n.message_id) ? [] : tradesOfSameFigures(broker, n, { exact: true })));
   const claims = new Map<number, number>();

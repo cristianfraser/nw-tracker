@@ -1,4 +1,4 @@
-import { sqliteUtcText } from "./sqliteUtc.js";
+import { chileDayOfSqliteUtc, sqliteUtcText } from "./sqliteUtc.js";
 import type {
   AppMessageDto,
   AppMessageKind,
@@ -281,8 +281,18 @@ export function listAppMessages(kind: AppMessagesKindFilter, limit = 200, job: A
   );
 }
 
+/** Newest first by the Chile day a finding was raised; those of one day by what they say, since one run raises many and in no order that means anything. */
+function newestDayFirst(a: AppMessageRow, b: AppMessageRow): number {
+  return (
+    chileDayOfSqliteUtc(b.created_at).localeCompare(chileDayOfSqliteUtc(a.created_at)) ||
+    a.title.localeCompare(b.title) ||
+    a.body.localeCompare(b.body) ||
+    b.id - a.id
+  );
+}
+
 /**
- * What needs the user's attention (`GET /api/messages/attention`), newest first in each block:
+ * What needs the user's attention (`GET /api/messages/attention`), newest day first in each block:
  * each condition still open (how often it was raised and since when), read or not; every unread one-shot finding; whether any of them is unread;
  * and, apart, what a person closed and is still true.
  */
@@ -291,18 +301,17 @@ export function appMessagesAttention(): AppMessagesAttentionResponse {
     .prepare(
       `SELECT ${APP_MESSAGE_COLUMNS}, raised_count AS open_count, COALESCE(first_raised_at, created_at) AS since
        FROM app_messages
-       WHERE kind = 'notification' AND condition_key IS NOT NULL AND resolved_at IS NULL
-       ORDER BY created_at DESC, id DESC`
+       WHERE kind = 'notification' AND condition_key IS NOT NULL AND resolved_at IS NULL`
     )
     .all() as (AppMessageRow & { open_count: number; since: string })[];
-  const open = openRows.map(({ open_count, since, ...message }) => ({ message, open_count, since, finding: null, triageable: false, triage: null }));
+  const open = openRows.sort(newestDayFirst).map(({ open_count, since, ...message }) => ({ message, open_count, since, finding: null, triageable: false, triage: null }));
   const unread = db
     .prepare(
       `SELECT ${APP_MESSAGE_COLUMNS} FROM app_messages
-       WHERE kind = 'notification' AND condition_key IS NULL AND read_at IS NULL
-       ORDER BY created_at DESC, id DESC`
+       WHERE kind = 'notification' AND condition_key IS NULL AND read_at IS NULL`
     )
     .all() as AppMessageRow[];
+  unread.sort(newestDayFirst);
   return { open, unread, has_unread: unreadNotificationCount() > 0, acknowledged: acknowledgedConditions() };
 }
 
@@ -343,6 +352,13 @@ export function markNotificationRead(id: number): number | null {
   if (!row) return null;
   if (row.read_at != null) return 0;
   return db.prepare(`UPDATE app_messages SET read_at = datetime('now') WHERE id = ? AND read_at IS NULL`).run(id).changes;
+}
+
+/** Marks the condition's open notification read: its raiser found that what needed attention in it is over, though the condition stands. Never the other way. */
+export function markConditionRead(conditionKey: string): void {
+  db.prepare(
+    `UPDATE app_messages SET read_at = datetime('now') WHERE kind = 'notification' AND condition_key = ? AND resolved_at IS NULL AND read_at IS NULL`
+  ).run(conditionKey);
 }
 
 export function markAllNotificationsRead(): number {

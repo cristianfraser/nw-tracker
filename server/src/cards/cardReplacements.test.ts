@@ -13,6 +13,7 @@ import { buildDashboardCcUpcomingPayments } from "../dashboardCcUpcomingPayments
 import { db } from "../db.js";
 import { linkedCreditCardClpForCashCardByDates } from "../linkedCreditCards.js";
 import { CREDIT_CARD_GROUP_SLUG } from "../navTreeModel.js";
+import { dropHistoryNoticesOfGoneAccounts } from "../test/goneAccountNotices.js";
 import { deleteTempCardMaster } from "../test/tempCardMaster.js";
 import { parsedStatements } from "../test/parsedStatementRecords.js";
 import { confirmOneCard, confirmTwoCards, withCardSplitQuestions } from "./cardAccountSplit.js";
@@ -56,6 +57,7 @@ afterEach(() => {
     if (id != null) deleteTempCardMaster(id);
   }
   db.prepare(`DELETE FROM app_messages WHERE condition_key = ?`).run(KEY);
+  dropHistoryNoticesOfGoneAccounts();
   vi.useRealTimers();
   clearAggregationCache();
 });
@@ -89,7 +91,7 @@ describe("a card another may have replaced", () => {
     expect(buildDashboardCcUpcomingPayments().months.flatMap((m) => m.payments).filter((p) => p.account_id === older)).toEqual([]);
     const lanes = ccGroupLanesResponse(CREDIT_CARD_GROUP_SLUG, "clp");
     expect(lanes.cards.map((c) => c.account_id)).not.toContain(older);
-    expect(lanes.owed_unknown).toMatchObject([{ account_id: older, after: "2025-02-22", newer_last4: NEWER }]);
+    expect(lanes.owed_unknown?.filter((c) => !("no_statement" in c))).toMatchObject([{ account_id: older, after: "2025-02-22", newer_last4: NEWER }]);
     // The next import finds it as it was: asked about, and not known.
     expect(importAll([FEBRUARY, MAY]).split_cards).toHaveLength(1);
     expect(accountTodayValue(older)).toBeNull();

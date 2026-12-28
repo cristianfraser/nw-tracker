@@ -94,6 +94,21 @@ describe("pruneAppMessages", () => {
   });
 });
 
+describe("the order of what needs attention", () => {
+  beforeEach(cleanUp);
+  afterEach(cleanUp);
+
+  it("is the newest day first and, inside a day, what each says, whichever was raised first", () => {
+    const listed = () => appMessagesAttention().open.map((o) => o.message.title).filter((t) => t.startsWith(PREFIX));
+    for (const titles of [["b", "a"], ["a", "b"]]) {
+      cleanUp();
+      titles.forEach((t, i) => insert("notification", t, 3000 - i * 1000, false, false, `vitest-order:${t}`));
+      insert("notification", "0 older", 3 * DAY, false, false, "vitest-order:old");
+      expect(listed()).toEqual(["a", "b", "0 older"].map((t) => PREFIX + t));
+    }
+  });
+});
+
 describe("pruneAppMessagesAfterDailySnapshot", () => {
   const roots: string[] = [];
   const savedDir = process.env.DB_BACKUP_DIR;

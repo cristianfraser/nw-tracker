@@ -39,7 +39,7 @@ import { addCalendarMonths, addDaysIso } from "nw-tracker-contracts";
 import { billingDetailCacheForAccount } from "../ccBillingDetailCache.js";
 import { cardBillingCurrency } from "../cards/cardCurrencies.js";
 import { closeDateForBillingMonth, type CcCloseSource } from "../cards/facturacion.js";
-import { cardStoppedBilling } from "../cards/lifecycle.js";
+import { cardHasOpenCycle } from "../cards/cardDebtKnown.js";
 import { getAccountColorRgb } from "../accountDrawnColors.js";
 import { placeColorRgb, recurringPaymentColorRgb } from "../chartColorRgb.js";
 import { listCreditCardMasterAccountIds } from "../creditCardTree.js";
@@ -55,6 +55,7 @@ import { loadAllDeptoLedgers } from "../deptoLedgerFromMovements.js";
 import { realEstateBillSlotsReadOnly } from "../flowsRealEstateExpenses.js";
 import { numericCuota } from "../loanSchedule.js";
 import { CONTRIBUCIONES_DUE_MONTHS } from "../realEstateExpenseMerchants.js";
+import { compareEventsAsStated } from "./eventOrder.js";
 import { ufProjectorIfSynced } from "../ufProjection.js";
 import {
   accountRoutePath,
@@ -209,7 +210,7 @@ export function cardCloseEvents(today: string, range: CalendarRange): CalendarEv
   const out: CalendarEvent[] = [];
   const lastMonth = range.to.slice(0, 7);
   for (const accountId of listCreditCardMasterAccountIds()) {
-    if (cardStoppedBilling(accountId)) continue;
+    if (!cardHasOpenCycle(accountId)) continue;
     const name = accountName(accountId);
     const frame = cardBillingCurrency(accountId);
     const route = accountRoutePath(accountId);
@@ -262,7 +263,7 @@ const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 export function laterCuotaEvents(today: string, range: CalendarRange): CalendarEvent[] {
   const out: CalendarEvent[] = [];
   for (const accountId of listCreditCardMasterAccountIds()) {
-    if (cardStoppedBilling(accountId)) continue;
+    if (!cardHasOpenCycle(accountId)) continue;
     const { open } = openAndLatestClosedFacturacion(billingDetailCacheForAccount(accountId).facturaciones);
     if (!open) continue;
     const frame = cardBillingCurrency(accountId);
@@ -444,6 +445,9 @@ export function isUndatedDelivery(e: { detail?: CalendarEventDto["detail"] | nul
   return e.detail?.kind === "delivery" && !e.detail.dated;
 }
 
+/** An event's key breaks ties, so it holds what the shipment's mails state, never its row's id (that is its `source`). */
+const deliveryKey = (s: { store: string; ref: string }): string => `delivery|${s.store}|${s.ref}`;
+
 /** What the carrier says of an open shipment, as the delivery detail carries it. */
 function carrierDetail(
   s: OpenShipment
@@ -453,7 +457,7 @@ function carrierDetail(
 
 export function deliveryEvent(s: OpenShipment, today: string): CalendarEvent {
   const base = {
-    key: `delivery|${s.id}`,
+    key: deliveryKey(s),
     kind: "delivery",
     direction: "none",
     amount: null,
@@ -548,7 +552,7 @@ export function promotionEvents(today: string, range: CalendarRange): CalendarEv
       color_rgb: null,
       source: { type: "card_promotion" as const, ref: String(r.id) },
     }))
-    .sort((a, b) => a.date.localeCompare(b.date) || a.key.localeCompare(b.key));
+    .sort((a, b) => a.date.localeCompare(b.date) || compareEventsAsStated(a, b));
 }
 
 /** A payment made, on its day: money that left, stated by a document, never in the totals still to pay. */
@@ -726,7 +730,7 @@ export function deliveredEvents(today: string, range: CalendarRange): CalendarEv
   if (!w) return [];
   return listDeliveredShipments(w.from, w.to).map((s) =>
     doneEvent({
-      key: `delivery|${s.id}`,
+      key: deliveryKey(s),
       kind: "delivery",
       date: s.delivered_on,
       date_certainty: s.closed_by === "mail" ? "expected" : "fixed",
@@ -765,7 +769,7 @@ export function closedFacturacionEvents(today: string, range: CalendarRange): Ca
   if (!w) return [];
   const out: CalendarEvent[] = [];
   for (const accountId of listCreditCardMasterAccountIds()) {
-    if (cardStoppedBilling(accountId)) continue;
+    if (!cardHasOpenCycle(accountId)) continue;
     const frame = cardBillingCurrency(accountId);
     for (const f of billingDetailCacheForAccount(accountId).facturaciones) {
       if (f.is_open_month || f.is_next_cycle) continue;

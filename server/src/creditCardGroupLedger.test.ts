@@ -88,6 +88,31 @@ describe("mergeCreditCardLedgers", () => {
     expect(mergeCreditCardLedgers([ledgerStub({ account_id: 1 }), ledgerStub({ account_id: 2 })]).cupo).toBeUndefined();
   });
 
+  it("reads the same whichever card was created first: the last close, the first pay-by, agreed rates", () => {
+    const member = (id: number, day: string, payBy: string | null, source: "statement" | "derived" | null, rate: number) =>
+      ledgerStub({
+        account_id: id,
+        facturaciones: [
+          served(
+            {
+              billing_month: "2025-01", close_date: `${day}/01/2025`, close_date_iso: `2025-01-${day}`, pay_by: payBy, pay_by_iso: payBy, pay_by_source: source,
+              facturado: id * 1_000, facturado_other_streams: usdOtherStream(id, id * rate, rate), facturado_total: id * (1_000 + rate), cuota_a_pagar: null, deuda_en_cuotas: null,
+              is_open_month: false, is_provisional_close: false, is_next_cycle: false, close_date_source: "statement", provisional_estimate_total: null,
+            },
+            "clp"
+          ),
+        ],
+      });
+    const [a, b, c] = [member(1, "22", "2025-02-10", "derived", 900), member(2, "26", null, null, 950), member(3, "24", "2025-02-10", "statement", 900)];
+    const merged = mergeCreditCardLedgers([a, b, c]);
+    expect(merged.facturaciones![0]).toMatchObject({
+      close_date: "26/01/2025", close_date_iso: "2025-01-26", pay_by_iso: "2025-02-10", pay_by_source: "statement",
+      streams: [{ currency: "clp" }, { currency: "usd", rate: null, rate_source: null }],
+    });
+    for (const order of [[a, c, b], [b, a, c], [b, c, a], [c, a, b], [c, b, a]]) expect(mergeCreditCardLedgers(order)).toEqual(merged);
+    expect(mergeCreditCardLedgers([c, a]).facturaciones![0]!.streams[1]).toMatchObject({ rate: 900 });
+  });
+
   it("sums facturaciones, totals and card numbers", () => {
     const a = ledgerStub({
       account_id: 1,

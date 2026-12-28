@@ -118,6 +118,8 @@ describe("a Racional list that names what no account holds", () => {
       expect(first).toMatchObject({ problems: [], clean: false, movements_blocked: false, inserted: 3 });
       expect(first.held?.map((h) => h.kind).sort()).toEqual(["portfolio_cash_withdrawal", "sell"]);
       expect(first.held?.find((h) => h.kind === "sell")?.reason).toMatch(/no instrument of that symbol quoted in CLP.*no such symbol/);
+      const unasked = list(LIST, { registered: [], unregistered: [{ symbol: FUND, currency: "clp", error: "could not ask Yahoo", not_asked: true }] });
+      expect(unasked.held?.find((h) => h.kind === "sell")?.reason).toMatch(/not looked up yet: could not ask Yahoo/);
       registerFund();
       expect(list()).toMatchObject({ clean: true, inserted: 2, duplicates: 3 });
       expect(list()).toMatchObject({ clean: true, inserted: 0 });
@@ -174,7 +176,7 @@ describe("a Racional list that names what no account holds", () => {
     onFreshInstall(() => {
       registerFund();
       expect(list([fee("2098-05-22")]).held).toHaveLength(1);
-      const blocked = list([sale, cajaOut, brokerMovement({ kind: "corporate_action", title: "Evento", occurred_on: "2098-02-01", amount: 1, currency: "usd" })]);
+      const blocked = list([sale, cajaOut, brokerMovement({ kind: "interest", title: "Interés", occurred_on: "2098-02-01", amount: 1, currency: "usd", incomplete: "vitest: its detail was not read" })]);
       expect(blocked).toMatchObject({ movements_blocked: true, inserted: 0 });
       expect(blocked.accounts_created).toBeUndefined();
       expect(() => racionalEquityAccountId(FUND)).toThrow(/found 0/);

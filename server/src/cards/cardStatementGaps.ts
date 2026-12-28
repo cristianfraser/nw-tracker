@@ -15,10 +15,11 @@
  * document, and the balance walked from the last statement would be drawn as a fact. It is known again at `known_from`,
  * the first day the statement after the gap answers for: that bill states what was owed when it closed and lists what
  * moved since its first day, so its days are walked back from it (`restateAnchorsAfterGaps`,
- * `ccCreditCardValuations.ts`). A gap is only seen once a later statement is on file, so it never reaches today.
+ * `ccCreditCardValuations.ts`). A gap is only seen once a later statement is on file: a card whose statements
+ * stopped is `statementsStopped` (`cardDebtKnown.ts`).
  *
  * **A gap in the card's billing currency leaves the whole card with no value** (`cardOwedUnknownOn`,
- * `cardReplacements.ts`): its month ends, cuotas and cupo are figures in that currency, and what is left is a fragment.
+ * `cardDebtKnown.ts`): its month ends, cuotas and cupo are figures in that currency, and what is left is a fragment.
  * One in another currency leaves out only what it owes in that currency ({@link cardCurrencyUnknownOn}).
  *
  * **Gaps are derived, never edited** (`settleCardStatementGaps`, `cardStatementGapsSettle.ts`): the statements on file decide them, whatever

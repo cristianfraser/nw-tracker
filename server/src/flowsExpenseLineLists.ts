@@ -138,14 +138,43 @@ export function parseExpenseLinesPage(
   return { page: page ?? 1, pageSize: pageSize ?? UNCATEGORIZED_DEFAULT_PAGE_SIZE };
 }
 
+type OrderedLine = Parameters<typeof linePesos>[0] &
+  Pick<FlowCcExpenseLineRow, "occurred_on" | "merchant" | "purchase_key" | "statement_line_id"> & { purchase_on?: string | null; piece_seq?: number | null };
+
+const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+/** Lines of one day and one figure, by what they state; the row's number (which document was read first) only between equal ones. */
+function compareStatedLine(a: OrderedLine, b: OrderedLine): number {
+  return (
+    byText(a.merchant ?? "", b.merchant ?? "") ||
+    byText(a.purchase_key, b.purchase_key) ||
+    (a.piece_seq ?? 0) - (b.piece_seq ?? 0) ||
+    a.statement_line_id - b.statement_line_id
+  );
+}
+
 /**
  * The uncategorized list's order: largest first, then newest (a new array). Lines of every source
  * and currency are compared in pesos, the one unit every line has a value in (`linePesos`).
  */
-export function sortLargestFirst<T extends Parameters<typeof linePesos>[0] & { occurred_on: string }>(lines: readonly T[]): T[] {
+export function sortLargestFirst<T extends OrderedLine>(lines: readonly T[]): T[] {
   return lines
     .map((line) => ({ line, pesos: linePesos(line) }))
-    .sort((a, b) => b.pesos - a.pesos || b.line.occurred_on.localeCompare(a.line.occurred_on))
+    .sort((a, b) => b.pesos - a.pesos || byText(b.line.occurred_on, a.line.occurred_on) || compareStatedLine(a.line, b.line))
+    .map((e) => e.line);
+}
+
+/** Every other list's order: newest first (statement day, then purchase day), then the larger (a new array). A client's sort keeps it on its ties. */
+export function sortNewestFirst<T extends OrderedLine>(lines: readonly T[]): T[] {
+  return lines
+    .map((line) => ({ line, size: Math.abs(linePesos(line)) }))
+    .sort(
+      (a, b) =>
+        byText(b.line.occurred_on, a.line.occurred_on) ||
+        byText(b.line.purchase_on ?? b.line.occurred_on, a.line.purchase_on ?? a.line.occurred_on) ||
+        b.size - a.size ||
+        compareStatedLine(a.line, b.line)
+    )
     .map((e) => e.line);
 }
 
@@ -270,8 +299,8 @@ export function cachedFlowsExpenseLinesList(unit: string, selector: FlowsExpense
   if (selector.kind === "facturacion") facturacionRow(selector.account_id, selector.billing_month);
   return getAggregationCached(cacheKeyFlowsInputs(`expense_lines|${unit}|${selectorCacheKey(selector)}`), () => {
     const selected = selectExpenseLines(cachedFlowsExpenseLines(), selector);
-    // The paged list is ordered here, once, so every page reads the same order.
-    const lines = toWireExpenseLines(selector.kind === "uncategorized" ? sortLargestFirst(selected) : selected, unit);
+    // Ordered here, once: every page reads the same order, and none follows the order documents were read in.
+    const lines = toWireExpenseLines(selector.kind === "uncategorized" ? sortLargestFirst(selected) : sortNewestFirst(selected), unit);
     return {
       unit,
       selector,

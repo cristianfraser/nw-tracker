@@ -410,7 +410,9 @@ paths:
   - Every stated date is kept as a reading and the latest one shows, so a date set by hand stands until the carrier
     changes its own.
   - **An open delivery stays listed until something closes it**, late or undated: nothing may hide it by age.
-    Past its tracking window (`TRACKING_WINDOW_DAYS`) it is only no longer read or asked about.
+    Past its tracking window (`TRACKING_WINDOW_DAYS`) it is only no longer read or asked about. The one exception is a
+    delivery already past that window the day it was filed (a first import's old mails): its outcome is unknown, and it is
+    never listed. That is read from stated days (`outcomeUnknown`), never stored, so a newer mail lists it again.
   - A courier mail can come before the store's; it stays pending until the order is on file.
   - A printed date goes through `readDeliveryDate`; one that does not read throws. EDEN's shop prints mm/dd/yyyy.
   - Mercado Libre's mails print no order number: the purchase id is in their links, so its archive must keep links
@@ -532,11 +534,11 @@ paths:
 **Brokers' documents**
 
 - **`broker.dividend_statement`: Fintual's «Acciones» documents** (`brokerDividendStatementApply.ts`) add the gross and
-  the withholding to dividends already in the ledger, and never create a movement. With no Fintual dollar wallet account
-  a recent dividend is a 422 (`undeclared_account`) and stays staged: the mail import creates the wallet. A ledger row that
+  the withholding to dividends already in the ledger, and never create a movement. A ledger row that
   disagrees with a printed dividend, several that match, or the same net booked under another account (a ticker spelled
-  otherwise) is a conflict at any age. **No ledger row at all** is a conflict only while the dividend
-  is recent (`LATE_DOCUMENT_RECENT_DAYS`); older, it is a history gap: nothing is booked, the step passes, and the broker's
+  otherwise) is a conflict at any age. **No ledger row at all** (no wallet account
+  included) waits for its mail while the dividend is recent (`LATE_DOCUMENT_RECENT_DAYS`): the document is sent again on
+  every run, and one that has waited past `PENDING_LIMIT_DAYS` fails the step (`waitingSince.ts`). Older, it is a history gap: nothing is booked, the step passes, and the broker's
   one notice (`ingest-notice:broker-dividend-gap:<broker>`) lists it until a run finds its row, and the tax pages name it
   (`broker_dividend_gaps`), also once the notice is closed by hand. A document with a gap is never recorded as done, or
   the late mail would not be seen. An unknown line in a parsed section throws.
@@ -897,7 +899,8 @@ paths:
   - **A first read takes as many runs as it needs** (`email/historyRead.ts`): month by month, its progress under
     `mail-first-read/`, which never says «completed». What it hands a reader may come twice.
   - **One mail that fails never holds a first read back**: it is set aside as a `mail-first-read-skipped` notice and
-    tried again daily. An old mail no decoder reads is that notice too, or a layout of years ago would fail every run.
+    tried again daily. An old mail no decoder reads is that notice too, or a layout of years ago would fail every run;
+    a delivery's old mail is only logged once and let go (`giveUpOnOld`), since nothing of today depends on it.
   - A source bounds its own history with `fullHistoryDays`, with the reason beside it.
   - `STEPS_BEFORE_THE_MARKS` is closed: it is how an installation older than the marks is not read from the start.
 - **Mail streams** (`mailCursor.ts`, `pendingSend.ts`): the cursor marks mail as seen, not as settled. A mail leaves
@@ -1062,7 +1065,8 @@ paths:
   agrees on. Gross and withholding go in `movement_dividend_details`, only as printed, never computed.
 - **Trap: Racional's «Recibiste USD $X en dividendos» mail states the GROSS.** It only asks for a crawl; never book it.
 - **One Racional read never blocks another.** A row without units or instrument blocks only its own read, and the crawl
-  cursor does not move past it (`crawlCursor.ts`).
+  cursor does not move past it (`crawlCursor.ts`). A corporate event with no split on the ledger yet waits by itself, as
+  above.
 
 **Copies that leave the machine** (`ingest/src/backup/`; restore: `docs/restore.md`)
 

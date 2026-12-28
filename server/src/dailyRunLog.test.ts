@@ -3,6 +3,7 @@ import { db } from "./db.js";
 import {
   DAILY_POLL_FAILED_TITLE,
   DAILY_POLL_MESSAGE_TITLE,
+  DAILY_POLL_NOTICES_TITLE,
   HOURLY_POLL_FAILED_TITLE,
   HOURLY_POLL_MESSAGE_TITLE,
   HOURLY_POLL_NOTICES_TITLE,
@@ -91,20 +92,21 @@ describe("recordDailyRun", () => {
     expect(body).toContain("FAIL  Fintual e-mail movements (apply) (3s)\n        2026-11-19 buy 50 USD: cannot tell which holding");
   });
 
-  it("records a clean run with a notice as a notification under the clean title, the notices under their step", () => {
+  it("logs a clean run with a notice, the notices under their step, and notifies what no recent run said on its own", () => {
     const held = "Not fetched: DOC-1_2.pdf is over the 25 MB bound of a mail under an unknown subject";
     const r = daily([
       { label: "fetch Santander", ok: true, seconds: 41 },
       { label: "inbox pipeline", ok: true, seconds: 12, notices: [held] },
     ]);
-    expect(r).toMatchObject({ ok: true, kind: "notification" });
-    expect(kindAndTitle(r.message_id)).toEqual({ kind: "notification", title: DAILY_POLL_MESSAGE_TITLE });
+    expect(r).toMatchObject({ ok: true, kind: "log" });
+    expect(kindAndTitle(r.message_id)).toEqual({ kind: "log", title: DAILY_POLL_MESSAGE_TITLE });
+    expect(kindAndTitle(r.notice_message_id)).toEqual({ kind: "notification", title: DAILY_POLL_NOTICES_TITLE });
     expect(r.body).toContain("2 step(s), all ok. 1 notice(s).");
     expect(r.body).toContain(`ok    inbox pipeline (12s)\n        notice: ${held}`);
-    // A notice is no failure: it reports no condition, and the next clean run is a plain log.
-    expect(resolvedAt(r.message_id)).toBeNull();
-    expect(daily([{ label: "inbox pipeline", ok: true, seconds: 3 }]).kind).toBe("log");
-    expect(resolvedAt(r.message_id)).toBeNull();
+    // A line that is only logged is in the report and asks nobody for anything.
+    const logged = daily([{ label: "Ledger integrity", ok: true, seconds: 3, logged: ["Units below zero"] }]);
+    expect(logged).toMatchObject({ kind: "log", notice_message_id: null });
+    expect(logged.body).toContain("        logged: Units below zero");
   });
 
   it("lists a failed run's notices beside its problems", () => {

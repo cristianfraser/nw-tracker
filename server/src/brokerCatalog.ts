@@ -12,9 +12,9 @@ import { fundNamesTheLookupsSettle } from "./brokerFundNames.js";
 import { brokerInstrumentNameKey } from "./brokerInstruments.js";
 import { brokerNotificationIsBookable } from "./brokerNotifications.js";
 import { db } from "./db.js";
-import { pairedDividendTicker, tickerFromFundName } from "./fintualEmailImport.js";
+import { tickerFromFundName } from "./fintualEmailImport.js";
 import { marketSymbol, registerInstrument } from "./marketSymbols.js";
-import { describeSymbol } from "./priceProviders/index.js";
+import { describeForImport, type ImportLookup } from "./priceProviders/importLookups.js";
 
 type CatalogRow = { symbol: string; name: string };
 
@@ -69,13 +69,13 @@ export function applyBrokerCatalog(payload: BrokerCatalogPayload): BrokerCatalog
  */
 export async function registerNotifiedFundSymbols(
   payload: BrokerNotificationsPayload,
-  opts: { dryRun: boolean; describe?: typeof describeSymbol }
+  opts: { dryRun: boolean; describe?: ImportLookup }
 ): Promise<{ registered: string[]; unregistered: { symbol: string; error: string }[] }> {
   const out: { registered: string[]; unregistered: { symbol: string; error: string }[] } = { registered: [], unregistered: [] };
   /** Symbol → the currency its buy was paid in. */
   const wanted = new Map<string, string>();
   /** Names this payload's own lookups settle: stored by the apply, registered here. */
-  const settling = payload.broker === "fintual" ? fundNamesTheLookupsSettle(payload, (n) => pairedDividendTicker(n, payload.notifications) != null) : new Map<string, string>();
+  const settling = payload.broker === "fintual" ? fundNamesTheLookupsSettle(payload) : new Map<string, string>();
   const displayedAs = db.prepare(`SELECT 1 FROM market_symbols WHERE display_symbol = ? LIMIT 1`);
   for (const n of payload.notifications) {
     // A sale, and a dividend Fintual books from its mail, create their position too (`positionOpeningHoldings.ts`).
@@ -92,7 +92,7 @@ export async function registerNotifiedFundSymbols(
       continue;
     }
     try {
-      const facts = await (opts.describe ?? describeSymbol)(symbol, "yahoo");
+      const facts = await (opts.describe ?? describeForImport)(symbol, "yahoo");
       if (facts.quote_currency !== paidIn) {
         throw new Error(`Yahoo's ${symbol} is quoted in ${facts.quote_currency ?? "no currency"} and the mail paid in ${paidIn}: another listing`);
       }

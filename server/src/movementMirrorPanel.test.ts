@@ -12,7 +12,7 @@ function leg(id: number, accountId: number, amount: number): MirrorLegDto {
     amount,
     currency: "clp",
     units_delta: null,
-    note: null,
+    name: null,
   };
 }
 
@@ -41,7 +41,7 @@ function pair(outId: number, from: number, to: number, confidence: "high" | "amb
 
 function ccPair(outId: number, card: number, blocked: boolean): CcPaymentMirrorCandidateDto {
   return {
-    out: { movement_id: outId, account_id: 1, account_name: "acct-1", occurred_on: "2020-01-01", amount_clp: -50, note: null },
+    out: { movement_id: outId, account_id: 1, account_name: "acct-1", occurred_on: "2020-01-01", amount_clp: -50, name: null },
     evidence: {
       cc_account_id: card,
       cc_account_name: `card-${card}`,

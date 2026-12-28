@@ -71,7 +71,7 @@ import { bucketOfAccount, isNwBucketSlug } from "./navTreeModel.js";
 import { mortgageSheetPaymentEventsThroughDate } from "./deptoDividendosLedger.js";
 import { deptoLedgerForAccount } from "./deptoLedgerFromMovements.js";
 import { db, dbInTransaction } from "./db.js";
-import { cardOwedUnknownWhy } from "./cards/cardReplacements.js";
+import { cardOwedUnknownWhy } from "./cards/cardDebtKnown.js";
 import { statementsValuedThrough } from "./unemploymentFundStatements.js";
 
 /**

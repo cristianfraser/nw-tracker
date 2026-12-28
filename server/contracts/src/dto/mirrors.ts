@@ -1,3 +1,4 @@
+import type { ShownName } from "./flows.js";
 /** One leg of a historical mirror pair (panel /panel/mirror-pairs). */
 export interface MirrorLegDto {
   movement_id: number;
@@ -9,7 +10,8 @@ export interface MirrorLegDto {
   amount: number;
   currency: string;
   units_delta: number | null;
-  note: string | null;
+  /** What names the row, as the flows lists name it; null when nothing describes it. */
+  name: ShownName | null;
 }
 
 /** A leg that could take one side of an ambiguous pair instead of the offered one. */
@@ -93,7 +95,8 @@ export interface CcPaymentMirrorCandidateDto {
     account_name: string;
     occurred_on: string;
     amount_clp: number; // convention-ok: a peso checking debit paired with card payment evidence in pesos
-    note: string | null;
+    /** What names the debit, as the flows lists name it. */
+    name: ShownName | null;
   };
   evidence: {
     cc_account_id: number;

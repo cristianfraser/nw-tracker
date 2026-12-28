@@ -13,9 +13,10 @@
  * already recorded whole (same file, same reading, no conflict or gap: `accionesRecorded.ts`) is not sent
  * again; `--force` sends it anyway.
  *
- * Exit status: non-zero when the server answers a conflict (a recent dividend with no ledger row, a
- * row that disagrees, or several: the broker paid something the ledger does not describe, which must
- * reach the nightly notification), or when the server refuses a document or is not reachable. An old
+ * Exit status: non-zero when the server answers a conflict (a row that disagrees, or several), when a recent
+ * dividend with no ledger row has waited for its mail past the limit (`waitingSince.ts`): the broker paid something the
+ * ledger does not describe, which must reach the nightly notification; or when the server refuses a document or is
+ * not reachable. One still inside the limit waits: the document is sent again on every run. An old
  * dividend with no ledger row is a history gap: listed, in one standing notice (`dividendGaps.ts`),
  * and the step passes.
  */
@@ -25,6 +26,7 @@ import { brokerDividendStatementKind, type BrokerDividendStatementApplyDetails, 
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
 import { reportKeyedNotices } from "../stepResult.js";
 import { dividendStatementPayloadForFile, listFintualAccionesFiles, resolveFintualAccionesDir } from "./acciones.js";
+import { settleWaiting } from "../waitingSince.js";
 import { DIVIDEND_GAP_SUBJECT, dividendGapNotices } from "./dividendGaps.js";
 import { answerIsClean, isRecorded, payloadSha256, readRecordedAcciones, recordAcciones, recordedAccionesFile, sha256Hex } from "./accionesRecorded.js";
 
@@ -41,6 +43,7 @@ async function main(): Promise<number> {
   let written = 0;
   const conflicts: string[] = [];
   const gaps: StatementDividend[] = [];
+  const waiting = new Map<string, string>();
   const recordedFile = recordedAccionesFile(resolveFintualAccionesDir());
   const recorded = readRecordedAcciones(recordedFile);
   const skipped: string[] = [];
@@ -80,12 +83,16 @@ async function main(): Promise<number> {
           .join(" ");
         const state = row.conflict
           ? `  [CONFLICT: ${row.conflict}]`
+          : row.waiting
+            ? `  [WAITING: ${row.waiting}]`
           : row.history_gap
             ? "  [history gap: no ledger row, not booked]"
             : row.already_recorded
               ? `  [recorded on movement ${row.movement_id}]`
               : `  [→ movement ${row.movement_id}]`;
         if (row.conflict) conflicts.push(`${payload.document.name}: ${p.date} ${p.symbol} ${amounts} — ${row.conflict}`);
+        // The same dividend in two documents waits once.
+        if (row.waiting) waiting.set(`${p.date} ${p.symbol} net ${p.net.toFixed(2)} usd`, row.waiting);
         if (row.history_gap) gaps.push(p);
         console.log(`  ${p.date}  ${p.symbol.padEnd(8)} ${amounts}${extras ? `  (${extras})` : ""}${state}`);
       }
@@ -104,12 +111,17 @@ async function main(): Promise<number> {
   if (skipped.length > 0) console.log(`\n${skipped.length} document(s) already recorded and unchanged, not sent (--force sends them): ${skipped.join(", ")}`);
   if (apply) reportKeyedNotices("broker-dividend-gap", dividendGapNotices(gaps), process.env, { subjectPrefixes: [DIVIDEND_GAP_SUBJECT] });
   console.log(apply ? `\n${written} dividend breakdown(s) written.` : "\nReport only — nothing written. Re-run with --apply.");
+  const overdue = apply ? settleWaiting(path.join(resolveFintualAccionesDir(), ".waiting.json"), waiting) : [];
+  if (waiting.size > 0) console.log(`\n${waiting.size} dividend(s) waiting for the mail that books them; the documents are sent again on the next run.`);
+  if (overdue.length > 0) {
+    console.log(`\n${overdue.length} DIVIDEND(S) WITH NO LEDGER ROW:`);
+    for (const o of overdue) console.log(`  ${o}`);
+  }
   if (conflicts.length > 0) {
     console.log(`\n${conflicts.length} CONFLICT(S) — the documents and the ledger disagree; reconcile by hand:`);
     for (const c of conflicts) console.log(`  ${c}`);
-    return 1;
   }
-  return 0;
+  return conflicts.length > 0 || overdue.length > 0 ? 1 : 0;
 }
 
 process.exitCode = await main();

@@ -347,8 +347,8 @@ function termDepositsSettle(o: TaskOptions): TaskOutcome {
 }
 
 /**
- * The ledger's own invariants (`ledgerIntegrity.ts`): every finding is a keyed notification and a
- * notice; the step passes (the findings are history, plan §8 Q10). A section that throws fails it,
+ * The ledger's own invariants (`ledgerIntegrity.ts`): every finding is a keyed notification, so the
+ * run's report only logs it; the step passes (the findings are history, plan §8 Q10). A section that throws fails it,
  * the other sections' findings still settled.
  */
 function ledgerIntegrityCheck(o: TaskOptions): TaskOutcome {
@@ -359,15 +359,15 @@ function ledgerIntegrityCheck(o: TaskOptions): TaskOutcome {
   const report = r.sections.map(
     (s) => `${s.section}: ${s.checked} checked, ${s.findings.length === 0 ? "clean" : `${s.findings.length} finding(s)`}`
   );
-  const notices = r.sections.flatMap((s) => s.findings.map((f) => `${f.title} (${f.key}): ${f.body}`));
+  const logged = r.sections.flatMap((s) => s.findings.map((f) => `${f.title} (${f.key}): ${f.body}`));
   report.push(`history gaps: ${accountsWithGaps} account(s) with missing history`);
-  for (const n of notices) report.push(`  ${n}`);
+  for (const n of logged) report.push(`  ${n}`);
   if (r.raised.length + undone.length > 0) report.push(`raised: ${[...undone, ...r.raised].join(", ")}`);
   if (r.resolved.length > 0) report.push(`resolved: ${r.resolved.join(", ")}`);
   const lines = o.dry_run ? ["(dry run: nothing was raised or resolved)", ...report] : report;
-  const withNotices = notices.length > 0 ? { notices } : {};
-  if (r.failed.length > 0) return { ok: false, report: lines, problems: r.failed.map((f) => `section could not run — ${f}`), ...withNotices };
-  return { ok: true, report: lines, ...withNotices };
+  const withFindings = logged.length > 0 ? { logged } : {};
+  if (r.failed.length > 0) return { ok: false, report: lines, problems: r.failed.map((f) => `section could not run — ${f}`), ...withFindings };
+  return { ok: true, report: lines, ...withFindings };
 }
 
 /** The card cupo check and the deposit-account balance check: one product summary, one step. */

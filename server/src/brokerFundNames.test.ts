@@ -3,7 +3,7 @@
  * asked otherwise, answered once, never changed by a read. Rolled back; invented companies on days of 2097.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { BrokerFundNameLookup } from "nw-tracker-contracts";
+import type { BrokerFundNameLookup, BrokerNotification } from "nw-tracker-contracts";
 import { appMessagesAttention, hasOpenAppMessage } from "./appMessages.js";
 import { registerNotifiedFundSymbols } from "./brokerCatalog.js";
 import {
@@ -265,6 +265,22 @@ describe("a mail whose trade is on file", () => {
     expect(states(held)).toEqual(["manual", "manual"]);
     expect(held.written).toBe(0);
     expect(held.planned[0]?.detail).toMatch(/same dollars and shares on another ticker/);
+  });
+
+  it("tells its name from a reinvestment booked by its dividend, whether the two come in one send or in two", () => {
+    const dividend = brokerNotification({ kind: "dividend", subject: "Recibiste un dividendo de VHBR", occurred_at: `${DAY}T14:00:00Z`, ticker: "VHBR", amount: 50, currency: "usd" });
+    const learned = (sends: BrokerNotification[][]) => {
+      db.exec("SAVEPOINT vitest_reinvestment");
+      const planned = sends.map((batch) => states(send(undefined, batch))).at(-1);
+      const name = db.prepare(`SELECT symbol, origin, (SELECT COUNT(*) FROM broker_fund_name_trades t WHERE t.fund_name_id = n.id) AS trades FROM broker_fund_names n WHERE name = ?`).get(NAME);
+      db.exec("ROLLBACK TO vitest_reinvestment; RELEASE vitest_reinvestment");
+      return { planned, name };
+    };
+    const together = learned([[dividend, buy]]);
+    expect(together.name).toEqual({ symbol: "VHBR", origin: "booked_trades", trades: 1 });
+    // The staged set is sent whole each time: the trade that waited comes again with its dividend.
+    expect(learned([[buy], [dividend, buy]]).name).toEqual(together.name);
+    expect(learned([[dividend, buy], [buy]]).name).toEqual(together.name);
   });
 
   it("keeps no ticker from trades on two, and asks whatever a lookup finds", async () => {

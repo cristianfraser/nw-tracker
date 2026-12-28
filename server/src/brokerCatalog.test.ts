@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { db } from "./db.js";
 import { registerNotifiedFundSymbols } from "./brokerCatalog.js";
+import type { ImportLookup } from "./priceProviders/importLookups.js";
 import { applyBrokerPositions, brokerSymbolForFundName } from "./brokerInstruments.js";
 import { tickerFromFundName } from "./fintualEmailImport.js";
 import { receiveIngest } from "./ingestHandlers.js";
@@ -115,6 +116,19 @@ describe("broker catalog", () => {
       expect(db.prepare(`SELECT ticker FROM market_symbols WHERE ticker LIKE 'VCAT%'`).all()).toEqual([{ ticker: "VCATUSD" }]);
     } finally {
       db.prepare(`DELETE FROM market_symbols WHERE ticker LIKE 'VCAT%'`).run();
+    }
+  });
+
+  it("registers, from the same mail sent again, the symbol whose first lookup nobody answered", async () => {
+    const buy = brokerNotification({ kind: "buy", subject: "Invertiste en Vitest (VCATLATE)", occurred_at: "2097-11-20T15:00:00Z", ticker: "VCATLATE", currency: "usd", amount: 50, units: "2" });
+    const send = (describe: ImportLookup) => registerNotifiedFundSymbols({ broker: "racional", notifications: [buy] }, { dryRun: false, describe });
+    try {
+      expect(await send(async () => Promise.reject(new Error("could not ask")))).toMatchObject({ registered: [], unregistered: [{ symbol: "VCATLATE" }] });
+      expect(db.prepare(`SELECT 1 FROM market_symbols WHERE ticker = 'VCATLATE'`).get()).toBeUndefined();
+      const facts = { quote_currency: "usd", market_kind: "nyse" as const, exchange: null, name: null, instrument_type: null, display_symbol: "VCATLATE" };
+      expect(await send(async () => facts)).toEqual({ registered: ["VCATLATE"], unregistered: [] });
+    } finally {
+      db.prepare(`DELETE FROM market_symbols WHERE ticker = 'VCATLATE'`).run();
     }
   });
 });

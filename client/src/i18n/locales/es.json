@@ -2301,6 +2301,8 @@
     },
     "owedUnknown": {
       "rowMark": "deuda desconocida",
+      "noStatementTitle": "No se sabe cuánto se debe en esta tarjeta",
+      "noStatementHint": "Ningún estado de cuenta de esta tarjeta está registrado, así que no se sabe cuánto se debe y no cuenta en ningún total. Importar uno lo completa.",
       "title": "No se sabe cuánto se debe en esta tarjeta después del {{day}}",
       "hint": "La tarjeta ·{{newer}} puede haber reemplazado a esta y haberse llevado su última facturación y sus cuotas, y cada una tiene todavía su propia cuenta. Mientras no digas en la página Actividad si son una sola tarjeta, lo que esta tarjeta debe después del {{day}} no cuenta en ningún total.",
       "statementHint": "El estado de cuenta de {{first}} de esta tarjeta no está registrado, así que no se sabe cuánto se debe después del {{day}} y no cuenta en ningún total hasta que uno posterior lo diga. Importar el que falta lo completa.",

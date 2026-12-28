@@ -5,8 +5,8 @@
  *
  * `cfraser/fintual-acciones/.recorded.json`: per document, keyed by the PDF's sha256, the sha256 of
  * the payload it was read into and when the server answered for it with every dividend recorded (no
- * conflict, no history gap). A document is skipped only when both still match, so a changed file or a
- * parser fix sends it again; a document with a conflict or a gap is never recorded and goes again
+ * conflict, nothing waiting, no history gap). A document is skipped only when both still match, so a changed file or a
+ * parser fix sends it again; a document with a conflict, a waiting dividend or a gap is never recorded and goes again
  * every run, so the document that books the dividend is seen when it arrives. `--force` sends every
  * document.
  */
@@ -48,7 +48,7 @@ export function isRecorded(state: RecordedAcciones, fileSha256: string, payloadD
 
 /** An applied answer the server is done with: every dividend paired and written or already there. */
 export function answerIsClean(details: BrokerDividendStatementApplyDetails): boolean {
-  return details.dividends.every((r) => r.conflict == null && !r.history_gap);
+  return details.dividends.every((r) => r.conflict == null && r.waiting == null && !r.history_gap);
 }
 
 /** Record a document's clean answer, written whole (temp file + rename). */
