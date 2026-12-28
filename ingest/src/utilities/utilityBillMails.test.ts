@@ -164,7 +164,8 @@ describe("Metrogas bill mails", () => {
   it("collapses the copies mailed to two addresses, and refuses copies that disagree", () => {
     const one = decodeMetrogasBill(mail(METROGAS, "Boleta Metrogas Nro. 0000000012345678", "2036-08-28 21:50", metrogasText("0000000012345678"), "a"))!;
     const two = decodeMetrogasBill(mail(METROGAS, "Boleta Metrogas Nro. 0000000012345678", "2036-08-28 21:50", metrogasText("0000000012345678", "Disponible"), "b"))!;
-    expect(utilityBillsFromDecoded([one, two])).toHaveLength(1);
+    // The kept copy does not depend on which mail was read first.
+    for (const order of [[one, two], [two, one]]) expect(utilityBillsFromDecoded(order).map((b) => b.message_id)).toEqual(["<a@test>"]);
     const other: DecodedUtilityBill = { ...two, amount: 1 };
     expect(() => utilityBillsFromDecoded([one, other])).toThrow(/two mails state different bills/);
   });
