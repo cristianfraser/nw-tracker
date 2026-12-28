@@ -186,14 +186,11 @@ function judgeFundNameLookup(broker: Broker, lookup: BrokerFundNameLookup, trade
   return { settled: { symbol: listing.symbol, listing_name: requireAt(listing.names, 0, "the listing's name"), exchange: listing.exchange, ...requireAt(held, 0, "the newest trade") } };
 }
 
-/** Whether a trade's ticker is told by something else than its name (a reinvestment, by its dividend). */
-type Inferred = (n: BrokerNotification) => boolean;
-
 /** The names a payload's lookups settle, by name key: what `prepare` registers before the plan. */
-export function fundNamesTheLookupsSettle(payload: BrokerNotificationsPayload, inferred: Inferred): Map<string, string> {
+export function fundNamesTheLookupsSettle(payload: BrokerNotificationsPayload): Map<string, string> {
   const settled = new Map<string, string>();
   if (payload.fund_name_lookups == null) return settled;
-  const booked = bookedSymbolsByName(payload.broker, payload.notifications, inferred);
+  const booked = bookedSymbolsByName(payload.broker, payload.notifications);
   for (const lookup of payload.fund_name_lookups ?? []) {
     const key = brokerInstrumentNameKey(lookup.name);
     const verdict = judgeFundNameLookup(payload.broker, lookup, tradesNaming(payload.notifications, lookup.name), booked.get(key)?.symbols ?? []);
@@ -209,8 +206,8 @@ const TITLES = { fintual: "Fintual", racional: "Racional" } as const;
  * installation that booked them before names were data is asked nothing, and what a name later resolves
  * to by another way never moves it. Trades on several tickers keep nothing: they contradict each other.
  */
-export function carryOverBookedNames(broker: Broker, batch: readonly BrokerNotification[], inferred: Inferred): void {
-  for (const [key, { name, currency, symbols }] of bookedSymbolsByName(broker, batch, inferred)) {
+export function carryOverBookedNames(broker: Broker, batch: readonly BrokerNotification[]): void {
+  for (const [key, { name, currency, symbols }] of bookedSymbolsByName(broker, batch)) {
     const [symbol, ...others] = symbols;
     if (symbol == null || others.length > 0 || storedFundName(broker, name) != null) continue;
     db.prepare(`INSERT INTO broker_fund_names (broker, name_key, name, symbol, currency, origin) VALUES (?, ?, ?, ?, ?, 'booked_trades')`).run(broker, key, collapseSpaces(name), symbol, currency);
@@ -221,11 +218,11 @@ export function carryOverBookedNames(broker: Broker, batch: readonly BrokerNotif
  * Keeps what a payload's lookups say, before its mails are planned: a certain name is stored, any other
  * is a question. `resolves`: whether something on file already answers for the name.
  */
-export function applyFundNameLookups(payload: BrokerNotificationsPayload, resolves: (name: string) => boolean, inferred: Inferred): { name: string; symbol: string }[] {
+export function applyFundNameLookups(payload: BrokerNotificationsPayload, resolves: (name: string) => boolean): { name: string; symbol: string }[] {
   const { broker, notifications } = payload;
   const settled: { name: string; symbol: string }[] = [];
   if (payload.fund_name_lookups == null) return settled;
-  const booked = bookedSymbolsByName(broker, notifications, inferred);
+  const booked = bookedSymbolsByName(broker, notifications);
   for (const lookup of payload.fund_name_lookups ?? []) {
     const trades = tradesNaming(notifications, lookup.name);
     const currency = trades[0]?.currency;
