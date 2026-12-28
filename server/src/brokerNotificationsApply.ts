@@ -35,6 +35,7 @@ import { accountOrNull } from "./brokerAdapter.js";
 import { reportPositionOpenings } from "./positionOpeningCondition.js";
 import { settlePositionOpeningsAtCash } from "./positionOpeningHoldings.js";
 import { reportCashOpenings } from "./cashOpeningCondition.js";
+import { recordUnbookedCash, unbookedCashOfMails } from "./brokerUnbookedCash.js";
 import { settleCashOpeningsOfBroker } from "./cashOpeningBalances.js";
 import { reportSplitNoticeDifferences } from "./splitNoticeCondition.js";
 
@@ -79,6 +80,7 @@ function applyFintualNotifications(payload: BrokerNotificationsPayload): BrokerN
   }
   const applied = applyFintualEmailMovementsWithIds(planned);
   const written = applied.written;
+  recordUnbookedCash(broker, new Set(notifications.map((n) => n.message_id)), unbookedCashOfMails(planned));
   settleDepositTieConditions();
   settleFundNameQuestions(broker, planned.flatMap((p) => (p.requires_manual != null && p.unknown_fund ? [p.unknown_fund.name] : [])), notifications);
   for (const [index, { source }] of planned.entries()) {
@@ -166,6 +168,7 @@ function applyRacionalNotifications(payload: BrokerNotificationsPayload): Broker
     }
   }
   const written = applyRacionalEmailMovements(planned).inserted;
+  recordUnbookedCash(broker, new Set(notifications.map((n) => n.message_id)), unbookedCashOfMails(planned));
   // A split notice records the split itself (`brokerSplitNotifications.ts`), not a movement.
   const splits = applyBrokerSplitNotifications(brokerAdapter(broker), notifications, true);
   return {

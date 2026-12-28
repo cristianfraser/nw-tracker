@@ -59,11 +59,13 @@ import {
   foreignCashScope,
   loadForeignWalkRequests,
   loadForeignWalkRows,
+  loadUnbookedArrivals,
   walkForeignCashLots,
   type ForeignLotSlice,
   type ForeignWalkOutflow,
   type ForeignWalkRequest,
   type ForeignWalkRow,
+  type UnbookedArrival,
 } from "./foreignCashLotWalk.js";
 
 export type ForeignFxPosture = "oficio_2573" | "oficio_2390" | "none";
@@ -128,6 +130,7 @@ export function foreignCashTaxDisposalsFromRows(input: {
   observadoOn: ObservadoLookup;
   /** The pesos a person stated an `opening_balance` entry cost (`cashOpeningEntryCostClp`); null or absent: unknown. */
   openingCostClp?: (movementId: number) => number | null;
+  unbooked?: ReadonlyMap<number, readonly UnbookedArrival[]>;
 }): ForeignCashTaxDisposals {
   const { scope, posture, purchaseCost, observadoOn } = input;
   const walk = walkForeignCashLots({
@@ -135,6 +138,7 @@ export function foreignCashTaxDisposalsFromRows(input: {
     rows: input.rows,
     requests: input.requests,
     eventTimes: input.eventTimes,
+    ...(input.unbooked ? { unbooked: input.unbooked } : {}),
     // The fee's money keeps its own cost: lost, never capitalized into the delivered money.
     feeCostToNet: false,
     priceInflow: ({ row, accountId, currency, minor, source }) => {
@@ -208,6 +212,7 @@ export function foreignCashTaxDisposals(opts: { posture: ForeignFxPosture; purch
     scope,
     rows: loadForeignWalkRows(scope),
     requests: loadForeignWalkRequests(scope),
+    unbooked: loadUnbookedArrivals(scope),
     eventTimes: movementEventTimesMs(),
     posture: opts.posture,
     purchaseCost: opts.purchaseCost,

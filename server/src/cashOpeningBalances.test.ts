@@ -437,6 +437,29 @@ describe("what each reader makes of the balance held before the documents", () =
     });
   });
 
+  it("takes no balance from before for dollars a sale waiting for its ticker brought in, and the walks give what they paid no cost until it books", () => {
+    onCleanInstall(() => {
+      const card = db.prepare(`SELECT account_id AS id FROM credit_card_account_config ORDER BY account_id LIMIT 1`).get() as { id: number };
+      const waiting = { ...sell("s1", 6, 1, 40), ticker: null, fund_name: "Vitest Company Nobody Lists" };
+      const spent = buy("b2", 8, 4, 45);
+      send([waiting]);
+      fund(5, 10);
+      send([waiting, spent]);
+      expect(cashOpeningBalance(wallet())).toBeNull();
+      expect(balance(8)).toBe(-35);
+      const purchase = () => (db.prepare(`SELECT id FROM movements WHERE flow_kind = 'stock_buy' AND from_account_id = ? AND occurred_on = ?`).get(wallet(), day(8)) as { id: number }).id;
+      insertMovement({ fromAccountId: wallet(), toAccountId: card.id, amount: 5, currency: "usd", occurredOn: day(9), note: "vitest card payment", flowKind: "pago_tarjeta", evidence: APP_EVIDENCE });
+      expect(foreignOutflowPesoCostByMovement().get(purchase())!.clp).toBeNull();
+
+      // The answer: the same mail books, and nothing of the wait is left.
+      send([{ ...waiting, ticker: TICKER }, spent]);
+      expect(cashOpeningBalance(wallet())).toBeNull();
+      expect(balance(8)).toBe(5);
+      expect(foreignOutflowPesoCostByMovement().get(purchase())!.clp).toBeGreaterThan(0);
+      expect(db.prepare(`SELECT COUNT(*) AS n FROM broker_unbooked_cash`).get()).toEqual({ n: 0 });
+    });
+  });
+
   it("refuses a hand entry a document on file already is, and a cost that is no whole number of pesos", () => {
     onCleanInstall(() => {
       send(story());

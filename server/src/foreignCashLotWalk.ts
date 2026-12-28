@@ -49,12 +49,18 @@
  * when nobody stated what it cost: the slice is then `costUnknown` (its `clp` is 0 and stands for
  * nothing), and so is every slice cut from it, wherever it is carried. Under `feeCostToNet` a
  * reservation holding any such slice delivers a net of unknown cost.
+ *
+ * **Money that arrived and is not booked.** A shortfall that what the broker's documents say arrived by that day
+ * covers (`unbooked`, `brokerUnbookedCash.ts`) is that money, of unknown cost, for as long as its row waits: no
+ * opening balance is inferred for it, and without it the walk would throw.
  */
 import { minorAmountSql } from "./moneySql.js";
 import { chileWallClockAt } from "./chileDate.js";
 import { db } from "./db.js";
 import { fintualUsdAccountId } from "./brokerAdapter.js";
 import { accountCashCurrency } from "./cashCurrency.js";
+import { unbookedCashOf } from "./brokerUnbookedCash.js";
+import { brokerOfCashAccount } from "./cashOpeningBalances.js";
 import { currencyMinorDigits, fromMinorIn, isHomeCurrency, roundToMinorIn } from "./displayUnits.js";
 import { movementEventTimesMs } from "./movementEventTimes.js";
 import { FLOW_KIND_OPENING_BALANCE } from "./movementFlowType.js";
@@ -160,7 +166,11 @@ export type ForeignWalkInput = {
    * of the net's cost).
    */
   feeCostToNet: boolean;
+  /** Per account, what its broker's documents say arrived and no movement holds, by day; `minor` null: no amount stated. */
+  unbooked?: ReadonlyMap<number, readonly UnbookedArrival[]>;
 };
+
+export type UnbookedArrival = { day: string; minor: number | null };
 
 type Request = ForeignWalkRequest & { date: string; time_ms: number };
 
@@ -314,6 +324,20 @@ export function walkForeignCashLots(input: ForeignWalkInput): ForeignWalkResult 
     if (!q) queues.set(accountId, (q = []));
     return q;
   };
+  const unbooked = new Map([...(input.unbooked ?? [])].map(([accountId, arrivals]) => [accountId, arrivals.map((a) => ({ day: a.day, left: a.minor ?? Infinity }))]));
+  /** Brings into the account the unbooked arrivals a need of `minor` on `date` falls short of. */
+  const bringUnbooked = (accountId: number, minor: number, date: string, movementId: number) => {
+    const queue = queueOf(accountId);
+    let short = minor - queue.reduce((s, l) => s + l.minor, 0);
+    for (const a of unbooked.get(accountId) ?? []) {
+      if (short <= 0 || a.day > date) return;
+      const cut = Math.min(short, a.left);
+      if (cut === 0) continue;
+      queue.push({ acquiredOn: a.day, acquireMovementId: movementId, minor: cut, clp: 0, source: "market", carriedBy: null, costUnknown: true });
+      a.left -= cut;
+      short -= cut;
+    }
+  };
   const reservations = new Map<string, ForeignWalkReservation>();
   const outflows: ForeignWalkOutflow[] = [];
   const inflows: ForeignWalkInflow[] = [];
@@ -329,6 +353,8 @@ export function walkForeignCashLots(input: ForeignWalkInput): ForeignWalkResult 
       if (event.kind === "request") {
         const r = event.request;
         const cur = currencyOf(r.account_id);
+        // An unbooked request names no movement of its own: nothing reads which brought the money.
+        bringUnbooked(r.account_id, r.gross_minor, r.date, r.booking?.transfer_movement_id ?? 0);
         const reserved = take(queueOf(r.account_id), r.gross_minor, cur, () =>
           `withdrawal request ${r.message_id} (${r.requested_at}) on account ${r.account_id}`
         );
@@ -405,6 +431,7 @@ export function walkForeignCashLots(input: ForeignWalkInput): ForeignWalkResult 
           else reservation.feeDrawn = true;
           slices = part.map((l) => ({ ...l }));
         } else {
+          bringUnbooked(accountId, -delta, row.occurred_on, row.id);
           slices = take(queueOf(accountId), -delta, currency, () => `movement ${row.id} (${row.occurred_on}) on account ${accountId}`);
         }
         outflows.push({
@@ -542,6 +569,18 @@ export function loadForeignWalkRequests(scope: ReadonlyMap<number, string>): For
   return requests;
 }
 
+/** What the brokers' documents say arrived in each account of `scope` that is a broker's cash, and no movement holds. */
+export function loadUnbookedArrivals(scope: ReadonlyMap<number, string>): Map<number, UnbookedArrival[]> {
+  const out = new Map<number, UnbookedArrival[]>();
+  for (const [accountId, currency] of scope) {
+    const broker = brokerOfCashAccount(accountId);
+    if (broker == null) continue;
+    const arrivals = unbookedCashOf(broker, currency).filter((u) => u.direction === "in");
+    if (arrivals.length > 0) out.set(accountId, arrivals);
+  }
+  return out;
+}
+
 /** The walk over the DB's rows, requests and event times for `scope`. */
 export function walkForeignCashLotsFromDb(
   scope: ReadonlyMap<number, string>,
@@ -552,6 +591,7 @@ export function walkForeignCashLotsFromDb(
     rows: loadForeignWalkRows(scope),
     requests: loadForeignWalkRequests(scope),
     eventTimes: movementEventTimesMs(),
+    unbooked: loadUnbookedArrivals(scope),
     ...opts,
   });
 }
