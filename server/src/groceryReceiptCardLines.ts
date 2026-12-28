@@ -8,6 +8,7 @@
  *    settles the receipt.
  *  - **The bank lists or billed it** ({@link receiptsBilled}): `covered`. A line planted for it, of other words, folds
  *    into the bank's.
+ *  - **The bank dropped it from its listing**: `covered`, by the annulled purchase it left.
  *  - **Its day is inside a closed facturación**: `covered`, the statement is what bills it. Where the statement of its
  *    own month is on file and bills it nowhere, it is kept as an annulled purchase, as the settlement of that month
  *    leaves the line it finds planted (`planBucketSettlement`).
@@ -164,7 +165,10 @@ function settleChain(chain: string, rule: ChainCardRule, accountId: number, inse
   const lines = receiptCandidateLines(chain, accountId);
   const billed = receiptsBilled(receipts, lines);
   const rawLineOf = (r: StoredReceipt) => `${receiptCardLineRawLinePrefix(chain)}|${r.receipt_number}|${r.purchase_ymd}|${r.card_paid_clp}`;
-  const unbilled = unbilledClosedReceipts(accountId, receipts.filter((r) => r.closed && r.merchant != null && !billed.has(r.id)), lines, rawLineOf);
+  const purchaseOf = (day: string, clp: number) => `${day}|${clp}`;
+  const annulled = new Set(listAnnulledPurchases(accountId).filter((a) => isHomeCurrency(a.currency)).map((a) => purchaseOf(a.purchase_date, a.amount)));
+  const isAnnulled = (r: StoredReceipt) => annulled.has(purchaseOf(r.purchase_ymd, r.card_paid_clp));
+  const unbilled = unbilledClosedReceipts(accountId, receipts.filter((r) => r.closed && r.merchant != null && !billed.has(r.id) && !isAnnulled(r)), lines, rawLineOf);
 
   const work: Work = { plant: [], withdraw: [], fold: [], annul: unbilled };
   const settle = (r: SettledReceipt, status: GroceryCardLineStatus, outcome: ReceiptCardLineOutcome): void => {
@@ -180,6 +184,8 @@ function settleChain(chain: string, rule: ChainCardRule, accountId: number, inse
       if (planted) work.fold.push({ fromLineId: planted.line_id, intoLineId: bank.line_id });
       if (knownBefore.get(r.branch) == null && r.merchant != null) settle(r, "covered", { status: "matched", branch: r.branch, merchant: r.merchant });
       else settle(r, "covered", { status: r.merchant != null && merchantsMatchForCrossDedupe(bank.merchant, r.merchant) ? "duplicate" : "same_day_amount" });
+    } else if (!planted && isAnnulled(r)) {
+      settle(r, "covered", { status: "duplicate" });
     } else if (r.merchant == null) {
       if (planted) work.withdraw.push(planted);
       settle(r, "pending_branch", { status: "pending_branch", branch: r.branch });
@@ -214,7 +220,7 @@ function settleChain(chain: string, rule: ChainCardRule, accountId: number, inse
   return outcomes;
 }
 
-/** The receipts whose own month's statement is on file and bills them nowhere: no line, no cuota plan, not annulled yet. */
+/** The receipts whose own month's statement is on file and bills them nowhere: no line, no cuota plan. */
 function unbilledClosedReceipts(
   accountId: number,
   receipts: readonly SettledReceipt[],
@@ -224,10 +230,8 @@ function unbilledClosedReceipts(
   if (receipts.length === 0) return [];
   const statements = listCcStatementsForAccount(accountId);
   const plans = listPlansForLineMatching(accountId);
-  const annulled = new Set(listAnnulledPurchases(accountId).map((a) => `${a.purchase_date}|${a.amount}`));
   return receipts.flatMap((r) => {
     const near = (day: string) => dayWithinWindow(r.purchase_ymd, day, MATCH_WINDOWS.planted_charge);
-    if (annulled.has(`${r.purchase_ymd}|${r.card_paid_clp}`)) return [];
     // Its settlement left the planted line in the open facturación: outside the cycle, still to be billed.
     if ((lines.get(r.card_paid_clp) ?? []).some((l) => l.own && l.raw_line === rawLineOf(r))) return [];
     if (plans.some((p) => isHomeCurrency(p.currency) && p.total_amount === r.card_paid_clp && near(p.purchase_date))) return [];

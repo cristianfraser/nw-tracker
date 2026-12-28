@@ -12,9 +12,8 @@
  * the bank calls its store when the only purchase of its pesos on its card, from its day to
  * `MATCH_WINDOWS.planted_charge` days later, is one of its own day, and no other receipt of the chain is of that day
  * and those pesos. A statement's wording goes before a listing's, which can print the acquirer's legal name. A branch
- * whose receipts say two names, or whose only receipt stopped being clear, has none: its receipts wait
- * (`card_line_status = 'pending_branch'`), nothing guessed and no write refused. One nothing on file speaks of any
- * more keeps the name it has.
+ * whose receipts say two names, or none clearly any more, has none: its receipts wait
+ * (`card_line_status = 'pending_branch'`), nothing guessed and no write refused.
  *
  * Lines the receipt importer wrote itself (`<chain>-boleta|…` raw lines) are never evidence.
  *
@@ -49,6 +48,7 @@ const upsertLearned = db.prepare(
    ON CONFLICT (store_chain, branch) DO UPDATE SET
      merchant = excluded.merchant, learned_receipt_id = excluded.learned_receipt_id, learned_statement_line_id = excluded.learned_statement_line_id`
 );
+const selectLearnedBranches = db.prepare(`SELECT branch FROM grocery_branch_merchants WHERE store_chain = ? AND source = 'learned'`);
 const deleteLearned = db.prepare(`DELETE FROM grocery_branch_merchants WHERE store_chain = ? AND branch = ? AND source = 'learned'`);
 const updateStatus = db.prepare(
   `UPDATE grocery_receipts SET card_line_status = ?, card_line_account_id = ? WHERE id = ?`
@@ -161,7 +161,10 @@ export function relearnGroceryBranches(chain: string, declared: Readonly<Record<
     const line = namedBy(r, alike.get(twinKey(r))! > 1, lines.get(r.card_paid_clp) ?? []);
     if (line != null) said.set(r.branch, [...(said.get(r.branch) ?? []), { receipt_id: r.receipt_id, line }]);
   }
-  for (const [branch, evidence] of said) {
+  const branches = new Set([...said.keys(), ...(selectLearnedBranches.all(chain) as { branch: string }[]).map((b) => b.branch)]);
+  for (const branch of branches) {
+    if (declared[branch] != null) continue;
+    const evidence = said.get(branch) ?? [];
     const existing = learnedBranchMerchant(chain, branch);
     if (existing && existing.source !== "learned") continue;
     const clear = evidence.flatMap((e) => (e.line === "ambiguous" ? [] : [{ receipt_id: e.receipt_id, line: e.line }]));

@@ -29,12 +29,10 @@
  *     registry-resolved master with the bank's exact merchant string for the branch
  *     (`boleta_sucursal_merchants` — the paper and e-mail renderings of one branch print different
  *     strings, so each rendering is its own registry key — plus the LEARNED map in
- *     `grocery_branch_merchants`), so dedupe collides head-on with the feed/statement rendering; the
- *     same-day+amount guard covers a differently-named twin. A branch neither map names is never
- *     guessed: the receipt is FLAGGED (`card_line_status = 'pending_branch'`, no line written) and
- *     the bank's own line for the same day and pesos — paste, feed or statement PDF — pairs with it
- *     and teaches the mapping (`groceryBranchLearning.ts`), as the statement line of any older receipt of
- *     that branch does; the receipts waiting for it then get their lines. A chain with a match rule (`CHAIN_MATCH_RULES`: Jumbo, paid on a card whose feed
+ *     `grocery_branch_merchants`), so dedupe collides head-on with the feed/statement rendering; one the
+ *     bank already lists, whatever it calls the shop, is not written again. A branch neither map names is
+ *     never guessed: the receipt is FLAGGED (`card_line_status = 'pending_branch'`, no line written) until the
+ *     bank's own line of any receipt of that branch names it (`groceryBranchLearning.ts`). A chain with a match rule (`CHAIN_MATCH_RULES`: Jumbo, paid on a card whose feed
  *     already carries the purchase) is LINKED to its existing card line; any other chain is
  *     items-only.
  *

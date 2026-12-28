@@ -42,7 +42,7 @@ describe("the bank's name of a store", () => {
     ).run(statement(opts.kind ?? "statement_pdf"), day.split("-").reverse().join("/"), merchant, clp, key, key, opts.raw ?? "vitest");
   }
 
-  /** What is learned of «VITEST SUC» once `file` is on file, whatever was learned before each step. */
+  /** What is learned of «VITEST SUC» once every step is taken, learning after each. */
   function learned(...steps: (() => void)[]): string | null {
     return rolledBack(() => {
       for (const step of steps) {
@@ -88,6 +88,12 @@ describe("the bank's name of a store", () => {
     const another = () => receipt("VITEST SUC", "2037-01-12", 5_010);
     expect(bothWays(theReceipt, () => line("VITEST COMERCIAL LTDA", DAY, 64_170, { kind: "listing_open" }), another, () => line("VITEST HIPER, SANTIAGO (T)", "2037-01-12", 5_010))).toBe("VITEST HIPER, SANTIAGO");
     expect(bothWays(theReceipt, itsLine, another, () => line("VITEST FARMACIA", "2037-01-12", 5_010))).toBeNull();
+  });
+
+  it("goes with the line that told it, when the bank takes that back", () => {
+    const voided = () => void db.prepare(`DELETE FROM cc_statement_lines WHERE statement_id IN (SELECT id FROM cc_statements WHERE account_id = ?)`).run(card);
+    expect(learned(theReceipt, itsLine, voided)).toBeNull();
+    expect(learned(itsLine, voided, theReceipt)).toBeNull();
   });
 
   it("the registry's name stands, and one that disagrees with it is an error", () => {

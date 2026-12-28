@@ -6,7 +6,10 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { EMPTY_CARD_STATEMENT_HEADER, storeReceiptKind, type CardCanonicalStatement } from "nw-tracker-contracts";
 import { importCcListingLines } from "./accountImports.js";
+import { withCardLineSession } from "./cards/lineWriteSession.js";
 import { importStatementDocuments } from "./cards/statementLinePlanApply.js";
+import { annulOpenBucketLines } from "./ccAnnulledPurchases.js";
+import { applyCardLinePlan } from "./ccCrossImportDedupe.js";
 import { db } from "./db.js";
 import { rolledBack } from "./ingestReceiver.js";
 import { minorAmountSql } from "./moneySql.js";
@@ -35,7 +38,7 @@ const LISTED = {
   listedLater: { day: "2026-10-30", merchant: STORE },
   listedOtherName: { day: "2026-10-28", merchant: "VITEST COMERCIAL LTDA" },
 } as const;
-type Doc = ReceiptName | keyof typeof LISTED | "september" | "octoberStatement" | "octoberWithoutIt";
+type Doc = ReceiptName | keyof typeof LISTED | "september" | "octoberStatement" | "octoberWithoutIt" | "octoberSameStore" | "voided";
 
 /** `next`: the close it announces for the month after its own. */
 function statement(month: 9 | 10, next: string, bought: readonly ReceiptName[]): CardCanonicalStatement {
@@ -79,10 +82,17 @@ describe("a co-branded card's receipts and statements, in any order", () => {
   function apply(doc: Doc): void {
     if (doc === "september") return void importStatementDocuments(card, [statement(9, "20/10/2026", ["closed", "closedToo"])]);
     if (doc === "octoberStatement") return void importStatementDocuments(card, [statement(10, "24/11/2026", ["october"])]);
-    if (doc === "octoberWithoutIt") {
+    if (doc === "voided") {
+      const listed = db.prepare(`SELECT l.id FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id WHERE s.account_id = ? AND l.raw_line LIKE 'vitest listing%'`).all(card) as { id: number }[];
+      return withCardLineSession(card, "vitest void", () => {
+        const { plan } = annulOpenBucketLines(card, listed.map((l) => l.id), { annulledOn: "2026-11-04", basis: "feed_drop", evidence: null });
+        applyCardLinePlan(card, plan);
+      });
+    }
+    if (doc === "octoberWithoutIt" || doc === "octoberSameStore") {
       const other = statement(10, "24/11/2026", ["october"]);
       other.header.monto_facturado = 5_000;
-      other.lines = other.lines.map((l) => ({ ...l, merchant: "VITEST OTRA TIENDA", amount: 5_000 }));
+      other.lines = other.lines.map((l) => ({ ...l, merchant: doc === "octoberSameStore" ? STORE : "VITEST OTRA TIENDA", amount: 5_000 }));
       return void importStatementDocuments(card, [other]);
     }
     if (doc === "listedSameDay" || doc === "listedLater" || doc === "listedOtherName") {
@@ -153,12 +163,15 @@ describe("a co-branded card's receipts and statements, in any order", () => {
   }, 120_000);
 
   it("a purchase its month's statement does not bill is kept as annulled, whichever came first", () => {
-    const docs: Doc[] = ["september", "closed", "october", "octoberWithoutIt"];
-    const end = stateAfter(docs);
-    expect(planted(end)).toEqual([]);
-    expect(end.annulled).toEqual([{ merchant: STORE, amount: 33_330, purchase_date: "2026-10-03", annulled_on: "2026-10-20", basis: "statement_close" }]);
-    for (const order of permutations(docs)) expect(stateAfter(order), order.join(", ")).toEqual(end);
-    expect(stateAfter([...docs, "octoberWithoutIt", "closed", "october"])).toEqual(end);
+    // Another purchase at the same store is no other price of this one.
+    for (const without of ["octoberWithoutIt", "octoberSameStore"] as const) {
+      const docs: Doc[] = ["september", "closed", "october", without];
+      const end = stateAfter(docs);
+      expect(planted(end)).toEqual([]);
+      expect(end.annulled).toEqual([{ merchant: STORE, amount: 33_330, purchase_date: "2026-10-03", annulled_on: "2026-10-20", basis: "statement_close" }]);
+      for (const order of permutations(docs)) expect(stateAfter(order), order.join(", ")).toEqual(end);
+      expect(stateAfter([...docs, without, "closed", "october"])).toEqual(end);
+    }
   }, 120_000);
 
   it("a purchase the bank lists is counted once, whether its receipt came before or after, and on whichever day it is listed", () => {
@@ -169,6 +182,14 @@ describe("a co-branded card's receipts and statements, in any order", () => {
       for (const order of permutations(docs)) expect(planted(stateAfter(order)).map((l) => l.amount), order.join(", ")).toEqual([34_440]);
     }
   }, 120_000);
+
+  it("a purchase the bank listed and voided is not added by its receipt, which came before or after", () => {
+    const after = stateAfter(["september", "closed", "listedSameDay", "voided", "november"]);
+    expect(planted(after)).toEqual([]);
+    expect(after.annulled).toMatchObject([{ amount: 34_440, basis: "feed_drop" }]);
+    expect(stateAfter(["september", "closed", "listedSameDay", "november", "voided"])).toEqual(after);
+    expect(stateAfter(["november", "listedSameDay", "september", "closed", "voided"])).toMatchObject({ annulled: after.annulled, receipts: after.receipts });
+  });
 
   it("a second receipt of the day and pesos a store was learned from takes the name back, and the line planted under it", () => {
     const docs: Doc[] = ["september", "closed", "november", "twin"];
