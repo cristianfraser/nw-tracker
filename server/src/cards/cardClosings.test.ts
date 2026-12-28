@@ -15,6 +15,8 @@ import { db } from "../db.js";
 import { demoWriteAllowedByPolicy } from "../demoWritePolicy.js";
 import { InputError } from "../inputError.js";
 import { linkedCreditCardClpForCashCardAsOf } from "../linkedCreditCards.js";
+import { getLiabilitiesNavRootNode, getNetWorthNavGroupNodeWithLiabilities, type NavTreeNodeDto } from "../navTree.js";
+import { listPortfolioGroupAccountsForApi } from "../portfolioGroupAccountsApi.js";
 import { parsedStatements } from "../test/parsedStatementRecords.js";
 import { deleteTempCardMaster } from "../test/tempCardMaster.js";
 import { APP_EVIDENCE } from "../flows/movementEvidence.js";
@@ -253,6 +255,19 @@ describe("a card a person marks as closed", () => {
     expect(unknown()).toBe(true);
     expect(owed(TODAY)).toBeNull();
     expect(cardClosingDto(card())).toEqual({ closed_on: null, contradicted_on: null });
+  });
+
+  it("leaves the sidebar and stays in its group's list, where it can be undone", async () => {
+    put(JAN(), FEB());
+    const inTree = (n: NavTreeNodeDto): boolean => n.account_id === card() || n.children.some(inTree);
+    const members = (n: NavTreeNodeDto): number[] => [...(n.member_account_ids ?? []), ...n.children.flatMap(members)];
+    expect(inTree(getLiabilitiesNavRootNode()!)).toBe(true);
+    mark("2026-05-10");
+    const sidebar = getLiabilitiesNavRootNode()!;
+    expect(inTree(sidebar)).toBe(false);
+    expect(members(sidebar)).toContain(card());
+    expect((await listPortfolioGroupAccountsForApi("liabilities_credit_card")).map((a) => a.id)).toContain(card());
+    expect(inTree(getNetWorthNavGroupNodeWithLiabilities({ includeChartInactiveAccounts: true })!)).toBe(true);
   });
 
   it("shows no cuota left of its plans on any later day", () => {

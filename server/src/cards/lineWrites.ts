@@ -83,8 +83,6 @@ export const CARD_LINE_WRITE_FRAME: CardLineWriteFrame = {
     // takes its months from that snapshot.
     recomputeCcBillingMonthBalances(accountId);
     upsertCreditCardValuationsFromLedger(accountId, { affectedEvidenceFromYmd: evidenceFromYmd });
-    // What a card owed after its last bill is read from the points just written.
-    settleCardClosings();
     // A plan or a statement just landed may be the cuota purchase that paid another card's
     // facturado (or the facturado's close): link them, and plant the paid card's PAGO when no feed
     // of its own will show it.
@@ -92,6 +90,8 @@ export const CARD_LINE_WRITE_FRAME: CardLineWriteFrame = {
     // A card-to-card facturado payment is one transfer per part: keep them in step with the
     // records (a match just made, a charge or plan just changed or gone).
     syncCardToCardPaymentTransfers();
+    // Judged from the points and the transfers just written.
+    settleCardClosings();
     if (followUps.depositLinks) requestExpenseLinkSync();
     // A statement or a listing just landed may cover a receipt, or name the store another one waits for.
     settleWaitingReceiptCardLines(accountId, insertLines);
