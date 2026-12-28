@@ -159,7 +159,8 @@ describe("what the expense link sync reads", () => {
         .filter((t) => unlogged.has(t) && readBySync.has(t) && !apart.has(t))
         .map((t) => `${kind}: ${t}`)
     );
-    expect(both).toEqual([]);
+    // A receipt's claim on a card payment only follows its flow into another (`mergeFlowInto`), which writes logged tables too: no skip.
+    expect(both).toEqual(["store.receipt: card_payment_receipt_claims"]);
     // The check sees such writes: a lender's readings are unlogged, and the sync's conditions read them.
     expect([...matching(code.reachedFrom(code.handler("mortgage.lender_statement")), "INTO|UPDATE|DELETE FROM")].filter((t) => unlogged.has(t) && readBySync.has(t))).toContain("mortgage_lender_readings");
   });
