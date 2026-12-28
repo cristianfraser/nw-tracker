@@ -85,7 +85,7 @@ describe("the default colours of a bucket", () => {
         const least = closest(accounts.map((a) => colors.get(a.id) ?? ""));
         if (bucket.manyHues) expect(least).toBeGreaterThanOrEqual(HARMONY_CROWDED_DISTANCE);
         if (bucket.manyHues && accounts.length <= 12) expect(least).toBeGreaterThanOrEqual(HARMONY_MIN_DISTANCE);
-        if (accounts.length <= 6) expect(least).toBeGreaterThanOrEqual(HARMONY_CROWDED_DISTANCE);
+        if (accounts.length <= 20) expect(least).toBeGreaterThanOrEqual(HARMONY_CROWDED_DISTANCE);
       })
     );
   });

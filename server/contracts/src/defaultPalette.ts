@@ -221,8 +221,8 @@ export function harmonyColors(bucket: HarmonyBucket): Map<string, string> {
   };
   noteKept(bucket.accounts, bucket.groups);
 
-  /** The next accent of `own` in harmony with it, or null when no hue is left. */
-  const nextAccent = (own: string): string | null => {
+  /** The next accent of `own` in harmony with it, else (`anyHue`) the clearest hue left on the wheel, or null when none is. */
+  const nextAccent = (own: string, anyHue = bucket.manyHues): string | null => {
     if (usedHues.length >= MAX_HUES) return null;
     const { hue } = lookOf(own);
     const steps = bucket.manyHues ? [-30, 180, 30, 150, 210] : [-30, 30, -45, 45];
@@ -230,8 +230,7 @@ export function harmonyColors(bucket: HarmonyBucket): Map<string, string> {
     let found = steps
       .map((step) => (hue + step + 360) % 360)
       .find((q) => usedHues.every((u) => hueGap(q, u) >= USED_HUE_GAP) && foreignHues.every((f) => hueGap(q, f) >= FOREIGN_HUE_GAP) && clear(q));
-    if (found === undefined && bucket.manyHues) {
-      // The clearest hue left on the wheel.
+    if (found === undefined && anyHue) {
       let widest = 0;
       for (let q = 0; q < 360; q += 2) {
         const gap = Math.min(...usedHues.map((u) => hueGap(q, u)), ...foreignHues.map((f) => hueGap(q, f) + USED_HUE_GAP - FOREIGN_HUE_GAP));
@@ -294,13 +293,18 @@ export function harmonyColors(bucket: HarmonyBucket): Map<string, string> {
       offer(far, least);
       offer(hues.flat(), least);
     }
-    while (colors.length < pending.length) {
-      const accent = nextAccent(own);
-      if (accent === null) break;
-      hues.push(tonesOf(accent));
-      offer(tonesOf(accent), HARMONY_MIN_DISTANCE);
-    }
+    const addHues = (anyHue?: boolean) => {
+      while (colors.length < pending.length) {
+        const accent = nextAccent(own, anyHue);
+        if (accent === null) break;
+        hues.push(tonesOf(accent));
+        offer(tonesOf(accent), HARMONY_MIN_DISTANCE);
+      }
+    };
+    addHues();
     for (const least of [HARMONY_CROWDED_DISTANCE * 1.5, HARMONY_CROWDED_DISTANCE]) offer(hues.flat(), least);
+    // A hue out of harmony rather than two accounts of one colour.
+    addHues(true);
     const dealt = dealColors(pending.map((a) => a.id), colors.length > 0 ? colors : tonesOf(own));
     for (const [id, rgb] of dealt) {
       out.set(id, rgb);
