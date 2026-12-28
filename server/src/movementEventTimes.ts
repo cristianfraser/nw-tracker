@@ -33,6 +33,12 @@ export function recordMovementEventTime(
   return stmtInsert.run(movementId, isoUtc(occurredAt), source, messageId).changes > 0;
 }
 
+/** The mail whose time `movementId` carries, null without a stamp. */
+export function eventTimeMessageId(movementId: number): string | null {
+  const row = db.prepare(`SELECT message_id FROM movement_event_times WHERE movement_id = ?`).get(movementId) as { message_id: string } | undefined;
+  return row?.message_id ?? null;
+}
+
 /** Every stamp, movement id → epoch ms. */
 export function movementEventTimesMs(): Map<number, number> {
   const out = new Map<number, number>();

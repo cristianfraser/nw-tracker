@@ -11,6 +11,7 @@ import { checkingAccountId } from "./checkingCartolaImport.js";
 import { db } from "./db.js";
 import { fintualGoalAccountsNamed } from "./fintualNamedGoals.js";
 import { rolledBack } from "./ingestReceiver.js";
+import { eventTimeMessageId } from "./movementEventTimes.js";
 import { brokerNotification, fintualRetiroPaid } from "./test/brokerNotificationFixtures.js";
 
 const CASA = "Vitest Ahorro Casa";
@@ -142,6 +143,21 @@ describe("a deposit split over goals", () => {
       const leaf = db.prepare(`SELECT g.slug FROM accounts a JOIN asset_groups g ON g.id = a.asset_group_id WHERE a.id = ?`).get(goalId(RETIRO));
       expect(leaf).toEqual({ slug: "retirement_apv_a__apv" });
     });
+  });
+
+  it("keeps the earliest mail's time on the wire and on the goals' parts, whichever copy is read first", () => {
+    const early = split({ occurred_at: "2024-05-07T16:35:04.000Z", message_id: "<vitest-goal-copy-early>" });
+    const late = split({ occurred_at: "2024-05-07T16:35:05.000Z", message_id: "<vitest-goal-copy-late>" });
+    for (const order of [[early, late], [late, early]]) {
+      rolledBack(() => {
+        const line = checkingLine("2024-05-06", -7_000_333);
+        const [first, second] = order.map((mail) => send(mail));
+        expect([first!.written, second!.written]).toEqual([3, 0]);
+        const parts = [CASA, RETIRO].flatMap((goal) => rowsOf(goalId(goal)).map((r) => r.id));
+        const stamps = [line, ...parts].map((id) => eventTimeMessageId(id));
+        expect(stamps).toEqual(Array(3).fill(early.message_id));
+      });
+    }
   });
 
   it("is each goal's own inflow when it does not, so the peso balance never goes below what it held", () => {
