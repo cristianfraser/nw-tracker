@@ -7,6 +7,7 @@ import type { UpcomingPaymentsDto } from "nw-tracker-contracts/dto";
 import { buildCalendarPayloadFor } from "./calendar/calendarPayload.js";
 import { deliveryEvents } from "./calendar/calendarEvents.js";
 import { withUpcomingIncoming } from "./calendar/upcomingIncoming.js";
+import { chileCalendarTodayYmd } from "./chileDate.js";
 import { db } from "./db.js";
 import { receiveIngest } from "./ingestHandlers.js";
 import { registerIngestRoutes } from "./routes/ingest.js";
@@ -14,6 +15,7 @@ import { registerShipmentRoutes } from "./routes/shipments.js";
 import {
   applyPurchaseShipments,
   listOpenShipments,
+  markShipmentDeliveredByHand,
   shipmentLabelKey,
   setShipmentDateByHand,
   shipmentCarrierConditionKey,
@@ -72,6 +74,9 @@ const shipmentIdOf = (key: string, ref = "1") =>
       .prepare(`SELECT s.id FROM shipments s JOIN purchase_orders o ON o.id = s.order_id WHERE o.order_key = ? AND s.shipment_ref = ?`)
       .get(key, ref) as { id: number }
   ).id;
+/** The calendar's key of a shipment. */
+const eventKey = (id: number): string =>
+  db.prepare(`SELECT 'delivery|' || o.store || '|' || o.order_key || '|' || s.shipment_ref FROM shipments s JOIN purchase_orders o ON o.id = s.order_id WHERE s.id = ?`).pluck().get(id) as string;
 const stateOf = (id: number) => (db.prepare(`SELECT state, delivered_on, closed_by FROM shipments WHERE id = ?`).get(id) as { state: string; delivered_on: string | null; closed_by: string | null });
 const openCarrierQuestions = (id: number) =>
   (
@@ -501,6 +506,9 @@ describe("tracking window: a shipment with no news for TRACKING_WINDOW_DAYS", ()
     const past = dayAfter(TRACKING_WINDOW_DAYS + 1);
     expect(listedOn(known.id, past)).toBe(false);
     expect(passedOn(known.id)).toBe(past);
+    // The day it passed, not the day it was noticed.
+    listedOn(known.id, dayAfter(TRACKING_WINDOW_DAYS + 40));
+    expect(passedOn(known.id)).toBe(past);
     expect(openCarrierQuestions(unknown.id)).toBe(0);
     expect(stateOf(known.id).state).toBe("expected");
     expect(listOpenShipments(past).some((s) => s.id === known.id)).toBe(true);
@@ -540,7 +548,7 @@ describe("tracking window: a shipment with no news for TRACKING_WINDOW_DAYS", ()
 
   it("asks nothing about a shipment first mailed past the window", () => {
     const { id } = mailed("VTWINDOW0003", { printed: "VITEST FREIGHT SA", today: dayAfter(400) });
-    expect(passedOn(id)).toBe(dayAfter(400));
+    expect(passedOn(id)).toBe(dayAfter(TRACKING_WINDOW_DAYS + 1));
     expect(openCarrierQuestions(id)).toBe(0);
   });
 
@@ -572,6 +580,74 @@ describe("tracking window: a shipment with no news for TRACKING_WINDOW_DAYS", ()
   });
 });
 
+describe("mails read in any order", () => {
+  const parcel = { shipment_ref: "1", label: "Vitest any order", date: null, carrier: null, carrier_printed: null, tracking_ref: null };
+  const inOrders = (mails: Partial<PurchaseShipmentsPayload>[]) =>
+    [mails, [...mails].reverse()].map((order) => {
+      const key = orderKey();
+      for (const m of order) send(storeMail(key, { shipments: [parcel], ...m }));
+      const id = shipmentIdOf(key);
+      return { ...stateOf(id), passed: db.prepare(`SELECT tracking_window_passed_on FROM shipments WHERE id = ?`).pluck().get(id) };
+    });
+
+  it("keeps the earliest day an arrival is stated for, and an arrival over a cancellation", () => {
+    const first = { sent_at_chile: "2020-03-05 10:00", status: "delivered" } as const;
+    const arrived = { state: "delivered", delivered_on: "2020-03-05", closed_by: "mail", passed: null };
+    expect(inOrders([first, { sent_at_chile: "2020-03-09 10:00", status: "delivered" }])).toEqual([arrived, arrived]);
+    expect(inOrders([first, { sent_at_chile: "2020-03-04 10:00", status: "cancelled" }])).toEqual([arrived, arrived]);
+    expect(inOrders([first, { sent_at_chile: "2020-03-04 10:00", status: "shipped" }])).toEqual([arrived, arrived]);
+  });
+
+  it("leaves a delivery a person closed as they left it", async () => {
+    const key = orderKey();
+    send(storeMail(key, { shipments: [parcel] }));
+    const id = shipmentIdOf(key);
+    markShipmentDeliveredByHand(id, "2096-03-07");
+    send(storeMail(key, { sent_at_chile: "2096-03-05 10:00", shipments: [parcel], status: "delivered" }));
+    expect(stateOf(id)).toEqual({ state: "delivered", delivered_on: "2096-03-07", closed_by: "hand" });
+  });
+});
+
+describe("a shipment that was already history when it was filed", () => {
+  const today = chileCalendarTodayYmd();
+  const ago = (n: number) => addDaysIso(today, -n);
+  // Dated around the real today: other tests' days would list them as late.
+  beforeAll(() => db.exec("SAVEPOINT vitest_history_shipments"));
+  afterAll(() => db.exec("ROLLBACK TO vitest_history_shipments; RELEASE vitest_history_shipments"));
+  const listed = (id: number, on = today) => listOpenShipments(on).some((s) => s.id === id);
+  const file = (key: string, day: string, promised: string | null = null) => {
+    send(storeMail(key, { ordered_on: null, sent_at_chile: `${day} 10:00`, shipments: [{ shipment_ref: "1", label: "Vitest history", date: promised ? { from: promised, to: promised, precision: "day" } : null, carrier: null, carrier_printed: null, tracking_ref: null }] }));
+    return shipmentIdOf(key);
+  };
+
+  it("is on file and never listed, until newer mail or a later day says it is on its way", () => {
+    const key = orderKey();
+    const id = file(key, ago(TRACKING_WINDOW_DAYS + 30));
+    expect(stateOf(id).state).toBe("expected");
+    expect(listed(id)).toBe(false);
+    file(key, ago(3));
+    expect(listed(id)).toBe(true);
+    // The other way around.
+    const back = orderKey();
+    file(back, ago(3));
+    expect(listed(file(back, ago(TRACKING_WINDOW_DAYS + 30)))).toBe(true);
+    // Ordered long ago, promised for a day to come.
+    expect(listed(file(orderKey(), ago(TRACKING_WINDOW_DAYS + 30), addDaysIso(today, 10)))).toBe(true);
+  });
+
+  it("stays listed when it grew old while the app followed it", () => {
+    expect(listed(file(orderKey(), ago(TRACKING_WINDOW_DAYS - 10)), addDaysIso(today, 400))).toBe(true);
+  });
+
+  it("two of the same words on the same day are listed by their order's number, whichever was filed first", () => {
+    const [a, b] = [orderKey(), orderKey()];
+    const day = addDaysIso(today, 5);
+    const second = file(b, today, day);
+    const first = file(a, today, day);
+    expect(listOpenShipments(today).filter((s) => s.id === first || s.id === second).map((s) => s.id)).toEqual([first, second]);
+  });
+});
+
 describe("open shipments on the calendar", () => {
   it("mutes a shipment two days past its date, keeps it listed until it is closed, and a hand date wins", () => {
     const key = orderKey();
@@ -586,7 +662,7 @@ describe("open shipments on the calendar", () => {
     expect(status("2096-11-30")).toBe("unconfirmed");
 
     const range = { from: "2096-07-01", to: "2096-12-31" };
-    const [event] = deliveryEvents("2096-07-06", range).filter((e) => e.key === `delivery|${id}`);
+    const [event] = deliveryEvents("2096-07-06", range).filter((e) => e.key === eventKey(id));
     expect(event).toMatchObject({
       kind: "delivery",
       date: "2096-07-03",
@@ -601,7 +677,7 @@ describe("open shipments on the calendar", () => {
 
     setShipmentDateByHand(id, "2096-07-08");
     expect(listOpenShipments("2096-07-06").find((s) => s.id === id)).toMatchObject({ date_from: "2096-07-08", previous_date: "2096-07-03", source: "hand", status: "expected" });
-    const [moved] = deliveryEvents("2096-07-06", range).filter((e) => e.key === `delivery|${id}`);
+    const [moved] = deliveryEvents("2096-07-06", range).filter((e) => e.key === eventKey(id));
     expect(moved?.date_certainty).toBe("fixed");
     // A new date after today ends the delay: the late delivery is upcoming again, on its new day.
     expect(moved).toMatchObject({ date: "2096-07-08", status: "upcoming" });
@@ -609,11 +685,12 @@ describe("open shipments on the calendar", () => {
 
   it("lists a shipment nobody dated apart, on no day and in no month, until a date arrives", () => {
     const key = orderKey();
-    send(storeMail(key, { ordered_on: "2026-01-01", sent_at_chile: "2026-01-01 10:00", shipments: [{ shipment_ref: "1", label: "Vitest undated", date: null, carrier: null, carrier_printed: null, tracking_ref: null }] }));
+    const mailed = addDaysIso(chileCalendarTodayYmd(), -1);
+    send(storeMail(key, { ordered_on: mailed, sent_at_chile: `${mailed} 10:00`, shipments: [{ shipment_ref: "1", label: "Vitest undated", date: null, carrier: null, carrier_printed: null, tracking_ref: null }] }));
     const id = shipmentIdOf(key);
     expect(listOpenShipments("2096-08-10").find((s) => s.id === id)).toMatchObject({ date_from: null, date_to: null, source: null, status: "expected" });
     const range = { from: "2096-08-01", to: "2096-08-31" };
-    const [event] = deliveryEvents("2096-08-10", range).filter((e) => e.key === `delivery|${id}`);
+    const [event] = deliveryEvents("2096-08-10", range).filter((e) => e.key === eventKey(id));
     expect(event).toMatchObject({
       date: "2096-08-10",
       range_to: "2096-08-10",
@@ -624,7 +701,7 @@ describe("open shipments on the calendar", () => {
     });
     // The calendar and the home tile list it under «No date yet», never on today or on the ruler
     // (a day the holiday list covers: the payloads read the day's holidays).
-    const key0 = `delivery|${id}`;
+    const key0 = eventKey(id);
     const payload = buildCalendarPayloadFor("clp", "2029-08", 1, "2029-08-10");
     expect(payload.undated.map((e) => e.key)).toContain(key0);
     expect(payload.months[0]!.days.some((d) => d.events.some((e) => e.key === key0))).toBe(false);
@@ -636,7 +713,7 @@ describe("open shipments on the calendar", () => {
     expect(block.timeline.ticks.some((tick) => JSON.stringify(tick).includes(key0))).toBe(false);
     // A day stated later dates it.
     setShipmentDateByHand(id, "2096-08-14");
-    const [dated] = deliveryEvents("2096-08-10", range).filter((e) => e.key === `delivery|${id}`);
+    const [dated] = deliveryEvents("2096-08-10", range).filter((e) => e.key === eventKey(id));
     expect(dated).toMatchObject({ date: "2096-08-14", detail: { dated: true } });
   });
 
@@ -646,16 +723,16 @@ describe("open shipments on the calendar", () => {
     const id = shipmentIdOf(key);
     const payload = buildCalendarPayloadFor("clp", "2027-08", 1, "2027-08-04");
     const day = payload.months[0]!.days.find((d) => d.date === "2027-08-04")!;
-    const event = day.events.find((e) => e.key === `delivery|${id}`);
+    const event = day.events.find((e) => e.key === eventKey(id));
     expect(event).toMatchObject({ kind: "delivery", date: "2027-08-03", status: "late", amount_in_unit: null });
     expect(day.out_total).toBe(0);
     expect(day.in_total).toBe(0);
 
     const empty = { schema_version: 0, unit: "clp", months: [] } as unknown as UpcomingPaymentsDto;
     const month = withUpcomingIncoming(empty, "2027-08-04", "clp").months.find((m) => m.pay_month === "2027-08")!;
-    expect(month.notes.find((n) => n.key === `delivery|${id}`)).toMatchObject({ date: "2027-08-03", status: "late" });
+    expect(month.notes.find((n) => n.key === eventKey(id))).toMatchObject({ date: "2027-08-03", status: "late" });
     // Past due, so before every note that is not (a card close of the month, another delivery).
-    expect(month.order.filter((r) => r.kind === "note")[0]).toEqual({ kind: "note", key: `delivery|${id}` });
+    expect(month.order.filter((r) => r.kind === "note")[0]).toEqual({ kind: "note", key: eventKey(id) });
   });
 
   it("reads a range on today while it runs, and once late, on its last day, in the current month", () => {
@@ -666,7 +743,7 @@ describe("open shipments on the calendar", () => {
     const noteOn = (today: string) =>
       withUpcomingIncoming(empty, today, "clp")
         .months.flatMap((m) => m.notes.map((n) => ({ month: m.pay_month, date: n.date, status: n.status, key: n.key })))
-        .find((n) => n.key === `delivery|${id}`);
+        .find((n) => n.key === eventKey(id));
     // Inside the range: on today, not late.
     expect(noteOn("2027-07-29")).toMatchObject({ month: "2027-07", date: "2027-07-29", status: "today" });
     // Past its last day, read in the next month: late, on that last day, listed in the current month.

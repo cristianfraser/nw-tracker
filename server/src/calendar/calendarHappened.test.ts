@@ -58,6 +58,10 @@ function insertArrival(ref: string, o: { state: "landed" | "cancelled"; movement
   return id;
 }
 
+/** The calendar's key of a shipment. */
+const eventKey = (id: number): string =>
+  db.prepare(`SELECT 'delivery|' || o.store || '|' || o.order_key || '|' || s.shipment_ref FROM shipments s JOIN purchase_orders o ON o.id = s.order_id WHERE s.id = ?`).pluck().get(id) as string;
+
 describe("calendar: what happened stays on its day (the month in progress)", () => {
   let delivered = 0;
   let byMail = 0;
@@ -120,7 +124,7 @@ describe("calendar: what happened stays on its day (the month in progress)", () 
   });
 
   it("keeps a delivered shipment on the day it arrived, with the day it was expected; never a cancelled one or last month's", () => {
-    const e = eventsOn(calendar, PAST_DAY).find((x) => x.key === `delivery|${delivered}`)!;
+    const e = eventsOn(calendar, PAST_DAY).find((x) => x.key === eventKey(delivered))!;
     expect(e).toMatchObject({
       kind: "delivery",
       status: "done",
@@ -132,18 +136,18 @@ describe("calendar: what happened stays on its day (the month in progress)", () 
       detail: { kind: "delivery", status: "delivered", previous_date: LAST_MONTH_DAY },
     });
     // A delivered mail states its own day: expected, not fixed; promised today, so no earlier day.
-    expect(eventsOn(calendar, TODAY).find((x) => x.key === `delivery|${byMail}`)).toMatchObject({
+    expect(eventsOn(calendar, TODAY).find((x) => x.key === eventKey(byMail))).toMatchObject({
       status: "done",
       date_certainty: "expected",
       detail: { previous_date: null },
     });
-    expect(eventsOn(calendar, TODAY).find((x) => x.key === `delivery|${onTimeInRange}`)).toMatchObject({
+    expect(eventsOn(calendar, TODAY).find((x) => x.key === eventKey(onTimeInRange))).toMatchObject({
       status: "done",
       detail: { status: "delivered", previous_date: null },
     });
     const keys = allEvents(calendar).map((x) => x.key);
-    expect(keys).not.toContain(`delivery|${cancelled}`);
-    expect(keys).not.toContain(`delivery|${lastMonth}`);
+    expect(keys).not.toContain(eventKey(cancelled));
+    expect(keys).not.toContain(eventKey(lastMonth));
   });
 
   it("keeps a landed arrival on its movement's day with what landed, outside what is arriving; counts one with no movement", () => {
@@ -182,7 +186,7 @@ describe("calendar: what happened stays on its day (the month in progress)", () 
     const empty = { schema_version: 0, unit: "clp", months: [] } as unknown as UpcomingPaymentsDto;
     const tile = withUpcomingIncoming(empty, TODAY, "clp").months;
     const keys = new Set(tile.flatMap((m) => [...m.notes.map((n) => n.key), ...m.incoming.map((i) => i.key)]));
-    for (const key of [`delivery|${delivered}`, `delivery|${byMail}`, `arrival|${landed}`, `salary|payslip|${payslip}`]) expect(keys.has(key), key).toBe(false);
+    for (const key of [eventKey(delivered), eventKey(byMail), `arrival|${landed}`, `salary|payslip|${payslip}`]) expect(keys.has(key), key).toBe(false);
   });
 
   it("keeps each card close of the month before today on its day, never one the forward closes also place", () => {

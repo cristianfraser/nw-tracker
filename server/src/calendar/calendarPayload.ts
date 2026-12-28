@@ -16,7 +16,7 @@ import { chileHolidaysCoveredThroughYear, isChileBankDay, personHolidayCalendars
 import { holidaysOn } from "./holidaysOn.js";
 import { convertCurrency, type CurrencyCode } from "../rates.js";
 import { UPCOMING_PAYMENTS_HORIZON_MONTHS } from "../upcomingPayments.js";
-import { buildCalendarEvents, isUndatedDelivery, type CalendarEvent } from "./calendarEvents.js";
+import { buildCalendarEvents, compareEventsAsStated, isUndatedDelivery, type CalendarEvent } from "./calendarEvents.js";
 
 /** The default window: the «Upcoming» horizon. */
 export const CALENDAR_DEFAULT_MONTHS = UPCOMING_PAYMENTS_HORIZON_MONTHS;
@@ -47,8 +47,7 @@ export function compareCalendarEvents(a: CalendarEventDto, b: CalendarEventDto):
     urgent(a) - urgent(b) ||
     inFirst(a) - inFirst(b) ||
     KIND_ORDER[a.kind] - KIND_ORDER[b.kind] ||
-    a.name.localeCompare(b.name) ||
-    a.key.localeCompare(b.key)
+    compareEventsAsStated(a, b)
   );
 }
 
@@ -111,7 +110,7 @@ export function buildCalendarPayloadFor(unit: CurrencyCode, fromMonth: string, m
   const byDay = new Map<string, CalendarEventDto[]>();
   const overdue: CalendarEventDto[] = [];
   // Events spanning days: each month carries those overlapping it once, clipped (a promotion is only here).
-  const ranged: CalendarEventDto[] = events.filter((e) => e.kind === "promotion" || e.date_to > e.date).sort((a, b) => a.date.localeCompare(b.date) || a.key.localeCompare(b.key));
+  const ranged: CalendarEventDto[] = events.filter((e) => e.kind === "promotion" || e.date_to > e.date).sort((a, b) => a.date.localeCompare(b.date) || compareEventsAsStated(a, b));
   for (const e of events) {
     if (e.kind === "promotion") continue;
     const pastDue = e.status === "overdue" || e.status === "late";

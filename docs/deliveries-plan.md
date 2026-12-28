@@ -222,6 +222,8 @@ CREATE TABLE shipment_date_readings (
   notification; it stays on the calendar until it is closed (a mail, the carrier, or by hand from the
   event's ⋯: «Arrived today» / «Won't come»). A shipment nobody dated yet is listed apart, under «No date yet» above the months (the payloads' `undated`; 2026-12-08), on no day and in no total. Deliveries never
   raise «late» notifications: they are not money.
+- **Unknown outcome:** a shipment whose latest news and promised day both ended a tracking window before the
+  day it was filed (a first import's mails of years ago) is on file and never listed.
 
 ### 2.5 On the calendar
 

@@ -439,10 +439,27 @@ export function deliveryEvents(today: string, range: CalendarRange): CalendarEve
     .map((s) => deliveryEvent(s, today));
 }
 
+/** Events tied on all else, by what they state (name, last day, amount); a key may hold a row's id, so it only comes last. */
+export function compareEventsAsStated(
+  a: Pick<CalendarEvent, "name" | "amount" | "key"> & { range_to?: string | undefined; date_to?: string | undefined },
+  b: Pick<CalendarEvent, "name" | "amount" | "key"> & { range_to?: string | undefined; date_to?: string | undefined }
+): number {
+  const last = (e: typeof a) => e.date_to ?? e.range_to ?? "";
+  return (
+    a.name.localeCompare(b.name) ||
+    last(a).localeCompare(last(b)) ||
+    (b.amount?.value ?? 0) - (a.amount?.value ?? 0) ||
+    a.key.localeCompare(b.key)
+  );
+}
+
 /** A delivery nobody dated yet (`dated` false): listed apart, never on a day. */
 export function isUndatedDelivery(e: { detail?: CalendarEventDto["detail"] | null }): boolean {
   return e.detail?.kind === "delivery" && !e.detail.dated;
 }
+
+/** An event's key breaks ties, so it holds what the shipment's mails state, never its row's id (that is its `source`). */
+const deliveryKey = (s: { store: string; ref: string }): string => `delivery|${s.store}|${s.ref}`;
 
 /** What the carrier says of an open shipment, as the delivery detail carries it. */
 function carrierDetail(
@@ -453,7 +470,7 @@ function carrierDetail(
 
 export function deliveryEvent(s: OpenShipment, today: string): CalendarEvent {
   const base = {
-    key: `delivery|${s.id}`,
+    key: deliveryKey(s),
     kind: "delivery",
     direction: "none",
     amount: null,
@@ -548,7 +565,7 @@ export function promotionEvents(today: string, range: CalendarRange): CalendarEv
       color_rgb: null,
       source: { type: "card_promotion" as const, ref: String(r.id) },
     }))
-    .sort((a, b) => a.date.localeCompare(b.date) || a.key.localeCompare(b.key));
+    .sort((a, b) => a.date.localeCompare(b.date) || compareEventsAsStated(a, b));
 }
 
 /** A payment made, on its day: money that left, stated by a document, never in the totals still to pay. */
@@ -726,7 +743,7 @@ export function deliveredEvents(today: string, range: CalendarRange): CalendarEv
   if (!w) return [];
   return listDeliveredShipments(w.from, w.to).map((s) =>
     doneEvent({
-      key: `delivery|${s.id}`,
+      key: deliveryKey(s),
       kind: "delivery",
       date: s.delivered_on,
       date_certainty: s.closed_by === "mail" ? "expected" : "fixed",

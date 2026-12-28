@@ -89,6 +89,7 @@ describe("a delivery's range", () => {
     id: 1,
     store: "mercadolibre" as OpenShipment["store"],
     store_name: "Vitest store",
+    ref: "VT1|1",
     label: "box",
     date_from: "2096-06-08",
     date_to: "2096-06-14",
