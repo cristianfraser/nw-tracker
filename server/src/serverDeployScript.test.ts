@@ -42,7 +42,7 @@ case "$args" in
     out="$SBX/repo/server/data/snapshots/2100010\${n}-000000-\${args##*--label=}.db"
     sqlite3 "$DB" ".backup '$out'"
     touch -t "2100010\${n}0000" "$out" ;;
-  *-s\ migrate\ *)
+  *"migrate -w"*)
     echo "npm migrate $([[ -f "$SBX/booted" ]] && echo up || echo down)" >>"$SBX/calls"
     for f in "$SBX"/repo/server/migrations/*.sql; do
       id="$(basename "$f")"
