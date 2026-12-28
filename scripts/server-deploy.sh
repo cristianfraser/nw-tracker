@@ -5,6 +5,7 @@
 #   scripts/server-deploy.sh --check       # say what it would do, change nothing
 #   scripts/server-deploy.sh --retest      # forget the commit's test result and test it again (a flaky failure)
 #   scripts/server-deploy.sh --skip-tests  # deploy the commit without testing it (an urgent fix; this commit only)
+#   scripts/server-deploy.sh --undo        # after a deploy that left the server stopped: the database and the code from before it
 #
 # Each run: fetch origin/main; when it moved, run the test gate for the new commit in a second
 # worktree (scripts/deploy-gate.sh → scripts/gate.sh: typechecks, conventions, lint, every test
@@ -20,11 +21,11 @@
 # `server-restart` resource: an ingest run in flight finishes first, and nothing new starts while
 # the deploy waits or runs). Once granted: snapshot the database, fast-forward, `npm ci` only when
 # a package file changed, build the client into client/builds/<sha> (what the running server serves
-# is not touched), register the instruments the registry lacks (the script also applies pending
-# migrations, so a deploy that brings any stops the old server first: it never serves the new
-# schema), repoint the client/dist symlink at the new build and restart the server right after
-# (and the ingest service when its code changed), wait for /api/health to report the new commit, and complete the job. A deploy
-# whose server does not come back healthy is rolled back to the previous commit. Only a tested
+# is not touched), apply the migrations the commit brings with the server stopped (it never serves the
+# new schema), repoint the client/dist symlink at the new build and restart the server right after
+# (and the ingest service when its code changed), wait for /api/health to report the new commit, complete the
+# job, and last look up the instruments the registry lacks. A deploy whose server does not come back
+# healthy is rolled back (`roll_back`): old code never runs on a migrated database. Only a tested
 # commit is deployed: a push made while a tested commit waits for its deploy is tested by the run
 # after that deploy. Outcomes go to
 # cfraser/deploy.log, to the job, and to the app's messages (a failure as a notification).
@@ -56,6 +57,9 @@ SERVER_AGENT=com.user.nw-tracker-server
 SERVER_PLIST="$HOME/Library/LaunchAgents/$SERVER_AGENT.plist"
 SERVER_STOPPED=0 # 1 while stop_server_for_migrations has the server agent booted out
 INGEST_AGENT=com.user.nw-tracker-ingest
+# What --undo puts back, written when a failed deploy leaves the server stopped (`hold_server`); removed by --undo
+# or by the next healthy deploy. One KEY=value per line.
+UNDO="$REPO/cfraser/.deploy-undo"
 # The newest test-gate result, one line: `<sha> passed|failed|setup-failed <epoch seconds>`. Its own
 # file: $STATE is overwritten by every log_once.
 GATE_RESULT="$REPO/cfraser/.deploy-gate-result"
@@ -64,11 +68,13 @@ GATE_SETUP_RETRY_S=1800
 CHECK=0
 SKIP_TESTS=0
 RETEST=0
+UNDOING=0
 while (($#)); do
   case "$1" in
     --check) CHECK=1 ;;
     --skip-tests) SKIP_TESTS=1 ;;
     --retest) RETEST=1 ;;
+    --undo) UNDOING=1 ;;
     *) echo "Unknown option: $1" >&2; exit 2 ;;
   esac
   shift
@@ -194,7 +200,7 @@ PY
 }
 
 # The deploy's checklist: its steps in order, the one it is on, and each finished step's seconds.
-DEPLOY_STEPS=("snapshot" "fast-forward" "install and build" "migrations and instruments" "restart" "health check")
+DEPLOY_STEPS=("snapshot" "fast-forward" "install and build" "migrations" "restart" "health check")
 DEPLOY_STEP_SECONDS=()
 deploy_at=-1
 deploy_step_started=0
@@ -218,6 +224,7 @@ deploy_step() { # name: the step before it passed, this one runs; always succeed
   job_heartbeat "$1" "$(deploy_steps_json running)"
 }
 deploy_steps_end() { # passed | failed: the step it is on ends so (passed: every step passed)
+  (( deploy_at >= 0 )) || return 0
   DEPLOY_STEP_SECONDS[deploy_at]=$((SECONDS - deploy_step_started))
   if [[ "$1" == passed ]]; then deploy_at=${#DEPLOY_STEPS[@]}; fi
   job_heartbeat "" "$(deploy_steps_json "$1")"
@@ -303,6 +310,393 @@ job_complete() { # ok(true|false) error-or-empty
   log "could not complete deploy job $JOB_ID (its lease will run out)"
 }
 
+# patches/ holds patch-package's fixes to dependencies, applied by the root postinstall.
+needs_ci() { grep -qE '(^|/)package(-lock)?\.json$|^patches/' <<<"$1"; }
+ingest_changed() { grep -qE '^(ingest/|server/contracts/)|(^|/)package(-lock)?\.json$' <<<"$1"; }
+
+# The ingest Python environment (ingest/python/.venv) is built from the committed lockfile with uv.
+# A missing uv is a warning, not a failed deploy: the ingest steps that need Python fail fast with the
+# install command until it is there.
+# uv installs to ~/.local/bin, which the agent plist's PATH does not list.
+export PATH="$HOME/.local/bin:$PATH"
+python_changed() { grep -qE '^ingest/python/(pyproject\.toml|uv\.lock|\.python-version)$' <<<"$1"; }
+sync_python_env() {
+  python_changed "$1" || return 0
+  if ! command -v uv >/dev/null 2>&1; then
+    log "uv is not installed: ingest/python/.venv not synced (install uv, then: cd ingest/python && uv sync --frozen)"
+    return 0
+  fi
+  log "uv sync --frozen (ingest/python)"
+  (cd ingest/python && uv sync --frozen) >>"$LOG" 2>&1 || log "uv sync failed: ingest steps that need Python will fail until it is fixed"
+  return 0
+}
+
+install_deps() {
+  sync_python_env "$1"
+  needs_ci "$1" || return 0
+  log "npm ci"
+  npm ci --no-audit --no-fund >>"$LOG" 2>&1 || { log "npm ci failed"; return 1; }
+  # npm 11 skips install scripts it has not been told to allow; the SQLite binding must load.
+  if ! (cd server && node -e 'require("better-sqlite3")' 2>/dev/null); then
+    log "better-sqlite3 did not load; rebuilding it"
+    (cd server/node_modules/better-sqlite3 && npx --yes node-gyp rebuild --release) >>"$LOG" 2>&1 \
+      || { log "better-sqlite3 rebuild failed"; return 1; }
+  fi
+}
+
+# Client builds live in client/builds/<sha>; client/dist is a symlink to the active one. A server
+# process pins the real path of client/dist when it boots and serves that build for its whole life
+# (server/src/staticClientDist.ts), so building a new client touches nothing it serves, and the
+# switch happens only at the restart (activate_client right before it).
+BUILDS=client/builds
+# The build client/dist pointed at before this run activated anything (the rollback target);
+# CLIENT_ACTIVATED = 1 once this run repointed client/dist.
+PRIOR_BUILD=""
+CLIENT_ACTIVATED=0
+
+# Repoint: a symlink made beside client/dist replaces it by one rename. `mv -h` (BSD) treats an
+# existing client/dist symlink as a file; a plain `mv` would move the new link INTO the directory
+# it points at. Where `mv -h` is refused, the link is removed and made again: not atomic, which is
+# harmless since every server process pins its build at boot and nothing reads client/dist between.
+repoint_client() { # build-name
+  rm -f client/dist.tmp
+  ln -s "builds/$1" client/dist.tmp || return 1
+  mv -h client/dist.tmp client/dist 2>>"$LOG" && return 0
+  log "mv -h refused; replacing the client/dist symlink in two steps"
+  rm -f client/dist.tmp
+  [[ -L client/dist || ! -e client/dist ]] || { log "client/dist is not a symlink; not replacing it"; return 1; }
+  rm -f client/dist && ln -s "builds/$1" client/dist
+}
+
+# The build name client/dist points at ("" when it is not a symlink into client/builds).
+active_client_build() {
+  [[ -L client/dist ]] || return 0
+  local target
+  target="$(readlink client/dist)"
+  [[ "$target" == builds/* ]] && printf '%s' "${target#builds/}"
+  return 0
+}
+
+build_client() { # sha8 → client/builds/<sha8>, built beside everything served
+  local name="$1"
+  log "client build ($name)"
+  mkdir -p "$BUILDS"
+  # A leftover of that name (an earlier run failed after building it) is rebuilt: it may be partial.
+  rm -rf "$BUILDS/$name.next" "$BUILDS/$name"
+  npm run build -w nw-tracker-client -- --outDir "builds/$name.next" >>"$LOG" 2>&1 || { log "client build failed"; return 1; }
+  [[ -f "$BUILDS/$name.next/index.html" ]] || { log "client build wrote no index.html"; return 1; }
+  mv "$BUILDS/$name.next" "$BUILDS/$name"
+}
+
+install_and_build() { install_deps "$1" && build_client "$(git rev-parse --short=8 HEAD)"; }
+
+# Point client/dist at the new build; runs immediately before the restart. First run: a real
+# client/dist directory becomes builds/pre-<old sha> (kept as a rollback target and for its
+# assets) and the stale dist.prev / dist.next / dist.failed leftovers of the old scheme go.
+activate_client() { # sha8
+  PRIOR_BUILD="$(active_client_build)"
+  # From here on a failure is rolled back by restore_client (it repoints at PRIOR_BUILD), so a
+  # conversion that moved the old directory but could not link it never leaves no client/dist.
+  CLIENT_ACTIVATED=1
+  if [[ -d client/dist && ! -L client/dist ]]; then
+    PRIOR_BUILD="pre-$(git rev-parse --short=8 "$old")"
+    mkdir -p "$BUILDS"
+    rm -rf "${BUILDS:?}/$PRIOR_BUILD"
+    mv client/dist "$BUILDS/$PRIOR_BUILD" || { log "client/dist could not move to $BUILDS/$PRIOR_BUILD"; return 1; }
+    log "client/dist converted: the old directory is now $BUILDS/$PRIOR_BUILD"
+  fi
+  repoint_client "$1" || { log "client/dist could not point at $BUILDS/$1"; return 1; }
+  rm -rf client/dist.prev client/dist.next client/dist.failed
+}
+
+# Keep the active build and the two most recent others; run only after the new server is healthy.
+prune_client_builds() {
+  local active n=0 name
+  active="$(active_client_build)"
+  [[ -n "$active" ]] || return 0
+  # shellcheck disable=SC2012 # build names carry no spaces
+  while IFS= read -r name; do
+    [[ "$name" == "$active" || "$name" == *.next ]] && continue
+    n=$((n + 1))
+    (( n > 2 )) && { rm -rf "${BUILDS:?}/$name"; log "pruned client build $name"; }
+  done < <(ls -t "$BUILDS" 2>/dev/null)
+  return 0
+}
+
+# The rollback's client: client/dist repointed at the build it served before this run (no
+# rebuild); the old commit's client is built only when there is none. Nothing to do when this run
+# never activated its client (the old one is still served).
+restore_client() {
+  (( CLIENT_ACTIVATED )) || return 0
+  # A conversion that failed before moving the old directory left it serving as it was.
+  if [[ -d client/dist && ! -L client/dist && -f client/dist/index.html ]]; then return 0; fi
+  if [[ -n "$PRIOR_BUILD" && -f "$BUILDS/$PRIOR_BUILD/index.html" ]]; then
+    repoint_client "$PRIOR_BUILD" || { log "rollback: repointing client/dist at $PRIOR_BUILD failed"; return 1; }
+    log "rollback: client/dist points at $PRIOR_BUILD again"
+    return 0
+  fi
+  local name
+  name="$(git rev-parse --short=8 HEAD)"
+  log "rollback: no previous client build to point at; rebuilding the client of $name"
+  build_client "$name" && repoint_client "$name" || { log "rollback: client rebuild failed"; return 1; }
+}
+
+# Register the instruments the registry lacks (docs/demo-app-features-plan.md §4), once the new server answers: it
+# asks Yahoo, so no outcome of it may fail a deploy. The script says in the app's messages what it could not do.
+register_instruments() {
+  log "register market symbols"
+  npm run -s register:market-symbols -w nw-tracker-server -- --apply >>"$LOG" 2>&1 && return 0
+  log "register:market-symbols failed (the deploy stands)"
+  message notification "Instruments not looked up after a deploy" "register:market-symbols failed; the deploy of $short stands. Run it again by hand: npm run register:market-symbols -w nw-tracker-server -- --apply. Details in cfraser/deploy.log."
+}
+
+server_agent_loaded() { launchctl print "$DOMAIN/$SERVER_AGENT" >/dev/null 2>&1; }
+
+# Stop the server agent (bootout: a kill would be respawned by KeepAlive, booting the new checkout
+# before its database and its client are in place).
+stop_server() {
+  server_agent_loaded || return 0
+  launchctl bootout "$DOMAIN/$SERVER_AGENT" || return 1
+  SERVER_STOPPED=1
+  # bootout returns before the job is gone (graceful shutdown waits up to 10 s for requests).
+  for _ in $(seq 1 150); do
+    server_agent_loaded || return 0
+    sleep 0.2
+  done
+  log "the server agent did not stop within 30 s"
+  return 1
+}
+
+# The migrations a database has applied, one per line; non-zero when it cannot say.
+applied_migrations() { sqlite3 "$1" "SELECT id FROM schema_migrations ORDER BY id;" 2>>"$LOG"; }
+
+SNAPSHOT=""
+# 1 once $SNAPSHOT was taken with the server stopped: nothing but this deploy can have written since.
+SNAPSHOT_FINAL=0
+APPLIED_BEFORE="" # applied_migrations before this deploy touched anything
+NEW_SERVER_STARTED=0 # 1 once the new server may have run, and so may have written
+FORWARDED=0 # 1 once the checkout may be at the new commit
+
+take_snapshot() {
+  (cd server && npm run -s db:snapshot -- --label="before-deploy-$short") >>"$LOG" 2>&1 || { log "the snapshot failed"; return 1; }
+  # shellcheck disable=SC2012 # snapshot names carry no spaces (dbSnapshot.ts)
+  SNAPSHOT="$(ls -t "$REPO/server/data/snapshots/"*-before-deploy-"$short".db 2>/dev/null | head -1 || true)"
+  [[ -n "$SNAPSHOT" ]] || { log "no snapshot labelled before-deploy-$short was written"; return 1; }
+}
+
+# The migrations, with the server stopped and a second snapshot taken after the stop: the first one lacks what
+# the old server wrote during the build. Only database work here, nothing that asks the network: from the first
+# migration on, a failure costs a database restore.
+apply_migrations() {
+  [[ -n "$new_migrations" ]] || return 0
+  log "stopping the server: this deploy brings migrations (${new_migrations% })"
+  stop_server || return 1
+  if server_listening; then log "something still answers on the server's port; not migrating under it"; return 1; fi
+  if [[ "$(applied_migrations "$DB")" != "$APPLIED_BEFORE" ]]; then
+    log "the database was migrated before its last snapshot (the server was started again on the new checkout?)"
+    return 1
+  fi
+  take_snapshot || return 1
+  SNAPSHOT_FINAL=1
+  log "applying the migrations"
+  npm run -s migrate -w nw-tracker-server >>"$LOG" 2>&1 || { log "the migrations failed"; return 1; }
+}
+
+# Whether the database is no longer at the schema the deploy found; one that cannot be read counts as changed.
+database_migrated() { [[ "$(applied_migrations "$DB" || echo unreadable)" != "$APPLIED_BEFORE" ]]; }
+
+# Put a snapshot in the database's place, with the server stopped. The database it replaces is kept beside it
+# for 30 days ($ASIDE). The swap is one rename: whenever this stops, there is a database. Refuses (non-zero,
+# nothing changed) when anything else has the database open.
+ASIDE=""
+restore_database() { # snapshot
+  local snapshot="$1" next="$DB.restoring"
+  ASIDE="${DB%.db}.failed-deploy-$short-$(date +%s).db"
+  [[ -f "$snapshot" ]] || { log "restore: no snapshot $snapshot"; return 1; }
+  if server_agent_loaded || server_listening; then log "restore: the server is not stopped"; return 1; fi
+  if lsof -- "$DB" >/dev/null 2>&1; then log "restore: another process has the database open"; return 1; fi
+  rm -f "$next" "$next-wal" "$next-shm"
+  cp "$snapshot" "$next" || { log "restore: the snapshot could not be copied"; return 1; }
+  if [[ "$(sqlite3 "$next" 'PRAGMA quick_check;' 2>>"$LOG")" != "ok" ]]; then
+    log "restore: the snapshot failed quick_check"
+    rm -f "$next" "$next-wal" "$next-shm"
+    return 1
+  fi
+  # A write-ahead log left beside the new file would be replayed into it: fold it into the old one first.
+  sqlite3 "$DB" 'PRAGMA wal_checkpoint(TRUNCATE);' >/dev/null 2>>"$LOG" || { log "restore: the database could not be closed cleanly"; return 1; }
+  if [[ -s "$DB-wal" || -s "$next-wal" ]]; then log "restore: a write-ahead log is still in use"; return 1; fi
+  rm -f "$DB-wal" "$DB-shm" "$next-wal" "$next-shm"
+  find "$(dirname "$DB")" -maxdepth 1 -name '*.failed-deploy-*.db' -mtime +30 -delete
+  ln "$DB" "$ASIDE" && mv -f "$next" "$DB" || { log "restore: the snapshot could not be put in place"; return 1; }
+  log "restored the database from $snapshot (the one it replaced: $ASIDE)"
+}
+
+# Start the server agent again after a stop (bootstrap of the installed plist).
+start_server() {
+  for _ in $(seq 1 50); do
+    server_agent_loaded || break
+    sleep 0.2
+  done
+  # launchd can refuse a bootstrap for a moment after a bootout.
+  for _ in 1 2 3 4 5; do
+    if launchctl bootstrap "$DOMAIN" "$SERVER_PLIST"; then SERVER_STOPPED=0; return 0; fi
+    sleep 3
+  done
+  return 1
+}
+
+restart() {
+  # The new client goes live together with the server that serves it (not at build time:
+  # the migrations run in between, and a KeepAlive respawn would boot the old server onto it).
+  # A rollback restarts with its client already restored, so only the forward deploy activates here.
+  if [[ "${2:-}" == "activate" ]]; then activate_client "$(git rev-parse --short=8 HEAD)" || return 1; fi
+  # From here on the new server may write.
+  [[ "${2:-}" != "activate" ]] || NEW_SERVER_STARTED=1
+  # Not loaded: this run stopped it, or an earlier failed deploy left it stopped.
+  if (( SERVER_STOPPED )) || ! server_agent_loaded; then
+    start_server || return 1
+  else
+    launchctl kickstart -k "$DOMAIN/$SERVER_AGENT" || return 1
+  fi
+  if ingest_changed "$1" && launchctl print "$DOMAIN/$INGEST_AGENT" >/dev/null 2>&1; then
+    launchctl kickstart -k "$DOMAIN/$INGEST_AGENT"
+    log "ingest service restarted"
+  fi
+}
+
+healthy_at() { # sha [tries, 5 s each] → 0 when /api/health reports it, within 4 minutes
+  local want="$1" got
+  for _ in $(seq 1 "${2:-${NW_DEPLOY_HEALTH_TRIES:-48}}"); do
+    sleep 5
+    got="$(curl -fsS -m 5 "$API/api/health" 2>/dev/null \
+      | /usr/bin/python3 -c 'import json,sys; print(json.load(sys.stdin)["version"]["sha"])' 2>/dev/null || true)"
+    [[ -n "$got" && "$want" == "$got"* ]] && return 0
+  done
+  return 1
+}
+
+# Optional, off by default (releasing the demo is the user's call): with NW_DEPLOY_RELEASE_DEMO=1 in
+# the installed agent's environment, a healthy deploy of main is also released to the hosted demo
+# (scripts/release-demo.sh --yes), pushing `demo` through RELEASE_DEMO_PUSH_REMOTE — a remote with a
+# write credential, since the deploy key is read-only (docs/history/demo-market-publish-plan.md, «Releasing
+# from the home server»). A refused or failed release never undoes the deploy: it is logged and
+# raised as a notification.
+release_demo_after_deploy() {
+  [[ "${NW_DEPLOY_RELEASE_DEMO:-0}" == "1" ]] || return 0
+  if [[ -z "${RELEASE_DEMO_PUSH_REMOTE:-}" ]]; then
+    log "NW_DEPLOY_RELEASE_DEMO=1 but RELEASE_DEMO_PUSH_REMOTE is unset; not releasing $short"
+    message notification "Demo not released: $short" "NW_DEPLOY_RELEASE_DEMO=1 needs RELEASE_DEMO_PUSH_REMOTE (a git remote that may push demo). Details in cfraser/deploy.log."
+    return 0
+  fi
+  local out
+  # The release refuses a commit the home server does not run: here that is this server.
+  if out="$(RELEASE_DEMO_PUSH_REMOTE="$RELEASE_DEMO_PUSH_REMOTE" RELEASE_DEMO_HOME_URL="$API" scripts/release-demo.sh --yes "$new" 2>&1)"; then
+    printf '%s\n' "$out" | sed 's/^/    /' >>"$LOG"
+    log "Released $short to the demo"
+    message log "Demo release $short" "$(printf 'Released %s to the demo branch; Render builds it.\n%s' "$short" "$out")"
+  else
+    printf '%s\n' "$out" | sed 's/^/    /' >>"$LOG"
+    log "Releasing $short to the demo failed (the deploy stands)"
+    message notification "Demo release failed: $short" "$(printf 'The deploy of %s succeeded; releasing it to the demo did not.\n%s' "$short" "$out")"
+  fi
+}
+
+# Leave the server stopped: the new one ran on the migrated database and never answered, so requests or its own
+# jobs may have written since the snapshot, and only a person decides to lose that. The checkout stays at the
+# new commit, so nothing that starts the server (a login, a person) runs old code on the new schema, and a later
+# push can still fix it forward. The app is down, so what to do is in the push title and in cfraser/deploy.log.
+hold_server() { # why
+  log "Leaving the server stopped: $1"
+  stop_server || log "the server could not be stopped; stop it by hand: launchctl bootout $DOMAIN/$SERVER_AGENT"
+  SERVER_STOPPED=0 # on purpose: on_exit must not start it
+  # A second failure on top of a held one still goes back to the last version that worked.
+  if [[ ! -f "$UNDO" ]]; then
+    printf 'old=%s\nnew=%s\nsnapshot=%s\nbuild=%s\njob=%s\n' "$old" "$new" "$SNAPSHOT" "${PRIOR_BUILD:-}" "$JOB_ID" >"$UNDO"
+  fi
+  local undo_snapshot undo_old
+  undo_snapshot="$(undo_value snapshot)"
+  undo_old="$(undo_value old)"
+  log "To go back: scripts/server-deploy.sh --undo (restores $undo_snapshot and the code of $(git rev-parse --short=8 "$undo_old"); what was written since is kept in ${DB%.db}.failed-deploy-*.db). To go forward: push a fix."
+  message notification "Server stopped, deploy $short failed: scripts/server-deploy.sh --undo" "$(printf '%s The server is stopped, because the database has migrations the old code does not know. On the server, `scripts/server-deploy.sh --undo` restores %s and the code from before the deploy; or push a fix, which is deployed as usual. Details in cfraser/deploy.log.\n%s' "$1" "$undo_snapshot" "$commits")"
+  JOB_DONE=1 # no server to complete it with; its lease runs out
+}
+
+undo_value() { sed -n "s/^$1=//p" "$UNDO" | head -1; }
+
+# A deploy failed at any step: the previous commit's code again, never on a migrated database. The snapshot is
+# restored by itself only while nothing but the deploy can have written since it was taken.
+roll_back() { # why
+  STAGE=finished
+  local why="$1" old_short restored="" held=0
+  old_short="$(git rev-parse --short=8 "$old")"
+  deploy_steps_end failed
+  echo "$new:failed" > "$STATE"
+  log "Deploy of $short failed ($why); rolling back to $old_short"
+  [[ ! -f "$UNDO" ]] || held=1
+  if database_migrated; then
+    if (( NEW_SERVER_STARTED || ! SNAPSHOT_FINAL )); then hold_server "$why, and the database is migrated."; return; fi
+    if ! restore_database "$SNAPSHOT"; then hold_server "$why, and the database could not be restored."; return; fi
+    restored=1
+  fi
+  local outcome problems=""
+  if (( FORWARDED )); then
+    if (( held )); then stop_server || problems+="The server could not be stopped again. "; fi
+    if ! git reset --hard --quiet "$old"; then hold_server "$why, and the checkout could not go back to $old_short."; return; fi
+    install_deps "$changed" || problems+="npm ci on the old commit failed. "
+    restore_client || problems+="The previous client could not be put back (see cfraser/deploy.log). "
+    if (( held )); then
+      # $old is itself the version an earlier deploy could not start.
+      log "The server stays stopped, as the earlier failed deploy left it: scripts/server-deploy.sh --undo"
+      SERVER_STOPPED=0
+      message notification "Deploy failed: $short; the server is still stopped" "$(printf '%s. The server was already stopped by an earlier failed deploy: `scripts/server-deploy.sh --undo` goes back to the last version that worked. %sDetails in cfraser/deploy.log.\n%s' "$why" "$problems" "$commits")"
+      return
+    fi
+    restart "$changed" || problems+="Restarting the server failed. "
+    if healthy_at "$old"; then
+      outcome="It was rolled back to $old_short."
+      # The failed step again, now that a server answers (the first try may have found it restarting).
+      job_heartbeat "" "$(deploy_steps_json failed)"
+    else
+      outcome="It was rolled back to $old_short, which did not come back healthy either (check cfraser/server.log)."
+    fi
+  else
+    outcome="The server still runs $old_short."
+  fi
+  log "$outcome"
+  job_complete false "$why. $outcome"
+  [[ -z "$problems" ]] || log "rollback problems: $problems"
+  message notification "Deploy failed: $short" "$(printf '%s. %s %s%sDetails in cfraser/deploy.log.\n%s' "$why" "$outcome" "$problems" "${restored:+The database was restored from $SNAPSHOT, taken with the server stopped, so nothing written was lost. }" "$commits")"
+}
+
+# --undo: what hold_server left for a person to decide.
+undo_deploy() {
+  [[ -f "$UNDO" ]] || { echo "Nothing to undo: no failed deploy left the server stopped." >&2; return 1; }
+  if [[ -n "$(git status --porcelain --untracked-files=no)" ]]; then echo "Tracked files are modified in $REPO; not undoing." >&2; return 1; fi
+  old="$(undo_value old)"
+  new="$(undo_value new)"
+  short="$(git rev-parse --short=8 "$new")"
+  local snapshot old_short
+  snapshot="$(undo_value snapshot)"
+  old_short="$(git rev-parse --short=8 "$old")"
+  changed="$(git diff --name-only "$old" HEAD)"
+  log "Undoing the deploy of $short: back to $old_short and $snapshot"
+  stop_server || return 1
+  SERVER_STOPPED=0 # a restore that fails leaves it stopped: the checkout and the database are still the new ones
+  restore_database "$snapshot" || return 1
+  git reset --hard --quiet "$old" || return 1
+  install_deps "$changed" || return 1
+  PRIOR_BUILD="$(undo_value build)"
+  CLIENT_ACTIVATED=1
+  restore_client || return 1
+  restart "$changed" || return 1
+  JOB_ID="$(undo_value job)"
+  rm -f "$UNDO"
+  if ! healthy_at "$old"; then log "$old_short did not come back healthy (check cfraser/server.log)"; return 1; fi
+  job_complete false "undone by hand: back to $old_short"
+  log "Undone: the server runs $old_short"
+  message log "Deploy $short undone" "$(printf 'The server runs %s again, on the database from before the deploy (%s). What was written since is in %s.' "$old_short" "$snapshot" "$ASIDE")"
+}
+
 # A run that is SIGKILLed or loses power leaves the lock behind; without this check every later
 # run would exit here, silently, for good. A lock with no pid file (written by an older version
 # of this script) only counts as stale after an hour, longer than any deploy.
@@ -311,7 +705,7 @@ if ! mkdir "$LOCK" 2>/dev/null; then
   if [[ -n "$holder" ]]; then
     if kill -0 "$holder" 2>/dev/null; then
       # The agent's own runs leave quietly; a run by hand is told why nothing happened.
-      (( CHECK || SKIP_TESTS || RETEST )) && echo "Another deploy run (pid $holder) is in progress, maybe testing a commit; try again when it ends (cfraser/deploy.log)." >&2
+      (( CHECK || SKIP_TESTS || RETEST || UNDOING )) && echo "Another deploy run (pid $holder) is in progress, maybe testing a commit; try again when it ends (cfraser/deploy.log)." >&2
       exit 0
     fi
   elif [[ -z "$(find "$LOCK" -maxdepth 0 -mmin +60)" ]]; then
@@ -336,11 +730,7 @@ on_exit() {
   fi
   # This run restarted the server: its own restart is no outage, so the next run's clock starts afresh.
   if [[ -n "$STAGE" ]]; then rm -f "$SERVER_DOWN_STATE"; fi
-  if [[ "$STAGE" == "deploying" ]]; then
-    log "Deploy of $short stopped (exit $rc) before it finished; not retrying this commit"
-    echo "$new:failed" > "$STATE"
-    message notification "Deploy failed: $short" "$(printf 'The deploy agent stopped (exit %s) before finishing %s; HEAD is %s. Details in cfraser/deploy.log.' "$rc" "$short" "$(git rev-parse --short=8 HEAD)")"
-  fi
+  if [[ "$STAGE" == "deploying" ]]; then roll_back "the deploy agent stopped (exit $rc) before finishing"; fi
   # Never leave the server down: an exit between the stop and the restart starts it again.
   if (( SERVER_STOPPED )); then
     log "Starting the server again: the deploy stopped it and exited before restarting it"
@@ -353,6 +743,11 @@ on_exit() {
 }
 trap on_exit EXIT
 cd "$REPO"
+
+if (( UNDOING )); then
+  undo_deploy || { log "The undo stopped before finishing; the server is not confirmed running (see above)"; exit 1; }
+  exit 0
+fi
 
 # `server-down`: the server has not answered /api/health for 10 minutes outside a deploy (a crash at
 # boot loops under launchd and writes nothing itself; scripts/server-down-check.sh). Checked here,
@@ -520,288 +915,42 @@ else
   log "The server is not listening: deploying $short without the job queue."
 fi
 
-# patches/ holds patch-package's fixes to dependencies, applied by the root postinstall.
-needs_ci() { grep -qE '(^|/)package(-lock)?\.json$|^patches/' <<<"$1"; }
-ingest_changed() { grep -qE '^(ingest/|server/contracts/)|(^|/)package(-lock)?\.json$' <<<"$1"; }
-
-# The ingest Python environment (ingest/python/.venv) is built from the committed lockfile with uv.
-# A missing uv is a warning, not a failed deploy: the ingest steps that need Python fail fast with the
-# install command until it is there.
-# uv installs to ~/.local/bin, which the agent plist's PATH does not list.
-export PATH="$HOME/.local/bin:$PATH"
-python_changed() { grep -qE '^ingest/python/(pyproject\.toml|uv\.lock|\.python-version)$' <<<"$1"; }
-sync_python_env() {
-  python_changed "$1" || return 0
-  if ! command -v uv >/dev/null 2>&1; then
-    log "uv is not installed: ingest/python/.venv not synced (install uv, then: cd ingest/python && uv sync --frozen)"
-    return 0
-  fi
-  log "uv sync --frozen (ingest/python)"
-  (cd ingest/python && uv sync --frozen) >>"$LOG" 2>&1 || log "uv sync failed: ingest steps that need Python will fail until it is fixed"
-  return 0
-}
-
-install_deps() {
-  sync_python_env "$1"
-  needs_ci "$1" || return 0
-  log "npm ci"
-  npm ci --no-audit --no-fund >>"$LOG" 2>&1 || { log "npm ci failed"; return 1; }
-  # npm 11 skips install scripts it has not been told to allow; the SQLite binding must load.
-  if ! (cd server && node -e 'require("better-sqlite3")' 2>/dev/null); then
-    log "better-sqlite3 did not load; rebuilding it"
-    (cd server/node_modules/better-sqlite3 && npx --yes node-gyp rebuild --release) >>"$LOG" 2>&1 \
-      || { log "better-sqlite3 rebuild failed"; return 1; }
-  fi
-}
-
-# Client builds live in client/builds/<sha>; client/dist is a symlink to the active one. A server
-# process pins the real path of client/dist when it boots and serves that build for its whole life
-# (server/src/staticClientDist.ts), so building a new client touches nothing it serves, and the
-# switch happens only at the restart (activate_client right before it).
-BUILDS=client/builds
-# The build client/dist pointed at before this run activated anything (the rollback target);
-# CLIENT_ACTIVATED = 1 once this run repointed client/dist.
-PRIOR_BUILD=""
-CLIENT_ACTIVATED=0
-
-# Repoint: a symlink made beside client/dist replaces it by one rename. `mv -h` (BSD) treats an
-# existing client/dist symlink as a file; a plain `mv` would move the new link INTO the directory
-# it points at. Where `mv -h` is refused, the link is removed and made again: not atomic, which is
-# harmless since every server process pins its build at boot and nothing reads client/dist between.
-repoint_client() { # build-name
-  rm -f client/dist.tmp
-  ln -s "builds/$1" client/dist.tmp || return 1
-  mv -h client/dist.tmp client/dist 2>>"$LOG" && return 0
-  log "mv -h refused; replacing the client/dist symlink in two steps"
-  rm -f client/dist.tmp
-  [[ -L client/dist || ! -e client/dist ]] || { log "client/dist is not a symlink; not replacing it"; return 1; }
-  rm -f client/dist && ln -s "builds/$1" client/dist
-}
-
-# The build name client/dist points at ("" when it is not a symlink into client/builds).
-active_client_build() {
-  [[ -L client/dist ]] || return 0
-  local target
-  target="$(readlink client/dist)"
-  [[ "$target" == builds/* ]] && printf '%s' "${target#builds/}"
-  return 0
-}
-
-build_client() { # sha8 → client/builds/<sha8>, built beside everything served
-  local name="$1"
-  log "client build ($name)"
-  mkdir -p "$BUILDS"
-  # A leftover of that name (an earlier run failed after building it) is rebuilt: it may be partial.
-  rm -rf "$BUILDS/$name.next" "$BUILDS/$name"
-  npm run build -w nw-tracker-client -- --outDir "builds/$name.next" >>"$LOG" 2>&1 || { log "client build failed"; return 1; }
-  [[ -f "$BUILDS/$name.next/index.html" ]] || { log "client build wrote no index.html"; return 1; }
-  mv "$BUILDS/$name.next" "$BUILDS/$name"
-}
-
-install_and_build() { install_deps "$1" && build_client "$(git rev-parse --short=8 HEAD)"; }
-
-# Point client/dist at the new build; runs immediately before the restart. First run: a real
-# client/dist directory becomes builds/pre-<old sha> (kept as a rollback target and for its
-# assets) and the stale dist.prev / dist.next / dist.failed leftovers of the old scheme go.
-activate_client() { # sha8
-  PRIOR_BUILD="$(active_client_build)"
-  # From here on a failure is rolled back by restore_client (it repoints at PRIOR_BUILD), so a
-  # conversion that moved the old directory but could not link it never leaves no client/dist.
-  CLIENT_ACTIVATED=1
-  if [[ -d client/dist && ! -L client/dist ]]; then
-    PRIOR_BUILD="pre-$(git rev-parse --short=8 "$old")"
-    mkdir -p "$BUILDS"
-    rm -rf "${BUILDS:?}/$PRIOR_BUILD"
-    mv client/dist "$BUILDS/$PRIOR_BUILD" || { log "client/dist could not move to $BUILDS/$PRIOR_BUILD"; return 1; }
-    log "client/dist converted: the old directory is now $BUILDS/$PRIOR_BUILD"
-  fi
-  repoint_client "$1" || { log "client/dist could not point at $BUILDS/$1"; return 1; }
-  rm -rf client/dist.prev client/dist.next client/dist.failed
-}
-
-# Keep the active build and the two most recent others; run only after the new server is healthy.
-prune_client_builds() {
-  local active n=0 name
-  active="$(active_client_build)"
-  [[ -n "$active" ]] || return 0
-  # shellcheck disable=SC2012 # build names carry no spaces
-  while IFS= read -r name; do
-    [[ "$name" == "$active" || "$name" == *.next ]] && continue
-    n=$((n + 1))
-    (( n > 2 )) && { rm -rf "${BUILDS:?}/$name"; log "pruned client build $name"; }
-  done < <(ls -t "$BUILDS" 2>/dev/null)
-  return 0
-}
-
-# The rollback's client: client/dist repointed at the build it served before this run (no
-# rebuild); the old commit's client is built only when there is none. Nothing to do when this run
-# never activated its client (the old one is still served).
-restore_client() {
-  (( CLIENT_ACTIVATED )) || return 0
-  # A conversion that failed before moving the old directory left it serving as it was.
-  if [[ -d client/dist && ! -L client/dist && -f client/dist/index.html ]]; then return 0; fi
-  if [[ -n "$PRIOR_BUILD" && -f "$BUILDS/$PRIOR_BUILD/index.html" ]]; then
-    repoint_client "$PRIOR_BUILD" || { log "rollback: repointing client/dist at $PRIOR_BUILD failed"; return 1; }
-    log "rollback: client/dist points at $PRIOR_BUILD again"
-    return 0
-  fi
-  local name
-  name="$(git rev-parse --short=8 HEAD)"
-  log "rollback: no previous client build to point at; rebuilding the client of $name"
-  build_client "$name" && repoint_client "$name" || { log "rollback: client rebuild failed"; return 1; }
-}
-
-# Register the instruments the registry lacks (docs/demo-app-features-plan.md §4). Runs from the
-# new checkout before the new server boots (its readers throw on an unregistered ticker). Opening
-# the database applies pending migrations, so a deploy that brings migrations stops the old server
-# first (stop_server_for_migrations): the old code must never serve a schema it does not know (a
-# dropped column reads as «no such column» on every request until the restart). Without
-# migrations the old server keeps serving meanwhile. A failure fails the deploy (the rollback
-# path) with the script's output in the log.
-register_instruments() {
-  log "register market symbols"
-  npm run -s register:market-symbols -w nw-tracker-server -- --apply >>"$LOG" 2>&1 || { log "register:market-symbols failed"; return 1; }
-}
-
-server_agent_loaded() { launchctl print "$DOMAIN/$SERVER_AGENT" >/dev/null 2>&1; }
-
-# Stop the server agent (bootout: a kill would be respawned by KeepAlive, booting the new checkout
-# before its instruments and its client are in place). Only when this deploy brings migrations.
-stop_server_for_migrations() {
-  [[ -n "$new_migrations" ]] || return 0
-  server_agent_loaded || return 0
-  log "stopping the server: this deploy brings migrations (${new_migrations% })"
-  launchctl bootout "$DOMAIN/$SERVER_AGENT" || return 1
-  SERVER_STOPPED=1
-  # bootout returns before the job is gone (graceful shutdown waits up to 10 s for requests).
-  for _ in $(seq 1 150); do
-    server_agent_loaded || return 0
-    sleep 0.2
-  done
-  log "the server agent did not stop within 30 s"
-  return 1
-}
-
-# Start the server agent again after a stop (bootstrap of the installed plist).
-start_server() {
-  for _ in $(seq 1 50); do
-    server_agent_loaded || break
-    sleep 0.2
-  done
-  launchctl bootstrap "$DOMAIN" "$SERVER_PLIST" || return 1
-  SERVER_STOPPED=0
-}
-
-restart() {
-  # The new client goes live together with the server that serves it (not at build time:
-  # register_instruments runs in between, and a KeepAlive respawn would boot the old server onto it).
-  # A rollback restarts with its client already restored, so only the forward deploy activates here.
-  if [[ "${2:-}" == "activate" ]]; then activate_client "$(git rev-parse --short=8 HEAD)" || return 1; fi
-  if (( SERVER_STOPPED )); then
-    start_server || return 1
-  else
-    launchctl kickstart -k "$DOMAIN/$SERVER_AGENT" || return 1
-  fi
-  if ingest_changed "$1" && launchctl print "$DOMAIN/$INGEST_AGENT" >/dev/null 2>&1; then
-    launchctl kickstart -k "$DOMAIN/$INGEST_AGENT"
-    log "ingest service restarted"
-  fi
-}
-
-healthy_at() { # sha → 0 when /api/health reports it, within 4 minutes
-  local want="$1" got
-  for _ in $(seq 1 48); do
-    sleep 5
-    got="$(curl -fsS -m 5 "$API/api/health" 2>/dev/null \
-      | /usr/bin/python3 -c 'import json,sys; print(json.load(sys.stdin)["version"]["sha"])' 2>/dev/null || true)"
-    [[ -n "$got" && "$want" == "$got"* ]] && return 0
-  done
-  return 1
-}
-
-# Optional, off by default (releasing the demo is the user's call): with NW_DEPLOY_RELEASE_DEMO=1 in
-# the installed agent's environment, a healthy deploy of main is also released to the hosted demo
-# (scripts/release-demo.sh --yes), pushing `demo` through RELEASE_DEMO_PUSH_REMOTE — a remote with a
-# write credential, since the deploy key is read-only (docs/history/demo-market-publish-plan.md, «Releasing
-# from the home server»). A refused or failed release never undoes the deploy: it is logged and
-# raised as a notification.
-release_demo_after_deploy() {
-  [[ "${NW_DEPLOY_RELEASE_DEMO:-0}" == "1" ]] || return 0
-  if [[ -z "${RELEASE_DEMO_PUSH_REMOTE:-}" ]]; then
-    log "NW_DEPLOY_RELEASE_DEMO=1 but RELEASE_DEMO_PUSH_REMOTE is unset; not releasing $short"
-    message notification "Demo not released: $short" "NW_DEPLOY_RELEASE_DEMO=1 needs RELEASE_DEMO_PUSH_REMOTE (a git remote that may push demo). Details in cfraser/deploy.log."
-    return 0
-  fi
-  local out
-  # The release refuses a commit the home server does not run: here that is this server.
-  if out="$(RELEASE_DEMO_PUSH_REMOTE="$RELEASE_DEMO_PUSH_REMOTE" RELEASE_DEMO_HOME_URL="$API" scripts/release-demo.sh --yes "$new" 2>&1)"; then
-    printf '%s\n' "$out" | sed 's/^/    /' >>"$LOG"
-    log "Released $short to the demo"
-    message log "Demo release $short" "$(printf 'Released %s to the demo branch; Render builds it.\n%s' "$short" "$out")"
-  else
-    printf '%s\n' "$out" | sed 's/^/    /' >>"$LOG"
-    log "Releasing $short to the demo failed (the deploy stands)"
-    message notification "Demo release failed: $short" "$(printf 'The deploy of %s succeeded; releasing it to the demo did not.\n%s' "$short" "$out")"
-  fi
-}
-
 STAGE=deploying
 log "Deploying $(git rev-parse --short=8 "$old") → $short"
 echo "$commits" | sed 's/^/    /' | tee -a "$LOG"
 deploy_step "snapshot"
-(cd server && npm run -s db:snapshot -- --label="before-deploy-$short") >>"$LOG" 2>&1
-# shellcheck disable=SC2012 # snapshot names carry no spaces (dbSnapshot.ts)
-SNAPSHOT="$(ls -t server/data/snapshots/*-before-deploy-"$short".db 2>/dev/null | head -1 || true)"
-SNAPSHOT="${SNAPSHOT:-server/data/snapshots/<timestamp>-before-deploy-$short.db}"
-# The migrations this deploy brings: they stay applied if it is rolled back (named in the notification).
-new_migrations="$(git diff --name-only --diff-filter=A "$old" "$new" -- server/migrations | sed 's|^server/migrations/||' | tr '\n' ' ')"
+APPLIED_BEFORE="$(applied_migrations "$DB")"
+take_snapshot
+# The migrations this deploy brings: the commit's files the database has not applied (read off the database,
+# not the commits: an earlier deploy may have failed between the two).
+new_migrations="$(comm -23 <(git ls-tree --name-only "$new" server/migrations/ | sed -n 's|^server/migrations/\(.*\.sql\)$|\1|p' | LC_ALL=C sort) \
+  <(LC_ALL=C sort <<<"$APPLIED_BEFORE") | tr '\n' ' ')"
 deploy_step "fast-forward"
+FORWARDED=1
 git merge --ff-only --quiet "$new"
 
+# A migrated server rebuilds its caches at its first boot, and giving up on it stops the server: wait longer.
+health_tries=48
+[[ -z "$new_migrations" ]] || health_tries=120
+health_tries="${NW_DEPLOY_HEALTH_TRIES:-$health_tries}" # tests
 if deploy_step "install and build" && install_and_build "$changed" \
-  && deploy_step "migrations and instruments" && stop_server_for_migrations && register_instruments \
+  && deploy_step "migrations" && apply_migrations \
   && deploy_step "restart" && restart "$changed" activate \
-  && deploy_step "health check" && healthy_at "$new"; then
+  && deploy_step "health check" && healthy_at "$new" "$health_tries"; then
   deploy_steps_end passed
   STAGE=finished
+  rm -f "$UNDO"
   prune_client_builds
   log "Deployed $short"
   message log "Deploy $short" "$(printf 'Deployed %s.\n%s' "$short" "$commits")"
   job_complete true ""
   rm -f "$STATE"
+  register_instruments
   release_demo_after_deploy
   exit 0
 fi
 
-STAGE=finished
-deploy_steps_end failed
-log "Deploy of $short failed; rolling back to $(git rev-parse --short=8 "$old")"
-git reset --hard --quiet "$old"
-# No automatic database restore: requests may have written since the snapshot. The notification
-# says which migrations stay applied and which snapshot to restore by hand.
-rollback_problems=""
-install_deps "$changed" || rollback_problems+="npm ci on the old commit failed. "
-restore_client || rollback_problems+="The previous client could not be put back (see cfraser/deploy.log). "
-restart "$changed" || rollback_problems+="Restarting the server failed. "
-old_short="$(git rev-parse --short=8 "$old")"
-if healthy_at "$old"; then
-  outcome="was rolled back to $old_short"
-  log "Rolled back to $old_short"
-  # The failed step again, now that a server answers (the first try may have found it restarting).
-  job_heartbeat "" "$(deploy_steps_json failed)"
-  job_complete false "the server did not come back healthy on $short; rolled back"
-else
-  outcome="was rolled back to $old_short, which did not come back healthy either (check cfraser/server.log)"
-  log "Rollback did not come back healthy either — check cfraser/server.log"
-  # Complete the job anyway, so it does not hold `server-restart` for the rest of its lease.
-  job_complete false "the server did not come back healthy on $short, nor on $old_short after the rollback"
-fi
-[[ -n "$rollback_problems" ]] && log "rollback problems: $rollback_problems"
-db_note="The database was not restored."
-[[ -n "$new_migrations" ]] && db_note+=" The migrations $short brings stay applied once they ran (the old code now runs on that schema): ${new_migrations% }."
-db_note+=" To undo them, stop the server and restore by hand from $SNAPSHOT (written before the deploy; anything written since is lost)."
-message notification "Deploy failed: $short" "$(printf 'The server did not come back healthy on %s and %s. %s%s Details in cfraser/deploy.log.\n%s' "$short" "$outcome" "$rollback_problems" "$db_note" "$commits")"
-echo "$new:failed" > "$STATE"
+roll_back "$short failed at «${DEPLOY_STEPS[$deploy_at]}»" || true
 exit 1
 
 }
