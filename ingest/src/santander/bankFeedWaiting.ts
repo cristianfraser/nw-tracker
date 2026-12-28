@@ -1,14 +1,12 @@
 /**
  * A bank session's data whose card or account no document on file names yet (`sendStaged`'s
  * `waitForAccount`): the import passes and the capture waits, staged, for the statement or cartola that
- * creates it. Waiting longer than a bank takes to send one, it is a notice until it is imported.
+ * creates it. Once the document that covers the capture's day is late, it is a notice until it is imported,
+ * however old: the present day is wrong meanwhile.
  */
-import { addDaysIso } from "nw-tracker-contracts/formats/dates";
+import { addCalendarMonths, cardStatementLateOn, cartolaLateOn } from "nw-tracker-contracts";
 import type { KeyedNotice } from "../gapNotice.js";
 import { reportKeyedNotices } from "../stepResult.js";
-
-/** The bank mails a cartola and a statement once a month: past this, the one that was to come did not. */
-const FEED_WAIT_NOTICE_DAYS = 35;
 
 export type BankFeed = "santander-cards" | "santander-checking-usd";
 
@@ -17,13 +15,22 @@ const FEED_NAMES: Record<BankFeed, string> = {
   "santander-checking-usd": "Santander dollar account listing",
 };
 
+/**
+ * The day the document that covers a capture of `month` is late from: the month's cartola; for a card, the
+ * statement of the next month, the latest the facturación open that day closes.
+ */
+const DOCUMENT_LATE_ON: Record<BankFeed, (month: string) => string> = {
+  "santander-cards": (month) => cardStatementLateOn(addCalendarMonths(month, 1)),
+  "santander-checking-usd": cartolaLateOn,
+};
+
 /** The oldest capture waits: `fetchedAt` as it states it; one that states none that reads is reported at once. */
 export type WaitingFeed = { fetchedAt: string | null; notKnown: string };
 
 export function waitingFeedNotices(feed: BankFeed, waiting: WaitingFeed | null, todayYmd: string): KeyedNotice[] {
   if (waiting == null) return [];
   const read = waiting.fetchedAt == null || Number.isNaN(Date.parse(waiting.fetchedAt)) ? null : waiting.fetchedAt.slice(0, 10);
-  if (read != null && read >= addDaysIso(todayYmd, -FEED_WAIT_NOTICE_DAYS)) return [];
+  if (read != null && todayYmd < DOCUMENT_LATE_ON[feed](read.slice(0, 7))) return [];
   return [
     {
       subject: feed,
