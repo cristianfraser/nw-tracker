@@ -54,6 +54,9 @@ describe("assignTransferLegs", () => {
     for (const more of [{ printed: "racional" as const }, { no_mail_transfer: true }, { signed_coins: 501 }]) {
       expect(assignTransferLegs([line(2, "2097-04-01", more)], [leg(9, "2097-03-31")], [], [has(9, "2097-03-31")]).withdrawn).toEqual([]);
     }
+    // Beside the line it had: that one is written again as the money it was.
+    const both = assignTransferLegs([line(1, "2097-03-31"), line(2, "2097-04-01")], [leg(9, "2097-03-31")], [], [has(9, "2097-03-31")]);
+    expect([both.withdrawn, [...both.written_again]]).toEqual([[9], [[9, 1]]]);
     // Listed by itself, the new line is never taken for the transfer's own; the line it had is not in the document and gets its row back.
     const other = assignTransferLegs([line(2, "2097-04-01", { window_start: "2097-03-31" })], [leg(9, "2097-03-31")], [], [has(9, "2097-03-31")]);
     expect([other.leg_of.size, other.withdrawn, other.restored]).toEqual([0, [9], [9]]);

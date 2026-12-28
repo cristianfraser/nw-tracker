@@ -39,9 +39,10 @@ import { runFlowCategorySetBy592 } from "./migrationHooks/flowCategorySetBy592.j
 import { runCardReplacements594 } from "./migrationHooks/cardReplacements594.js";
 import { runAccountDefaultColor595 } from "./migrationHooks/accountDefaultColor595.js";
 import { runGroupDefaultColor603 } from "./migrationHooks/groupDefaultColor603.js";
-import { runCryptoCoinsReceived606 } from "./migrationHooks/cryptoCoinsReceived606.js";
 import { runUnbookedBrokerCash604 } from "./migrationHooks/unbookedBrokerCash604.js";
 import { runCardClosings605 } from "./migrationHooks/cardClosings605.js";
+import { runCryptoCoinsReceived606 } from "./migrationHooks/cryptoCoinsReceived606.js";
+import { runRestatedDepositArrivals607 } from "./migrationHooks/restatedDepositArrivals607.js";
 import { runStatementGaps597 } from "./migrationHooks/statementGaps597.js";
 import { runUnemploymentFundTrueUps601 } from "./migrationHooks/unemploymentFundTrueUps601.js";
 import { runMovementEvidenceStated600 } from "./migrationHooks/movementEvidenceStated600.js";
@@ -242,6 +243,7 @@ const POST_MIGRATION_HOOKS: Record<string, (dbi: DatabaseType) => void> = {
   "604_unbooked_broker_cash.sql": runUnbookedBrokerCash604,
   "605_card_closings.sql": runCardClosings605,
   "606_crypto_coins_received.sql": runCryptoCoinsReceived606,
+  "607_restated_deposit_arrivals.sql": runRestatedDepositArrivals607,
 };
 
 /**

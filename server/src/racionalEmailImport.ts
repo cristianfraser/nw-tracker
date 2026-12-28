@@ -35,6 +35,7 @@
  * is no bank-date skew on this side — so the window is same-day only. Money booked by another route or
  * in several rows is found by `brokerMoneyOnFile.ts`.
  */
+import { movementArrivesAs, type FlowArrival } from "./flows/flowFirstSeen.js";
 import { minorAmountSql } from "./moneySql.js";
 import { marketSymbol } from "./marketSymbols.js";
 import { accountsWithEquityTicker } from "./accountEquityTicker.js";
@@ -55,7 +56,7 @@ import { ensureRacionalPosition, portfolioCajaClpAccountId, racionalNewPositionB
 import { portfolioPurchaseOnFile, portfolioSharesNeverProven, provenPurchaseShares } from "./racionalPortfolioPurchase.js";
 import { matchConversionsOnFile, matchDepositsOnFile, matchPartsOnFile, onFileAmbiguousReason, type OnFileVerdict } from "./brokerMoneyOnFile.js";
 import { resettleOpenBankHistoryGaps } from "./bankHistoryGaps.js";
-import { planUntilNothingReleased } from "./brokerLineRelease.js";
+import { planUntilNothingReleased, type ReleasedArrivals } from "./brokerLineRelease.js";
 import { recordDepositMailClaim } from "./brokerMailTransfers.js";
 import { claimedMovementId, depositLinesAmbiguousReason, matchDepositCheckingLines, promoteCheckingLineToDeposit, releaseContestedDeposits, type DepositMailQuery } from "./brokerDepositCheckingLines.js";
 import { GENERATED_EVIDENCE } from "./flows/movementEvidence.js";
@@ -100,6 +101,8 @@ export type RacionalEmailPlannedMovement = {
   checking_line_mail_day?: string;
   /** A deposit checking already lists as a plain line: that line becomes the transfer, in place. */
   promote_movement_id?: number;
+  /** What the money had arrived as, when its transfer was taken back in this same send (`brokerLineRelease.ts`). */
+  known_arrival?: FlowArrival;
 };
 
 function tryRacionalCashAccountId(currency: "clp" | "usd"): number | null { // convention-ok: Racional holds broker cash in pesos and dollars only
@@ -469,11 +472,12 @@ export function planRacionalEmailMovements(
 }
 
 /** {@link planRacionalEmailMovements} for a send about to be written: the matches its mails would not make together are taken back first. */
-export function settleAndPlanRacionalMails(events: readonly BrokerNotification[]): RacionalEmailPlannedMovement[] {
+export function settleAndPlanRacionalMails(events: readonly BrokerNotification[], known: ReleasedArrivals = new Map()): RacionalEmailPlannedMovement[] {
   const messageIds = new Set(events.map((e) => e.message_id));
   return planUntilNothingReleased(
     () => planRacionalMails(events),
-    (plan) => releaseContestedDeposits("racional", plan.open_deposits, messageIds)
+    (plan, released) => releaseContestedDeposits("racional", plan.open_deposits, messageIds, released),
+    known
   ).planned;
 }
 
@@ -581,6 +585,7 @@ export function applyRacionalEmailMovements(
         mail_day: p.checking_line_mail_day,
         window_end: p.checking_line_window_end,
       });
+      movementArrivesAs(p.promote_movement_id, p.known_arrival);
       result.inserted += 1;
       result.movement_ids.push(p.promote_movement_id);
       continue;
@@ -607,6 +612,7 @@ export function applyRacionalEmailMovements(
       });
       resettleOpenBankHistoryGaps([fromAccountId], `deposit mail:${p.source.message_id}`);
     }
+    movementArrivesAs(movementId, p.known_arrival);
     result.inserted += 1;
     result.movement_ids.push(movementId);
   }

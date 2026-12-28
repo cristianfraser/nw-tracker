@@ -4,6 +4,7 @@ import { AFC_CIC_SERIES_KEY } from "./afcCicSeries.js";
 import { applyUnemploymentFundDocuments } from "./afcCertImport.js";
 import { leafAssetGroupIdForKindSlug } from "./assetGroupTree.js";
 import { db } from "./db.js";
+import { maxFirstSeenSeq } from "./flows/flowFirstSeen.js";
 import { afpCuotasCumulativeThroughDate } from "./afpUnoValuation.js";
 import { listAccountMovementsForApi } from "./accountMovementsApi.js";
 import { deleteMovements } from "./movementWrites.js";
@@ -171,6 +172,7 @@ describe("the AFC's commission, booked as provisional", () => {
     read("2097-06-05", pesos(CUOTAS - 2 * FEE));
     read("2097-06-06", pesos(CUOTAS - 2 * FEE)); // dated 06-03
     expect(ledger()).toBe(CUOTAS - 2 * FEE);
+    const booked = maxFirstSeenSeq();
     // The cartola states 0,03 cuotas of commission through its closing; 06-03's step stays on top.
     applyUnemploymentFundDocuments({
       provider: "afc",
@@ -198,6 +200,8 @@ describe("the AFC's commission, booked as provisional", () => {
       ["2097-06-03", -FEE, "cash_fee_provisional"],
       ["2097-05-31", -0.03, "cash_fee"],
     ]);
+    // The commission was known: its row takes the provisional one's place.
+    expect(maxFirstSeenSeq()).toBe(booked);
     deleteMovements(fees.map((m) => m.id));
   });
 });

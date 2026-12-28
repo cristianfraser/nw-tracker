@@ -29,6 +29,7 @@
  * by its day (`unemployment_fund_statement_movements`, one per printed saldo day); re-imports are idempotent and a changed printed amount is reported as a mismatch, never
  * overwritten.
  */
+import { bookedArrivalOn, movementArrivesAs, oldestArrival, type BookedStretches, type FlowArrival } from "./flows/flowFirstSeen.js";
 import { minorAmountSql } from "./moneySql.js";
 import type { UnemploymentFundDocumentsApplyDetails, UnemploymentFundDocumentsPayload } from "nw-tracker-contracts";
 import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
@@ -46,6 +47,7 @@ import { monthKeyFromYmd } from "nw-tracker-contracts/formats/months";
 import { contributionsOf, planStatementIntervals, statedBalances, UnemploymentFundStatementConflict, withdrawalNotOnFile, type StatementInterval, type UnemploymentFundStatementFact } from "./unemploymentFundStatementPlan.js";
 import {
   applyStatedBalances,
+  bookedStatementStretches,
   deleteStatementValuations,
   ensureUnemploymentFundAccount,
   findUnemploymentFundAccountId,
@@ -218,7 +220,7 @@ export type AfcCertApplyResult = { inserted: number; units_updated: number; mism
  * Write the plan: insert / update-units the certificate contributions. Mismatches are never
  * written. One transaction.
  */
-export function applyAfcCertImport(plan: AfcCertPlan): AfcCertApplyResult {
+export function applyAfcCertImport(plan: AfcCertPlan, booked: BookedStretches = bookedStatementStretches(plan.account_id)): AfcCertApplyResult {
   const out: AfcCertApplyResult = { inserted: 0, units_updated: 0, mismatches: 0 };
   db.transaction(() => {
     for (const it of plan.items) {
@@ -233,6 +235,7 @@ export function applyAfcCertImport(plan: AfcCertPlan): AfcCertApplyResult {
           evidence: APP_EVIDENCE,
         });
         recordContributionPeriods(movementId, [it.contribution.period_ym]);
+        movementArrivesAs(movementId, bookedArrivalOn(booked, it.contribution.pay_ymd));
         out.inserted += 1;
       } else if (it.status === "update_units") {
         setMovementUnits(it.existing_id!, it.units);
@@ -384,11 +387,13 @@ export function planAfcTrueUp(accountId: number, day: string, saldo: number): Af
   };
 }
 
-export function applyAfcTrueUp(accountId: number, t: AfcTrueUp): void {
+/** `arrival`: what the money of a true-up written new had already arrived as. */
+export function applyAfcTrueUp(accountId: number, t: AfcTrueUp, arrival: FlowArrival | null = null): void {
   const note = `AFC ajuste cartola — saldo ${t.day_ymd} · saldo $${t.saldo_clp} ÷ ${t.px} = ${t.target_units} cuotas vs ledger ${t.ledger_units}`;
   if (t.status === "insert") {
     const id = insertMovement({ accountId, amount: t.amount_clp, currency: HOME_CURRENCY, occurredOn: t.day_ymd, note, unitsDelta: t.units, flowKind: t.flow_kind, evidence: GENERATED_EVIDENCE });
     recordStatementMovement(id, "true_up");
+    movementArrivesAs(id, arrival);
   } else if (t.status === "update") {
     restateMovementUnits(t.existing_id!, { amount: t.amount_clp, unitsDelta: t.units, flowKind: t.flow_kind, note });
   } else if (t.status === "delete") {
@@ -435,8 +440,16 @@ export function statementContributionsMissing(accountId: number, f: Unemployment
  * - each printed balance is met by one true-up, the commission or the gain. Where nothing explains
  *   the change before it (the balance held before the first document, a missing statement) units the
  *   ledger lacks are money brought forward: a true-up would show them as gain.
+ *
+ * `known`: what was on file before the import wrote: the statements' rows, and the provisional commissions its
+ * true-ups take the place of.
  */
-export function applyStatements(accountId: number, facts: readonly UnemploymentFundStatementFact[], log: (line: string) => void): number {
+export function applyStatements(
+  accountId: number,
+  facts: readonly UnemploymentFundStatementFact[],
+  log: (line: string) => void,
+  known: { booked: BookedStretches; provisional: BookedStretches["rows"] } = { booked: bookedStatementStretches(accountId), provisional: [] }
+): number {
   const seriesKey = requireAfcSeriesKey(accountId);
   const span = certificateSpan(accountId);
   const intervals = planStatementIntervals(facts, "opening", outflowsOnFile(accountId));
@@ -453,7 +466,7 @@ export function applyStatements(accountId: number, facts: readonly UnemploymentF
     const undated = i.contributions.some((c) => c.month == null) && !beyondSpan;
     if (!spanCovers && (i.brought_forward !== 0 || undated)) unexplained.add(i.to);
   }
-  const r = syncStatementMovements(accountId, ["contributions", "withdrawal"], wanted);
+  const r = syncStatementMovements(accountId, ["contributions", "withdrawal"], wanted, undefined, known.booked);
   let written = r.inserted + r.updated + r.deleted;
 
   const days = statedBalances(facts);
@@ -466,11 +479,14 @@ export function applyStatements(accountId: number, facts: readonly UnemploymentF
     if (unexplained.has(day)) {
       const units = round4(t.units + (brought?.units ?? 0));
       const amount = Math.round(units * t.px);
-      const b = syncStatementMovements(accountId, ["brought_forward"], amount > 0 ? [{ part: "brought_forward", from: i.from, day, amount, units }] : [], day);
+      const b = syncStatementMovements(accountId, ["brought_forward"], amount > 0 ? [{ part: "brought_forward", from: i.from, day, amount, units }] : [], day, known.booked);
       written += b.inserted + b.updated + b.deleted;
       t = planAfcTrueUp(accountId, day, days.get(day)!);
     }
-    applyAfcTrueUp(accountId, t);
+    const covered = bookedArrivalOn(known.booked, day);
+    // A gain is not the commission a provisional row had booked.
+    const replaced = t.flow_kind === "cash_fee" ? known.provisional.filter((p) => p.on <= day && (i.from == null || p.on > i.from)) : [];
+    applyAfcTrueUp(accountId, t, oldestArrival([...(covered ? [covered] : []), ...replaced.map((p) => p.arrival)]));
     if (t.status !== "unchanged" && t.status !== "none") written += 1;
     log(
       `${t.status.padEnd(10)} saldo ${day}  target ${t.target_units.toFixed(4)} cuotas, ledger ${t.ledger_units.toFixed(4)} → true-up ${t.units.toFixed(4)} cuotas = ${fmt(t.amount_clp)} CLP (${t.flow_kind ?? "—"})`
@@ -652,6 +668,7 @@ const intervalLine = (i: StatementInterval): string =>
   `${i.from ?? "—"} → ${i.to}  balance ${fmt(i.balance)}  contributions ${fmt(contributionsOf(i))}  withdrawal ${fmt(i.withdrawal)}  brought forward ${fmt(i.brought_forward)}`;
 
 function applyToUnitLedger(accountId: number, certificate: UnemploymentFundDocumentsPayload["certificate"], waiting: Waiting, log: (line: string) => void): number {
+  const booked = bookedStatementStretches(accountId);
   let written = 0;
   if (certificate !== null) {
     const cert = afcCertificateFromPayload(certificate);
@@ -668,7 +685,7 @@ function applyToUnitLedger(accountId: number, certificate: UnemploymentFundDocum
       );
     }
     log(`→ insert ${counts.insert}, unchanged ${counts.unchanged}, update units ${counts.update_units}, mismatch ${counts.mismatch}`);
-    const r1 = applyAfcCertImport(plan);
+    const r1 = applyAfcCertImport(plan, booked);
     log(`→ wrote: inserted ${r1.inserted}, units updated ${r1.units_updated}, mismatches skipped ${r1.mismatches}`);
     written += r1.inserted + r1.units_updated;
   }
@@ -702,14 +719,15 @@ function applyToUnitLedger(accountId: number, certificate: UnemploymentFundDocum
     for (const f of usable) log(statementTitle(f));
     const provisional = deleteProvisionalFeesThrough(accountId, usable.at(-1)!.closed_on);
     if (provisional.rows > 0) log(`→ provisional commission replaced by a statement: ${provisional.rows} row(s), ${provisional.cuotas.toFixed(4)} cuotas`);
-    written += provisional.rows + applyStatements(accountId, usable, log);
+    const known = { booked, provisional: provisional.arrivals };
+    written += provisional.rows + applyStatements(accountId, usable, log, known);
     // A withdrawal that emptied the account takes the cuotas the true-ups left, which moves the next
     // balance's true-up, and that one the next such withdrawal: a round per withdrawal at most.
     let rounds = 0;
     while (withdrawals("[4] Withdrawals after the true-ups (changed rows only)", true) > 0) {
       rounds += 1;
       if (rounds > 20) throw new Error("afc: the withdrawals and the statements' true-ups do not settle");
-      written += applyStatements(accountId, usable, log);
+      written += applyStatements(accountId, usable, log, known);
     }
   }
 

@@ -155,6 +155,11 @@ export function olderArrival(a: FlowArrival, b: FlowArrival): FlowArrival {
   return stampIsEarlier(a.stamp, b.stamp) ? a : b;
 }
 
+/** The oldest of several ({@link olderArrival}); null when there is none. */
+export function oldestArrival(arrivals: readonly FlowArrival[]): FlowArrival | null {
+  return arrivals.reduce<FlowArrival | null>((a, b) => (a === null ? b : olderArrival(a, b)), null);
+}
+
 /** Writes an arrival onto a flow: its stamp, or none. */
 export function setFlowArrival(flowId: number, arrival: FlowArrival, dbHandle: Database = db): void {
   if (arrival.kind !== "stamped") {
@@ -190,6 +195,40 @@ export function carryFlowFirstSeen(from: number, to: number, dbHandle: Database 
   if (from === to) return;
   setFlowArrival(to, arrival ?? olderArrival(flowArrival(from, dbHandle), flowArrival(to, dbHandle)), dbHandle);
   dbHandle.prepare(`DELETE FROM flow_first_seen WHERE flow_id = ?`).run(from);
+}
+
+/** A movement's arrival: its flow's ({@link flowArrival}). */
+export function movementArrival(movementId: number, dbHandle: Database = db): FlowArrival {
+  const { flow_id } = dbHandle.prepare(`SELECT flow_id FROM movements WHERE id = ?`).get(movementId) as { flow_id: number };
+  return flowArrival(flow_id, dbHandle);
+}
+
+/**
+ * A movement written for money already on file, whose own row is gone or restated by now, takes the arrival that
+ * money had ({@link olderArrival}); null or undefined: the money is new, and the row keeps its stamp.
+ */
+export function movementArrivesAs(movementId: number, arrival: FlowArrival | null | undefined, dbHandle: Database = db): void {
+  if (arrival == null) return;
+  const { flow_id } = dbHandle.prepare(`SELECT flow_id FROM movements WHERE id = ?`).get(movementId) as { flow_id: number };
+  setFlowArrival(flow_id, olderArrival(arrival, flowArrival(flow_id, dbHandle)), dbHandle);
+}
+
+/**
+ * What a ledger derived from documents had booked before it is derived again: the day its first stretch began (the empty
+ * text: all of the past) and the rows that each close one, with their arrivals.
+ */
+export type BookedStretches = { from: string; rows: readonly { on: string; arrival: FlowArrival }[] };
+
+/**
+ * The arrival of the booked stretch a row of day `on` splits or restates: that of the rows that closed it, the next ones
+ * from its day on (after its day, when the row `opens` a stretch). Null when the ledger had nothing there: before its
+ * first stretch, or after its last.
+ */
+export function bookedArrivalOn(booked: BookedStretches | undefined, on: string, opens = false): FlowArrival | null {
+  if (booked === undefined || on <= booked.from) return null;
+  const closing = booked.rows.filter((r) => (opens ? r.on > on : r.on >= on));
+  const next = closing.map((r) => r.on).sort()[0];
+  return oldestArrival(closing.filter((r) => r.on === next).map((r) => r.arrival));
 }
 
 /** First-seen days of every card line, by line id (lines whose flow has one). */

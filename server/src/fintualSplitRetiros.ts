@@ -17,6 +17,7 @@ import { db } from "./db.js";
 import { listUnconfirmedSyntheticRetiros, type OverdueSyntheticRetiro } from "./fintualSyntheticRetiros.js";
 import { findSplitBankCredits, matchRetiroCredits, promoteSplitCredits, type SplitCredit } from "./fintualWithdrawalPairing.js";
 import { keepEvidenceAsHistory } from "./flows/flowEvidence.js";
+import { movementArrival, movementArrivesAs } from "./flows/flowFirstSeen.js";
 import { mergeFlowInto } from "./flows/flowIdentity.js";
 import { deleteMovements, movementWrite, repointMovementReferences } from "./movementWrites.js";
 
@@ -85,6 +86,8 @@ export function settleSplitRetiros(today = chileCalendarTodayYmd()): SplitRetiro
           units: written.units,
           occurredOn: transferDayOfLine(r.parts[0]!.occurred_on, r.paid_on),
         });
+        // The mail had told of all of it, whichever credit brought it.
+        for (const c of r.parts) movementArrivesAs(c.id, movementArrival(r.movement_id));
         // What hangs off the mail-written row (its send time, a landed arrival, the user's marks) follows the first credit.
         mergeFlowInto(written.flow_id, flowOf(kept), "from");
         keepEvidenceAsHistory(db, "movements", r.movement_id);

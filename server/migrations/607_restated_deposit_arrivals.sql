@@ -1,0 +1,2 @@
+-- Term deposit rows a later read split off a stretch already booked were listed as newly arrived: each takes the
+-- arrival of the booked end or renewal that covered it. All of it is in the hook (`restatedDepositArrivals607.ts`).

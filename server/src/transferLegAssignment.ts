@@ -70,6 +70,8 @@ export type MailTransferVerdicts = {
   withdrawn: number[];
   /** Of the withdrawn, the ones that had a line this document does not list: it gets its row back. */
   restored: number[];
+  /** The other withdrawn ones that had a line: the key of the line of this document that is it. */
+  written_again: Map<number, number>;
 };
 
 export type TransferLegAssignment = MailTransferVerdicts & {
@@ -84,7 +86,7 @@ export function assignTransferLegs(
   /** Among `storedLegs` too. */
   matched: readonly MatchedMailTransfer[] = []
 ): TransferLegAssignment {
-  const out: TransferLegAssignment = { leg_of: new Map(), listed_mail_transfers: new Map(), relisted: new Map(), withdrawn: [], restored: [] };
+  const out: TransferLegAssignment = { leg_of: new Map(), listed_mail_transfers: new Map(), relisted: new Map(), withdrawn: [], restored: [], written_again: new Map() };
   const legs = storedLegs.map((l) => ({ ...l }));
   const consumed = new Set<number>();
   const settled = new Set<number>();
@@ -135,6 +137,7 @@ export function assignTransferLegs(
       out.restored.push(t.id);
       continue;
     }
+    out.written_again.set(t.id, listed.key);
     out.leg_of.delete(listed.key);
     settled.delete(listed.key);
   }

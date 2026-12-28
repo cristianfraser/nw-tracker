@@ -2,6 +2,7 @@
 import type { SplitCredit } from "./fintualWithdrawalPairing.js";
 import type { BrokerNotification, BrokerNotificationPlanRow } from "nw-tracker-contracts";
 import type { BrokerPlanRefusalCode } from "./brokerAccountsFromMail.js";
+import type { FlowArrival } from "./flows/flowFirstSeen.js";
 
 export type FintualPlannedMovement = {
   /**
@@ -35,6 +36,8 @@ export type FintualPlannedMovement = {
    * as `superseded_by_transfer` and stamp it confirmed.
    */
   synthesized?: boolean;
+  /** What the money had arrived as, when its transfer was taken back in this same send (`brokerLineRelease.ts`). */
+  known_arrival?: FlowArrival;
   source: BrokerNotification;
   occurred_on: string;
   from_account_id: number | null;

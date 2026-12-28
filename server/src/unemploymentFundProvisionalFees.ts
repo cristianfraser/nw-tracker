@@ -18,6 +18,7 @@
 import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
 import { afpCuotasCumulativeThroughDate } from "./afpUnoValuation.js";
 import { db } from "./db.js";
+import { movementArrival, type FlowArrival } from "./flows/flowFirstSeen.js";
 import { deleteMovements, insertMovement } from "./movementWrites.js";
 import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
@@ -101,10 +102,11 @@ export function insertProvisionalFee(accountId: number, readId: number, step: nu
   return { movement_id: movementId, cuotas: step, amount_clp: amount };
 }
 
-/** Deletes the provisional rows a cartola closing on `closingYmd` states itself. */
-export function deleteProvisionalFeesThrough(accountId: number, closingYmd: string): { rows: number; cuotas: number } {
+/** Deletes the provisional rows a cartola closing on `closingYmd` states itself; returns what they had arrived as, for its true-ups. */
+export function deleteProvisionalFeesThrough(accountId: number, closingYmd: string): { rows: number; cuotas: number; arrivals: { on: string; arrival: FlowArrival }[] } {
   const rows = provisionalRowsThrough(accountId, closingYmd);
-  return { rows: deleteMovements(rows.map((r) => r.id)), cuotas: cuotasOf(rows) };
+  const arrivals = rows.map((r) => ({ on: r.occurred_on, arrival: movementArrival(r.id) }));
+  return { arrivals, rows: deleteMovements(rows.map((r) => r.id)), cuotas: cuotasOf(rows) };
 }
 
 /** Every provisional commission row, for the flows lists. */

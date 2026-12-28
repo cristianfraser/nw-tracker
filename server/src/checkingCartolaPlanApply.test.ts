@@ -223,6 +223,7 @@ describe("cartola plan applied", () => {
     db.prepare(`INSERT INTO flow_refunds (flow_id, category_id) VALUES (?, ?)`).run(flowOfRow(row), category);
     const leg = insertMovement({ fromAccountId: other, toAccountId: checking, amount: 80_000, currency: "clp", occurredOn: "1803-05-17", evidence: APP_EVIDENCE });
     const legFlow = flowOfRow(leg);
+    const arrival = flowArrival(flowOfRow(row));
     const c = cartola([mv("1803-05-17", 80_000, "Traspaso De Cuenta Propia")]);
     rolledBack(() => {
       const result = importCheckingCartola(checking, c);
@@ -231,6 +232,7 @@ describe("cartola plan applied", () => {
       ]);
       expect(db.prepare(`SELECT 1 FROM movements WHERE id = ?`).get(row)).toBeUndefined();
       expect(db.prepare(`SELECT 1 FROM flow_refunds WHERE flow_id = ?`).get(legFlow)).toBeUndefined();
+      expect(flowArrival(legFlow)).toEqual(arrival);
     });
   });
 
