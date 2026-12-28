@@ -5,7 +5,7 @@ import { checkingAccountId } from "./checkingCartolaImport.js";
 import { wholeYearWindow } from "./dateWindow.js";
 import { db } from "./db.js";
 import { planDepositDebits } from "./depositDebitPairs.js";
-import { applyExchangeAccountHistory, prepareExchangeCoins, type ExchangeCoinFacts } from "./exchangeHistoryApply.js";
+import { applyExchangeAccountHistory, lacksCloses, prepareExchangeCoins, type ExchangeCoinFacts } from "./exchangeHistoryApply.js";
 import { rolledBack } from "./ingestReceiver.js";
 import { recordCryptoMovementKind } from "./cryptoMovementKinds.js";
 import { APP_EVIDENCE } from "./flows/movementEvidence.js";
@@ -255,6 +255,16 @@ describe("prepareExchangeCoins", () => {
     });
     await Promise.all(calls);
     expect(asked).toEqual(["sent ETH-USD"]);
+  });
+
+  it("knows the closes on file of a coin nobody registered", () => {
+    expect(marketSymbol("VTCOIN-USD")).toBeNull();
+    rolledBack(() => {
+      for (const n of [4, 9]) db.prepare(`INSERT INTO equity_daily (ticker, trade_date, close, currency) VALUES ('VTCOIN-USD', ?, 1000, 'usd')`).run(D(n));
+      expect(lacksCloses("VTCOIN-USD", D(4), [D(9)])).toBe(false);
+      expect(lacksCloses("VTCOIN-USD", D(4), [D(8)])).toBe(true);
+      expect(lacksCloses("VTCOIN-USD", D(3), [])).toBe(true);
+    });
   });
 
   it("reads the closes since the first event of a coin that has none so old, and waits when their source is down", async () => {

@@ -70,6 +70,15 @@ function valuedCoinOf(e: ExchangeEvent): ExchangeCoin | null {
 }
 
 /**
+ * Whether the closes on file start after `first` or miss one of `days`. Read off the table: `equityCloseOnDate` refuses
+ * a coin nobody registered, which may have closes on file.
+ */
+export function lacksCloses(ticker: string, first: string, days: readonly string[]): boolean {
+  const onFile = new Set(db.prepare(`SELECT trade_date FROM equity_daily WHERE ticker = ?`).pluck().all(ticker) as string[]);
+  return ![...onFile].some((d) => d <= first) || days.some((d) => !onFile.has(d));
+}
+
+/**
  * What the coins of the history need before the transaction: the instrument, when nobody registered it, and its daily
  * closes, when none on file is as old as its first event (the end-of-day source reads 30 days, and its provider a year)
  * or a day whose moves are valued at the market has none.
@@ -94,8 +103,7 @@ export async function prepareExchangeCoins(
     const market = (registered ?? facts)?.market_kind;
     if (market == null) throw new Error(`${ticker}: no provider describes it`);
     let closes: EodCloseSeries | null = null;
-    const reaches = db.prepare(`SELECT 1 FROM equity_daily WHERE ticker = ? AND trade_date <= ? LIMIT 1`).get(ticker, first) !== undefined;
-    if (!reaches || payload.events.some((e) => valuedCoinOf(e) === coin && equityCloseOnDate(ticker, dayOf(e)) == null)) {
+    if (lacksCloses(ticker, first, payload.events.filter((e) => valuedCoinOf(e) === coin).map(dayOf))) {
       const days = Math.ceil((now.getTime() - Date.parse(`${first}T00:00:00Z`)) / 86_400_000) + HISTORY_MARGIN_DAYS;
       try {
         closes = capCryptoEodSeriesToCompletedUtcDay(await fetchCloses(ticker, market, days), now);
