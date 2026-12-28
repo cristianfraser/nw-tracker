@@ -151,21 +151,30 @@ month. Hand edits made in the app since the snapshot are gone.
 
 ## Undoing a failed deploy by hand
 
-Only when `scripts/server-deploy.sh --undo` cannot (it says why in `cfraser/deploy.log`). The snapshot, the old commit and
-the client build are in `cfraser/.deploy-undo`; fill the three lines from it:
+Only when `scripts/server-deploy.sh --undo --discard-writes` cannot (it says why in `cfraser/deploy.log`). The snapshot, the
+old commit and the client build are in `cfraser/.deploy-undo` (`cfraser/.deploy-journal` for a deploy that was cut off);
+fill the three lines from it. If that snapshot is gone, `server/data/nw-tracker.undo.db` is the same file.
 
 ```bash
 cd ~/Projects/nw-tracker
 SNAP=<snapshot>; OLD=<old>; BUILD=<build>
-launchctl bootout gui/$(id -u)/com.user.nw-tracker-server
+launchctl bootout gui/$(id -u)/com.user.nw-tracker-deploy   # or it goes on with the deploy meanwhile
+launchctl disable gui/$(id -u)/com.user.nw-tracker-server
+launchctl bootout gui/$(id -u)/com.user.nw-tracker-server   # an error is fine: it was not loaded
 lsof server/data/nw-tracker.db   # must print nothing: any other process still has the database open
-sqlite3 server/data/nw-tracker.db 'PRAGMA wal_checkpoint(TRUNCATE);'
-mv server/data/nw-tracker.db server/data/nw-tracker.failed-deploy-by-hand.db
-rm -f server/data/nw-tracker.db-wal server/data/nw-tracker.db-shm
+sqlite3 "file:$SNAP?immutable=1" 'PRAGMA integrity_check;'   # must print ok, or stop here
+for s in "" -wal -shm; do [ -e server/data/nw-tracker.db$s ] && mv server/data/nw-tracker.db$s server/data/nw-tracker.failed-deploy-by-hand.db$s; done
 cp "$SNAP" server/data/nw-tracker.db
 git reset --hard "$OLD" && npm ci && ln -sfh "builds/$BUILD" client/dist
+rm -f cfraser/.deploy-undo cfraser/.deploy-journal server/data/nw-tracker.undo.db
+launchctl enable gui/$(id -u)/com.user.nw-tracker-server
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.user.nw-tracker-server.plist
-rm cfraser/.deploy-undo
+echo "$(git rev-parse origin/main):failed" > cfraser/.deploy-state   # or the agent deploys the same commit again
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.user.nw-tracker-deploy.plist
 ```
 
 The database and the code go back together: old code on the migrated database does not start.
+
+A server that does not start at a login although nothing failed: `launchctl print-disabled gui/$(id -u)` lists it as
+disabled when a deploy was cut off and the deploy agent never ran again. Run `scripts/server-deploy.sh` once: it finishes
+that deploy.

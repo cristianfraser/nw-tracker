@@ -129,6 +129,6 @@ export function registrationLeftoverMessage(
   return {
     kind: unregistered ? "notification" : "log",
     title: unregistered ? "Instruments in use are not registered" : "Instruments could not be checked again",
-    body: `${lines.join("\n")}\nTo ask again: npm run register:market-symbols -w nw-tracker-server -- --apply`,
+    body: `${lines.join("\n")}\nA ticker in use is asked again every hour. By hand: npm run register:market-symbols -w nw-tracker-server -- --apply`,
   };
 }

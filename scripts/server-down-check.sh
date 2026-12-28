@@ -94,6 +94,10 @@ if (( down_s >= AFTER_S && open_count == 0 )); then
     exit 0
   fi
   body="The server at $API has not answered /api/health since $(chile_time "$since") ($((down_s / 60)) minutes), outside a deploy. launchd restarts it when it exits, so a crash at boot (a failed migration, a boot assertion) loops: look at cfraser/server.log. This closes at the deploy agent's first healthy answer."
+  # A failed deploy holds it stopped: its own push may not have gone out.
+  if [[ -f "$REPO/cfraser/.deploy-undo" ]]; then
+    body="The server is stopped since $(chile_time "$since"): a failed deploy left it so, because the old code does not know the database it migrated. On the server: cd $REPO && scripts/server-deploy.sh --undo (says what going back loses), or push a fix. This closes at the deploy agent's first healthy answer."
+  fi
   if (( DRY )); then
     echo "Would raise $KEY: $body"
     exit 0
