@@ -8,7 +8,9 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { EMPTY_CARD_STATEMENT_HEADER, type CardCanonicalLine, type CardCanonicalStatement } from "nw-tracker-contracts";
 import { hasOpenAppMessage } from "../appMessages.js";
 import { clearAggregationCache, ensureCacheFresh } from "../cacheRegistry.js";
+import { lastPostingDayOf } from "../checkingTransferLegReconcile.js";
 import { importCheckingPartialMovements } from "../checkingPartialMovementsImport.js";
+import { convertCcPaymentMirrors, listCcPaymentMirrorCandidates } from "../ccPaymentMirrors.js";
 import { recordManualCardPayment } from "../ccManualPayments.js";
 import { db } from "../db.js";
 import { rolledBack } from "../ingestReceiver.js";
@@ -17,6 +19,7 @@ import { applyPaymentReceipt } from "../santanderCcPaymentReceipts.js";
 import { READ_AFTER_ROWS } from "../test/listingFetch.js";
 import { snapshotCardDerivedTables } from "../test/snapshotTables.js";
 import { createTempCardMaster, deleteTempCardMaster } from "../test/tempCardMaster.js";
+import { cardPaymentsOnFile } from "./cardPaymentsOnFile.js";
 import { cardPaymentTieKey, recheckCardPaymentTies } from "./cardPaymentTies.js";
 import { importStatementDocuments } from "./statementLinePlanApply.js";
 
@@ -67,6 +70,10 @@ function statementOf(s: Statement, payments: readonly Payment[]): CardCanonicalS
   };
 }
 
+function permutations<T>(items: readonly T[]): T[][] {
+  return items.length === 0 ? [[]] : items.flatMap((x, i) => permutations([...items.slice(0, i), ...items.slice(i + 1)]).map((rest) => [x, ...rest]));
+}
+
 describe("a card's payments and statements, in any order", () => {
   const restoreDerived = snapshotCardDerivedTables();
   let card = 0;
@@ -97,8 +104,6 @@ describe("a card's payments and statements, in any order", () => {
     try {
       return rolledBack(() => {
         for (const d of order) {
-          // One open transaction: what a write read before the next document is dropped by hand.
-          clearAggregationCache();
           if (d.what === "statement") {
             importStatementDocuments(card, [statementOf(d, payments)]);
           } else if (d.hand) {
@@ -236,27 +241,21 @@ describe("a card's payments and statements, in any order", () => {
         debit: () => importCheckingPartialMovements(payer, [{ occurred_on: "2026-09-09", amount_clp: -111_300, description: "VITEST PAGO TARJETA", document_no: "" }], READ_AFTER_ROWS),
         close: () => importStatementDocuments(card, [close]),
       };
-      const endOf = (order: readonly (keyof typeof docs)[]) => {
-        try {
-          return rolledBack(() => {
-            for (const d of order) docs[d]();
-            return {
-              movements: db
-                .prepare(
-                  `SELECT m.account_id, m.from_account_id, m.to_account_id, m.amount_minor, m.currency, m.counter_amount_minor, m.counter_currency, m.occurred_on, m.note, m.units_delta, m.flow_kind, bp.posted_on,
-                          t.message_id, t.amount_clp_minor, t.paid_on, t.confirmed_on, t.confirmed_source, c.message_id AS claimed_by
-                   FROM movements m LEFT JOIN movement_bank_postings bp ON bp.movement_id = m.id LEFT JOIN santander_synthetic_cc_payment_transfers t ON t.movement_id = m.id
-                   LEFT JOIN card_payment_receipt_claims c ON c.flow_id = m.flow_id WHERE ? IN (m.account_id, m.from_account_id)`
-                )
-                .all(payer),
-              card_payments: db.prepare(`SELECT l.merchant FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id WHERE s.account_id = ? AND l.amount_minor < 0`).all(card),
-            };
-          });
-        } finally {
-          // Read once outside: the cache learns the transaction is over before the next one reuses its change-log ids.
-          ensureCacheFresh();
-        }
-      };
+      const endOf = (order: readonly (keyof typeof docs)[]) =>
+        rolledBack(() => {
+          for (const d of order) docs[d]();
+          return {
+            movements: db
+              .prepare(
+                `SELECT m.account_id, m.from_account_id, m.to_account_id, m.amount_minor, m.currency, m.counter_amount_minor, m.counter_currency, m.occurred_on, m.note, m.units_delta, m.flow_kind, bp.posted_on,
+                        t.message_id, t.amount_clp_minor, t.paid_on, t.confirmed_on, t.confirmed_source, c.message_id AS claimed_by
+                 FROM movements m LEFT JOIN movement_bank_postings bp ON bp.movement_id = m.id LEFT JOIN santander_synthetic_cc_payment_transfers t ON t.movement_id = m.id
+                 LEFT JOIN card_payment_receipt_claims c ON c.flow_id = m.flow_id WHERE ? IN (m.account_id, m.from_account_id)`
+              )
+              .all(payer),
+            card_payments: db.prepare(`SELECT l.merchant FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id WHERE s.account_id = ? AND l.amount_minor < 0`).all(card),
+          };
+        });
       const end = endOf(["receipt", "debit", "close"]);
       expect(end.movements).toMatchObject([{ from_account_id: payer, to_account_id: card, flow_kind: "pago_tarjeta", occurred_on: day, posted_on: "2026-09-09", confirmed_on: "2026-09-09", counter_currency: usd == null ? null : "usd" }]);
       expect(end.card_payments).toEqual([]);
@@ -265,6 +264,134 @@ describe("a card's payments and statements, in any order", () => {
       }
     }
   });
+
+  /** The mirror converter, as the bank run's last task runs it. */
+  const convertMirrors = () =>
+    convertCcPaymentMirrors(
+      listCcPaymentMirrorCandidates()
+        .filter((c) => c.out.account_id === payer && !c.blocked)
+        .map((c) => ({ out_movement_id: c.out.movement_id, statement_id: c.evidence.statement_id, statement_line_id: c.evidence.statement_line_id }))
+    );
+  const paidFrom = () =>
+    db
+      .prepare(
+        `SELECT m.account_id, m.to_account_id, m.amount_minor, m.occurred_on, m.flow_kind, bp.posted_on, c.message_id AS claimed_by
+         FROM movements m LEFT JOIN movement_bank_postings bp ON bp.movement_id = m.id LEFT JOIN card_payment_receipt_claims c ON c.flow_id = m.flow_id
+         WHERE ? IN (m.account_id, m.from_account_id) ORDER BY m.occurred_on, m.amount_minor`
+      )
+      .all(payer);
+
+  /** The payments, what the card's pairing is asked of them, and its payment lines; ids left out. */
+  const stateOnFile = () => ({
+    movements: paidFrom(),
+    payments: cardPaymentsOnFile(card, null)
+      .map(({ movement_id: _movement, planted_line_id, ...rest }) => ({ ...rest, planted: planted_line_id != null }))
+      .sort((a, b) => a.paid_on.localeCompare(b.paid_on) || a.amount - b.amount),
+    lines: db
+      .prepare(
+        `SELECT l.merchant, l.transaction_date, l.amount_minor FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
+         WHERE s.account_id = ? AND l.amount_minor < 0 ORDER BY 1, 2, 3`
+      )
+      .all(card),
+  });
+
+  it("a payment is one transfer whichever of its receipt, its debit and its statement came first, and what the card asks of it is the same", () => {
+    for (const where of ["header", "line", "both", "none"] as const) {
+      const p = receipt(7, { where, after: 2 });
+      const docs = {
+        receipt: () => applyPaymentReceipt({ kind: "clp", paid_from_account_id: payer, paid_on: dayOf(p), amount_clp: AMOUNTS[0], amount_usd: null, card_last4: LAST4 }, "<vitest-order-three@test>"),
+        debit: () => importCheckingPartialMovements(payer, [{ occurred_on: "2026-09-09", amount_clp: -AMOUNTS[0], description: "VITEST PAGO TARJETA", document_no: "" }], READ_AFTER_ROWS),
+        close: () => importStatementDocuments(card, [statementOf(september, [p])]),
+      };
+      const endOf = (order: readonly (keyof typeof docs)[]) =>
+        rolledBack(() => {
+          for (const d of order) {
+            docs[d]();
+            convertMirrors();
+          }
+          return stateOnFile();
+        });
+      const end = endOf(["receipt", "debit", "close"]);
+      expect(end.movements).toMatchObject([{ to_account_id: card, occurred_on: "2026-09-08", posted_on: "2026-09-09" }]);
+      expect(end.payments).toMatchObject([{ source: "cc_santander_receipt", planted: where === "none" }]);
+      for (const order of permutations(["receipt", "debit", "close"] as const)) expect(endOf(order), `${where}: ${order.join(", ")}`).toEqual(end);
+      // Before the card's statement too: the receipt names the card.
+      expect(endOf(["debit", "receipt"])).toEqual(endOf(["receipt", "debit"]));
+    }
+  });
+
+  it("a debit claimed before its card is on file is the payment once a statement creates the card", () => {
+    const late = rolledBack(() => {
+      importCheckingPartialMovements(payer, [{ occurred_on: "2026-09-09", amount_clp: -AMOUNTS[0], description: "VITEST PAGO TARJETA", document_no: "" }], READ_AFTER_ROWS);
+      applyPaymentReceipt({ kind: "clp", paid_from_account_id: payer, paid_on: "2026-09-08", amount_clp: AMOUNTS[0], amount_usd: null, card_last4: "7094" }, "<vitest-order-no-card@test>");
+      expect(paidFrom()).toMatchObject([{ account_id: payer, to_account_id: null }]);
+      const other = createTempCardMaster({ issuer: "santander", last4: "7094", key: "vitest-payment-order-late" });
+      importStatementDocuments(other, [{ ...statementOf(september, [receipt(7)]), card_last4: "7094" }]);
+      return { other, paid: paidFrom() };
+    });
+    expect(late.paid).toMatchObject([{ account_id: null, to_account_id: late.other, occurred_on: "2026-09-08", flow_kind: "pago_tarjeta" }]);
+  });
+
+  it("a debit a person said is something else is not taken by a receipt of its pesos", () => {
+    rolledBack(() => {
+      importCheckingPartialMovements(payer, [{ occurred_on: "2026-09-09", amount_clp: -AMOUNTS[0], description: "VITEST PAGO TARJETA", document_no: "" }], READ_AFTER_ROWS);
+      db.prepare(`INSERT INTO flow_refunds (flow_id, category_id) SELECT flow_id, (SELECT MIN(id) FROM cc_expense_categories) FROM movements WHERE account_id = ?`).run(payer);
+      applyPaymentReceipt({ kind: "clp", paid_from_account_id: payer, paid_on: "2026-09-08", amount_clp: AMOUNTS[0], amount_usd: null, card_last4: LAST4 }, "<vitest-order-refund@test>");
+      importStatementDocuments(card, [statementOf(october, [])]);
+      expect(paidFrom()).toMatchObject([{ account_id: payer, to_account_id: null }]);
+    });
+  });
+
+  it("another debit of the same pesos never takes the statement line of a payment written from its receipt", () => {
+    const p = receipt(7, { where: "line" });
+    rolledBack(() => {
+      applyPaymentReceipt({ kind: "clp", paid_from_account_id: payer, paid_on: dayOf(p), amount_clp: AMOUNTS[0], amount_usd: null, card_last4: LAST4 }, "<vitest-order-own@test>");
+      importStatementDocuments(card, [statementOf(september, [p])]);
+      importCheckingPartialMovements(payer, [{ occurred_on: "2026-09-11", amount_clp: -AMOUNTS[0], description: "VITEST PAGO TARJETA", document_no: "" }], READ_AFTER_ROWS);
+      convertMirrors();
+      expect(paidFrom()).toMatchObject([{ to_account_id: card, occurred_on: "2026-09-08" }, { account_id: payer, occurred_on: "2026-09-11" }]);
+    });
+  });
+
+  it("receipts, their bank debits and the closes end the same in any order, whatever the mirror converts between them", () => {
+    const paid = fc.record({
+      day: fc.integer({ min: 0, max: 45 }),
+      amount: fc.constantFrom(0 as const, 1 as const),
+      where: fc.constantFrom("header" as const, "line" as const, "both" as const, "none" as const),
+      after: fc.integer({ min: 0, max: 2 }),
+    });
+    const example = fc
+      .array(paid, { minLength: 1, maxLength: 3 })
+      // Equal payments days apart: which debit is whose is a question for a person when they are closer.
+      .filter((ps) => ps.every((a, i) => ps.slice(i + 1).every((b) => a.amount !== b.amount || Math.abs(a.day - b.day) > 10)))
+      .chain((ps) => {
+        const payments = ps.map((p) => receipt(p.day, p));
+        const docs = [september, october, ...payments.flatMap((_, i) => [{ receipt: i }, { debit: i }])];
+        return fc.record({ payments: fc.constant(payments), docs: fc.constant(docs), order: fc.shuffledSubarray(docs, { minLength: docs.length }) });
+      });
+    fc.assert(
+      fc.property(example, ({ payments, docs, order }) => {
+        const endOf = (arrivals: typeof docs) =>
+          rolledBack(() => {
+            for (const d of arrivals) {
+              if ("what" in d) importStatementDocuments(card, [statementOf(d, payments)]);
+              else if ("receipt" in d) {
+                const p = payments[d.receipt]!;
+                applyPaymentReceipt({ kind: "clp", paid_from_account_id: payer, paid_on: dayOf(p), amount_clp: AMOUNTS[p.amount]!, amount_usd: null, card_last4: LAST4 }, `<vitest-order-any-${d.receipt}@test>`);
+              } else {
+                const p = payments[d.debit]!;
+                // A listing read the day before settles nothing after it, so a receipt with no debit yet is written.
+                importCheckingPartialMovements(payer, [{ occurred_on: lastPostingDayOf(dayOf(p)), amount_clp: -AMOUNTS[p.amount]!, description: "VITEST PAGO TARJETA", document_no: "" }], READ_AFTER_ROWS);
+              }
+              convertMirrors();
+            }
+            return stateOnFile();
+          });
+        expect(endOf(order)).toEqual(endOf(docs));
+      }),
+      { numRuns: 25 }
+    );
+  }, 120_000);
 
   it("any set of payments and closes ends the same in any order", () => {
     const payment = fc.record({

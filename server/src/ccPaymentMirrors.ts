@@ -52,6 +52,8 @@ import { MOVEMENT_CLP_LEG_SQL, requireMovementClp, type MovementAmountFields } f
 import { FLOW_KIND_PAGO_TARJETA } from "./movementFlowType.js";
 import { MATCH_WINDOWS } from "./matching/windows.js";
 import { rankByDistance } from "./matching/pairing.js";
+import { cardPaymentEvidence, cardPaymentsOnFile } from "./cards/cardPaymentsOnFile.js";
+import { pairCardPayments } from "./cards/cardPaymentPairing.js";
 import { convertCurrency } from "./rates.js";
 import { streamPaymentAmountLabel } from "./ccPaymentMirrorEvidence.js";
 import { InputError } from "./inputError.js";
@@ -244,6 +246,32 @@ function foreignCardPaymentEvidenceClaim(): (e: CcPaymentEvidence) => boolean {
     );
 }
 
+/**
+ * Card evidence a payment written from its receipt accounts for (`card_payment_receipt_claims`): the document each one
+ * is paired with, and the line planted for it. No conversion recorded it, so another debit of its pesos would take it.
+ */
+function receiptPaymentEvidenceKeys(): Set<string> {
+  const written = db
+    .prepare(
+      `SELECT m.id AS movement_id, m.to_account_id AS card FROM card_payment_receipt_claims c JOIN movements m ON m.flow_id = c.flow_id
+       WHERE m.to_account_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM movement_mirror_merges mm WHERE mm.transfer_movement_id = m.id)`
+    )
+    .all() as { movement_id: number; card: number }[];
+  const ids = new Set(written.map((w) => w.movement_id));
+  const keys = new Set<string>();
+  for (const card of new Set(written.map((w) => w.card))) {
+    const payments = cardPaymentsOnFile(card, null);
+    const { held } = pairCardPayments(payments, cardPaymentEvidence(card));
+    for (const p of payments) {
+      if (p.movement_id == null || !ids.has(p.movement_id)) continue;
+      for (const day of [held.get(p)?.date, p.planted_line_id == null ? null : p.paid_on]) {
+        if (day != null) keys.add(ccPaymentEvidenceKey({ cc_account_id: card, pago_iso: day, currency: p.currency, amount: p.amount }));
+      }
+    }
+  }
+  return keys;
+}
+
 /** The evidence's payment key (`ccPaymentEvidenceKey`): its amount in the currency of the debt it paid. */
 function evidenceKey(e: CcPaymentEvidence): string {
   const amount = isHomeCurrency(e.currency) ? e.amount_clp : e.amount_foreign;
@@ -253,7 +281,7 @@ function evidenceKey(e: CcPaymentEvidence): string {
 
 /**
  * Card payment evidence, one entry per payment, that nothing on file pays yet: no converted checking
- * debit, no hand-entered payment, no card-to-card record. Throws while a converted payment has lost
+ * debit, no payment written from its receipt or entered by hand, no card-to-card record. Throws while a converted payment has lost
  * its evidence: if the payment came back under another date it would look unconverted.
  */
 function unclaimedCcPaymentEvidence(): CcPaymentEvidence[] {
@@ -274,10 +302,12 @@ function unclaimedCcPaymentEvidence(): CcPaymentEvidence[] {
   const claimedByManualPayment = manualPaymentEvidenceClaim();
   // A facturado another card paid: its PAGO is that card's transfer, not a checking debit's.
   const claimedByCardToCardPayment = cardToCardPaymentEvidenceClaim();
+  // One a receipt wrote: its debit is that payment's, never another one's.
+  const receiptPayments = receiptPaymentEvidenceKeys();
   // One paid in the debt's own currency from an account that holds it: no peso debit bought it.
   const claimedByForeignDebit = foreignCardPaymentEvidenceClaim();
   return dedupeCcPaymentEvidence(evidenceRows).filter(
-    (e) => !converted.has(evidenceKey(e)) && !claimedByManualPayment(e) && !claimedByCardToCardPayment(e) && !claimedByForeignDebit(e)
+    (e) => !converted.has(evidenceKey(e)) && !receiptPayments.has(evidenceKey(e)) && !claimedByManualPayment(e) && !claimedByCardToCardPayment(e) && !claimedByForeignDebit(e)
   );
 }
 

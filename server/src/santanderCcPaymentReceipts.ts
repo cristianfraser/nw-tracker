@@ -21,9 +21,8 @@
  *   confirmation the transfer is in no sum held to a bank document (`bankListedSql`), so a
  *   payment on a cartola's closing day that the bank posts in the next one refuses neither.
  * - **The debit is already imported** at the next workday (a payment after the 14:00 cutoff is
- *   dated by every bank feed at the next workday): the debit is re-dated to the payment day. The card's
- *   statement pairs it into a transfer (`ccPaymentMirrors.ts`); when that statement is missing and a later one
- *   is on file, the receipt makes it one (`cards/receiptDebitPayments.ts`).
+ *   dated by every bank feed at the next workday): the debit is re-dated to the payment day and made the
+ *   payment the first case would have written (`cards/receiptDebitPayments.ts`).
  * - **The payment is already a transfer to the card** the bank posted in that window
  *   (`paymentTransfersOnFile`): it is this payment, so nothing is written or awaited, and it is
  *   re-dated like the debit, a converted debit included (its card evidence is found by the card's
@@ -68,7 +67,7 @@ import { insertMovement } from "./movementWrites.js";
 import { BANK_POSTED_ON_SQL, BANK_POSTING_JOIN_SQL, redateMovementKeepingBankDay } from "./movementBankPostings.js";
 import { FLOW_KIND_PAGO_TARJETA } from "./movementFlowType.js";
 import { plantCardPayment } from "./cards/plantCardPayment.js";
-import { receiptPaymentNote, settleReceiptDebitsOfMissingStatements, type ReceiptDebt } from "./cards/receiptDebitPayments.js";
+import { receiptPaymentNote, settleReceiptDebits, type ReceiptDebt } from "./cards/receiptDebitPayments.js";
 import { recordSyntheticCcPaymentTransfer } from "./santanderSyntheticCcPayments.js";
 import { movementFlowId } from "./flows/flowIdentity.js";
 import { HOME_CURRENCY, isHomeCurrency } from "nw-tracker-contracts/dto/apiConstants";
@@ -178,10 +177,10 @@ function claimMovement(messageId: string, movementId: number, receipt: ParsedPay
   ).run(messageId, movementFlowId(movementId), debt?.card_last4 ?? null, debt?.paid_on ?? null, debt?.currency ?? null, debt == null ? null : roundToMinorIn(debt.amount, debt.currency));
 }
 
-/** The movement just claimed, made the payment when its card's statement is missing. Whether it was. */
+/** The movement just claimed, made the card's payment. Whether it was. */
 function settledAsPayment(receipt: ParsedPaymentReceipt, movementId: number): boolean {
   const card = receipt.card_last4 ? resolveMasterAccountIdForImportCardLast4(receipt.card_last4) : null;
-  return card != null && settleReceiptDebitsOfMissingStatements(card).includes(movementId);
+  return card != null && settleReceiptDebits(card).includes(movementId);
 }
 
 /**
@@ -349,7 +348,7 @@ export function applyPaymentReceipt(receipt: ParsedPaymentReceipt, messageId: st
     receipt,
     status: redated ? "redated" : "already_dated",
     movement_id: match.id,
-    detail: madePayment ? `${detail}; made the card's payment: its statement is missing and a later one is on file` : detail,
+    detail: madePayment ? `${detail}; made the card's payment` : detail,
   };
 }
 

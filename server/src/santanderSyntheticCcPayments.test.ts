@@ -640,28 +640,30 @@ describe("a receipt with no debit on file", () => {
     expect(paymentRows(a)).toEqual([{ occurred_on: PAID_ON, bank_day: "2026-08-07" }]);
   }));
 
-  it("that re-dated the debit before the mirror took it: the transfer keeps the payment day, as in the other order", inRollback(() => {
+  /** What is left of the payment to explain: debits the mirror would offer, planted lines waiting for a document. */
+  const leftToPair = (a: Account, card: number) => [
+    ...listCcPaymentMirrorCandidates().filter((c) => c.out.account_id === a.id),
+    ...(db.prepare(`SELECT line_id FROM cc_planted_payment_lines WHERE account_id = ?`).all(card) as object[]),
+  ];
+
+  it("whose debit is listed but not converted yet makes it the payment, on the payment day: the card's statement bills it, and no debit is left to pair", inRollback(() => {
     const a = account("checking");
     const card = cardBillingPaymentOn("7786", "2026-08-10");
     expect(statement(a, "2026-08", "2026-07-31", "2026-08-31", 1_000_000, [["2026-08-07", -AMOUNT, CARD_PAYMENT_TEXT]])).toEqual(["imported"]);
     expect(receive(a, PAID_ON, "7786")).toMatchObject({ status: "redated" });
-    convertPayment(a);
     expect(paymentRows(a)).toEqual([{ occurred_on: PAID_ON, bank_day: "2026-08-07" }]);
-    expect(listCcPaymentPairings(card).map((p) => p.pago_iso)).toEqual(["2026-08-10"]);
-    expect(ccPaymentPairingsWithoutEvidence(card)).toEqual([]);
+    expect(leftToPair(a, card)).toEqual([]);
     expect(statement(a, "2026-09", "2026-08-31", "2026-09-30", 1_000_000 - AMOUNT, [["2026-09-10", 200]])).toEqual(["imported"]);
   }));
 
-  it("that found the debit already on the payment day before the mirror took it: the transfer keeps that day too", inRollback(() => {
+  it("whose debit is already on the payment day makes it the payment too", inRollback(() => {
     const a = account("checking");
     const card = cardBillingPaymentOn("7787", "2026-08-10");
     // Paid Friday 08-07 before the cutoff: the bank posts it that day, the statement header says 08-10.
     expect(statement(a, "2026-08", "2026-07-31", "2026-08-31", 1_000_000, [["2026-08-07", -AMOUNT, CARD_PAYMENT_TEXT]])).toEqual(["imported"]);
     expect(receive(a, "2026-08-07", "7787")).toMatchObject({ status: "already_dated" });
-    convertPayment(a);
     expect(paymentRows(a)).toEqual([{ occurred_on: "2026-08-07", bank_day: "2026-08-07" }]);
-    expect(listCcPaymentPairings(card).map((p) => p.pago_iso)).toEqual(["2026-08-10"]);
-    expect(ccPaymentPairingsWithoutEvidence(card)).toEqual([]);
+    expect(leftToPair(a, card)).toEqual([]);
   }));
 
   /** A receipt of the account's payment of AMOUNT to the card, applied under its own mail. */
