@@ -4,6 +4,8 @@ import { toMinorIn } from "./displayUnits.js";
 import { requireCardCurrency } from "./cards/cardCurrencies.js";
 import { ccCardGroupOrDefault } from "./ccIssuers.js";
 import { recordPlanFlowFirstSeen } from "./flows/flowFirstSeen.js";
+import { rowFlowId } from "./flows/flowAdoption.js";
+import { joinLateRowsToKeyedFlow } from "./flows/flowIdentity.js";
 import { db } from "./db.js";
 import { ccStatementSourceKindOf } from "./ccStatementSourceKind.js";
 import {
@@ -565,6 +567,11 @@ function mergeInstallmentLedgerInSession(
   // statement of this import touched keeps the payments it has.
   const gapFilled = backfillMissingInstallmentPaymentsForPlans([...touchedPlanIds]).inserted;
   const { pieces_dropped } = applyCardLinePlanDetailed(accountId, planOneShotLinesSupersededByInstallmentPurchases(accountId, opts));
+  for (const planId of touchedPlanIds) {
+    const flowId = rowFlowId("cc_installment_purchases", planId);
+    if (flowId == null) throw new Error(`installment plan ${planId}: has no flow`);
+    joinLateRowsToKeyedFlow(flowId);
+  }
   // The contract consumes cupo on its purchase date: the stamps written after it are stale.
   noteCardLineEvidence(accountId, earliestNewPurchaseDate);
 

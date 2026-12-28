@@ -12,6 +12,7 @@ import { db } from "../db.js";
 import { expenseKeyParts, resolveExpenseKey, type FlowSourceRow } from "./flowKeyResolve.js";
 import { carryFlowFirstSeen, flowArrival, olderArrival, setFlowArrival } from "./flowFirstSeen.js";
 import { carryFlowEventTime } from "./flowEventTimes.js";
+import { holdsSomethingSql } from "./flowTriggerSpecs.js";
 
 export { expenseKeyParts };
 
@@ -93,21 +94,43 @@ export function ensureFlowForKey(key: string, dbHandle: Database = db): number {
     if (arrival.kind === "stamped") setFlowArrival(created, arrival, dbHandle);
     return created;
   }
-  for (const other of others) {
-    // The older arrival of the two, read before the rows move (`olderArrival`).
-    const arrival = olderArrival(flowArrival(other, dbHandle), flowArrival(target, dbHandle));
-    for (const row of keyless.get(other)!) repointRow(row, target, dbHandle);
-    // A facturado payment charge (migration 297) names the purchase by its flow: it follows it.
-    dbHandle.prepare(`UPDATE cc_facturado_payment_charges SET flow_id = ? WHERE flow_id = ?`).run(target, other);
-    carryFlowFirstSeen(other, target, dbHandle, arrival);
-    carryFlowEventTime(other, target, dbHandle);
-    // A refund link on the folded flow follows it (the target's own link stays).
-    moveCardRefundLinks(other, target, "to", dbHandle);
-    moveAnnulmentFlows(other, target, dbHandle);
-    dbHandle.prepare(`DELETE FROM flows WHERE id = ? AND legacy_key IS NULL`).run(other);
-  }
+  for (const other of others) joinKeylessFlow(other, keyless.get(other)!, target, dbHandle);
   dbHandle.prepare(`UPDATE flows SET legacy_key = ? WHERE id = ?`).run(resolved.flowKey, target);
   return target;
+}
+
+/** Moves the rows of a flow without a key onto the flow that answers to their key; the emptied flow goes. */
+function joinKeylessFlow(other: number, rows: readonly FlowSourceRow[], target: number, dbHandle: Database): void {
+  // The older arrival of the two, read before the rows move (`olderArrival`).
+  const arrival = olderArrival(flowArrival(other, dbHandle), flowArrival(target, dbHandle));
+  for (const row of rows) repointRow(row, target, dbHandle);
+  // A facturado payment charge (migration 297) names the purchase by its flow: it follows it.
+  dbHandle.prepare(`UPDATE cc_facturado_payment_charges SET flow_id = ? WHERE flow_id = ?`).run(target, other);
+  carryFlowFirstSeen(other, target, dbHandle, arrival);
+  carryFlowEventTime(other, target, dbHandle);
+  // A refund link on the folded flow follows it (the target's own link stays).
+  moveCardRefundLinks(other, target, "to", dbHandle);
+  moveAnnulmentFlows(other, target, dbHandle);
+  dbHandle.prepare(`DELETE FROM flows WHERE id = ? AND legacy_key IS NULL`).run(other);
+}
+
+/**
+ * The rows of a flow's key that arrived after the flow got it (a plan's later cuota lines, once a bill
+ * paired with the purchase or the user filed it): they join the flow, as they would have had they been
+ * on file when the key was written, so the flows do not depend on the order the documents arrive in.
+ * A row whose own flow holds something is left on it; a flow with no key has nothing to gather.
+ */
+export function joinLateRowsToKeyedFlow(flowId: number, dbHandle: Database = db): void {
+  const flow = dbHandle.prepare(`SELECT legacy_key FROM flows WHERE id = ?`).get(flowId) as { legacy_key: string | null } | undefined;
+  if (!flow) throw new Error(`flow ${flowId}: gone`);
+  if (flow.legacy_key == null) return;
+  const bare = dbHandle.prepare(`SELECT 1 FROM flows WHERE id = ? AND legacy_key IS NULL AND NOT (${holdsSomethingSql("flows.id")})`);
+  const late = new Map<number, FlowSourceRow[]>();
+  for (const row of resolveExpenseKey(dbHandle, flow.legacy_key)!.rows) {
+    const own = rowFlowId(row, dbHandle);
+    if (own !== flowId && bare.get(own) != null) late.set(own, [...(late.get(own) ?? []), row]);
+  }
+  for (const [own, rows] of late) joinKeylessFlow(own, rows, flowId, dbHandle);
 }
 
 /**
