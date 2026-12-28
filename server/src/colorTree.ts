@@ -160,12 +160,14 @@ export function harmonyBucketOf(
   const accountsOf = (g: ColorTreeGroup) =>
     g.accounts.map((a) => ({ id: accountNodeId(a), rgb: pending.account(a) ? null : (a.color_rgb ?? prettyRgbTripletForAccountId(a.id)) }));
   const groupOf = (g: ColorTreeGroup): HarmonyGroup => ({ id: groupNodeId(g), rgb: colorOf(g), accounts: accountsOf(g), groups: g.groups.map(groupOf) });
-  const others = tree.buckets.filter((b) => b !== bucket).map((b) => groupHueRgb(b));
+  // One that is dealt in the same pass counts as what it becomes, or the next pass would deal around another colour.
+  const hueAfter = (g: ColorTreeGroup): string => (pending.group(g) ? paletteRgb(g.slug) : groupHueRgb(g));
+  const others = tree.buckets.filter((b) => b !== bucket).map(hueAfter);
   const cards = tree.groups.find((g) => g.slug === CARDS_SLUG);
-  if (cards && bucketOf(cards) !== bucket) others.push(groupHueRgb(cards));
+  if (cards && bucketOf(cards) !== bucket) others.push(hueAfter(cards));
   return {
     id: groupNodeId(bucket),
-    rgb: pending.group(bucket) ? paletteRgb(bucket.slug) : groupHueRgb(bucket),
+    rgb: hueAfter(bucket),
     accounts: accountsOf(bucket),
     groups: bucket.groups.map(groupOf),
     foreign: [...others, tree.inversionesRgb],

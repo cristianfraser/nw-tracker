@@ -1,15 +1,18 @@
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import express from "express";
+import fc from "fast-check";
 import { mutedToneOf } from "nw-tracker-contracts/defaultPalette";
+import type { RecolorDefaults } from "nw-tracker-contracts/requests/accounts";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { accountColorFields, getAccountColorRgb, storedAccountColorRgb } from "./accountDrawnColors.js";
 import { accountMarkClpAtYmd } from "./accountMarkClpAtYmd.js";
 import { removeAccountPlacement } from "./accountPlacement.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
-import { groupHueRgb, loadColorTree } from "./colorTree.js";
+import { accountsUnder, groupHueRgb, loadColorTree } from "./colorTree.js";
 import { db } from "./db.js";
-import { onDefaultColor } from "./defaultColors.js";
+import { applyDefaultColors, onDefaultColor } from "./defaultColors.js";
+import { demoWriteAllowedByPolicy } from "./demoWritePolicy.js";
 import { updateAccountColorRgb, updatePortfolioGroupColorRgb } from "./entityColors.js";
 import { createImportedAccount } from "./importedAccounts.js";
 import { InputError } from "./inputError.js";
@@ -164,6 +167,7 @@ describe("the accounts that keep their colour", () => {
 });
 
 describe("new default colours on request", () => {
+  const none: RecolorDefaults = { account_ids: [], group_slugs: [] };
   /** What the test database's own rows hold comes back: only the answer is kept. */
   const rolledBack = <T>(fn: () => T): T => {
     let out: T | undefined;
@@ -181,10 +185,9 @@ describe("new default colours on request", () => {
 
   it("change an older colour only when it is ticked, and make it a default", () => {
     const older = at(9);
-    const none = { account_ids: [], group_slugs: [] };
     rolledBack(() => {
       updateAccountColorRgb(older, "12,200,40");
-      const item = (ticked: typeof none | { account_ids: number[]; group_slugs: string[] }) =>
+      const item = (ticked: RecolorDefaults) =>
         recolorPreview(ticked).items.find((i) => i.kind === "account" && i.account_id === older);
       expect(item(none)).toMatchObject({ on_default: false, color_rgb: "12,200,40", next_color_rgb: null });
       const next = item({ account_ids: [older], group_slugs: [] })?.next_color_rgb;
@@ -198,6 +201,34 @@ describe("new default colours on request", () => {
       expect(recolorPreview(none).items.find((i) => i.kind === "account" && i.account_id === older)?.on_default).toBe(true);
       expect(applyRecolor(none).changed).toBe(0);
     });
+  });
+
+  it("come out the same whatever the colours before them, and once: neither the next ingest run nor asking again moves one", () => {
+    const rgb = fc.tuple(fc.nat(255), fc.nat(255), fc.nat(255)).map((c) => c.join(","));
+    const stored = () => loadColorTree(db).buckets.flatMap((b) => [b, ...accountsUnder(b)]).map((n) => [n.id, n.color_rgb]);
+    const dealtOver = (colors: readonly string[]) => {
+      let dealt: unknown;
+      rolledBack(() => {
+        // As an install from before the defaults: no row says its colour is one.
+        const tree = loadColorTree(db);
+        const old = (i: number) => colors[i % colors.length];
+        tree.groups.forEach((g, i) => db.prepare(`UPDATE ${g.table} SET color_rgb = ?, default_color_rgb = NULL WHERE id = ?`).run(old(i), g.id));
+        [...tree.accountById.keys()].forEach((id, i) => db.prepare(`UPDATE accounts SET color_rgb = ?, default_color_rgb = NULL WHERE id = ?`).run(old(i), id));
+        expect(applyDefaultColors(db)).toBe(0);
+        const all = { account_ids: [...tree.accountById.keys()], group_slugs: tree.groups.map((g) => g.slug) };
+        const shown = recolorPreview(all).items;
+        applyRecolor(all);
+        expect(recolorPreview(none).items.map((i) => i.color_rgb)).toEqual(shown.map((i) => i.next_color_rgb));
+        expect(applyDefaultColors(db)).toBe(0);
+        expect(applyRecolor(all).changed).toBe(0);
+        dealt = stored();
+      });
+      return dealt;
+    };
+    const first = dealtOver(["40,90,200"]);
+    fc.assert(fc.property(fc.array(rgb, { minLength: 1, maxLength: 9 }), (colors) => {
+      expect(dealtOver(colors)).toEqual(first);
+    }), { numRuns: 15 });
   });
 
   it("are asked for over the API: a preview that stores nothing, and a 400 for a body, an account or a group it does not know", async () => {
@@ -227,6 +258,8 @@ describe("new default colours on request", () => {
         expect((await post(path, { account_ids: [999_999_999], group_slugs: [] })).status).toBe(400);
         expect((await post(path, { account_ids: [], group_slugs: ["vitest_none"] })).status).toBe(400);
         expect((await post(path, { account_ids: "all" })).status).toBe(400);
+        // The hosted demo's visitors share one database.
+        expect(demoWriteAllowedByPolicy("POST", `/api/colors/${path}`)).toBe(false);
       }
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
