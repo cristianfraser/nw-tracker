@@ -34,7 +34,7 @@ import { minorAmountSql } from "./moneySql.js";
 import { FLOW_KIND_OPENING_BALANCE } from "./movementFlowType.js";
 import { listMovementRowsForAccount, signedClpDeltaForAccountMovement, signedNativeDeltaForAccountMovement } from "./movementTransfer.js";
 import { deleteMovements, insertMovement } from "./movementWrites.js";
-import { APP_EVIDENCE } from "./flows/movementEvidence.js";
+import { GENERATED_EVIDENCE } from "./flows/movementEvidence.js";
 
 export type CashOpeningBasis = "implied" | "broker_read" | "manual";
 
@@ -193,7 +193,7 @@ function writeEntry(accountId: number, currency: string, currentId: number | nul
     occurredOn: wanted.day,
     note: "Balance held before the first document on file",
     flowKind: FLOW_KIND_OPENING_BALANCE,
-    evidence: APP_EVIDENCE,
+    evidence: GENERATED_EVIDENCE,
   });
 }
 
