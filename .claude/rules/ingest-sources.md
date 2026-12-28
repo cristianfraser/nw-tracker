@@ -409,10 +409,10 @@ paths:
   neither the order's charge nor anything else.
   - Every stated date is kept as a reading and the latest one shows, so a date set by hand stands until the carrier
     changes its own.
-  - **An open delivery stays listed until something closes it**, late or undated: nothing may hide it by age.
-    Past its tracking window (`TRACKING_WINDOW_DAYS`) it is only no longer read or asked about. The one exception is a
-    delivery already past that window the day it was filed (a first import's old mails): its outcome is unknown, and it is
-    never listed. That is read from stated days (`outcomeUnknown`), never stored, so a newer mail lists it again.
+  - **An open delivery is listed until something closes it, or its last stated day (news or promise) is
+    `TRACKING_WINDOW_DAYS` behind today**: its outcome is unknown then (`outcomeUnknown`). Judged from stated days, never
+    from the day it was filed, so an install made later reads the same, and never stored, so a newer mail lists it again.
+    One nobody dated stays listed.
   - A courier mail can come before the store's; it stays pending until the order is on file.
   - A printed date goes through `readDeliveryDate`; one that does not read throws. EDEN's shop prints mm/dd/yyyy.
   - Mercado Libre's mails print no order number: the purchase id is in their links, so its archive must keep links

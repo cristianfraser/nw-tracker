@@ -453,7 +453,7 @@ describe("shipment.tracking: 17TRACK reads a number with no carrier", () => {
       const id = mailedWithNumber("VTAGGR0006");
       expect(listed(id)).toEqual({ shipment_id: id, carrier: "track17", tracking_ref: "VTAGGR0006", track17_carrier: 999001 });
       // Its 17TRACK page names that carrier too.
-      expect(listOpenShipments("2096-09-02").find((s) => s.id === id)?.tracking.page).toEqual({
+      expect(listOpenShipments("2096-04-02").find((s) => s.id === id)?.tracking.page).toEqual({
         site: "track17",
         url: "https://t.17track.net/en#nums=VTAGGR0006&fc=999001",
       });
@@ -497,7 +497,7 @@ describe("tracking window: a shipment with no news for TRACKING_WINDOW_DAYS", ()
   const listedOn = (id: number, today: string) =>
     shipmentsToTrack(new Date(`${today}T12:00:00Z`), today).shipments.some((s) => s.shipment_id === id);
 
-  it("stops reading and asking once the window passes, and keeps the shipment open and listed", () => {
+  it("stops reading and asking once the window passes, when the shipment is no longer listed either, and closes nothing", () => {
     const known = mailed("VTWINDOW0001", { carrier: "dhl_supply_chain_cl" });
     const unknown = mailed("VTWINDOW0002", { printed: "VITEST FREIGHT SA" });
     expect(openCarrierQuestions(unknown.id)).toBe(1);
@@ -511,7 +511,8 @@ describe("tracking window: a shipment with no news for TRACKING_WINDOW_DAYS", ()
     expect(passedOn(known.id)).toBe(past);
     expect(openCarrierQuestions(unknown.id)).toBe(0);
     expect(stateOf(known.id).state).toBe("expected");
-    expect(listOpenShipments(past).some((s) => s.id === known.id)).toBe(true);
+    expect(listOpenShipments(dayAfter(TRACKING_WINDOW_DAYS)).some((s) => s.id === known.id)).toBe(true);
+    expect(listOpenShipments(past).some((s) => s.id === known.id)).toBe(false);
   });
 
   it("the to-track task marks on a real call and writes nothing on a dry run", async () => {
@@ -543,6 +544,9 @@ describe("tracking window: a shipment with no news for TRACKING_WINDOW_DAYS", ()
     const own = mailed("VTWINDOW0010", { carrier: "dhl_supply_chain_cl" });
     expect(unread(mapped.id, SENT)).toBe("track17_off");
     expect(unread(own.id, SENT)).toBeNull();
+    // Promised for later than its window, so still listed.
+    setShipmentDateByHand(own.id, dayAfter(TRACKING_WINDOW_DAYS + 5));
+    db.prepare(`UPDATE shipments SET last_news_on = ? WHERE id = ?`).run(SENT, own.id);
     expect(unread(own.id, dayAfter(TRACKING_WINDOW_DAYS + 1))).toBe("window_passed");
   });
 
@@ -608,7 +612,7 @@ describe("mails read in any order", () => {
   });
 });
 
-describe("a shipment that was already history when it was filed", () => {
+describe("a shipment whose last stated day is a tracking window ago", () => {
   const today = chileCalendarTodayYmd();
   const ago = (n: number) => addDaysIso(today, -n);
   // Dated around the real today: other tests' days would list them as late.
@@ -635,8 +639,19 @@ describe("a shipment that was already history when it was filed", () => {
     expect(listed(file(orderKey(), ago(TRACKING_WINDOW_DAYS + 30), addDaysIso(today, 10)))).toBe(true);
   });
 
-  it("stays listed when it grew old while the app followed it", () => {
-    expect(listed(file(orderKey(), ago(TRACKING_WINDOW_DAYS - 10)), addDaysIso(today, 400))).toBe(true);
+  it("reads the same whenever its mail was imported", () => {
+    const old = ago(TRACKING_WINDOW_DAYS + 1);
+    const recent = ago(TRACKING_WINDOW_DAYS);
+    const importedOn = (day: string, sent: string) => {
+      const id = file(orderKey(), sent);
+      db.prepare(`UPDATE shipments SET created_at = ? WHERE id = ?`).run(`${day} 12:00:00`, id);
+      return id;
+    };
+    // Imported the day it was sent, by an app that followed it since, and today by a new installation.
+    expect([old, today].map((day) => listed(importedOn(day, old)))).toEqual([false, false]);
+    expect([recent, today].map((day) => listed(importedOn(day, recent)))).toEqual([true, true]);
+    const years = ago(900);
+    expect([years, today].map((day) => listed(importedOn(day, years)))).toEqual([false, false]);
   });
 
   it("two of the same words on the same day are listed by their order's number, whichever was filed first", () => {
@@ -658,8 +673,9 @@ describe("open shipments on the calendar", () => {
     expect(status("2096-07-05")).toBe("expected");
     expect(status("2096-07-06")).toBe("unconfirmed");
     expect(status("2096-07-12")).toBe("unconfirmed");
-    // Nothing hides it on its own: months later it is still listed.
-    expect(status("2096-11-30")).toBe("unconfirmed");
+    // Listed for a tracking window after its last stated day, then of unknown outcome.
+    expect(status(addDaysIso("2096-07-03", TRACKING_WINDOW_DAYS))).toBe("unconfirmed");
+    expect(status(addDaysIso("2096-07-03", TRACKING_WINDOW_DAYS + 1))).toBeNull();
 
     const range = { from: "2096-07-01", to: "2096-12-31" };
     const [event] = deliveryEvents("2096-07-06", range).filter((e) => e.key === eventKey(id));
@@ -685,7 +701,7 @@ describe("open shipments on the calendar", () => {
 
   it("lists a shipment nobody dated apart, on no day and in no month, until a date arrives", () => {
     const key = orderKey();
-    const mailed = addDaysIso(chileCalendarTodayYmd(), -1);
+    const mailed = "2096-08-01";
     send(storeMail(key, { ordered_on: mailed, sent_at_chile: `${mailed} 10:00`, shipments: [{ shipment_ref: "1", label: "Vitest undated", date: null, carrier: null, carrier_printed: null, tracking_ref: null }] }));
     const id = shipmentIdOf(key);
     expect(listOpenShipments("2096-08-10").find((s) => s.id === id)).toMatchObject({ date_from: null, date_to: null, source: null, status: "expected" });
