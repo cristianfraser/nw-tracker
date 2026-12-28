@@ -30,6 +30,7 @@ import { readFileSync } from "node:fs";
 import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
 import { db } from "../db.js";
 import { assignDefaultAccountColor } from "../defaultColors.js";
+import { bankListingEvidence } from "../movementListingFacts.js";
 import { insertMovement } from "../movementWrites.js";
 import { recordBankListingFacts } from "../movementListingFacts.js";
 import { createPanelAccount } from "../createPanelAccount.js";
@@ -135,6 +136,8 @@ import { resetDemoDatabaseToPristine, saveDemoPristineCopy } from "../demoWritab
 import fs from "node:fs";
 import { toMinorIn } from "../displayUnits.js";
 import { NYSE, isMarketTradingDay } from "../marketSession.js";
+import { movementDescription } from "../bankRowFacts.js";
+import { APP_EVIDENCE } from "../flows/movementEvidence.js";
 
 /** Passes of the life simulation before the April settlements must agree with the tax module. */
 const MAX_TAX_PASSES = 6;
@@ -461,6 +464,7 @@ function writeDirect(ledger: Ledger, ids: Map<Acct, number>): void {
           note: m.note,
           unitsDelta: m.units ?? null,
           flowKind: m.flowKind ?? null,
+          evidence: APP_EVIDENCE,
         });
         if (m.cryptoKind) insKind.run(mid, m.cryptoKind);
         if (m.exchangeTrade) {
@@ -481,6 +485,7 @@ function writeDirect(ledger: Ledger, ids: Map<Acct, number>): void {
           unitsDelta: m.units ?? null,
           counterUnitsDelta: m.counterUnits ?? null,
           flowKind: m.flowKind,
+          evidence: APP_EVIDENCE,
         });
       }
     }
@@ -490,7 +495,7 @@ function writeDirect(ledger: Ledger, ids: Map<Acct, number>): void {
 /**
  * The US checking account's statement rows (`renderUsStatementRows`): no US statement importer
  * exists, so they are written as the cartola import writes a statement row — single-leg, the
- * statement identity in the note, the bank's evidence kind from it. A row a transfer explains
+ * statement identity in the note and on its evidence. A row a transfer explains
  * (checking ↔ savings) is skipped, as the import keeps the transfer leg for a cartola row.
  */
 function writeUsStatementRows(ledger: Ledger, ids: Map<Acct, number>): void {
@@ -508,6 +513,7 @@ function writeUsStatementRows(ledger: Ledger, ids: Map<Acct, number>): void {
         occurredOn: r.date,
         note: r.note,
         flowKind: r.amount > 0 ? "fx_purchase" : "withdrawal",
+        evidence: bankListingEvidence({ documentKey: r.note, listed: r.listed }),
       });
       // What the statement prints, on the row's evidence, as the cartola import states it.
       recordBankListingFacts(movementId, r.listed, db);
@@ -586,6 +592,7 @@ function writeMortgage(m: Ledger["mortgages"][number], ids: Map<Acct, number>): 
       currency: HOME_CURRENCY,
       occurredOn: pie.occurred_on,
       note: deptoPaymentHumanNote("property", "pie", false),
+      evidence: APP_EVIDENCE,
     });
     insertLoanPaymentRow({ movement_id: pieMovementId, loan_account_id: loanId, leg: "property", origin: "import", ...loanPaymentColumnsFromPaymentRow(pie) });
     upsertPropertyAppraisalUf(propertyId, m.pieDate, r4(h.valueUf));
@@ -645,9 +652,10 @@ function writePlaces(person: Person, ids: Map<Acct, number>): void {
 
 /** The single-leg checking movement the bank printed `description` on for `clp` that day. */
 function checkingMovementFor(checkingId: number, day: Ymd, clp: number, description: string): number {
-  const rows = db
-    .prepare(`SELECT id FROM movements WHERE account_id = ? AND occurred_on = ? AND ${minorAmountSql("amount_minor", "currency")} = ? AND note LIKE ?`)
-    .all(checkingId, day, clp, `%${description}%`) as { id: number }[];
+  const ofDay = db
+    .prepare(`SELECT id FROM movements WHERE account_id = ? AND occurred_on = ? AND ${minorAmountSql("amount_minor", "currency")} = ?`)
+    .all(checkingId, day, clp) as { id: number }[];
+  const rows = ofDay.filter((r) => movementDescription(r.id).includes(description));
   if (rows.length !== 1) throw new Error(`demo: ${rows.length} checking movements for «${description}» ${clp} on ${day}`);
   return rows[0]!.id;
 }
@@ -750,6 +758,7 @@ function writeAfc(ledger: Ledger, afcId: number, market: MarketReader): void {
         unitsDelta: Math.round((c.clp / market.fundUnit(DEMO_AFC_SERIES_KEY, c.date)) * 1e4) / 1e4,
         occurredOn: c.date,
         note: `Cotización AFC ${c.month}`,
+        evidence: APP_EVIDENCE,
       });
       insPeriod.run(movementId, c.month);
     }

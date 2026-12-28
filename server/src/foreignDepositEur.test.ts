@@ -13,6 +13,7 @@ import { db } from "./db.js";
 import { buildDepositsReconciliationPayload, classifyDepositsReconciliation } from "./flowsDepositsReconciliation.js";
 import { foreignCashToClpAt } from "./foreignCashAccounts.js";
 import { convertCurrency, flowEventInUnit } from "./rates.js";
+import { stateFixtureDocuments } from "./test/dailyListingFacts.js";
 
 const PREFIX = "Vitest · euro deposit";
 
@@ -58,6 +59,7 @@ describe("a deposit made in euros", () => {
       listedDay,
       `import:cartola|${listedDay.slice(0, 7)}|Madrid|VITEST BROKER|doc:vitest-eurdep|on:${listedDay}|amt:-30040|idx:990`
     );
+    stateFixtureDocuments();
   });
 
   afterAll(() => {

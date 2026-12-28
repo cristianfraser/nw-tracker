@@ -72,6 +72,7 @@ import { HOME_CURRENCY, isHomeCurrency } from "nw-tracker-contracts/dto/apiConst
 import { roundToMinorIn, toMinorIn } from "./displayUnits.js";
 import { pesosOrDollars } from "./ingestCurrencies.js";
 import { IngestRefusal } from "./ingestReceiver.js";
+import { GENERATED_EVIDENCE } from "./flows/movementEvidence.js";
 
 export type ParsedPaymentReceipt = {
   /**
@@ -138,6 +139,7 @@ function synthesizeTransferFromReceipt(
       occurredOn: receipt.paid_on,
       note,
       flowKind: FLOW_KIND_PAGO_TARJETA,
+      evidence: GENERATED_EVIDENCE,
     });
     recordSyntheticCcPaymentTransfer(movementId, messageId, receipt.amount_clp, receipt.paid_on);
     claimMovement(messageId, movementId);

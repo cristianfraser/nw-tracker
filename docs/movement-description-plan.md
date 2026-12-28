@@ -1,6 +1,7 @@
 # Movement descriptions: facts in data, the note is the user's
 
-Status: plan (2026-12-05). Nothing built.
+Status: plan (2026-12-05). Built since (migration 600): phase 1's evidence kind and key stated by the
+writer (`flows/movementEvidence.ts`) and phase 3's note trigger. Below, «today» is the state before it.
 
 ## Goal (user's words, 2026-12-05)
 

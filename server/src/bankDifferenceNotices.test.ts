@@ -6,6 +6,7 @@ import { judgeLatestBankAccountBalances } from "./bankAccountBalances.js";
 import { db } from "./db.js";
 import { runIngestTask } from "./ingestTasks.js";
 import { insertMovement } from "./movementWrites.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 const PREFIX = "vitest bank notices";
 const group = db.prepare(`SELECT id FROM asset_groups WHERE slug = 'cash_eqs__cuenta_corriente'`).get() as { id: number };
@@ -249,7 +250,7 @@ describe("bank difference notifications", () => {
   ])("holds a reading of %s only to the ledger of its day: a row dated after it hides no difference", (_, observed, before, after) => {
     const verdict = () => judgeLatestBankAccountBalances().find((v) => v.account_id === account);
     const book = (amount: number, occurredOn: string) =>
-      insertMovement({ accountId: account, amount, currency: HOME_CURRENCY, occurredOn, note: `${PREFIX} ${occurredOn} ${amount}` });
+      insertMovement({ accountId: account, amount, currency: HOME_CURRENCY, occurredOn, note: `${PREFIX} ${occurredOn} ${amount}`, evidence: APP_EVIDENCE });
     try {
       book(1_200, before);
       db.prepare(
@@ -280,7 +281,7 @@ describe("bank difference notifications", () => {
         .prepare(`SELECT c.status, c.diff FROM bank_account_balance_checks c JOIN bank_account_balance_snapshots s ON s.id = c.snapshot_id WHERE s.account_id = ?`)
         .all(account);
     const book = (amount: number, note: string) =>
-      insertMovement({ accountId: account, amount, currency: HOME_CURRENCY, occurredOn: "2024-02-20", note: `${PREFIX} ${note}` });
+      insertMovement({ accountId: account, amount, currency: HOME_CURRENCY, occurredOn: "2024-02-20", note: `${PREFIX} ${note}`, evidence: APP_EVIDENCE });
     const isOpen = () => messages().some((m) => m.open === 1 && m.condition_key === keyOf(HOME_CURRENCY));
     try {
       stated.run(HOME_CURRENCY, PREFIX, observed, account);

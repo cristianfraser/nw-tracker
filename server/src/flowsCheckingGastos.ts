@@ -63,6 +63,7 @@ import {
 } from "./checkingCartolaLoaders.js";
 import { depositIsInvestmentTarget, depositMatchesDebitTiming, planDepositDebits } from "./depositDebitPairs.js";
 import { termDepositLineReader, type TermDepositLineReader } from "./termDepositLines.js";
+import { compareSameDay } from "./sameDayOrder.js";
 
 export type { DepositMatchAllocation };
 
@@ -680,7 +681,7 @@ function buildPesoCheckingGastosLinesForAccounts(
     );
   for (const { builder, row } of queue) builder.processRow(row);
   // Listed as the accounts list their rows, whatever order the deposits were given out in.
-  return builders.flatMap((builder) => builder.lines.sort((a, b) => a.occurred_on.localeCompare(b.occurred_on) || a.statement_line_id - b.statement_line_id));
+  return builders.flatMap((builder) => builder.lines.sort((a, b) => a.occurred_on.localeCompare(b.occurred_on) || compareSameDay(a.statement_line_id, b.statement_line_id)));
 }
 
 /** What the debits of every account share: the deposits they paid, and what is left of the lump ones. */

@@ -47,7 +47,7 @@ export function confirmForeignAccountMovements(
       const legId = findForeignAccountRow(accountId, currency, mv.date, mv.amount, consumed);
       if (legId != null) {
         consumed.add(legId);
-        claimTransferLegForBankRow(legId, accountId, mv.date);
+        claimTransferLegForBankRow(legId, accountId, mv.date, null);
         if (mv.occurred_at_chile) {
           recordFlowEventTimeForMovement(legId, chileWallTimeToInstant(mv.occurred_at_chile).toISOString(), "santander_account_feed", sourceRef);
         }

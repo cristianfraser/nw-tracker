@@ -233,7 +233,7 @@ function identifyByFirst(accountId: number, line: readonly Plastic[]): void {
         .run(keyOf(first), accountId, keyOf(p), p.last4)
     );
     if (renamed.changes === 0) continue;
-    db.prepare(`UPDATE accounts SET notes = import_key WHERE id = ? AND notes = ?`).run(accountId, keyOf(p));
+    db.prepare(`UPDATE accounts SET notes = import_key WHERE id = ? AND notes = ?`).run(accountId, keyOf(p)); // convention-ok: `accounts.notes` repeats the import key, and follows it unless a person wrote there
     db.prepare(`UPDATE credit_card_account_config SET card_last4 = ? WHERE account_id = ?`).run(first.last4, accountId);
   }
 }

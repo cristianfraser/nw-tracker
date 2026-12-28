@@ -18,6 +18,7 @@ import { SAVINGS_EARNINGS_FLOW_KIND } from "./cashAccountInterest.js";
 import { MOVEMENT_USD_LEG_SQL } from "./movementAmounts.js";
 import { dollarsOnly } from "./ingestCurrencies.js";
 import { applyFintualWalletList } from "./fintualWalletListApply.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 
 const cents = (usd: number): number => roundToMinorIn(usd, "usd"); // convention-ok: the broker's dollar wallet and wires are dollars by source
@@ -62,7 +63,7 @@ export function applyFintualWalletRead(payload: BrokerMovementsPayload): BrokerM
       problems.push(`${m.occurred_on} interest ${m.amount.toFixed(2)} usd — ${detail}`);
     } else {
       out.movements.push({ ...row, state: "new", detail: null });
-      toWrite.push({ occurred_on: m.occurred_on, amount: m.amount, note: `${m.title} — import:fintual-wallet|${m.movement_id}` });
+      toWrite.push({ occurred_on: m.occurred_on, amount: m.amount, note: m.title });
     }
   }
 
@@ -76,6 +77,7 @@ export function applyFintualWalletRead(payload: BrokerMovementsPayload): BrokerM
           occurredOn: w.occurred_on,
           note: w.note,
           flowKind: SAVINGS_EARNINGS_FLOW_KIND,
+          evidence: APP_EVIDENCE,
         });
       }
     })();

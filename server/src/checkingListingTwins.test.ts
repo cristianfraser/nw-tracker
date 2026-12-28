@@ -27,7 +27,7 @@ it("one of the two on file as a transfer is still its line", () => {
     send(2);
     const [line] = ids();
     const other = db.prepare(`SELECT id FROM accounts WHERE id <> ? ORDER BY id LIMIT 1`).pluck().get(checkingAccountId()) as number;
-    promoteSingleLegToTransfer(line!, { fromAccountId: checkingAccountId(), toAccountId: other, note: "vitest twins", unitsDelta: null, occurredOn: null });
+    promoteSingleLegToTransfer(line!, { fromAccountId: checkingAccountId(), toAccountId: other, note: "vitest twins", evidence: "kept", unitsDelta: null, occurredOn: null });
     expect(send(2)).toMatchObject({ inserted: 0, skipped_duplicate: 1, skipped_superseded_by_transfer: 1 });
     expect(ids()).toHaveLength(2);
   });

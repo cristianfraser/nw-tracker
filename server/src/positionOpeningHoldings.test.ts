@@ -22,6 +22,7 @@ import { equityAccountDisposalFacts } from "./taxFacts/disposals.js";
 import { holdingTransactionFacts } from "./taxFacts/fundHoldings.js";
 import { realizeTaxLots, TaxLotCostUnknownError } from "./taxLots.js";
 import { brokerNotification } from "./test/brokerNotificationFixtures.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 /** A registered synthetic symbol no account holds. */
 const TICKER = "ZZOPENTEST";
@@ -227,7 +228,7 @@ describe("a position traded at two brokers", () => {
       const first = positionOpeningHolding(position())!.cash_account_id!;
       const group = db.prepare(`SELECT asset_group_id AS id FROM accounts WHERE id = ?`).get(first) as { id: number };
       const second = Number(db.prepare(`INSERT INTO accounts (asset_group_id, name) VALUES (?, 'vitest other broker cash')`).run(group.id).lastInsertRowid);
-      insertMovement({ fromAccountId: second, toAccountId: position(), amount: 10, currency: "usd", occurredOn: day(5), note: "vitest buy", unitsDelta: 1, flowKind: "stock_buy" });
+      insertMovement({ fromAccountId: second, toAccountId: position(), amount: 10, currency: "usd", occurredOn: day(5), note: "vitest buy", unitsDelta: 1, flowKind: "stock_buy", evidence: APP_EVIDENCE });
       expect(settlePositionOpening(position(), second)?.cash_account_id).toBe(first);
       expect(settlePositionOpeningsAtCash([first, second]).map((o) => [o.account_id, o.cash_account_id])).toEqual([[position(), first]]);
     });

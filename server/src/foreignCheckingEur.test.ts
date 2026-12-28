@@ -24,6 +24,7 @@ import { convertMirrorPairs, undoMirrorConversion } from "./movementMirrorConver
 import { listMirrorPairCandidates } from "./movementMirrorPairs.js";
 import { convertCurrency } from "./rates.js";
 import { recordBankListingFacts } from "./movementListingFacts.js";
+import { stateFixtureDocuments } from "./test/dailyListingFacts.js";
 
 const ISSUER = "vitest_eurobank";
 const NUMBER = "40012345";
@@ -43,6 +44,7 @@ describe("a euro checking account on the bank side", () => {
         .prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, flow_kind) VALUES (?, ?, 'eur', ?, ?, ?)`)
         .run(checkingEur, Math.round(Math.abs(eur) * 100), on, note, eur > 0 ? "deposit" : "withdrawal").lastInsertRowid
     );
+    stateFixtureDocuments();
     // A statement row states its listing, as the cartola import writes it.
     recordBankListingFacts(id, { bank_day: on, description, document_no: `vitest-eur${idx}`, period_month: on.slice(0, 7), branch: "Madrid", position: 980 + idx }, db);
     movements.push(id);

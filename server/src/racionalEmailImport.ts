@@ -58,6 +58,7 @@ import { resettleOpenBankHistoryGaps } from "./bankHistoryGaps.js";
 import { planUntilNothingReleased } from "./brokerLineRelease.js";
 import { recordDepositMailClaim } from "./brokerMailTransfers.js";
 import { claimedMovementId, depositLinesAmbiguousReason, matchDepositCheckingLines, promoteCheckingLineToDeposit, releaseContestedDeposits, type DepositMailQuery } from "./brokerDepositCheckingLines.js";
+import { GENERATED_EVIDENCE } from "./flows/movementEvidence.js";
 
 /** Same sanity band as the CC divisas mirror tier: an implied CLP/USD far outside is a parse bug. */
 const FX_SANITY_MIN_CLP_PER_USD = 300;
@@ -595,6 +596,7 @@ export function applyRacionalEmailMovements(
       note: p.note,
       unitsDelta: p.units_delta,
       flowKind: p.flow_kind,
+      evidence: GENERATED_EVIDENCE,
     });
     if (p.checking_line_window_end != null) {
       recordDepositMailClaim({

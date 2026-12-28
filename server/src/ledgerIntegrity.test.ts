@@ -6,6 +6,7 @@ import { insertMovement } from "./movementWrites.js";
 import { cardCuotaFindings, checkLinks, checkNegativeUnits, runLedgerIntegrityCheck } from "./ledgerIntegrity.js";
 import { checkFailedConditionKey } from "./checkFailures.js";
 import { insertAppMessage } from "./appMessages.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 const PREFIX = "vitest ledger integrity";
 const TICKER = "VTLEDGERINT";
@@ -27,7 +28,7 @@ const key = () => `negative-units:${stock}`;
 
 function trade(kind: "stock_buy" | "stock_sell", units: string, day: string, cash = cashA): void {
   const [from, to] = kind === "stock_buy" ? [cash, stock] : [stock, cash];
-  insertMovement({ fromAccountId: from, toAccountId: to, amount: 50, currency: "usd", occurredOn: day, unitsDelta: units, flowKind: kind });
+  insertMovement({ fromAccountId: from, toAccountId: to, amount: 50, currency: "usd", occurredOn: day, unitsDelta: units, flowKind: kind, evidence: APP_EVIDENCE });
 }
 
 const mine = () => checkNegativeUnits().findings.filter((f) => f.key === key());
@@ -122,9 +123,9 @@ describe("ledger integrity: a goal known only by its mails' name", () => {
     rolledBack(() => {
       const goal = ensureFintualNamedGoalAccount(`${PREFIX} goal`);
       const found = () => checkNegativeUnits().findings.filter((f) => f.key === `negative-units:${goal}`);
-      insertMovement({ accountId: goal, amount: 1000, currency: "clp", occurredOn: "2097-03-02", unitsDelta: "2" });
+      insertMovement({ accountId: goal, amount: 1000, currency: "clp", occurredOn: "2097-03-02", unitsDelta: "2", evidence: APP_EVIDENCE });
       expect(found()).toEqual([]);
-      insertMovement({ accountId: goal, amount: -2000, currency: "clp", occurredOn: "2097-03-04", unitsDelta: "-3" });
+      insertMovement({ accountId: goal, amount: -2000, currency: "clp", occurredOn: "2097-03-04", unitsDelta: "-3", evidence: APP_EVIDENCE });
       expect(found()).toMatchObject([{ body: expect.stringContaining("until its certificado is imported") }]);
     });
   });

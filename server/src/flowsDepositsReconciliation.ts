@@ -59,6 +59,7 @@ import {
   takeFxConversionWarnings,
   type FxConversionWarning,
 } from "./fxConversionWarnings.js";
+import { compareSameDay } from "./sameDayOrder.js";
 
 export type DepositReconciliationStatus =
   | "linked"
@@ -666,7 +667,7 @@ export function classifyDepositsReconciliation(): DepositReconciliationLedger {
     });
 
   const sentBackIds = new Set([...offers.wires.keys(), ...handReturnLinks().filter((l) => l.sent_back).map((l) => l.withdrawal_movement_id)]);
-  const newestFirst = (a: ReturnCredit, b: ReturnCredit) => b.occurred_on.localeCompare(a.occurred_on) || b.movement_id - a.movement_id;
+  const newestFirst = (a: ReturnCredit, b: ReturnCredit) => b.occurred_on.localeCompare(a.occurred_on) || compareSameDay(b.movement_id, a.movement_id);
   const sent_back_wires: SentBackWireRow[] = [...sentBackIds]
     .map((id) => ({ ...bankRow(id), offers: offered(offers.wires.get(id)), confirmed: confirmed.get(id) ?? [] }))
     .sort(newestFirst);

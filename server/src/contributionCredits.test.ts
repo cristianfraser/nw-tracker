@@ -4,6 +4,7 @@ import { insertMovement } from "./movementWrites.js";
 import { recordContributionPeriods } from "./pensionContributionPeriods.js";
 import { contributionCreditDueMonth } from "./contributionCredits.js";
 import { checkContributionCredits } from "./ledgerIntegrity.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 const PREFIX = "vitest contribution credits";
 const TODAY = "2098-06-10";
@@ -25,7 +26,7 @@ function payslip(month: string, unemployment: number): void {
 }
 
 function credit(month: string, day: string): void {
-  const id = insertMovement({ accountId: afc, amount: 24000, currency: "clp", occurredOn: day, unitsDelta: "3", flowKind: "deposit" });
+  const id = insertMovement({ accountId: afc, amount: 24000, currency: "clp", occurredOn: day, unitsDelta: "3", flowKind: "deposit", evidence: APP_EVIDENCE });
   recordContributionPeriods(id, [month]);
 }
 

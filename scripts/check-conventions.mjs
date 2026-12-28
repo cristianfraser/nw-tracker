@@ -50,6 +50,11 @@
  *     engine's `NYSE` where New York is the code's nature. Flags `=== "london"`, `!== "crypto24"`,
  *     `case "santiago":` for the ids in `MARKET_IDS`.
  *
+ * 18. No reading of a note's text in server/src (tests, migration hooks and the demo's data excepted): a
+ *     note is for people, so what the code needs is a column. Flags `note.startsWith(…)` and its
+ *     siblings, a regex tested on a note, and `note LIKE`, `substr(note` or `WHERE note =` in SQL.
+ *     Text a bank printed is a description (`movementDescription`), not a note, and is not flagged.
+ *
  * Escape hatch: append `// convention-ok: <reason>` to a line to exempt it.
  * Run: `npm run check:conventions` (root) — part of `npm run typecheck`.
  */
@@ -373,6 +378,24 @@ for (const root of CURRENCY_ROOTS) {
       }
     });
   }
+}
+
+/** Rule 18: a note read as state. */
+const NOTE_READ_EXEMPT = ["test", "migrationHooks", "demoData"].map((d) => path.join(process.cwd(), "server", "src", d) + path.sep);
+const NOTE_READS = [
+  /\bnotes?\b(?:\s*\?\?\s*(?:""|''))?\)?[?!]?(?:\.(?:trim|trimStart|toLowerCase)\(\))*[?!]?\.(?:startsWith|endsWith|includes|match|indexOf)\(/i,
+  /\.(?:test|exec)\(\s*(?:\w+\.)*notes?\b/,
+  /\bnotes?\s+(?:NOT\s+)?(?:LIKE|GLOB)\b|\b(?:instr|substr)\(\s*(?:\w+\.)?notes?\b|\b(?:WHERE|AND|OR)\s+(?:\w+\.)?notes?\s*(?:=|IN)\s*(?!'')[?('@:]/,
+];
+for (const file of walk(path.join(process.cwd(), "server", "src"))) {
+  if (NOTE_READ_EXEMPT.some((d) => file.startsWith(d)) || file.endsWith("schemaBaseline.ts")) continue;
+  const raw = fs.readFileSync(file, "utf8");
+  const rawLines = raw.split("\n");
+  stripComments(raw).split("\n").forEach((line, i) => {
+    if (/\/\/ convention-ok/.test(rawLines[i] ?? "") || !NOTE_READS.some((re) => re.test(line))) return;
+    const rel = path.relative(process.cwd(), file).split(path.sep).join("/");
+    problems.push(`${rel}:${i + 1}: note-as-state — code reads a note's text; store the fact in a column\n    ${line.trim().slice(0, 100)}`);
+  });
 }
 
 /** Rule 13: a new migration's currency columns reference currencies(code), never a CHECK list. */

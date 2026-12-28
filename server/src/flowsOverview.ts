@@ -99,6 +99,7 @@ import { lineValueIn } from "./lineMoney.js";
 import { loadPayslipSavingsLines, type PayslipSavingsLine } from "./payslipExpenseLines.js";
 import { currentMonthIncomeProjection, type IncomeProjection } from "./incomeProjection.js";
 import type { SimulatedPayslipSegment } from "./simulatedPayslip.js";
+import { compareSameDay } from "./sameDayOrder.js";
 
 export type FlowsOverviewRow = {
   /** YYYY-MM (month rows) or YYYY-MM-DD (day rows). */
@@ -620,7 +621,7 @@ export function buildFlowsIncomeAggregates(
     linesByMonth.set(key, list);
   });
   for (const list of linesByMonth.values()) {
-    list.sort((a, b) => b.received_on.localeCompare(a.received_on) || b.id - a.id);
+    list.sort((a, b) => b.received_on.localeCompare(a.received_on) || (a.source === "checking" && b.source === "checking" ? compareSameDay(b.id, a.id) : a.source.localeCompare(b.source) || b.amount - a.amount || b.id - a.id));
   }
   const monthsAsc = [...byMonth.keys()].sort(ymCompare);
   const months: FlowsIncomeMonthRow[] = [];

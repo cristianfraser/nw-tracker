@@ -14,6 +14,7 @@ import { insertMovement } from "./movementWrites.js";
 import { stateListingFactsOfFixtures } from "./test/dailyListingFacts.js";
 import { dropHistoryNoticesOfGoneAccounts } from "./test/goneAccountNotices.js";
 import { createTempCardMaster } from "./test/tempCardMaster.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 let seq = 0;
 beforeEach(dropHistoryNoticesOfGoneAccounts);
@@ -33,7 +34,7 @@ function checkingPair(): { bank: number; vista: number } {
   return pair;
 }
 const line = (accountId: number, day: string, amount: number, text: string) =>
-  insertMovement({ accountId, amount, currency: "clp", occurredOn: day, note: `import:cartola|${day.slice(0, 7)}|Agustinas|${text}|on:${day}|amt:${amount}|idx:${++seq}` });
+  insertMovement({ accountId, amount, currency: "clp", occurredOn: day, note: `import:cartola|${day.slice(0, 7)}|CENTRO|${text}|on:${day}|amt:${amount}|idx:${++seq}`, evidence: APP_EVIDENCE });
 const cartola = (accountId: number, month: string) =>
   db.prepare(`INSERT INTO checking_cartola_imports (account_id, period_month, source_file) VALUES (?, ?, ?)`).run(accountId, month, `vitest-early-${++seq}.xlsx`);
 const TO_VISTA = "Traspaso Internet a Cuenta Vista";
@@ -81,7 +82,7 @@ it("marks nothing for a broker's deposit that names no account", () => {
   rolledBack(() => {
     const { bank } = checkingPair();
     const fund = account("brokerage_acciones");
-    insertMovement({ accountId: fund, amount: 503, currency: "clp", occurredOn: "1813-02-10", note: `vitest-early ${++seq}`, flowKind: null });
+    insertMovement({ accountId: fund, amount: 503, currency: "clp", occurredOn: "1813-02-10", note: `vitest-early ${++seq}`, flowKind: null, evidence: APP_EVIDENCE });
     cartola(bank, "1813-06");
     settled();
     expect(accountEarlyHistory(bank)).toBeNull();

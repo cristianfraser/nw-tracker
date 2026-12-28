@@ -3,8 +3,6 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "./db.js";
 import { AFC_CIC_SERIES_KEY } from "./afcCicSeries.js";
 import {
-  afcCartolaTrueUpNoteKey,
-  afcContributionNoteKey,
   applyAfcTrueUp,
   applyAfcCertImport,
   applyAfcWithdrawalUnits,
@@ -167,15 +165,14 @@ describe("AFC ledger rebuild (test DB)", () => {
     const r = applyAfcCertImport(plan);
     expect(r).toEqual({ inserted: 4, units_updated: 0, mismatches: 0 });
     const rows = db
-      .prepare(`SELECT occurred_on, ${minorAmountSql("amount_minor", "currency")} AS amount, units_delta, note FROM movements WHERE account_id = ? AND ${minorAmountSql("amount_minor", "currency")} > 0 ORDER BY occurred_on`)
-      .all(accountId) as { occurred_on: string; amount: number; units_delta: number; note: string }[];
+      .prepare(`SELECT occurred_on, ${minorAmountSql("amount_minor", "currency")} AS amount, units_delta FROM movements WHERE account_id = ? AND ${minorAmountSql("amount_minor", "currency")} > 0 ORDER BY occurred_on`)
+      .all(accountId) as { occurred_on: string; amount: number; units_delta: number }[];
     expect(rows.map((m) => [m.occurred_on, m.amount, m.units_delta])).toEqual([
       ["2099-02-10", 22000, 5.5],
       ["2099-10-10", 44000, 11],
       ["2099-11-12", 3000, 0.75],
       ["2099-12-09", 1000, 0.25],
     ]);
-    expect(rows[0]!.note.startsWith(afcContributionNoteKey("2099-01", "2099-02-10"))).toBe(true);
     const periods = db
       .prepare(
         `SELECT m.occurred_on, p.period_month FROM pension_contribution_periods p JOIN movements m ON m.id = p.movement_id
@@ -216,35 +213,19 @@ describe("AFC ledger rebuild (test DB)", () => {
     // The statement as a whole finds both true-ups and the withdrawal on file: nothing to write.
     expect(applyStatements(accountId, [CARTOLA], () => undefined)).toBe(0);
     const finalRow = db
-      .prepare(`SELECT ${minorAmountSql("amount_minor", "currency")} AS amount, flow_kind FROM movements WHERE account_id = ? AND note LIKE ?`)
-      .get(accountId, `${afcCartolaTrueUpNoteKey("2099-12-31")}%`) as { amount: number; flow_kind: string };
+      .prepare(`SELECT ${minorAmountSql("amount_minor", "currency")} AS amount, flow_kind FROM movements WHERE account_id = ? AND occurred_on = ? AND flow_kind IS NOT NULL`)
+      .get(accountId, "2099-12-31") as { amount: number; flow_kind: string };
     expect(finalRow).toEqual({ amount: -500, flow_kind: "cash_fee" });
   });
 
-  it("keys a true-up on the saldo day alone, so the next cartola's saldo inicial is the same row", () => {
-    // Runs after the true-ups above were applied: one row per boundary day, keyed by the day.
-    for (const day of [CARTOLA.opened_on, CARTOLA.closed_on]) {
-      const rows = db
-        .prepare(`SELECT note FROM movements WHERE account_id = ? AND note LIKE 'AFC ajuste cartola%' AND occurred_on = ?`)
-        .all(accountId, day) as { note: string }[];
-      expect(rows).toHaveLength(1);
-      expect(rows[0]!.note.startsWith(`${afcCartolaTrueUpNoteKey(day)} `)).toBe(true);
+  it("knows a true-up by its saldo day and a contribution by its month, whatever their notes say", () => {
+    db.prepare(`UPDATE movements SET note = 'vitest reworded' WHERE account_id = ?`).run(accountId);
+    // The next cartola's saldo inicial is this one's saldo final: the same row.
+    for (const [day, saldo] of [[CARTOLA.opened_on, CARTOLA.opening], [CARTOLA.closed_on, CARTOLA.closing]] as const) {
+      expect(planAfcTrueUp(accountId, day, saldo)).toMatchObject({ status: "unchanged", existing_id: expect.any(Number) });
     }
-    // A row keyed any other way is not this boundary's row: the plan adds the true-up beside it.
-    db.prepare(`UPDATE movements SET note = ? WHERE account_id = ? AND note LIKE ?`).run(
-      "vitest other note",
-      accountId,
-      `${afcCartolaTrueUpNoteKey(CARTOLA.closed_on)} %`
-    );
-    expect(planAfcTrueUp(accountId, CARTOLA.opened_on, CARTOLA.opening).existing_id).not.toBeNull();
-    expect(planAfcTrueUp(accountId, CARTOLA.closed_on, CARTOLA.closing).existing_id).toBeNull();
-    db.prepare(`UPDATE movements SET note = ? WHERE account_id = ? AND note = ?`).run(
-      `${afcCartolaTrueUpNoteKey(CARTOLA.closed_on)} restored`,
-      accountId,
-      "vitest other note"
-    );
+    expect(statementContributionsMissing(accountId, CARTOLA)).toBeNull();
   });
-
 
   it("says what the ledger lacks of a cartola's cotizaciones", () => {
     const more = { ...CARTOLA, contributions: 49000, months: new Map([...CARTOLA.months, ["2099-11", 4000]]) };

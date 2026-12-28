@@ -13,6 +13,7 @@ import { confirmFintualGoalName, ensureFintualNamedGoalAccount, fintualGoalAccou
 import { rolledBack } from "./ingestReceiver.js";
 import { insertMovement } from "./movementWrites.js";
 import { brokerNotification } from "./test/brokerNotificationFixtures.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 const GOAL = "Vitest Faro Austral";
 const PRINTED = "Vitest Faro Austral Plan'B";
@@ -43,7 +44,7 @@ describe("a mail that names a tracked goal by another name", () => {
   it("waits for the person with a condition that says what to run, and once confirmed is the row on file", () => {
     rolledBack(() => {
       const { accountId } = declare();
-      const onFile = insertMovement({ accountId, amount: PESOS, currency: "clp", occurredOn: "2097-03-10", note: "vitest on file", unitsDelta: 55.5555 });
+      const onFile = insertMovement({ accountId, amount: PESOS, currency: "clp", occurredOn: "2097-03-10", note: "vitest on file", unitsDelta: 55.5555, evidence: APP_EVIDENCE });
       const before = accounts();
       const held = send();
       expect(held.planned.map((r) => [r.state, r.code])).toEqual([["manual", "goal_name_unconfirmed"]]);

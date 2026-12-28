@@ -11,6 +11,7 @@ import { listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts
 import { convertMirrorPairs } from "./movementMirrorConvert.js";
 import { insertMovement } from "./movementWrites.js";
 import { promoteBankCreditToTransfer } from "./fintualWithdrawalPairing.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 const AMOUNT = 87_654;
 let seq = 0;
@@ -61,9 +62,9 @@ function cartolas(accountId: number, months: Record<string, ParsedCheckingMoveme
   expect(logs.flatMap((l) => l.problems ?? [])).toEqual([]);
 }
 const single = (accountId: number, day: string, amount: number, o: { units?: number; kind?: string } = {}) =>
-  insertMovement({ accountId, amount, currency: "clp", occurredOn: day, note: "vitest reconciliation", unitsDelta: o.units ?? null, flowKind: o.kind ?? null });
+  insertMovement({ accountId, amount, currency: "clp", occurredOn: day, note: "vitest reconciliation", unitsDelta: o.units ?? null, flowKind: o.kind ?? null, evidence: APP_EVIDENCE });
 const transfer = (from: number, to: number, day: string, o: { currency?: string; amount?: number; kind?: string; units?: number } = {}) =>
-  insertMovement({ fromAccountId: from, toAccountId: to, amount: o.amount ?? AMOUNT, currency: o.currency ?? "clp", occurredOn: day, note: "vitest reconciliation", flowKind: o.kind ?? null, unitsDelta: o.units ?? null });
+  insertMovement({ fromAccountId: from, toAccountId: to, amount: o.amount ?? AMOUNT, currency: o.currency ?? "clp", occurredOn: day, note: "vitest reconciliation", flowKind: o.kind ?? null, unitsDelta: o.units ?? null, evidence: APP_EVIDENCE });
 const deposits = (accountId: number) => classifyDepositsReconciliation().rows.filter((r) => r.account_id === accountId).map((r) => r.status);
 const redemptions = (accountId: number) => classifyDepositsReconciliation().redemptions.filter((r) => r.account_id === accountId).map((r) => r.status);
 const lineOf = (accountId: number) => db.prepare(`SELECT id FROM movements WHERE account_id = ? AND ABS(amount_minor) = ?`).pluck().get(accountId, AMOUNT) as number;
@@ -79,7 +80,7 @@ describe("a peso wallet filed under Checking accounts", () => {
     return id;
   };
   const listed = (id: number, day: string, amount: number, description: string) =>
-    insertMovement({ accountId: id, amount, currency: "clp", occurredOn: day, note: `import:mach-mail|${day} 10:00|${description}` });
+    insertMovement({ accountId: id, amount, currency: "clp", occurredOn: day, note: `import:mach-mail|${day} 10:00|${description}`, evidence: { kind: "mail_rebuilt", documentKey: null } });
 
   it("lists none of its spending as a redemption, while a fund's stays", world((w) => {
     const id = wallet();

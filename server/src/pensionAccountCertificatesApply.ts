@@ -50,6 +50,7 @@ import {
   type PlannedMove,
 } from "./pensionManagerTransfers.js";
 import { UnpublishedFundError, upsertSpAfpFundUnits, type SpAfpFundUnitRow } from "./spAfpFundUnits.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 /**
  * A pension account's certificates (`pension_account.certificates`) against its cuota ledgers, one per fund
@@ -645,7 +646,7 @@ function waitingCheck(stated: { cuotas: number; valor_cuota: number; pesos: numb
 function insertPensionRow(accountId: number, r: PensionExpectedRow): number {
   const periods = r.period.split(",");
   const note = pensionLedgerNote({ kind: r.kind as ShapedLedgerRow["kind"], periods, occurred_on: r.occurred_on!, pesos: r.pesos, cuotas: r.cuotas });
-  const id = insertMovement({ accountId, amount: r.pesos, currency: HOME_CURRENCY, occurredOn: r.occurred_on!, note, unitsDelta: r.cuotas });
+  const id = insertMovement({ accountId, amount: r.pesos, currency: HOME_CURRENCY, occurredOn: r.occurred_on!, note, unitsDelta: r.cuotas, evidence: APP_EVIDENCE });
   recordContributionPeriods(id, periods);
   return id;
 }
@@ -672,6 +673,7 @@ function writePensionOpening(accountId: number, currentId: number | null, wanted
     note: "AFP saldo anterior al primer certificado, sin detalle",
     unitsDelta: wanted.cuotas,
     flowKind: FLOW_KIND_OPENING_BALANCE,
+    evidence: APP_EVIDENCE,
   });
   db.prepare(`INSERT INTO pension_opening_movements (account_id, movement_id) VALUES (?, ?)`).run(accountId, id);
   return 1;

@@ -18,6 +18,7 @@ import { insertMovement } from "./movementWrites.js";
 import { markDuplicates, planRacionalMovement } from "./racionalMovementsImport.js";
 import { brokerMovement } from "./test/brokerMovementFixtures.js";
 import { brokerNotification, fintualRetiroPaid } from "./test/brokerNotificationFixtures.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 const GOAL = "Vitest Cabaña Lejana";
 const GOAL_ID = "990088001";
@@ -55,9 +56,10 @@ const transfer = (day: string, from: number, to: number, o: { amount?: number; c
     flowKind: o.kind ?? null,
     occurredOn: day,
     note: "vitest on file",
+    evidence: APP_EVIDENCE,
   });
 const single = (day: string, accountId: number, amount: number, units: number | null = null) =>
-  insertMovement({ accountId, amount, currency: "clp", occurredOn: day, note: "vitest single leg", unitsDelta: units });
+  insertMovement({ accountId, amount, currency: "clp", occurredOn: day, note: "vitest single leg", unitsDelta: units, evidence: APP_EVIDENCE });
 
 const send = (broker: BrokerSlug, ...notifications: BrokerNotification[]): BrokerNotificationsApplyDetails => applyBrokerNotifications({ broker, notifications });
 const rows = (d: BrokerNotificationsApplyDetails) => d.planned.map((r) => [r.kind, r.state, r.detail?.match(/movements? [\d, ]*\d/)?.[0] ?? null]);

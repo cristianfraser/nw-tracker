@@ -14,7 +14,6 @@
  *
  * A row written from a mail that no bank document has confirmed (`bankListedMovements.ts`) is never held.
  */
-import { isBankListedRow } from "./bankRowFacts.js";
 import { bankListedSql } from "./bankListedMovements.js";
 import { sumClpThroughBankPostedDate } from "./checkingCartolaBalances.js";
 import { cartolaClosingDay, cartolaOpeningDay, type CartolaMonthPeriod } from "./checkingCartolaMonthBounds.js";
@@ -60,10 +59,13 @@ export function transferBankEvidence(): (movementId: number, checkingAccountId: 
      UNION ALL SELECT 1 FROM santander_synthetic_cc_payment_transfers WHERE movement_id = @id AND confirmed_on IS NOT NULL
      UNION ALL SELECT 1 FROM foreign_account_statement_rows r JOIN foreign_account_statements s ON s.id = r.statement_id WHERE r.movement_id = @id AND s.account_id = @account
      UNION ALL SELECT 1 FROM movement_mirror_merges g JOIN movements m ON m.id = g.transfer_movement_id
-       WHERE m.id = @id AND ((m.to_account_id = @account AND g.in_listed_on IS NOT NULL) OR (m.from_account_id = @account AND g.out_listed_on IS NOT NULL))`
+       WHERE m.id = @id AND ((m.to_account_id = @account AND g.in_listed_on IS NOT NULL) OR (m.from_account_id = @account AND g.out_listed_on IS NOT NULL))
+     UNION ALL SELECT 1 FROM flow_evidence e JOIN movements m ON m.id = e.source_row_id
+       WHERE e.source_table = 'movements' AND m.id = @id AND e.source_kind IN ('cartola', 'daily_listing')
+         AND @account = COALESCE(m.account_id, IIF(e.stated_amount_minor < 0, m.from_account_id, m.to_account_id))`
   );
   /** Whether a bank document's own record of the row is on file. */
-  const shownByItself = (id: number, account: number): boolean => isBankListedRow(id) || kept.get({ id, account }) != null;
+  const shownByItself = (id: number, account: number): boolean => kept.get({ id, account }) != null;
   const near = db.prepare(
     `SELECT m.id, m.account_id, m.from_account_id, m.to_account_id, ${MOVEMENT_AMOUNT_COLUMNS_SQL}, m.flow_kind
      FROM movements m ${BANK_POSTING_JOIN_SQL}

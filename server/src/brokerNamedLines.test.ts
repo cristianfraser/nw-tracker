@@ -15,6 +15,7 @@ import { openAppMessageKeys } from "./appMessages.js";
 import { FLOW_KIND_OPENING_BALANCE } from "./movementFlowType.js";
 import { insertMovement } from "./movementWrites.js";
 import { withFixtureFacts } from "./test/dailyListingFacts.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 const AMOUNT = 76_543;
 let seq = 0;
@@ -41,10 +42,10 @@ const world = (fn: (w: World) => void) => () => {
 };
 const rut = (slug: BrokerSlug): string => String(db.prepare(`SELECT value FROM broker_bank_identities WHERE broker = ? AND kind = 'rut'`).pluck().get(slug)).padStart(10, "0");
 const broker = (w: World, day: string, amount: number, flowKind: string | null = null) =>
-  insertMovement({ accountId: w.goal, amount, currency: "clp", occurredOn: day, note: "vitest named lines", unitsDelta: flowKind === FLOW_KIND_OPENING_BALANCE ? null : amount > 0 ? 1.5 : -1.5, flowKind });
+  insertMovement({ accountId: w.goal, amount, currency: "clp", occurredOn: day, note: "vitest named lines", unitsDelta: flowKind === FLOW_KIND_OPENING_BALANCE ? null : amount > 0 ? 1.5 : -1.5, flowKind, evidence: APP_EVIDENCE });
 const bankLine = (w: World, day: string, amount: number, description = `${rut("fintual")} Transf.`) =>
   withFixtureFacts(
-    insertMovement({ accountId: w.bank, amount, currency: "clp", occurredOn: day, note: `import:cartola|${day.slice(0, 7)}|Principal|${description}|on:${day}|amt:${amount}|idx:${++seq}` })
+    insertMovement({ accountId: w.bank, amount, currency: "clp", occurredOn: day, note: `import:cartola|${day.slice(0, 7)}|Principal|${description}|on:${day}|amt:${amount}|idx:${++seq}`, evidence: APP_EVIDENCE })
   );
 const found = (w: World) => listBrokerNamedLines().filter((l) => l.account_id === w.bank).map((l) => [l.movement_id, l.reason]);
 const onPage = (w: World) => classifyDepositsReconciliation().broker_lines.filter((l) => l.account_id === w.bank).map((l) => l.movement_id);
@@ -212,7 +213,7 @@ describe("withdrawals with no bank credit", () => {
   it("raise it for a credit that fits two institutions", world((w) => {
     const group = db.prepare(`SELECT id FROM asset_groups WHERE slug = 'cash_eqs__fondo_reserva'`).pluck().get();
     const other = Number(db.prepare(`INSERT INTO accounts (asset_group_id, name) VALUES (?, ?)`).run(group, `vitest-named-lines-other-${++seq}`).lastInsertRowid);
-    insertMovement({ accountId: other, amount: -AMOUNT, currency: "clp", occurredOn: "1812-06-05", note: "vitest named lines", unitsDelta: -1.5 });
+    insertMovement({ accountId: other, amount: -AMOUNT, currency: "clp", occurredOn: "1812-06-05", note: "vitest named lines", unitsDelta: -1.5, evidence: APP_EVIDENCE });
     broker(w, "1812-06-05", -AMOUNT);
     bankLine(w, "1812-06-06", AMOUNT, "0777777777 Transf.");
     expect(findings(w, "1812-06-19")).toEqual([]);

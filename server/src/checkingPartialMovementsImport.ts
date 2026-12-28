@@ -7,7 +7,7 @@ import { chileWallClockAt } from "./chileDate.js";
 import { recordBankPosting } from "./movementBankPostings.js";
 import { brokerPrintedIn } from "./brokerBankLines.js";
 import { printExplains } from "./brokerMoneyLines.js";
-import { dailyListingFacts, recordBankListingFacts } from "./movementListingFacts.js";
+import { dailyListingFacts, stateBankLineOnRow } from "./movementListingFacts.js";
 import { normalizeForPartialMatch, partialDescriptionsMatch, partialMovementSupersededByCartola } from "./checkingCartolaPartialReconcile.js";
 import { claimTransferLegForBankRow, loadTransferLegs, postingWindowStartOf } from "./checkingTransferLegReconcile.js";
 import { priorChileBankDayYmd } from "./marketHolidays.js";
@@ -28,7 +28,11 @@ import { partialMovementNote, type PartialBankMovement } from "./partialBankMove
 
 export { partialMovementNote, type PartialBankMovement } from "./partialBankMovement.js";
 
-const noteRows = db.prepare(`SELECT id FROM movements WHERE account_id = ? AND note = ? ORDER BY id`);
+/** The rows of an account a daily listing's line is stated on, by the line's key. */
+const keyRows = db.prepare(
+  `SELECT m.id FROM flow_evidence e JOIN movements m ON m.id = e.source_row_id
+   WHERE e.source_table = 'movements' AND e.source_kind = 'daily_listing' AND e.document_key = ? AND m.account_id = ? ORDER BY m.id`
+);
 
 /**
  * The daily-listing row on file that `mv` lists again under other text, unless this listing already
@@ -50,6 +54,14 @@ function relistedDailyRow(accountId: number, mv: PartialBankMovement, claimed: R
     .filter((r) => !claimed.has(r.id) && (r.document_no ?? "") === doc && r.description != null && partialDescriptionsMatch(r.description, mv.description))
     .sort((a, b) => len(b.description!) - len(a.description!) || a.id - b.id)[0];
   return hit ? { id: hit.id, longer: len(mv.description) > len(hit.description!) } : null;
+}
+
+/** A row on file takes the words, the flow kind and the evidence of the line that lists it. */
+function restateDailyRow(movementId: number, mv: PartialBankMovement): void {
+  const note = partialMovementNote(mv);
+  restateBankRowDocument(movementId, { note, flowKind: checkingMovementFlowKind(mv.description, mv.amount_clp) });
+  stateBankLineOnRow(movementId, { documentKey: note, listed: dailyListingFacts(mv) }, db);
+  db.prepare(`UPDATE flows SET description = ? WHERE id = (SELECT flow_id FROM movements WHERE id = ?)`).run(note, movementId);
 }
 
 /** One imported/skipped flow, surfaced to the UI so the import result lists the actual movements. */
@@ -153,7 +165,7 @@ function importPartialMovements(
     // First the rows this listing prints exactly as on file: they claim their rows before any other
     // row of the listing is matched loosely against them.
     const exactOnFile = movements.map((mv) => {
-      const row = (noteRows.all(accountId, partialMovementNote(mv)) as { id: number }[]).find((r) => !claimedRows.has(r.id));
+      const row = (keyRows.all(partialMovementNote(mv), accountId) as { id: number }[]).find((r) => !claimedRows.has(r.id));
       if (row != null) claimedRows.add(row.id);
       return row != null;
     });
@@ -214,16 +226,14 @@ function importPartialMovements(
         continue;
       }
       if (relisted != null) {
-        restateBankRowDocument(relisted.id, { note, flowKind: checkingMovementFlowKind(mv.description, mv.amount_clp) });
-        recordBankListingFacts(relisted.id, dailyListingFacts(mv), db);
-        db.prepare(`UPDATE flows SET description = ? WHERE id = (SELECT flow_id FROM movements WHERE id = ?)`).run(note, relisted.id);
+        restateDailyRow(relisted.id, mv);
         restated += 1;
         skipped_flows.push({ ...flowOf(mv), reason: "restated" });
         continue;
       }
       const transferLegId = assigned.leg_of.get(i);
       if (transferLegId != null) {
-        claimTransferLegForBankRow(transferLegId, accountId, mv.occurred_on);
+        claimTransferLegForBankRow(transferLegId, accountId, mv.occurred_on, { documentKey: note, listed: dailyListingFacts(mv) });
         // The bank listed the money a synthesized retiro / card-payment / transfer-mail transfer promised —
         // stamp it confirmed (no-op for ordinary manual transfer legs).
         confirmSyntheticRetiroForTransferLeg(transferLegId, mv.occurred_on, "ultimos_xlsx");
@@ -239,6 +249,8 @@ function importPartialMovements(
       if (mailMovementId != null) {
         consumedMailMovements.add(mailMovementId);
         confirmTransferNoticeMovement(mailMovementId, accountId, mv.occurred_on, "ultimos_xlsx", mv.description);
+        // The bank's row from now on: a later listing finds it by its line and a cartola restates it.
+        restateDailyRow(mailMovementId, mv);
         skipped_superseded_by_mail += 1;
         skipped_flows.push({ ...flowOf(mv), reason: "superseded_by_mail" });
         continue;

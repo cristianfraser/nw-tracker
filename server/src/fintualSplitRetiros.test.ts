@@ -19,6 +19,7 @@ import { runIngestTask } from "./ingestTasks.js";
 import { cuentaVistaAccountId } from "./movementBalanceCashAccounts.js";
 import { insertMovement } from "./movementWrites.js";
 import { fintualRetiroPaid } from "./test/brokerNotificationFixtures.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 const GOAL = "Vitest Retiro Partido";
 const NUMBER = "9900990077";
@@ -51,7 +52,7 @@ let mails = 0;
 const retiro = (day = "2097-03-12", amount = TOTAL) =>
   fintualRetiroPaid({ goal: GOAL, amount_clp: amount, units: "92.3457", at: `${day}T16:00:00.000Z`, destination_account: NUMBER, message_id: `<vitest-split-${++mails}@example.com>` });
 const send = (...notifications: ReturnType<typeof retiro>[]) => applyBrokerNotifications({ broker: "fintual", notifications });
-const credit = (amount: number, day = "2097-03-12") => insertMovement({ accountId: bank, amount, currency: "clp", occurredOn: day, note: "vitest credit" });
+const credit = (amount: number, day = "2097-03-12") => insertMovement({ accountId: bank, amount, currency: "clp", occurredOn: day, note: "vitest credit", evidence: APP_EVIDENCE });
 /** The account's bank documents answer for the retiro's posting days. */
 const covered = () => ["2097-03-12", "2097-03-13", "2097-03-14", "2097-03-15"].forEach((d) => recordBankListingRead(bank, d, []));
 const ledger = (goal: number) =>

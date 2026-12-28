@@ -24,6 +24,7 @@ import { insertMovement } from "./movementWrites.js";
 import { listCreditCardMasterAccountIds } from "./creditCardTree.js";
 import { nextChileBankDayYmd } from "./marketHolidays.js";
 import { FLOW_KIND_PAGO_TARJETA } from "./movementFlowType.js";
+import { APP_EVIDENCE, GENERATED_EVIDENCE } from "./flows/movementEvidence.js";
 
 export const MANUAL_PAYMENT_CONFIRM_BUSINESS_DAYS = 5;
 
@@ -162,6 +163,7 @@ export function recordManualCardPayment(input: ManualCardPaymentInput): ManualCa
         occurredOn: paidOn,
         note,
         flowKind: FLOW_KIND_PAGO_TARJETA,
+        evidence: input.note?.trim() ? APP_EVIDENCE : GENERATED_EVIDENCE,
       });
       supersedeForeignStatementRows(transferId);
     }

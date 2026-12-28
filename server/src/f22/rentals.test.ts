@@ -12,6 +12,7 @@ import {
 import { createRealEstatePlace, listRealEstatePlaces, setRealEstatePlaceDfl2 } from "../flowsRealEstateExpenses.js";
 import { dfl2ContribucionesHalvedThroughYear, dfl2ContribucionesHalvingYears } from "../legalParameters.js";
 import type { ForeignFxDisposalLoader } from "./foreignFx.js";
+import { stateFixtureDocuments } from "../test/dailyListingFacts.js";
 
 const UTA = 800_000;
 // A synthetic year the Vitest person does not reach; the IPC reajuste is zero past the latest month.
@@ -53,11 +54,13 @@ describe("the F22 chain with rent", () => {
 
 function insertCredit(occurredOn: string, amountClp: number, idx: number): number {
   const note = `import:cartola|${occurredOn.slice(0, 7)}|—|ARRIENDO ${idx}|on:${occurredOn}|amt:${amountClp}|idx:${idx}`;
-  return Number(
+  const id = Number(
     db
       .prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, units_delta) VALUES (?, ?, 'clp', ?, ?, NULL)`)
       .run(checkingAccountId(), amountClp, occurredOn, note).lastInsertRowid
   );
+  stateFixtureDocuments();
+  return id;
 }
 
 describe("rents in the F22 draft", () => {

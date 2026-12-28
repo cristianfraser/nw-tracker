@@ -19,6 +19,7 @@ import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
 import { afpCuotasCumulativeThroughDate } from "./afpUnoValuation.js";
 import { db } from "./db.js";
 import { deleteMovements, insertMovement } from "./movementWrites.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 const round4 = (x: number): number => Math.round(x * 10_000) / 10_000;
 
@@ -94,6 +95,7 @@ export function insertProvisionalFee(accountId: number, readId: number, step: nu
     note: `AFC comisión provisional · saldo informado $${read.pesos} ÷ ${read.unit_value} (${read.price_day}); la reemplaza la próxima cartola`,
     unitsDelta: -step,
     flowKind: "cash_fee",
+    evidence: APP_EVIDENCE,
   });
   db.prepare(`INSERT INTO unemployment_fund_provisional_fees (movement_id, read_id) VALUES (?, ?)`).run(movementId, readId);
   return { movement_id: movementId, cuotas: step, amount_clp: amount };
