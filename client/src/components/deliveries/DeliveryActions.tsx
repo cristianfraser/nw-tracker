@@ -60,7 +60,7 @@ export function DeliveryMoreButton({
  * What a person can say of a delivery by hand: it arrived today, it will not come (both close it
  * for good: `POST /api/shipments/:id/delivered | cancel`), the day they expect it (`…/date`, a
  * hand reading a later carrier date replaces), or its carrier and number (`…/tracking`). The date
- * and the carrier open their form under the buttons, one at a time; a number on file is shown with
+ * and the carrier open their form under the buttons, one at a time (the carrier form already open while no number is on file); a number on file is shown with
  * a link to the page that tracks it (its carrier's, else 17TRACK's; a new tab). Drawn under the row by the
  * home «Upcoming» tile and the calendar page alike.
  */
@@ -68,7 +68,8 @@ export function DeliveryActionsPanel({ event, id, onDone }: { event: CalendarEve
   const { t } = useTranslation();
   const close = useCloseShipmentMutation();
   const setDate = useSetShipmentDateMutation();
-  const [form, setForm] = useState<"date" | "tracking" | null>(null);
+  // A delivery with no tracking number opens its number form at once: the number is what it waits for.
+  const [form, setForm] = useState<"date" | "tracking" | null>(() => (event.detail?.kind === "delivery" && event.detail.tracking?.ref == null ? "tracking" : null));
   const toggle = (f: "date" | "tracking") => setForm((cur) => (cur === f ? null : f));
   const [date, setDateValue] = useState(() => (event.detail?.kind === "delivery" && event.detail.dated ? event.date : chileTodayYmd()));
   const shipmentId = deliveryShipmentId(event);

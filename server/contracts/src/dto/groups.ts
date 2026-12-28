@@ -195,7 +195,7 @@ export interface GroupGlanceRowDto extends OffHoursPriceFlags {
    * the cards row, whose weight is never shown, are 0 even then.
    */
   share: number | null;
-  /** The card's chained %s (a child: `row_pct`; the total row: `parent_pct`; an account: its row's `pct_*`). */
+  /** The card's chained %s (a child: `row_pct`; the total row: `parent_pct`; an account: its row's `pct_*`). The day's is the regular session's. */
   day_pct: number | null;
   month_pct: number | null;
   year_pct: number | null;
@@ -209,7 +209,7 @@ export interface GroupGlanceRowDto extends OffHoursPriceFlags {
    * The day's, the month's and the year's P/L and net aportes, the figures behind the `*_pct`
    * cells (a child: the card's `child[period]` `delta_period` / `deposits_period`; the total row:
    * `parent[period]`; an account: its row's `delta_*` / `deposits_*`; a liquidated row: its rows'
-   * sums). Null on a cash glance and on the linked cards' row.
+   * sums). The day's P/L is the regular session's, off-hours trades apart in `off_hours`. Null on a cash glance and on the linked cards' row.
    */
   period_figures: GroupGlancePeriodFiguresDto | null;
   /**

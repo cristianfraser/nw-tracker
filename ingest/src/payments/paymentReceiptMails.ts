@@ -533,7 +533,7 @@ function decodeNamecheap(mail: ArchivedMail): ProcessorReceipt | null {
 const MERCADOLIBRE_ORDER_SUBJECT = /^Compraste\b/i;
 
 /** Numeric HTML entities («cr&#xE9;dito»): the 2020–2022 mails reach the archive text with them. */
-function decodeEntities(s: string): string {
+export function decodeEntities(s: string): string {
   return s
     .replace(/&#x([0-9a-f]+);/gi, (_, h: string) => String.fromCodePoint(parseInt(h, 16)))
     .replace(/&#(\d+);/g, (_, d: string) => String.fromCodePoint(Number(d)))

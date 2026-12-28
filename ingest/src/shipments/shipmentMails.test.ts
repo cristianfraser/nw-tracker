@@ -2,12 +2,16 @@ import { describe, expect, it } from "vitest";
 import { purchaseShipmentsKind, readCaseFile, readDeliveryDate, type ReadDeliveryDate, type StatedDeliveryDate } from "nw-tracker-contracts";
 import type { ArchivedMail } from "../email/mailFetcher.js";
 import {
+  decodeAmazonShipment,
   decodeAppleStoreShipment,
   decodeDispatchTrackShipment,
   decodeEmeraldEdenShipment,
   decodeMercadoLibreShipment,
   decodeMiCocaColaShipment,
   decodeSandbagEdenShipment,
+  SHIPMENT_FIRST_READ_DAYS,
+  SHIPMENT_MAIL_SOURCES,
+  shipmentStreamSpec,
 } from "./shipmentMails.js";
 
 /** Synthetic mails in the archived text's shape (HTML stripped, whitespace collapsed); no real order or person. */
@@ -299,5 +303,38 @@ describe("Mercado Libre's order and shipping mails", () => {
     ).toThrow("several purchase ids");
     expect(() => decodeMercadoLibreShipment(ml("Compraste Cosa", "Llega hoy Compraste Cosa Llega mañana", "2096-10-25 08:00"))).toThrow("several arrival days");
     expect(decodeMercadoLibreShipment(ml("Tienes que recibir tu compra con palabra clave", "Dale la palabra clave al transportista", "2096-10-25 08:00"))).toBeNull();
+  });
+});
+
+describe("Amazon's order and shipping mails", () => {
+  const ORDER = "999-0000001-0000001";
+  const body = (head: string, arriving: string) => `${head} Ordered Shipped Out for delivery Delivered ${arriving} Persona - Santiago, Region Metropolitana Order # \u00e2\u00ab${ORDER} View or edit order Grand Total: 77.45 USD`;
+
+  it("an order mail is the order, one undated-by-carrier shipment with Amazon's estimate", () => {
+    const p = valid(decodeAmazonShipment(mail("Ordered 3 items: Bakeware, Baby Products", body("Thanks for your order!", "Arriving January 8"), "2096-12-27 12:28")));
+    expect(p).toMatchObject({ store: "amazon", source: "store_mail", order_ref: ORDER, order_key: "9990000001" + "0000001", ordered_on: "2096-12-27", status: null });
+    expect(p.shipments).toEqual([
+      { shipment_ref: "1", label: "3 items: Bakeware, Baby Products", date: { from: "2097-01-08", to: "2097-01-08", precision: "day" }, carrier: null, carrier_printed: null, tracking_ref: null },
+    ]);
+  });
+
+  it("the quoted-item subject names the item; a shipped mail is shipped, ordered no day, with a range read", () => {
+    const shipped = valid(decodeAmazonShipment(mail('Shipped: "Acme Blanket Warmer..."', body("Your package was shipped!", "Arriving June 10 - June 12"), "2096-06-03 09:00")));
+    expect(shipped).toMatchObject({ order_ref: ORDER, ordered_on: null, status: "shipped" });
+    expect(shipped.shipments[0]).toMatchObject({ shipment_ref: null, label: "Acme Blanket Warmer...", date: { from: "2096-06-10", to: "2096-06-12", precision: "range" } });
+    expect(valid(decodeAmazonShipment(mail("Shipped: Thing", body("x", "Arriving June 10 - 12"), "2096-06-03 09:00"))).shipments[0]!.date).toMatchObject({ from: "2096-06-10", to: "2096-06-12" });
+  });
+
+  it("reads the order number through the entity-encoded archive text; other subjects are null; an unreadable mail throws", () => {
+    expect(decodeAmazonShipment(mail("Shipping address updated: Cake Pans", body("x", "Arriving January 8")))).toBeNull();
+    expect(valid(decodeAmazonShipment(mail("Ordered: Thing", body("&#xA0;&#xA0; Thanks", "Arriving January 8"), "2096-12-27 12:28"))).order_ref).toBe(ORDER);
+    expect(() => decodeAmazonShipment(mail("Ordered: Thing", "Thanks Arriving January 8", "2096-12-27 12:28"))).toThrow("no order number");
+    expect(() => decodeAmazonShipment(mail("Ordered: Thing", body("x", "Arriving tomorrow"), "2096-12-27 12:28"))).toThrow("Arriving");
+  });
+});
+
+describe("shipment streams' first read", () => {
+  it("never reaches further back than the shipment window, whatever the source", () => {
+    for (const source of SHIPMENT_MAIL_SOURCES) expect(shipmentStreamSpec(source, 7).fullHistoryDays).toBe(SHIPMENT_FIRST_READ_DAYS);
   });
 });

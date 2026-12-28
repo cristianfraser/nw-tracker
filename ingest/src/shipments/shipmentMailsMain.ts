@@ -38,7 +38,7 @@ import { groupDecoded, sendPendingMails, type StreamMail } from "../email/pendin
 import { log } from "../log.js";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
 import { reportStepResult } from "../stepResult.js";
-import { SHIPMENT_MAIL_SOURCES, shipmentArchiveSpec, shipmentStreamSpec } from "./shipmentMails.js";
+import { SHIPMENT_FIRST_READ_DAYS, SHIPMENT_MAIL_SOURCES, shipmentArchiveSpec, shipmentStreamSpec } from "./shipmentMails.js";
 import { unreadShipmentMailNotices, unreadShipmentMailQuery } from "./unreadShipmentMails.js";
 
 const argv = process.argv.slice(2);
@@ -46,7 +46,7 @@ const dryRun = argv.includes("--dry-run");
 const arg = (name: string) => argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
 
 /** The default window: a stream's bootstrap and `--days`' default. */
-const DEFAULT_DAYS = 45;
+const DEFAULT_DAYS = SHIPMENT_FIRST_READ_DAYS;
 /**
  * The unread-senders stream reads a month at most, its first read included: it names the senders
  * that write now, and a sender of years ago is nobody to read.
