@@ -130,26 +130,4 @@ describe("the stated order of a day's movements", () => {
     expect(new Set(costs.map((c) => c.join()))).toEqual(new Set(["330"]));
   });
 
-  it("spends the shares held before the first document first, although a purchase of that day has a time", () => {
-    const docs = [
-      () => insertMovement({ accountId: stock, amount: 0, currency: "usd", occurredOn: "2097-03-01", unitsDelta: 2, flowKind: "opening_units" }),
-      () => {
-        const id = insertMovement({ fromAccountId: usd, toAccountId: stock, amount: 300, currency: "usd", occurredOn: "2097-03-01", unitsDelta: 3, flowKind: "stock_buy" });
-        recordMovementEventTime(id, "2097-03-01T12:00:00Z", "broker_mail", "<vitest-stated-opening@test>");
-        return id;
-      },
-      () => insertMovement({ fromAccountId: stock, toAccountId: usd, amount: 500, currency: "usd", occurredOn: "2097-04-01", unitsDelta: 2, flowKind: "stock_sell" }),
-    ];
-    for (const p of permutations(docs)) {
-      for (const d of p) written.push(d());
-      const rows = inStatedOrder(
-        db
-          .prepare(`SELECT id, occurred_on, account_id, from_account_id, to_account_id, flow_kind, amount_minor / 100.0 AS amount, currency, units_delta FROM movements WHERE ? IN (account_id, from_account_id, to_account_id)`)
-          .all(stock) as EquityTaxLotRow[]
-      );
-      deleteMovements(written.splice(0));
-      const [sale] = realizeTaxLots(equityTaxLotEventsFromRows(stock, rows, undefined, () => false).events, "fifo").disposals;
-      expect(sale?.costUnknownUnits).toBe(2);
-    }
-  });
 });

@@ -3,16 +3,16 @@
  * is the order its document arrived in, so no figure breaks a tie by it: the same documents read in another order
  * would give another cost, gain or purchase date.
  *
- * Within a day: what was held before the first document, the oldest there is; then the ones with a stated time
- * (`movement_event_times`, or the exchange's own on a coin's trade), by it, since a time orders only the rows that have
- * one; then the rest by what the row says ({@link STATED_KEYS}), the larger amount first.
+ * Within a day: the ones with a stated time (`movement_event_times`, or the exchange's own on a coin's trade), by it,
+ * since a time orders only the rows that have one; then the rest by what the row says ({@link STATED_KEYS}), the
+ * larger amount first. So shares held before the first document (`opening_units`, no pesos, no time) come after the
+ * purchases of the day an entry with no purchase day sits on.
  * Never a note. Two rows equal in all of that are the same to every figure, and only they fall to the id.
  *
  * It is not the order of a list: a statement's own line order (a cartola prints some days newest first, and lists one
  * account only) is left out here, because a purchase and the sale that spends it may be on two documents.
  */
 import { db } from "./db.js";
-import { FLOW_KIND_OPENING_BALANCE, FLOW_KIND_OPENING_UNITS } from "./movementFlowType.js";
 
 const factsStmt = db.prepare(
   `SELECT COALESCE(t.occurred_at, c.created_at) AS occurred_at, m.amount_minor AS signed_minor, m.currency,
@@ -49,13 +49,10 @@ const STATED_KEYS = [
   "signed_minor", "currency", "from_key", "to_key", "flow_kind", "units", "counter_currency", "counter_minor", "counter_units", "description",
 ] as const satisfies readonly (keyof StatedFacts)[];
 
-const isOpening = (f: StatedFacts): boolean => f.flow_kind === FLOW_KIND_OPENING_UNITS || f.flow_kind === FLOW_KIND_OPENING_BALANCE;
-
 /** ISO text of one zone sorts as its instants do, and an unreadable one cannot pass for a tie. */
 const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 function compareFacts(a: StatedFacts, b: StatedFacts): number {
-  if (isOpening(a) !== isOpening(b)) return isOpening(a) ? -1 : 1;
   if (a.occurred_at == null || b.occurred_at == null) {
     if (a.occurred_at !== b.occurred_at) return a.occurred_at == null ? 1 : -1;
   } else {

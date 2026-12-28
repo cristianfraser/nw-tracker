@@ -376,7 +376,8 @@ describe("the counterpart a bank row prints", () => {
         { day: "2097-03-12", description: `${rutOf("fintual")} Transf.`, amount: 3 },
         { day: "2097-03-12", description: "Compra", amount: -4 },
       ]);
-      const all = () => db.prepare(`SELECT * FROM bank_row_counterparts ORDER BY movement_id`).all();
+      // Its own rows: the migration states no transfer's, and the generated person has some.
+      const all = () => db.prepare(`SELECT c.* FROM bank_row_counterparts c JOIN movements m ON m.id = c.movement_id WHERE m.occurred_on = '2097-03-12' ORDER BY c.movement_id`).all();
       const written = all();
       expect(written.length).toBeGreaterThanOrEqual(3);
       db.prepare(`DELETE FROM bank_row_counterparts`).run();

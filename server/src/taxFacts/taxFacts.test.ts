@@ -186,8 +186,8 @@ describe("tax facts", () => {
     const mine = interestFacts(WINDOW).filter((f) => [ibkrCash, usBank, clBank].includes(f.accountId));
     expect(mine.map((f) => [f.accountId, f.currency, f.amount, f.payers[0]!.country])).toEqual([
       [clBank, "clp", 1500, "CL"],
-      [ibkrCash, "usd", 4.1, "US"],
       [usBank, "usd", 12.2, "US"],
+      [ibkrCash, "usd", 4.1, "US"],
     ]);
     expect(interestFacts({ fromYmd: `${YEAR}-05-01`, throughYmd: `${YEAR}-12-31` }).some((f) => f.accountId === usBank)).toBe(false);
   });
