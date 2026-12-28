@@ -215,6 +215,7 @@ export function promoteBankCreditToTransfer(
     fromAccountId,
     toAccountId,
     note,
+    evidence: "kept",
     unitsDelta,
     occurredOn,
   });

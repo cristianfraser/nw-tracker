@@ -34,7 +34,7 @@ export async function persistEntityColor(
   return api.updatePortfolioGroupColor(target.slug, colorRgb);
 }
 
-/** Clears explicit `color_rgb` in DB; charts fall back to auto-resolved color. */
+/** Gives up a picked colour: an account gets a default one again, a group follows its largest member. */
 export async function clearEntityColor(target: EntityColorTarget): Promise<EntityColorPatchResult> {
   if (target.kind === "account") {
     return api.updateAccountColor(target.accountId, null);

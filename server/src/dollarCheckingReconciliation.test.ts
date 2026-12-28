@@ -14,6 +14,7 @@ import { db } from "./db.js";
 import { buildDepositsReconciliationPayload, classifyDepositsReconciliation } from "./flowsDepositsReconciliation.js";
 import { listMirrorPairCandidates } from "./movementMirrorPairs.js";
 import { overrideFxDaily } from "./test/fxDailyFixture.js";
+import { stateFixtureDocuments } from "./test/dailyListingFacts.js";
 
 const RATE = 950;
 const PREFIX = "Vitest · dollar reconciliation";
@@ -37,6 +38,7 @@ describe("a dollar checking account in the deposits reconciliation and the mirro
   const movement = (sql: string, ...args: unknown[]): number => {
     const id = Number(db.prepare(sql).run(...args).lastInsertRowid);
     created.movements.push(id);
+    stateFixtureDocuments();
     return id;
   };
   const listedUsd = (accountId: number, description: string, usd: number, day: string, idx: number): number =>

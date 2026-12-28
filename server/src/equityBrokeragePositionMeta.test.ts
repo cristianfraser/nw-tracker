@@ -4,6 +4,7 @@ import { equityBrokeragePositionMeta } from "./accountPosition.js";
 import { LIVE_FX_SYMBOL } from "./liveMarketQuotesConfig.js";
 import { clearLiveMarketQuotesForTest, insertLiveMarketQuote } from "./liveMarketQuotesDb.js";
 import { deleteMovements, insertMovement } from "./movementWrites.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 afterEach(() => {
   clearLiveMarketQuotesForTest();
@@ -37,6 +38,7 @@ function createHolding(boughtOn: string): { accountId: number; movementId: numbe
     note: "vitest-pm-usd-buy",
     flowKind: "stock_buy",
     unitsDelta: UNITS,
+    evidence: APP_EVIDENCE,
   });
   return { accountId, movementId };
 }

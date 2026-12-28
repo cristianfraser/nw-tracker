@@ -22,6 +22,8 @@ import { sendStaged, WAIT_FOR_ACCOUNT_FLAG } from "../stagedFiles.js";
 import { ingestClient } from "../serverApi.js";
 import { reportKeyedNotices, reportStepResult } from "../stepResult.js";
 import { listingJudgedSubjectPrefixes, listingShortNotices, printListingPlan } from "../cards/listingPlanPrint.js";
+import { chileDayOf } from "nw-tracker-contracts/formats/dates";
+import { reportWaitingFeed } from "./bankFeedWaiting.js";
 import { santanderAccountBalances, santanderCardFeedPayload, type SantanderMovementsFile } from "./cardFeed.js";
 
 const dryRun = process.argv.includes("--dry-run");
@@ -115,6 +117,7 @@ async function main(): Promise<number> {
   if (files.length === 0) {
     console.log(`No fetched movement files in ${dir}. Run: npm run fetch:santander -w nw-tracker-ingest`);
     reportStepResult({ nothing_to_do: "no fetched movement files" });
+    if (!dryRun) reportWaitingFeed("santander-cards", null, chileDayOf(new Date()));
     return 0;
   }
   if (dryRun) {
@@ -138,7 +141,7 @@ async function main(): Promise<number> {
     return 0;
   }
   const client = ingestClient();
-  const { exitCode, sent } = await sendStaged(files, {
+  const { exitCode, sent, waiting } = await sendStaged(files, {
     waitForAccount: process.argv.includes(WAIT_FOR_ACCOUNT_FLAG),
     path: (file) => file,
     async send(file) {
@@ -176,6 +179,11 @@ async function main(): Promise<number> {
     },
     report: () => undefined,
   });
+  if (exitCode === 0) {
+    // json-ok: the staged file this run just decoded and sent
+    const fetchedAt = waiting ? (JSON.parse(fs.readFileSync(waiting.doc, "utf8")) as SantanderMovementsFile).fetchedAt : null;
+    reportWaitingFeed("santander-cards", waiting ? { fetchedAt, notKnown: waiting.notKnown } : null, chileDayOf(new Date()));
+  }
   if (exitCode === 0) console.log(`\nImported ${sent} of ${files.length} file(s); those moved to ${dir}/imported/`);
   return exitCode;
 }

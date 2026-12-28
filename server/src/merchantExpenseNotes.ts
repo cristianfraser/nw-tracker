@@ -348,7 +348,7 @@ export function deriveMerchantChargeLinks(opts?: {
   for (const [ri, ci] of chargeOfReceipt) {
     const apps = [...new Set(receipts[ri]!.items.map(itemApp))];
     const note = charges[ci]!.note;
-    if (apps.length !== 1 || apps[0] == null || !note || note.startsWith(GUESS_PREFIX) || note.includes(" + ")) continue;
+    if (apps.length !== 1 || apps[0] == null || !note || note.startsWith(GUESS_PREFIX) || note.includes(" + ")) continue; // convention-ok: old guesses have no column yet, and nothing writes the prefix
     const k = shortAppLabel(apps[0]);
     const v = votes.get(k) ?? new Map<string, number>();
     v.set(note, (v.get(note) ?? 0) + 1);
@@ -460,7 +460,7 @@ export function deriveMerchantChargeLinks(opts?: {
       const gap = daysBetweenIso(p.date, c.date);
       if (gap > 35) break;
       // The earlier charge's name: its link, else a note the user wrote.
-      const prevLabel = p.link?.label ?? (p.note && !p.note.startsWith(GUESS_PREFIX) ? p.note : null);
+      const prevLabel = p.link?.label ?? (p.note && !p.note.startsWith(GUESS_PREFIX) ? p.note : null); // convention-ok: old guesses have no column yet, and nothing writes the prefix
       if (gap < 26 || p.accountId !== c.accountId || !prevLabel || p.clp == null || oneOff.has(pi)) continue;
       const dom = Math.abs(Number(p.date.slice(8)) - Number(c.date.slice(8)));
       if (Math.min(dom, 31 - dom) > CADENCE_DAYS) continue;

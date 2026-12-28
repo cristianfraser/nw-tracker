@@ -15,6 +15,7 @@
 import { minorAmountSql } from "./moneySql.js";
 import type { Database } from "better-sqlite3";
 import { recordBankCounterpart } from "./bankCounterpart.js";
+import { movementEvidenceOf, stateMovementEvidence, type MovementEvidence } from "./flows/movementEvidence.js";
 import type { ParsedCheckingMovement } from "./checkingCartolaParse.js";
 import type { PartialBankMovement } from "./partialBankMovement.js";
 
@@ -184,8 +185,7 @@ export function mirrorLegListingOf(facts: BankListingFacts | null): MirrorLegLis
 }
 
 /**
- * A restored leg states again the listing its merge row kept: a cartola or daily-listing row
- * (its restored note says so) takes the kept facts, and throws when the merge row kept none; any
+ * A restored leg states again the listing its merge row kept: a cartola or daily-listing row takes the kept facts, and throws when the merge row kept none; any
  * other row takes none, and throws when the merge row kept some.
  */
 export function restoreMirrorLegListing(movementId: number, kept: MirrorLegListing, dbHandle: Database): void {
@@ -230,4 +230,27 @@ export function stateMovementDescription(movementId: number, description: string
     )
     .run(description, movementId).changes;
   if (changes !== 1) throw new Error(`movement ${movementId}: not a mail-written row or a ledger anchor`);
+}
+
+/** What a bank document lists of a movement: the row's identity in it, and what it printed. */
+export type BankLine = { documentKey: string; listed: BankListingFacts };
+
+/** The document of a row a bank listing writes. */
+export function bankListingEvidence(line: BankLine): MovementEvidence {
+  return { kind: line.listed.period_month != null ? "cartola" : "daily_listing", documentKey: line.documentKey };
+}
+
+/** The line a bank document wrote `movementId` from; null for a row none did. */
+export function bankLineOf(movementId: number, dbHandle: Database): BankLine | null {
+  const listed = listedFactsOfMovement(movementId, dbHandle);
+  if (listed == null) return null;
+  const { documentKey } = movementEvidenceOf(movementId, dbHandle);
+  if (documentKey == null) throw new Error(`movement ${movementId}: a bank row with no document key`);
+  return { documentKey, listed };
+}
+
+/** States that a bank document lists a row of its account: its evidence is that line's from now on. */
+export function stateBankLineOnRow(movementId: number, line: BankLine, dbHandle: Database): void {
+  stateMovementEvidence(movementId, bankListingEvidence(line), dbHandle);
+  recordBankListingFacts(movementId, line.listed, dbHandle);
 }

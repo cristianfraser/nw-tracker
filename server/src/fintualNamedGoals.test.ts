@@ -16,6 +16,7 @@ import { fintualGoalAccountId } from "./fintualWithdrawalPairing.js";
 import { insertMovement } from "./movementWrites.js";
 import { historyMissingBeforeDay } from "./positionOpeningView.js";
 import { brokerNotification, fintualRetiroPaid } from "./test/brokerNotificationFixtures.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 /** A goal no account carries: closed before the oldest document, known only by its withdrawals' mails. */
 const GOAL = "Vitest Meta Añeja";
@@ -107,12 +108,13 @@ describe("a Fintual goal a mail names before anything else knows it", () => {
       expect(fundGoalsNotEstimated(2097)).toEqual([{ accountId: goal, accountName: GOAL, firstDay: "2097-03-09" }]);
       expect(fundGoalsNotEstimated(2096)).toEqual([]);
       const color = () => db.prepare(`SELECT color_rgb FROM accounts WHERE id = ?`).pluck().get(goal);
-      const colorByName = color();
+      // On some other default, so that the re-key shows it deals the colour again.
+      db.prepare(`UPDATE accounts SET color_rgb = '1,1,1', default_color_rgb = '1,1,1' WHERE id = ?`).run(goal);
       const declared = declareFintualGoal({ goalId: GOAL_ID, name: "Vitest meta añeja", fundName: "Vitest Fund", publicSerie: 990511, apvRegime: null, categorySlug: "fintual_risky_norris", rnProxy: false });
       expect(declared).toMatchObject({ accountId: goal, importKey: `import:fintual|goal=${GOAL_ID}`, created: true });
       // Its colour is the one of a goal declared from the start.
       const colorDeclared = color();
-      expect(colorDeclared).not.toBe(colorByName);
+      expect(colorDeclared).not.toBe("1,1,1");
       expect(assignDefaultAccountColor(db, goal)).toBe(colorDeclared);
       expect((counts() as { accounts: number }).accounts).toBe(accounts);
       expect(accountWithRoleOptional("fintual_goal", GOAL_ID)).toBe(goal);
@@ -121,7 +123,7 @@ describe("a Fintual goal a mail names before anything else knows it", () => {
       // Declared, it is a goal like any other: its ledger must add up (a withdrawal that states cuotas with no
       // deposit on file throws), and these withdrawals state none, so it holds none.
       expect(fintualGoalUnitsFromMovements(goal)).toBeNull();
-      insertMovement({ accountId: goal, amount: -1000, currency: "clp", occurredOn: "2097-03-20", note: "vitest retiro with cuotas", unitsDelta: -1.5, flowKind: "withdrawal" });
+      insertMovement({ accountId: goal, amount: -1000, currency: "clp", occurredOn: "2097-03-20", note: "vitest retiro with cuotas", unitsDelta: -1.5, flowKind: "withdrawal", evidence: APP_EVIDENCE });
       expect(() => fintualGoalUnitsFromMovements(goal)).toThrow(/more out than in/);
       expect(historyMissingBeforeDay(goal)).toBeNull();
       // The next mail of the goal finds the same account.

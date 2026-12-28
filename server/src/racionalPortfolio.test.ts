@@ -14,6 +14,7 @@ import { portfolioCajaClpAccountId, registerListedInstruments, type ListedInstru
 import { racionalEquityAccountId } from "./brokerAdapter.js";
 import { brokerMovement } from "./test/brokerMovementFixtures.js";
 import { brokerNotification } from "./test/brokerNotificationFixtures.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 /** A synthetic Bolsa fund as Racional prints it, and as the registry holds it. */
 const FUND = "ZZFUNDTEST";
@@ -154,7 +155,7 @@ describe("a Racional list that names what no account holds", () => {
       registerFund();
       list([sale, cajaOut]);
       const caja = portfolioCajaClpAccountId()!;
-      const byHand = (occurredOn: string) => insertMovement({ accountId: caja, amount: -1_500, currency: "clp", occurredOn, note: "vitest hand", flowKind: "cash_fee" });
+      const byHand = (occurredOn: string) => insertMovement({ accountId: caja, amount: -1_500, currency: "clp", occurredOn, note: "vitest hand", flowKind: "cash_fee", evidence: APP_EVIDENCE });
       byHand("2098-05-23");
       byHand("2098-06-20");
       const before = movementCount();
@@ -283,7 +284,7 @@ describe("a managed portfolio's purchase mail", () => {
           list();
           const targets = [racionalEquityAccountId(FUND), portfolioCajaClpAccountId()!];
           for (const [i, amount] of parts.entries()) {
-            insertMovement({ fromAccountId: racionalClp(), toAccountId: targets[i]!, amount, currency: "clp", occurredOn: BOUGHT, note: "vitest hand", unitsDelta: i === 0 ? 730 : null, flowKind: i === 0 ? "stock_buy" : null });
+            insertMovement({ fromAccountId: racionalClp(), toAccountId: targets[i]!, amount, currency: "clp", occurredOn: BOUGHT, note: "vitest hand", unitsDelta: i === 0 ? 730 : null, flowKind: i === 0 ? "stock_buy" : null, evidence: APP_EVIDENCE });
           }
           const before = movementCount();
           expect(states(mails([purchase(portfolio)]))).toEqual([["duplicate", null, null]]);
@@ -297,7 +298,7 @@ describe("a managed portfolio's purchase mail", () => {
     onFreshInstall(() => {
       registerFund();
       list([sale]);
-      insertMovement({ fromAccountId: racionalClp(), toAccountId: racionalEquityAccountId(FUND), amount: 1_000_000, currency: "clp", occurredOn: BOUGHT, note: "vitest hand", unitsDelta: 730, flowKind: "stock_buy" });
+      insertMovement({ fromAccountId: racionalClp(), toAccountId: racionalEquityAccountId(FUND), amount: 1_000_000, currency: "clp", occurredOn: BOUGHT, note: "vitest hand", unitsDelta: 730, flowKind: "stock_buy", evidence: APP_EVIDENCE });
       expect(states(mails([purchase()]))).toEqual([["duplicate", null, null]]);
       expect(portfolioCajaClpAccountId()).toBeNull();
     });

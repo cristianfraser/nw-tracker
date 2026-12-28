@@ -10,6 +10,9 @@
  * successor that arrives later verifies the statement waiting for it, and a successor that is
  * replaced or removed sends it back to be judged again.
  *
+ * A close the card feed states after the statement was imported verifies it then
+ * ({@link verifyStatementsByFeedClose}), as the gate would have with the close on file.
+ *
  * A chain that does not close refuses the import that wrote either statement, as a printed total
  * that does not reproduce does. Between two statements already on file as they were, nothing is
  * being written to refuse: the statement is recorded as unverified, naming both figures.
@@ -19,8 +22,10 @@ import { statementLayoutFamily, type CardCanonicalStatement, type CardStatementS
 import type { StatementUnverifiedKind } from "nw-tracker-contracts/dto/creditCard";
 import { db } from "../db.js";
 import { fromMinorIn, toMinorIn } from "../displayUnits.js";
+import { minorAmountSql } from "../moneySql.js";
 import { CcStatementImportReconcileError, type CcImportReconcileEntry, type CcImportReconcileResult } from "../ccStatementImportReconcile.js";
-import { isAccepted, unverifiedStatementsOf } from "./statementAcceptance.js";
+import { feedCrossCheckComparesStatement } from "../ccBillingCloses.js";
+import { endUnverifiedNoticesOf, isAccepted, unverifiedStatementsOf } from "./statementAcceptance.js";
 import { chainVerdict } from "./statementChain.js";
 import { billingMonthForCcStatement } from "./statementMonth.js";
 
@@ -186,6 +191,40 @@ export function settleStatementChains(accountId: number, writtenStatementIds: Re
     }
     update.run({ statement_id: s.statement_id, verified_by: null, unverified_kind: "no_printed_total", unverified_reason: NO_TOTAL_REASON, successor_statement_id: null });
   }
+}
+
+/**
+ * The statements the card feed's closes on file verify, for a close stored after its statement: the gate's
+ * own rule (`reconcileImportStatements`), which lets the feed's total stand wherever no printed total the
+ * lines reproduce does, a successor's opening included. Run once the feed was held to the statements
+ * (`assertFeedClosesMatchStatements`). Ends the notice of each one that stood unverified.
+ */
+export function verifyStatementsByFeedClose(accountId: number): void {
+  const rows = db
+    .prepare(
+      `SELECT v.statement_id, s.currency, s.statement_date, s.period_to, ${minorAmountSql("s.monto_facturado_minor", "s.currency")} AS monto_facturado
+       FROM cc_statement_verifications v JOIN cc_statements s ON s.id = v.statement_id
+       WHERE s.account_id = ? AND (v.verified_by = 'successor_opening' OR (v.verified_by IS NULL AND v.unverified_kind <> 'figures_not_reproduced'))`
+    )
+    .all(accountId) as { statement_id: number; currency: string; statement_date: string; period_to: string | null; monto_facturado: number | null }[];
+  const compared = rows.filter((s) =>
+    feedCrossCheckComparesStatement(accountId, {
+      billing_month: billingMonthForCcStatement(s) ?? s.statement_date,
+      close_iso: optionalIso(s.period_to) ?? optionalIso(s.statement_date),
+      currency: s.currency,
+      // As the gate reads it: a printed zero is no billed total.
+      monto_facturado: s.monto_facturado != null && s.monto_facturado > 0 ? s.monto_facturado : null,
+    })
+  );
+  if (compared.length === 0) return;
+  const ids = new Set(compared.map((s) => s.statement_id));
+  const stood = unverifiedStatementsOf(accountId).filter((s) => ids.has(s.statement_id));
+  const update = db.prepare(
+    `UPDATE cc_statement_verifications SET verified_by = 'feed_close', unverified_kind = NULL, unverified_reason = NULL, successor_statement_id = NULL,
+       updated_at = datetime('now') WHERE statement_id = ?`
+  );
+  for (const id of ids) update.run(id);
+  endUnverifiedNoticesOf(stood);
 }
 
 /**

@@ -7,6 +7,7 @@ import {
   restoreCheckingIncomeMovement,
   upsertCheckingIncomeMovementOverride,
 } from "./flowsCheckingIncomeOverrides.js";
+import { stateFixtureDocuments } from "./test/dailyListingFacts.js";
 
 function insertCartolaCredit(
   occurredOn: string,
@@ -24,6 +25,7 @@ function insertCartolaCredit(
        VALUES (?, ?, 'clp', ?, ?, NULL)`
     )
     .run(accountId, amountClp, occurredOn, note);
+  stateFixtureDocuments();
   return Number(ins.lastInsertRowid);
 }
 

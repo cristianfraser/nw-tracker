@@ -1,6 +1,8 @@
 import { DEFAULT_NEUTRAL_RGB } from "nw-tracker-contracts/defaultPalette";
 import { db } from "./db.js";
-import { portfolioGroupFamilyRgb, prettyRgbTripletForAccountId } from "./defaultColors.js";
+import { getAccountColorRgb, storedAccountColorRgb } from "./accountDrawnColors.js";
+import { prettyRgbTripletForAccountId } from "./colorTree.js";
+import { portfolioGroupFamilyRgb } from "./defaultColors.js";
 import { dbStateMemo } from "./dbStateMemo.js";
 import { latestValuationRowOnOrBeforeChileToday } from "./valuationLatest.js";
 
@@ -66,14 +68,6 @@ export function recurringPaymentColorRgb(recurringPaymentId: number): string {
   return prettyRgbTripletForAccountId(recurringPaymentId + 503);
 }
 
-const accountColorStmt = db.prepare(`SELECT color_rgb FROM accounts WHERE id = ?`);
-
-export function getAccountColorRgb(accountId: number): string {
-  const row = accountColorStmt.get(accountId) as { color_rgb: string | null } | undefined;
-  if (row?.color_rgb) return row.color_rgb;
-  return prettyRgbTripletForAccountId(accountId);
-}
-
 type PortfolioGroupRow = {
   id: number;
   slug: string;
@@ -125,7 +119,8 @@ function totalBalanceClpUnderGroup(groupId: number, visiting = new Set<number>()
 }
 
 /**
- * Color of the direct child (subgroup or account) with the largest total balance.
+ * Color of the direct child (subgroup or account) with the largest total balance: an account's stored one, a group
+ * is never drawn in a muted tone.
  * Unset child groups resolve recursively.
  */
 function groupColorFromLargestBalanceChild(groupId: number, visiting: Set<number>): string {
@@ -143,7 +138,7 @@ function groupColorFromLargestBalanceChild(groupId: number, visiting: Set<number
       const balance = accountBalanceClp(item.account_id);
       if (balance > bestBalance) {
         bestBalance = balance;
-        bestColor = getAccountColorRgb(item.account_id);
+        bestColor = storedAccountColorRgb(item.account_id);
       }
     } else if (item.item_kind === "group" && item.child_group_id != null) {
       const balance = totalBalanceClpUnderGroup(item.child_group_id);
@@ -184,7 +179,7 @@ export function colorRgbOfLargestBalanceAccount(accountIds: readonly number[]): 
     const balance = accountBalanceClp(id);
     if (balance > bestBalance) {
       bestBalance = balance;
-      bestColor = getAccountColorRgb(id);
+      bestColor = storedAccountColorRgb(id);
     }
   }
   return bestColor;
@@ -260,7 +255,7 @@ export function attachColorRgbToAccountLines<
     if (line.color_rgb || line.account_id !== -1) return line;
     const childColors = resolved
       .filter((l) => l.account_id > 0 && l.color_rgb)
-      .map((l) => l.color_rgb!);
+      .map((l) => storedAccountColorRgb(l.account_id));
     const avg = averageRgbTriplets(childColors);
     return avg ? { ...line, color_rgb: avg } : line;
   });

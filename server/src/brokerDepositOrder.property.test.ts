@@ -35,6 +35,7 @@ import { insertMovement, promoteSingleLegToTransfer } from "./movementWrites.js"
 import { insertSavingsRow } from "./savingsRows.js";
 import { applyTermDepositReceipt } from "./termDeposits.js";
 import { brokerNotification, fintualRetiroPaid } from "./test/brokerNotificationFixtures.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 const GOALS = ["Vitest Orden Uno", "Vitest Orden Dos"] as const;
 const NUMBER = "9900990077";
@@ -139,7 +140,8 @@ const joined = () => ({
   differences: db.prepare(`SELECT t.amount_minor AS pesos, r.amount_minor AS rest FROM term_deposit_differences d JOIN movements t ON t.id = d.transfer_movement_id JOIN movements r ON r.id = d.row_movement_id WHERE t.occurred_on LIKE '2097-03-%'`).all(),
 });
 
-/** Every movement of the month on checking and on the broker's accounts, without its id. */
+/** Every movement of the month on checking and on the broker's accounts, with the document its evidence states, without its id. Of two lines
+ * that print the same, which became the transfer says nothing: a key is read without its place among them. */
 const ledger = () => [
   // A flow says what its movement is now, whatever the movement was first written as.
   ...db
@@ -154,9 +156,11 @@ const ledger = () => [
     .prepare(
       `SELECT occurred_on AS day, amount_minor AS pesos, account_id AS alone, from_account_id AS f, to_account_id AS t, units_delta AS units, flow_kind AS kind,
               (SELECT f.kind FROM flows f WHERE f.id = movements.flow_id) AS flow,
-              (SELECT COALESCE(c.rut, c.name) FROM bank_row_counterparts c WHERE c.movement_id = movements.id) AS counterpart
-       FROM movements WHERE occurred_on LIKE '2097-03-%' AND COALESCE(note, '') NOT LIKE 'import:cartola|anchor|%' AND COALESCE(flow_kind, '') NOT IN ('opening_balance', 'history_gap')
-       ORDER BY 1, 2, 3, 4, 5, 6, 7, 9`
+              (SELECT COALESCE(c.rut, c.name) FROM bank_row_counterparts c WHERE c.movement_id = movements.id) AS counterpart,
+              e.source_kind AS document, rtrim(e.document_key, '0123456789') AS document_key, e.authority, e.stated_on, e.stated_amount_minor AS stated_pesos, e.stated_period, e.stated_document_no,
+              IIF(e.source_kind = 'manual', NULL, e.stated_description) AS stated_text
+       FROM movements JOIN flow_evidence e ON e.source_table = 'movements' AND e.source_row_id = movements.id WHERE occurred_on LIKE '2097-03-%' AND COALESCE(note, '') NOT LIKE 'import:cartola|anchor|%' AND COALESCE(flow_kind, '') NOT IN ('opening_balance', 'history_gap')
+       ORDER BY 1, 2, 3, 4, 5, 6, 7, document, document_key`
     )
     .all(),
 ];
@@ -313,7 +317,7 @@ describe("deposits to a broker and the bank's lines", () => {
       const checking = checkingAccountId();
       const [line] = db.prepare(`SELECT id FROM movements WHERE account_id = ? AND amount_minor = ? AND occurred_on = ? ORDER BY id`).pluck().all(checking, -AMOUNT, ymd(1)) as number[];
       const savings = db.prepare(`SELECT id FROM accounts WHERE id <> ? ORDER BY id LIMIT 1`).pluck().get(checking) as number;
-      expect(promoteSingleLegToTransfer(line!, { fromAccountId: checking, toAccountId: savings, note: "vitest order", unitsDelta: null, occurredOn: null })).toBe(true);
+      expect(promoteSingleLegToTransfer(line!, { fromAccountId: checking, toAccountId: savings, note: "vitest order", evidence: "kept", unitsDelta: null, occurredOn: null })).toBe(true);
     });
     expect(left.ledger).toHaveLength(2);
     expect(left.waiting).not.toContainEqual(expect.objectContaining({ family: "deposit-line-tie:" }));
@@ -547,7 +551,7 @@ describe("what a person answered stays, whatever arrives later", () => {
       const [a, b] = lineIds();
       const flow = db.prepare(`SELECT flow_id FROM movements WHERE id = ?`).pluck();
       const savings = db.prepare(`SELECT id FROM accounts WHERE id <> ? ORDER BY id LIMIT 1`).pluck().get(checkingAccountId()) as number;
-      const elsewhere = insertMovement({ accountId: savings, amount: AMOUNT, currency: "clp", occurredOn: ymd(1), note: "vitest order" });
+      const elsewhere = insertMovement({ accountId: savings, amount: AMOUNT, currency: "clp", occurredOn: ymd(1), note: "vitest order", evidence: APP_EVIDENCE });
       db.prepare(`INSERT INTO flow_links (flow_id, kind, counterpart_flow_id, account_id, payment_clp, amortization_clp, link_source) VALUES (?, 'funded_deposit', ?, ?, ?, 0, 'manual')`).run(flow.get(a), flow.get(elsewhere), savings, AMOUNT);
       poll();
       expect(lineIds()).toEqual([a]);

@@ -8,11 +8,11 @@
  *    find its evidence when the write ends, whichever step removed a line);
  * 2. every line removed goes through `applyCardLinePlan` (`ccCrossImportDedupe.ts`): its evidence
  *    date read BEFORE the delete, a line folded into a kept one handing it its flow, category
- *    override and merchant rule;
- *    then the card's statement gaps are worked out from the statements the write left (`cardStatementGapsSettle.ts`);
+ *    override and merchant rule; an open bucket the write left empty goes (`deleteEmptyOpenBuckets`),
+ *    then the card's statement gaps are worked out from the statements that remain (`cardStatementGapsSettle.ts`);
  * 3. after the transaction, ONCE: the billing balances recomputed, then the valuations re-synced
  *    with the earliest evidence date the write touched (the contradicted daily stamps go with it);
- * 4. the follow-ups the write asked for (the facturado-financing links), and the expense deposit
+ * 4. the follow-ups the write asked for (the facturado-financing links, the bank cupo judged again), and the expense deposit
  *    links re-synced from the lines the write left (`expenseAssignmentWrites.ts`).
  *
  * Nothing invalidates a cache by hand: the write-log triggers see the tables (docs/cache-registry.md).
@@ -21,9 +21,10 @@
 import type { CcBucketsNotComingResult } from "./bucketsNotComing.js";
 import { db } from "../db.js";
 import { cardBillingCurrency } from "./cardCurrencies.js";
+import { resettleCardBankCupo } from "../ccBankCupoConditions.js";
 import { settleCardHistoryGaps } from "../historyGapCondition.js";
 import { dropPlantedPaymentsBilled, reportCardPaymentTies } from "./cardPaymentTies.js";
-import { billingMonthForPlantedPayment } from "./facturacion.js";
+import { billingMonthForPlantedPayment, billingMonthForPlantedPurchase } from "./facturacion.js";
 import { recomputeCcBillingMonthBalances } from "../ccBillingMonthBalancesRecompute.js";
 import { upsertCreditCardValuationsFromLedger } from "../ccCreditCardValuations.js";
 import { keepingCcPaymentEvidence } from "../ccPaymentMirrorEvidence.js";
@@ -34,7 +35,7 @@ import { requestExpenseLinkSync } from "../expenseLinkSync.js";
 // Registers the expense-link sync the finish asks for.
 import "../expenseAssignmentWrites.js";
 import { mergeListingStatements } from "../ccInstallmentLedgerMerge.js";
-import { ensurePrimaryOpenBucketsBeside } from "../ccOpenWebPasteRepair.js";
+import { deleteEmptyOpenBuckets, ensurePrimaryOpenBucketsBeside } from "../ccOpenWebPasteRepair.js";
 import type { CcImportFlowItem, SkippedCcImportFlowItem } from "../ccStatementsImport.js";
 import {
   creditCardMasterMetaForAccount,
@@ -52,12 +53,13 @@ import { listingLinePlanReport, planOnLineFlow, plantedSamePurchasesOfPlan, type
 import { applyWebPasteInstallmentFirstDueNudges, type CcInstallmentFirstDueNudge } from "../ccWebPasteInstallmentNudge.js";
 import type { RecurringPendingResult } from "../ccRecurringPendingLines.js";
 import { createImportBatch, type ImportBatchKind } from "../importBatches.js";
-import type { GroceryBranchLearningResult } from "../groceryBranchLearning.js";
+import { settleWaitingReceiptCardLines } from "../groceryReceiptCardLines.js";
 import { isPlantingBatchKind, recordPlantedPaymentLine, type PlantedPaymentMatchResult } from "../ccPlantedPayments.js";
 import { isPlantedChargeSource, type PlantedSamePurchase } from "../ccPlantedCharges.js";
 import { accountProfileOptional } from "../accountProfile.js";
 import type { RetiredCardLineAdoption } from "../flows/flowAdoption.js";
 import {
+  noteCardLineWritten,
   registerCardLineWriteFrame,
   withCardLineSession,
   type CardLinePlan,
@@ -69,6 +71,8 @@ export const CARD_LINE_WRITE_FRAME: CardLineWriteFrame = {
   transaction: (accountId, what, body) =>
     db.transaction(() => {
       const result = keepingCcPaymentEvidence(accountId, what, body);
+      // After every step: one may empty a bucket another one files a line in.
+      if (deleteEmptyOpenBuckets(accountId) > 0) noteCardLineWritten(accountId);
       // Before the balances and today's stamp are worked out: they leave out a day the gaps say is unknown.
       settleCardHistoryGaps(accountId);
       return result;
@@ -86,6 +90,10 @@ export const CARD_LINE_WRITE_FRAME: CardLineWriteFrame = {
     // records (a match just made, a charge or plan just changed or gone).
     syncCardToCardPaymentTransfers();
     if (followUps.depositLinks) requestExpenseLinkSync();
+    // A statement or a listing just landed may cover a receipt, or name the store another one waits for.
+    settleWaitingReceiptCardLines(accountId, insertLines);
+    // A statement or a plan just landed is part of what the bank's latest reading is held to.
+    if (followUps.financingLinks) resettleCardBankCupo(accountId);
   },
 };
 registerCardLineWriteFrame(CARD_LINE_WRITE_FRAME);
@@ -204,7 +212,6 @@ export function insertLines(
       retired_flows_taken_back: [] as RetiredCardLineAdoption[],
       inserted_flows: [] as CcImportFlowItem[],
       skipped_flows: [] as SkippedCcImportFlowItem[],
-      grocery_branch_learning: { learned: [], ambiguous: [] } as GroceryBranchLearningResult,
       planted_payments: { replaced: [], confirmed_in_place: [], ambiguous: [] } as PlantedPaymentMatchResult,
       installment_first_due_nudges: [] as CcInstallmentFirstDueNudge[],
       refused_plan_merges: [] as RefusedPlanMerge[],
@@ -220,14 +227,13 @@ export function insertLines(
   const restates = !isPlantedChargeSource(batchKind) && !isPlantingBatchKind(batchKind) && opts?.relistAnnulment == null;
   return withCardLineSession(accountId, `listing import (${batchKind})`, () => {
     const batchId = newWebPasteBatchId();
+    const plantedMonth = isPlantingBatchKind(batchKind) ? billingMonthForPlantedPayment : isPlantedChargeSource(batchKind) ? billingMonthForPlantedPurchase : null;
     const { statements, skipped_cuota_billing, skipped_saldo_inicial } = listingStatements(
       accountId,
       meta.cardGroup,
       meta.cardLast4,
       parsed.lines,
-      isPlantingBatchKind(batchKind)
-        ? { ...opts, lineBillingMonths: parsed.lines.map((l) => billingMonthForPlantedPayment(accountId, l.transaction_date)) }
-        : opts
+      plantedMonth ? { ...opts, lineBillingMonths: parsed.lines.map((l) => plantedMonth(accountId, l.transaction_date)) } : opts
     );
     // The rows by their one-shot key (`#dupN` by occurrence), the planner's row identity.
     const rowKeys = webPasteListingDedupeKeys(meta.cardGroup, parsed.lines);
@@ -332,7 +338,6 @@ export function insertLines(
       statements_not_coming: merged.bucket.statements_not_coming,
       planted_payments: merged.settled.planted_payments,
       recurring_pending: merged.settled.recurring_pending,
-      grocery_branch_learning: merged.grocery_branch_learning,
       listing_plan: listingPlanReport,
       parse_errors: parsed.errors,
     });
@@ -353,7 +358,6 @@ export function insertLines(
       statements_not_coming: merged.bucket.statements_not_coming,
       planted_payments: merged.settled.planted_payments,
       recurring_pending: merged.settled.recurring_pending,
-      grocery_branch_learning: merged.grocery_branch_learning,
       listing_plan: listingPlanReport,
       /** The plan's outcome per row, in the listing's order (the writers that need to know what became of their row). */
       listing_plan_outcomes: listingPlan.plan.rows,

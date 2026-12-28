@@ -1,11 +1,13 @@
+import { type Oklch, linearChannel, oklchToRgb, rgbToOklch } from "./oklch.js";
+
 /**
  * The colours a new install starts with: the one list the server stores from (when it creates a
  * group or an account) and the client's slug-coloured surfaces paint from. A stored colour is a
  * choice like any other afterwards (`color_rgb`, changed from the control panel).
  *
  * Keys are slugs of the net-worth tree (`portfolio_groups`, `liability_groups`) and of the asset
- * groups accounts hang from (`asset_groups`): a slug with no entry takes a shade of its nearest
- * ancestor's entry (`paletteShadeRgb`).
+ * groups accounts hang from (`asset_groups`): a slug with no entry gets a colour in harmony with its
+ * bucket's (`harmonyColors`).
  *
  * The roots are the author's own colours. Two of them are too dark for a line on the dark theme
  * (under 3:1 on its surface) and are lightened in HSL, hue and saturation kept, only as far as 3:1:
@@ -38,13 +40,8 @@ export const DEFAULT_PALETTE_RGB: Readonly<Record<string, string>> = {
   // Blue; crypto its own gold.
   brokerage: "83,83,223",
   brokerage_crypto: "234,179,8",
-  // Green; a country split's groups by their own colours.
+  // Green.
   retirement: "26,171,19",
-  retirement_cl: "220,38,38",
-  retirement_us: "37,99,235",
-  retirement_us_401k: "59,130,246",
-  retirement_us_roth_ira: "124,58,237",
-  retirement_us_hsa: "13,148,136",
 };
 
 /** A node that stands for no money (a page, an «others» band): the neutral slate. */
@@ -71,35 +68,9 @@ export function defaultPaletteFamilyRgb(slugs: readonly string[]): string | null
   return slug === null ? null : (DEFAULT_PALETTE_RGB[slug] ?? null);
 }
 
-/**
- * HSL lightness levels a shade may take, in the order they are handed out. None is under 0.56: a
- * saturated blue or violet darker than that is lost on the dark background.
- */
-const SHADE_LIGHTNESS = [0.66, 0.8, 0.58, 0.73, 0.87, 0.62] as const;
-/** A shade stays this far in lightness from its base, so the two are told apart. */
-const SHADE_MIN_LIGHTNESS_GAP = 0.03;
-/** Neighbouring shades lean to either side of the base hue (degrees); each further round leans more and is quieter. */
-const SHADE_HUE_STEP = 7;
-const SHADE_ROUND_HUE_STEP = 24;
-const SHADE_ROUND_SATURATION = 0.62;
 /** The dark theme's surface (client `--surface`) and the least contrast a line keeps against it. */
 const DARK_SURFACE_LUMINANCE = 0.0102;
-const SHADE_MIN_CONTRAST = 3;
-
-function relativeLuminance(rgb: string): number {
-  const [r, g, b] = parseRgb(rgb).map((n) => {
-    const v = n / 255;
-    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-  }) as [number, number, number];
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-}
-
-/** A colour's WCAG contrast against the dark theme's surface. */
-export function contrastOnDarkSurface(rgb: string): number {
-  return (relativeLuminance(rgb) + 0.05) / (DARK_SURFACE_LUMINANCE + 0.05);
-}
-
-type Hsl = { h: number; s: number; l: number };
+const MIN_CONTRAST = 3;
 
 function parseRgb(rgb: string): [number, number, number] {
   const parts = rgb.split(",").map((s) => Number(s.trim() || NaN));
@@ -110,58 +81,235 @@ function parseRgb(rgb: string): [number, number, number] {
   return [r, g, b];
 }
 
-function toHsl(rgb: string): Hsl {
-  const [r, g, b] = parseRgb(rgb).map((n) => n / 255) as [number, number, number];
-  const max = Math.max(r, g, b);
-  const min = Math.min(r, g, b);
-  const l = (max + min) / 2;
-  const d = max - min;
-  if (d === 0) return { h: 0, s: 0, l };
-  const s = d / (1 - Math.abs(2 * l - 1));
-  const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
-  return { h: (h * 60 + 360) % 360, s, l };
+const lookOf = (rgb: string): Oklch => rgbToOklch(parseRgb(rgb));
+
+/** A colour's WCAG contrast against the dark theme's surface. */
+export function contrastOnDarkSurface(rgb: string): number {
+  const [r, g, b] = parseRgb(rgb);
+  const luminance = 0.2126 * linearChannel(r) + 0.7152 * linearChannel(g) + 0.0722 * linearChannel(b);
+  return (luminance + 0.05) / (DARK_SURFACE_LUMINANCE + 0.05);
 }
 
-function fromHsl({ h, s, l }: Hsl): string {
-  const c = (1 - Math.abs(2 * l - 1)) * s;
-  const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
-  const m = l - c / 2;
-  const sector = Math.floor(h / 60) % 6;
-  const [r, g, b] = [
-    [c, x, 0],
-    [x, c, 0],
-    [0, c, x],
-    [0, x, c],
-    [x, 0, c],
-    [c, 0, x],
-  ][sector] as [number, number, number];
-  return [r, g, b].map((v) => Math.round((v + m) * 255)).join(",");
+/** How far apart two colours look (OKLab distance): under some 0.05 two thin lines are taken for one. */
+export function colorDistance(a: string, b: string): number {
+  const at = ({ lightness, chroma, hue }: Oklch) =>
+    [lightness, chroma * Math.cos((hue * Math.PI) / 180), chroma * Math.sin((hue * Math.PI) / 180)] as const;
+  const [x, y] = [at(lookOf(a)), at(lookOf(b))];
+  return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]);
+}
+
+/** The colour of this look, lifted until it reads on the dark surface. */
+function readable({ lightness, chroma, hue }: Oklch): string {
+  for (let l = lightness; ; l += 0.005) {
+    const rgb = oklchToRgb({ lightness: l, chroma, hue: ((hue % 360) + 360) % 360 }).join(",");
+    if (contrastOnDarkSurface(rgb) >= MIN_CONTRAST) return rgb;
+  }
+}
+
+/** The quiet tone of a group's colour, for the accounts of a crowded bucket that are not among its largest. */
+export function mutedToneOf(groupRgb: string): string {
+  const { chroma, hue } = lookOf(groupRgb);
+  return readable({ lightness: 0.56, chroma: Math.min(0.055, chroma * 0.4), hue });
+}
+
+/** An account of a bucket to colour. `id` is its identity, the same on every install; `rgb` a colour it keeps, null to get one. */
+export type HarmonyAccount = { id: string; rgb: string | null };
+/** A group of a bucket: `rgb` a colour it keeps, null to get one, «follows» when it takes its largest member's and so names no hue. */
+export type HarmonyGroup = { id: string; rgb: string | null | "follows"; accounts: readonly HarmonyAccount[]; groups: readonly HarmonyGroup[] };
+export type HarmonyBucket = {
+  id: string;
+  rgb: string;
+  accounts: readonly HarmonyAccount[];
+  groups: readonly HarmonyGroup[];
+  /** The other buckets' colours: nothing here comes near one. */
+  foreign: readonly string[];
+  /** The bucket holds positions, of which there can be dozens: it may take as many hues as it needs. */
+  manyHues: boolean;
+};
+
+/** The least distance between two colours handed out, and from another bucket's colour. */
+export const HARMONY_MIN_DISTANCE = 0.06;
+/** What it may shrink to before a colour repeats, in a bucket that has run out of hues. */
+export const HARMONY_CROWDED_DISTANCE = 0.03;
+export const HARMONY_FOREIGN_DISTANCE = 0.07;
+/** The distances tried in turn while the bucket has room. */
+const ROOMY_DISTANCES = [0.12, 0.1, 0.08, HARMONY_MIN_DISTANCE] as const;
+/** The least hue gap (degrees) from a hue the bucket has in use, and from another bucket's. */
+const USED_HUE_GAP = 24;
+const FOREIGN_HUE_GAP = 20;
+const MAX_HUES = 14;
+/** A row of positions up to this long is tones of its group's hue; a longer one takes this many tones of several hues. */
+const ONE_HUE_ACCOUNTS = 6;
+const TONES_PER_HUE = 3;
+const HUES_AT_ONCE = 5;
+
+/** A number of a text, the same on every install and in every browser (cyrb53). */
+function hashOf(text: string): number {
+  let a = 0xdeadbeef;
+  let b = 0x41c6ce57;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    a = Math.imul(a ^ c, 2654435761);
+    b = Math.imul(b ^ c, 1597334677);
+  }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+  return 4294967296 * (2097151 & b) + (a >>> 0);
+}
+
+const byHash = <T extends { id: string }>(items: readonly T[]): T[] =>
+  [...items].sort((x, y) => hashOf(x.id) - hashOf(y.id) || (x.id < y.id ? -1 : 1));
+
+/**
+ * One colour per identity: every (identity, colour) pair has a number of its own, and the lowest ones win. So the
+ * set decides and never its order, and one identity more moves few of the others. A colour repeats only once all are taken.
+ */
+function dealColors(ids: readonly string[], colors: readonly string[]): Map<string, string> {
+  const pairs = [...new Set(ids)].flatMap((id) => colors.map((rgb) => ({ id, rgb, rank: hashOf(`${id}#${rgb}`) })));
+  pairs.sort((x, y) => x.rank - y.rank || (x.id < y.id ? -1 : 1));
+  const dealt = new Map<string, string>();
+  for (let left = pairs; left.length > 0; left = left.filter((p) => !dealt.has(p.id))) {
+    const taken = new Set<string>();
+    for (const { id, rgb } of left) {
+      if (dealt.has(id) || taken.has(rgb)) continue;
+      dealt.set(id, rgb);
+      taken.add(rgb);
+    }
+  }
+  return dealt;
+}
+
+/** Six tones of a colour, darkest first. Neighbours lean to opposite sides of its hue: lightness alone leaves two thin lines alike. */
+function tonesOf(rgb: string): string[] {
+  const { chroma, hue } = lookOf(rgb);
+  return Array.from({ length: 6 }, (_, i) => readable({ lightness: 0.55 + i * 0.066, chroma, hue: hue + (i % 2 === 0 ? -9 : 9) }));
+}
+
+const hueGap = (a: number, b: number): number => Math.abs((((a - b + 540) % 360) + 360) % 360 - 180);
+
+/** `rgb` turned to another hue, at a strength that stands beside it. */
+function accentOf(rgb: string, hue: number): string {
+  const { lightness, chroma } = lookOf(rgb);
+  return readable({ lightness: Math.max(0.6, Math.min(0.76, lightness + 0.06)), chroma: Math.max(0.1, Math.min(0.17, chroma)), hue });
 }
 
 /**
- * The `n`-th shade of a colour: 0 is the colour itself, each next one the same hue family at
- * another lightness, leaning a little to one side of the hue. A pure function of its inputs, so the
- * same base and position give the same colour on every database. The base may be any colour a
- * person picked: a grey's first shades are greys, later ones faintly tinted.
+ * The default colours of everything in a bucket, by id: its groups' and its accounts'.
+ *
+ * - A group keeps its bucket's hue or takes one in harmony with it (a neighbour, the complement, the
+ *   complement's neighbours) that no other bucket is near; with none left it shares its parent's.
+ * - The accounts of a group are tones of its colour. A long row of positions takes tones of further
+ *   harmony hues too, so that twenty stocks are not twenty blues.
+ * - A function of the sets of groups and accounts, never of their order: an install's documents
+ *   arrive in any order. Colours to keep (`rgb`) are kept, and the ones handed out stay clear of them.
+ *   So with every other colour given, one new account takes a free colour and moves no one.
  */
-export function paletteShadeRgb(baseRgb: string, n: number): string {
-  if (!Number.isInteger(n) || n < 0) throw new Error(`default palette: shade ${n} of ${baseRgb}`);
-  if (n === 0) return parseRgb(baseRgb).join(",");
-  const base = toHsl(baseRgb);
-  const levels = SHADE_LIGHTNESS.filter((l) => Math.abs(l - base.l) >= SHADE_MIN_LIGHTNESS_GAP);
-  const index = (n - 1) % levels.length;
-  const round = Math.floor((n - 1) / levels.length);
-  const side = index % 2 === 0 ? 1 : -1;
-  const lightness = levels[index];
-  if (lightness === undefined) throw new Error(`default palette: no lightness level ${index}`);
-  const lean = base.h + side * (SHADE_HUE_STEP + SHADE_ROUND_HUE_STEP * round);
-  const shade: Hsl = {
-    h: ((lean + 360) % 360 + (lean < -360 ? 360 : 0)) % 360,
-    // A white or a grey has no hue to keep, until its lightness levels run out.
-    s: base.s === 0 && round === 0 ? 0 : Math.max(0.3, Math.min(1, base.s) * SHADE_ROUND_SATURATION ** round),
-    l: lightness,
+export function harmonyColors(bucket: HarmonyBucket): Map<string, string> {
+  const out = new Map<string, string>([[bucket.id, bucket.rgb]]);
+  const foreignHues = bucket.foreign.map((f) => lookOf(f).hue);
+  const usedHues = [lookOf(bucket.rgb).hue];
+  const taken: string[] = [];
+  const farFrom = (rgb: string, others: readonly string[], least: number) => others.every((other) => colorDistance(rgb, other) >= least);
+  const holds = (g: HarmonyGroup): boolean => g.accounts.length > 0 || g.groups.some(holds);
+
+  const noteKept = (accounts: readonly HarmonyAccount[], groups: readonly HarmonyGroup[]): void => {
+    for (const a of accounts) if (a.rgb !== null) taken.push(a.rgb);
+    for (const g of groups) {
+      if (g.rgb !== null && g.rgb !== "follows") usedHues.push(lookOf(g.rgb).hue);
+      noteKept(g.accounts, g.groups);
+    }
   };
-  // A blue or a violet is darker to the eye than its HSL lightness says: lift it until it reads.
-  while (contrastOnDarkSurface(fromHsl(shade)) < SHADE_MIN_CONTRAST) shade.l += 0.02;
-  return fromHsl(shade);
+  noteKept(bucket.accounts, bucket.groups);
+
+  /** The next accent of `own` in harmony with it, else (`anyHue`) the clearest hue left on the wheel, or null when none is. */
+  const nextAccent = (own: string, anyHue = bucket.manyHues): string | null => {
+    if (usedHues.length >= MAX_HUES) return null;
+    const { hue } = lookOf(own);
+    const steps = bucket.manyHues ? [-30, 180, 30, 150, 210] : [-30, 30, -45, 45];
+    const clear = (q: number) => farFrom(accentOf(own, q), bucket.foreign, HARMONY_FOREIGN_DISTANCE);
+    let found = steps
+      .map((step) => (hue + step + 360) % 360)
+      .find((q) => usedHues.every((u) => hueGap(q, u) >= USED_HUE_GAP) && foreignHues.every((f) => hueGap(q, f) >= FOREIGN_HUE_GAP) && clear(q));
+    if (found === undefined && anyHue) {
+      let widest = 0;
+      for (let q = 0; q < 360; q += 2) {
+        const gap = Math.min(...usedHues.map((u) => hueGap(q, u)), ...foreignHues.map((f) => hueGap(q, f) + USED_HUE_GAP - FOREIGN_HUE_GAP));
+        if (gap > widest && clear(q)) [found, widest] = [q, gap];
+      }
+    }
+    if (found === undefined) return null;
+    usedHues.push(found);
+    return accentOf(own, found);
+  };
+
+  // The groups' colours, and the accounts of each colour.
+  const pools = new Map<string, HarmonyAccount[]>();
+  const visit = (own: string, accounts: readonly HarmonyAccount[], groups: readonly HarmonyGroup[]): void => {
+    const followers: HarmonyGroup[] = [];
+    const collect = (gs: readonly HarmonyGroup[]): HarmonyGroup[] =>
+      gs.flatMap((g) => (g.rgb === "follows" ? (followers.push(g), collect(g.groups)) : [g]));
+    const children = byHash(collect(groups));
+    const direct = [...accounts, ...followers.flatMap((g) => g.accounts)];
+    if (direct.length > 0) pools.set(own, [...(pools.get(own) ?? []), ...direct]);
+    // Its first group keeps the parent's colour when no account of the parent's own has it.
+    let ownIsFree = direct.length === 0 && children.every((g) => g.rgb !== own);
+    for (const g of children) {
+      let rgb = g.rgb as string | null;
+      if (rgb === null) {
+        rgb = own;
+        if (holds(g) && !ownIsFree) rgb = nextAccent(own) ?? own;
+        if (holds(g)) ownIsFree = false;
+      }
+      out.set(g.id, rgb);
+    }
+    for (const g of children) visit(out.get(g.id) ?? own, g.accounts, g.groups);
+  };
+  visit(bucket.rgb, bucket.accounts, bucket.groups);
+
+  // The short rows first: they have one hue each, a long one can go around them.
+  for (const [own, accounts] of [...pools].sort((x, y) => x[1].length - y[1].length)) {
+    const pending = accounts.filter((a) => a.rgb === null);
+    for (const a of accounts) if (a.rgb !== null) out.set(a.id, a.rgb);
+    if (pending.length === 0) continue;
+    const colors: string[] = [];
+    /** Adds the colours this far from every other one, until there are enough. */
+    const offer = (from: readonly string[], least: number) => {
+      for (const rgb of from) {
+        if (colors.length >= pending.length) return;
+        if (farFrom(rgb, colors, least) && farFrom(rgb, taken, least) && farFrom(rgb, bucket.foreign, HARMONY_FOREIGN_DISTANCE)) colors.push(rgb);
+      }
+    };
+    const hues = [tonesOf(own)];
+    if (bucket.manyHues && accounts.length > ONE_HUE_ACCOUNTS) {
+      while (hues.length < Math.min(HUES_AT_ONCE, Math.ceil(accounts.length / TONES_PER_HUE))) {
+        const accent = nextAccent(own);
+        if (accent === null) break;
+        hues.push(tonesOf(accent));
+      }
+    }
+    // The three far-apart tones of every hue first, the ones between only when those are spent.
+    const far = hues.flatMap((tones) => tones.filter((_, i) => i % 2 === 0));
+    for (const least of ROOMY_DISTANCES) {
+      offer(far, least);
+      offer(hues.flat(), least);
+    }
+    const addHues = (anyHue?: boolean) => {
+      while (colors.length < pending.length) {
+        const accent = nextAccent(own, anyHue);
+        if (accent === null) break;
+        hues.push(tonesOf(accent));
+        offer(tonesOf(accent), HARMONY_MIN_DISTANCE);
+      }
+    };
+    addHues();
+    for (const least of [HARMONY_CROWDED_DISTANCE * 1.5, HARMONY_CROWDED_DISTANCE]) offer(hues.flat(), least);
+    // A hue out of harmony rather than two accounts of one colour.
+    addHues(true);
+    const dealt = dealColors(pending.map((a) => a.id), colors.length > 0 ? colors : tonesOf(own));
+    for (const [id, rgb] of dealt) {
+      out.set(id, rgb);
+      taken.push(rgb);
+    }
+  }
+  return out;
 }

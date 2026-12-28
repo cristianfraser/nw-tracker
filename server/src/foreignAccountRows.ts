@@ -16,6 +16,7 @@ import { BANK_POSTED_ON_SQL, BANK_POSTING_JOIN_SQL } from "./movementBankPosting
 import { deleteMovements, repointMovementReferences } from "./movementWrites.js";
 import { statedMovementOrder } from "./movementStatedOrder.js";
 import { signedNativeDeltaForAccountMovement, type MovementTransferRow } from "./movementTransfer.js";
+import { bankLineOf } from "./movementListingFacts.js";
 
 export type ForeignAccountRow = MovementTransferRow & {
   id: number;
@@ -86,9 +87,10 @@ export function supersedeForeignStatementRows(transferId: number): number[] {
     );
     if (mine.length !== 1) continue;
     const line = mine[0]!;
+    const listed = bankLineOf(line.id, db);
     repointMovementReferences(line.id, transferId);
     deleteMovements([line.id]);
-    claimTransferLegForBankRow(transferId, accountId, line.posted_on);
+    claimTransferLegForBankRow(transferId, accountId, line.posted_on, listed);
     removed.push(line.id);
   }
   return removed;

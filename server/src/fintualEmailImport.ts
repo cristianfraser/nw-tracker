@@ -59,6 +59,7 @@ import { syntheticRetiroMovementIdForMessageId } from "./fintualSyntheticRetiros
 import { bookedTradesOfMails, isNamedTrade, tradesOfSameFigures } from "./brokerBookedTrades.js";
 import { fundNameIsContradicted, fundNameLookupDue, storedSymbolForFundName } from "./brokerFundNames.js";
 import { brokerSymbolForFundName, NEW_STOCK_BUCKET_SLUG, newStockBucketSlug } from "./brokerInstruments.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 /** The window `fintualCertImport` uses too, for the same reason (`BROKER_SETTLEMENT_WINDOW_DAYS`). */
 const EMAIL_MATCH_WINDOW_DAYS = BROKER_SETTLEMENT_WINDOW_DAYS;
@@ -809,7 +810,7 @@ export function planFintualEmailBatch(events: readonly BrokerNotification[]): Fi
 function promoteGoalRow(movementId: number, fromAccountId: number, toAccountId: number, unitsDelta: string | null): void {
   const row = db.prepare(`SELECT note, units_delta FROM movements WHERE id = ?`).get(movementId) as { note: string | null; units_delta: number | null };
   const units = row.units_delta == null ? unitsDelta : Math.abs(row.units_delta);
-  if (!promoteSingleLegToTransfer(movementId, { fromAccountId, toAccountId, note: row.note, unitsDelta: units, occurredOn: null })) {
+  if (!promoteSingleLegToTransfer(movementId, { fromAccountId, toAccountId, note: row.note, evidence: "kept", unitsDelta: units, occurredOn: null })) {
     throw new Error(`Movement ${movementId} is no longer a goal's single-leg row — not joined to the peso balance`);
   }
 }
@@ -870,6 +871,7 @@ export function applyFintualEmailMovementsWithIds(planned: readonly FintualPlann
           note: p.note,
           unitsDelta: p.units_delta,
           flowKind: p.flow_kind,
+          evidence: APP_EVIDENCE,
         });
         movement_ids[index] = goalRowId;
         if (p.checking_line != null) {
@@ -933,6 +935,7 @@ export function applyFintualEmailMovementsWithIds(planned: readonly FintualPlann
         note: p.note,
         unitsDelta: p.units_delta,
         flowKind: p.flow_kind,
+        evidence: APP_EVIDENCE,
       });
       movement_ids[index] = movementId;
       if (p.synthesized) {

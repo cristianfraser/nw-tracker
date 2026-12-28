@@ -29,7 +29,7 @@ import type {
 } from "nw-tracker-contracts/dto";
 import { addCalendarMonths, monthEndUtcYmd } from "nw-tracker-contracts";
 import { cachedAccountDetailBundle } from "./accountDetailBundle.js";
-import { getAccountColorRgb } from "./chartColorRgb.js";
+import { getAccountColorRgb } from "./accountDrawnColors.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { listLiabilitiesTabAccountRows } from "./liabilityTabAccounts.js";
 import { annualRateOfMonthly } from "./loanRate.js";

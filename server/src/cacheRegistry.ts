@@ -23,7 +23,7 @@ import {
 } from "./cacheFamilies.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { dbWriteCount } from "./dbWriteCounter.js";
-import { db, dbInTransaction } from "./db.js";
+import { db, dbInTransaction, dbOutermostTransactionId } from "./db.js";
 import { noteDataWritten, noteLiveQuotesChanged } from "./liveQuotesStamp.js";
 import { applyChangeLog, endTransactionChanges, rewindAfterSavepointRollback, type ChangeLogSummary } from "./markInputChanges.js";
 import { clearMarkSeries } from "./markSeriesStore.js";
@@ -119,24 +119,26 @@ export function cacheEpoch(): number {
  */
 let invalidations = 0;
 
-/** Whether a lookup happened inside a transaction that has not been seen to end yet. */
-let transactionSeen = false;
+/** The transaction a lookup happened inside (`dbOutermostTransactionId`), until it is seen to have ended. */
+let transactionSeen: number | null = null;
 
 /**
  * A transaction that cached lookups saw has ended: drop what was built inside it (it may hold rows a
- * rollback took back) and replay the mark trims its rows caused (`endTransactionChanges`).
+ * rollback took back) and replay the mark trims its rows caused (`endTransactionChanges`). A lookup
+ * inside another transaction sees it too: the next document may begin before anything is read
+ * outside, and a rolled-back one's change-log ids are the next one's.
  */
 function noteTransactionState(): void {
   if (mutedSavepoints > 0) return;
-  if (dbInTransaction()) {
-    transactionSeen = true;
-    return;
-  }
-  if (transactionSeen) {
-    transactionSeen = false;
+  const open = dbInTransaction() ? dbOutermostTransactionId() : null;
+  if (transactionSeen != null && transactionSeen !== open) {
     endTransactionChanges();
     dropWhere((entry) => entry.builtInTransaction);
+    // The log is read again also when nothing was written since the last lookup.
+    appliedAtWriteCount = -1;
+    checkedAtWriteCount = -1;
   }
+  transactionSeen = open;
 }
 
 /**

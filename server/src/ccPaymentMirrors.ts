@@ -31,6 +31,7 @@
 import { minorAmountSql } from "./moneySql.js";
 import { cardPaymentDebitConflict, foldMirrorLegFlowsIntoTransfer } from "./flows/mirrorLegFlows.js";
 import { movementFlowId } from "./flows/flowIdentity.js";
+import { GENERATED_EVIDENCE, movementEvidenceOf } from "./flows/movementEvidence.js";
 import { checkingMovementPurchaseKey } from "./expenseKeys.js";
 import { HOME_CURRENCY, isHomeCurrency, toMinorIn } from "./displayUnits.js";
 import { dayWithinWindow, daysBetweenIso } from "nw-tracker-contracts";
@@ -47,14 +48,18 @@ import {
 } from "./ccPaymentMirrorEvidence.js";
 import { db } from "./db.js";
 import { deleteMovements, insertMovement, movementWrite } from "./movementWrites.js";
-import { listedFactsOfMovement, mirrorLegListingColumns, mirrorLegListingOf } from "./movementListingFacts.js";
+import { bankLineOf, listedFactsOfMovement, mirrorLegListingColumns, mirrorLegListingOf } from "./movementListingFacts.js";
+import { stateBankLineOfRows } from "./transferBankLine.js";
 import { MOVEMENT_CLP_LEG_SQL, requireMovementClp, type MovementAmountFields } from "./movementAmounts.js";
 import { FLOW_KIND_PAGO_TARJETA } from "./movementFlowType.js";
 import { MATCH_WINDOWS } from "./matching/windows.js";
 import { rankByDistance } from "./matching/pairing.js";
+import { cardPaymentEvidence, cardPaymentsOnFile } from "./cards/cardPaymentsOnFile.js";
+import { pairCardPayments } from "./cards/cardPaymentPairing.js";
 import { convertCurrency } from "./rates.js";
 import { streamPaymentAmountLabel } from "./ccPaymentMirrorEvidence.js";
 import { InputError } from "./inputError.js";
+import { movementDescription } from "./bankRowFacts.js";
 
 /**
  * Checking legs of USD-debt payments («Egreso por Compra de Divisas»). Cross-currency, so the
@@ -244,6 +249,32 @@ function foreignCardPaymentEvidenceClaim(): (e: CcPaymentEvidence) => boolean {
     );
 }
 
+/**
+ * Card evidence a payment written from its receipt accounts for (`card_payment_receipt_claims`): the document each one
+ * is paired with, and the line planted for it. No conversion recorded it, so another debit of its pesos would take it.
+ */
+function receiptPaymentEvidenceKeys(): Set<string> {
+  const written = db
+    .prepare(
+      `SELECT m.id AS movement_id, m.to_account_id AS card FROM card_payment_receipt_claims c JOIN movements m ON m.flow_id = c.flow_id
+       WHERE m.to_account_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM movement_mirror_merges mm WHERE mm.transfer_movement_id = m.id)`
+    )
+    .all() as { movement_id: number; card: number }[];
+  const ids = new Set(written.map((w) => w.movement_id));
+  const keys = new Set<string>();
+  for (const card of new Set(written.map((w) => w.card))) {
+    const payments = cardPaymentsOnFile(card, null);
+    const { held } = pairCardPayments(payments, cardPaymentEvidence(card));
+    for (const p of payments) {
+      if (p.movement_id == null || !ids.has(p.movement_id)) continue;
+      for (const day of [held.get(p)?.date, p.planted_line_id == null ? null : p.paid_on]) {
+        if (day != null) keys.add(ccPaymentEvidenceKey({ cc_account_id: card, pago_iso: day, currency: p.currency, amount: p.amount }));
+      }
+    }
+  }
+  return keys;
+}
+
 /** The evidence's payment key (`ccPaymentEvidenceKey`): its amount in the currency of the debt it paid. */
 function evidenceKey(e: CcPaymentEvidence): string {
   const amount = isHomeCurrency(e.currency) ? e.amount_clp : e.amount_foreign;
@@ -253,7 +284,7 @@ function evidenceKey(e: CcPaymentEvidence): string {
 
 /**
  * Card payment evidence, one entry per payment, that nothing on file pays yet: no converted checking
- * debit, no hand-entered payment, no card-to-card record. Throws while a converted payment has lost
+ * debit, no payment written from its receipt or entered by hand, no card-to-card record. Throws while a converted payment has lost
  * its evidence: if the payment came back under another date it would look unconverted.
  */
 function unclaimedCcPaymentEvidence(): CcPaymentEvidence[] {
@@ -274,10 +305,12 @@ function unclaimedCcPaymentEvidence(): CcPaymentEvidence[] {
   const claimedByManualPayment = manualPaymentEvidenceClaim();
   // A facturado another card paid: its PAGO is that card's transfer, not a checking debit's.
   const claimedByCardToCardPayment = cardToCardPaymentEvidenceClaim();
+  // One a receipt wrote: its debit is that payment's, never another one's.
+  const receiptPayments = receiptPaymentEvidenceKeys();
   // One paid in the debt's own currency from an account that holds it: no peso debit bought it.
   const claimedByForeignDebit = foreignCardPaymentEvidenceClaim();
   return dedupeCcPaymentEvidence(evidenceRows).filter(
-    (e) => !converted.has(evidenceKey(e)) && !claimedByManualPayment(e) && !claimedByCardToCardPayment(e) && !claimedByForeignDebit(e)
+    (e) => !converted.has(evidenceKey(e)) && !receiptPayments.has(evidenceKey(e)) && !claimedByManualPayment(e) && !claimedByCardToCardPayment(e) && !claimedByForeignDebit(e)
   );
 }
 
@@ -307,11 +340,11 @@ export function foreignPaymentEvidenceNoPesoDebitPays(): (CcPaymentEvidence & { 
 export function divisasDebitCouldPay(currency: string, amount: number, fits: (day: string) => boolean): boolean {
   const debits = db
     .prepare(
-      `SELECT m.occurred_on, m.note, ABS(${MOVEMENT_CLP_LEG_SQL}) AS clp FROM movements m
+      `SELECT m.id, m.occurred_on, ABS(${MOVEMENT_CLP_LEG_SQL}) AS clp FROM movements m
        WHERE m.account_id IS NOT NULL AND m.flow_kind IS NULL AND ${MOVEMENT_CLP_LEG_SQL} < 0`
     )
-    .all() as { occurred_on: string; note: string | null; clp: number }[];
-  return debits.some((m) => DIVISAS_DESC_RE.test(m.note ?? "") && fits(m.occurred_on) && impliedRateFits(currency, m.clp / amount, m.occurred_on));
+    .all() as { id: number; occurred_on: string; clp: number }[];
+  return debits.some((m) => DIVISAS_DESC_RE.test(movementDescription(m.id)) && fits(m.occurred_on) && impliedRateFits(currency, m.clp / amount, m.occurred_on));
 }
 
 function impliedRateFits(currency: string, implied: number, day: string): boolean {
@@ -344,8 +377,7 @@ export function listCcPaymentMirrorCandidates(): CcPaymentMirrorCandidate[] {
   const outs = movements.filter(
     (m) =>
       checkingIds.has(m.account_id) &&
-      m.note != null &&
-      (checkingTextPaysCard(m.note) || (KHIPU_TRANSFER_DESC_RE.test(m.note) && !paysOverdraftLine(m.note)))
+      (checkingTextPaysCard(movementDescription(m.id)) || (KHIPU_TRANSFER_DESC_RE.test(movementDescription(m.id)) && !paysOverdraftLine(movementDescription(m.id))))
   );
 
   const evidence = unclaimedCcPaymentEvidence();
@@ -371,7 +403,7 @@ export function listCcPaymentMirrorCandidates(): CcPaymentMirrorCandidate[] {
   for (const out of outs) {
     // A single-leg checking debit with a negative peso leg (the query's filter): a peso movement.
     const amount = Math.round(Math.abs(requireMovementClp(out, "card payment debit")));
-    const isDivisas = DIVISAS_DESC_RE.test(out.note ?? "");
+    const isDivisas = DIVISAS_DESC_RE.test(movementDescription(out.id));
     // A divisas debit bought some foreign currency: it pairs with the card's abono in THAT
     // currency, at an implied rate inside the band around the currency's own rate that day.
     const pool = isDivisas
@@ -441,8 +473,8 @@ export function convertCcPaymentMirrors(refs: CcPaymentMirrorRef[]): {
        transfer_movement_id,
        out_movement_id, out_occurred_on, out_amount_minor, out_currency, out_units_delta, out_note,
        in_movement_id, in_statement_line_id, in_statement_id, in_occurred_on, in_amount_minor, in_currency, in_note,
-       ${mirrorLegListingColumns("out")}
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+       ${mirrorLegListingColumns("out")}, out_source_kind, out_document_key, out_note_generated
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   );
   const delIncomeOverride = db.prepare(
     `DELETE FROM flow_income_overrides WHERE flow_id = (SELECT flow_id FROM movements WHERE id = ?)`
@@ -492,7 +524,10 @@ export function convertCcPaymentMirrors(refs: CcPaymentMirrorRef[]): {
         occurredOn: paidOn,
         note,
         flowKind: FLOW_KIND_PAGO_TARJETA,
+        evidence: GENERATED_EVIDENCE,
       });
+      stateBankLineOfRows(transferId, { from: bankLineOf(cand.out.movement_id, db), to: null }, db);
+      const outEvidence = movementEvidenceOf(cand.out.movement_id, db);
       insMerge.run(
         transferId,
         cand.out.movement_id,
@@ -508,7 +543,10 @@ export function convertCcPaymentMirrors(refs: CcPaymentMirrorRef[]): {
         HOME_CURRENCY,
         cand.evidence.label,
         // The checking debit's listing, for an undo (`restoreMirrorLegListing`).
-        ...Object.values(mirrorLegListingOf(listedFactsOfMovement(cand.out.movement_id, db)))
+        ...Object.values(mirrorLegListingOf(listedFactsOfMovement(cand.out.movement_id, db))),
+        outEvidence.kind,
+        outEvidence.documentKey,
+        outEvidence.generatedNote ? 1 : 0
       );
       // The deleted checking row was the bank's listing: its date is the transfer's posting
       // day on checking.

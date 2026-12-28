@@ -8,6 +8,7 @@ import type { LatestRowSources } from "./latestMovementOrder.js";
 import { latestRowSources } from "./latestMovementTimes.js";
 import { ledgerMovementDirection, latestMovementRowsKeyed, listedLedgerMovements } from "./latestMovements.js";
 import type { FlowsApiRow } from "./flowsApi.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 const noIncome: FlowsOverviewIncome = {
   lines: [],
@@ -41,12 +42,12 @@ describe("ledger movements in «Últimos movimientos»", () => {
   beforeAll(() => {
     cash = createAccount("cash");
     fund = createAccount("fund");
-    ids.anchor = insertMovement({ accountId: cash, amount: 500_000, currency: "clp", occurredOn: "1803-07-01", note: "import:cartola|anchor|1803-07|saldo final" });
-    ids.deposit = insertMovement({ accountId: fund, amount: 80_000, currency: "clp", occurredOn: "1803-07-05", note: "Vitest LL pension credit", flowKind: "deposit" });
-    ids.transfer = insertMovement({ fromAccountId: cash, toAccountId: fund, amount: 30_000, currency: "clp", occurredOn: "1803-07-10", note: "Vitest LL own transfer" });
-    ids.sale = insertMovement({ fromAccountId: fund, toAccountId: cash, amount: 20_000, currency: "clp", occurredOn: "1803-07-12", note: "Vitest LL sale", flowKind: "stock_sell", unitsDelta: -2 });
-    ids.dividend = insertMovement({ fromAccountId: fund, toAccountId: cash, amount: 1_500, currency: "clp", occurredOn: "1803-07-14", note: "Vitest LL dividend", flowKind: "dividend_payout" });
-    ids.late = insertMovement({ accountId: cash, amount: -4_000, currency: "clp", occurredOn: "1803-07-02", note: "Vitest LL fee written last" });
+    ids.anchor = insertMovement({ accountId: cash, amount: 500_000, currency: "clp", occurredOn: "1803-07-01", note: "saldo final", evidence: { kind: "cartola_anchor", documentKey: "vitest-ll" } });
+    ids.deposit = insertMovement({ accountId: fund, amount: 80_000, currency: "clp", occurredOn: "1803-07-05", note: "Vitest LL pension credit", flowKind: "deposit", evidence: APP_EVIDENCE });
+    ids.transfer = insertMovement({ fromAccountId: cash, toAccountId: fund, amount: 30_000, currency: "clp", occurredOn: "1803-07-10", note: "Vitest LL own transfer", evidence: APP_EVIDENCE });
+    ids.sale = insertMovement({ fromAccountId: fund, toAccountId: cash, amount: 20_000, currency: "clp", occurredOn: "1803-07-12", note: "Vitest LL sale", flowKind: "stock_sell", unitsDelta: -2, evidence: APP_EVIDENCE });
+    ids.dividend = insertMovement({ fromAccountId: fund, toAccountId: cash, amount: 1_500, currency: "clp", occurredOn: "1803-07-14", note: "Vitest LL dividend", flowKind: "dividend_payout", evidence: APP_EVIDENCE });
+    ids.late = insertMovement({ accountId: cash, amount: -4_000, currency: "clp", occurredOn: "1803-07-02", note: "Vitest LL fee written last", evidence: APP_EVIDENCE });
   });
 
   afterAll(() => {

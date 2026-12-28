@@ -2,8 +2,9 @@ import type { Database } from "better-sqlite3";
 import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
 import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { movementNotAnchorSql } from "./flows/flowEvidence.js";
+import { stateMovementEvidence, type MovementEvidence } from "./flows/movementEvidence.js";
 import { db } from "./db.js";
-import { deleteAccountMovementsByNote, insertMovement, LEDGER_ANCHOR_NOTE_PREFIX, restateMovementAmount } from "./movementWrites.js";
+import { deleteMovements, insertMovement, LEDGER_ANCHOR_SQL, restateMovementAmount } from "./movementWrites.js";
 import { stateMovementDescription } from "./movementListingFacts.js";
 import { cacheKeyCheckingBalance } from "./cacheFamilies.js";
 import { getAggregationCached } from "./cacheRegistry.js";
@@ -126,10 +127,13 @@ const ANCHOR_DESCRIPTION = "saldo final";
 
 /** Writes the anchor row (in place when one is on file) and states its description. */
 function writeAnchorRow(accountId: number, existingId: number | null, row: { amount: number; occurredOn: string; note: string }, dbHandle: Database): void {
-  const id =
-    existingId != null
-      ? (restateMovementAmount(existingId, { amount: row.amount, currency: HOME_CURRENCY, occurredOn: row.occurredOn, note: row.note }, dbHandle), existingId)
-      : insertMovement({ accountId, amount: row.amount, currency: HOME_CURRENCY, occurredOn: row.occurredOn, note: row.note }, dbHandle);
+  const evidence: MovementEvidence = { kind: "cartola_anchor", documentKey: row.note };
+  let id = existingId;
+  if (id == null) id = insertMovement({ accountId, amount: row.amount, currency: HOME_CURRENCY, occurredOn: row.occurredOn, note: row.note, evidence }, dbHandle);
+  else {
+    restateMovementAmount(id, { amount: row.amount, currency: HOME_CURRENCY, occurredOn: row.occurredOn, note: row.note }, dbHandle);
+    stateMovementEvidence(id, evidence, dbHandle);
+  }
   stateMovementDescription(id, ANCHOR_DESCRIPTION, dbHandle);
 }
 
@@ -159,11 +163,7 @@ export type EnsureCheckingLedgerAnchorResult = {
 };
 
 export function checkingLedgerAnchorNote(periodMonth: string): string {
-  return `${LEDGER_ANCHOR_NOTE_PREFIX}${periodMonth}|${ANCHOR_DESCRIPTION}`;
-}
-
-export function isCheckingLedgerAnchorNote(note: string | null | undefined): boolean {
-  return note != null && note.startsWith(LEDGER_ANCHOR_NOTE_PREFIX);
+  return `import:cartola|anchor|${periodMonth}|${ANCHOR_DESCRIPTION}`;
 }
 
 function priorMonthYm(periodMonth: string): string {
@@ -408,10 +408,10 @@ export function getCheckingLedgerAnchor(
   const existing = dbHandle
     .prepare(
       `SELECT id, ${MOVEMENT_AMOUNT_COLUMNS_SQL}, occurred_on FROM movements
-       WHERE account_id = ? AND note LIKE ?
+       WHERE account_id = ? AND ${LEDGER_ANCHOR_SQL}
        LIMIT 1`
     )
-    .get(accountId, `${LEDGER_ANCHOR_NOTE_PREFIX}%`) as
+    .get(accountId) as
     | ({ id: number; occurred_on: string } & MovementAmountFields)
     | undefined;
   if (!existing) return null;
@@ -429,7 +429,8 @@ export function getCheckingLedgerAnchor(
 }
 
 export function clearCheckingLedgerAnchor(accountId: number, dbHandle: Database = db): boolean {
-  return deleteAccountMovementsByNote(accountId, `${LEDGER_ANCHOR_NOTE_PREFIX}%`, dbHandle) > 0;
+  const ids = dbHandle.prepare(`SELECT id FROM movements WHERE account_id = ? AND ${LEDGER_ANCHOR_SQL}`).pluck().all(accountId) as number[];
+  return deleteMovements(ids, dbHandle) > 0;
 }
 
 /** UI save: keep user amount/date; note uses latest cartola month as target. */
@@ -447,9 +448,9 @@ export function upsertCheckingLedgerAnchor(
 
   const existing = dbHandle
     .prepare(
-      `SELECT id FROM movements WHERE account_id = ? AND note LIKE ? LIMIT 1`
+      `SELECT id FROM movements WHERE account_id = ? AND ${LEDGER_ANCHOR_SQL} LIMIT 1`
     )
-    .get(accountId, `${LEDGER_ANCHOR_NOTE_PREFIX}%`) as { id: number } | undefined;
+    .get(accountId) as { id: number } | undefined;
 
   writeAnchorRow(accountId, existing?.id ?? null, { amount, occurredOn, note }, dbHandle);
   return getCheckingLedgerAnchor(accountId, dbHandle);
@@ -496,10 +497,10 @@ export function storedCheckingLedgerAnchor(
   const row = dbHandle
     .prepare(
       `SELECT id, ${MOVEMENT_AMOUNT_COLUMNS_SQL}, occurred_on, note FROM movements
-       WHERE account_id = ? AND note LIKE ?
+       WHERE account_id = ? AND ${LEDGER_ANCHOR_SQL}
        LIMIT 1`
     )
-    .get(accountId, `${LEDGER_ANCHOR_NOTE_PREFIX}%`) as ({ id: number; occurred_on: string; note: string } & MovementAmountFields) | undefined;
+    .get(accountId) as ({ id: number; occurred_on: string; note: string } & MovementAmountFields) | undefined;
   return row ? { id: row.id, amount_clp: Math.round(movementClpLegOrZero(row)), occurred_on: row.occurred_on, note: row.note } : null;
 }
 

@@ -62,6 +62,8 @@ paths:
 - **`broker-mail:<broker>:<hash>` is no longer raised**: a broker's unbooked mail is one
   `ingest-notice:broker-mail-review:<broker>` with counts (`ingest/src/brokers/brokerMailReview.ts`), and every broker
   import ends the per-mail ones still open (`brokerMailUnclassified.ts`). Its spec and triage rules stay for those.
+- **`ingest-notice:bank-feed-waiting:<feed>` starts the day the document that covers the listing is late**
+  (`bankFeedWaiting.ts`) and has no end of being news, unlike a late document: today's figures lack that account.
 - **Raised but not listed: `pending-arrival:<id>`** (`pendingArrivals.ts`). It has no triage spec, so listing it above
   fails the test until it gets one.
 - **No recovery notification is posted**, except by the two bank checks below. A success is a `log` or nothing.

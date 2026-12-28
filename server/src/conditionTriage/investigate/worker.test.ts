@@ -32,6 +32,7 @@ import { recordBrokerListCompare } from "../brokerListCompares.js";
 import { enqueueConditionTriage } from "../triageQueue.js";
 import type { ModelFinding } from "./modelAnswer.js";
 import { scrubBrokerMail } from "./mailScrub.js";
+import { APP_EVIDENCE } from "../../flows/movementEvidence.js";
 
 const PREFIX = "vitest triage worker";
 const READ_DAY = "2025-05-29";
@@ -186,9 +187,9 @@ function stubRunner(name: string, answer: ModelFinding, code?: { answer: unknown
 /** A doubled buy of `ticker`: the ledger holds the last purchase twice. */
 function doubledBuy(ticker: string, days: [string, string, string], shares: [number, number], amounts: [number, number]): number {
   const stock = account("brokerage_acciones__spy", ticker, ticker);
-  insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: amounts[0], currency: "usd", occurredOn: days[0], unitsDelta: shares[0], flowKind: "stock_buy" });
-  insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: amounts[1], currency: "usd", occurredOn: days[1], unitsDelta: shares[1], flowKind: "stock_buy" });
-  insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: amounts[1], currency: "usd", occurredOn: days[2], unitsDelta: shares[1], flowKind: "stock_buy" });
+  insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: amounts[0], currency: "usd", occurredOn: days[0], unitsDelta: shares[0], flowKind: "stock_buy", evidence: APP_EVIDENCE });
+  insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: amounts[1], currency: "usd", occurredOn: days[1], unitsDelta: shares[1], flowKind: "stock_buy", evidence: APP_EVIDENCE });
+  insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: amounts[1], currency: "usd", occurredOn: days[2], unitsDelta: shares[1], flowKind: "stock_buy", evidence: APP_EVIDENCE });
   read(ticker, String(shares[0] + shares[1]));
   read(ticker, String(shares[0] + shares[1]));
   return stock;
@@ -294,7 +295,7 @@ afterAll(async () => {
 describe("the triage worker", () => {
   it("answers a listed buy the ledger lacks with the coded rule, and builds its fix review", { timeout: 120_000 }, async () => {
     const stock = account("brokerage_acciones__spy", RULE_TICKER, RULE_TICKER);
-    insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: 70, currency: "usd", occurredOn: "2025-05-04", unitsDelta: 2, flowKind: "stock_buy" });
+    insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: 70, currency: "usd", occurredOn: "2025-05-04", unitsDelta: 2, flowKind: "stock_buy", evidence: APP_EVIDENCE });
     read(RULE_TICKER, "2");
     read(RULE_TICKER, "2.5");
     read(RULE_TICKER, "2.5");
@@ -362,9 +363,9 @@ describe("the triage worker", () => {
 
   it("reproduces a doubled buy, asks the stub CLI and maps its answer back", { timeout: 180_000 }, async () => {
     const stock = account("brokerage_acciones__spy", MODEL_TICKER, MODEL_TICKER);
-    insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: 52.4, currency: "usd", occurredOn: "2025-05-05", unitsDelta: 1.5, flowKind: "stock_buy" });
-    insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: 33.1, currency: "usd", occurredOn: "2025-05-21", unitsDelta: 0.875, flowKind: "stock_buy" });
-    insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: 33.1, currency: "usd", occurredOn: "2025-05-22", unitsDelta: 0.875, flowKind: "stock_buy" });
+    insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: 52.4, currency: "usd", occurredOn: "2025-05-05", unitsDelta: 1.5, flowKind: "stock_buy", evidence: APP_EVIDENCE });
+    insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: 33.1, currency: "usd", occurredOn: "2025-05-21", unitsDelta: 0.875, flowKind: "stock_buy", evidence: APP_EVIDENCE });
+    insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: 33.1, currency: "usd", occurredOn: "2025-05-22", unitsDelta: 0.875, flowKind: "stock_buy", evidence: APP_EVIDENCE });
     read(MODEL_TICKER, "2.375");
     read(MODEL_TICKER, "2.375");
     const key = brokerHoldingConditionKey("fintual", MODEL_TICKER);
@@ -446,8 +447,8 @@ describe("the triage worker", () => {
 
   it("in the shadow fortnight records a verified reproduction as what it would have sent, and sends nothing", { timeout: 180_000 }, async () => {
     const stock = account("brokerage_acciones__spy", SHADOW_TICKER, SHADOW_TICKER);
-    insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: 21.9, currency: "usd", occurredOn: "2025-05-12", unitsDelta: 0.625, flowKind: "stock_buy" });
-    insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: 21.9, currency: "usd", occurredOn: "2025-05-13", unitsDelta: 0.625, flowKind: "stock_buy" });
+    insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: 21.9, currency: "usd", occurredOn: "2025-05-12", unitsDelta: 0.625, flowKind: "stock_buy", evidence: APP_EVIDENCE });
+    insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: 21.9, currency: "usd", occurredOn: "2025-05-13", unitsDelta: 0.625, flowKind: "stock_buy", evidence: APP_EVIDENCE });
     read(SHADOW_TICKER, "0.625");
     read(SHADOW_TICKER, "0.625");
     const key = brokerHoldingConditionKey("fintual", SHADOW_TICKER);
@@ -491,8 +492,8 @@ describe("the triage worker", () => {
 
   it("fails the job when the CLI is not installed: no other condition would get an answer either", { timeout: 180_000 }, async () => {
     const stock = account("brokerage_acciones__spy", NO_CLI_TICKER, NO_CLI_TICKER);
-    insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: 44.6, currency: "usd", occurredOn: "2025-05-14", unitsDelta: 1.25, flowKind: "stock_buy" });
-    insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: 44.6, currency: "usd", occurredOn: "2025-05-15", unitsDelta: 1.25, flowKind: "stock_buy" });
+    insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: 44.6, currency: "usd", occurredOn: "2025-05-14", unitsDelta: 1.25, flowKind: "stock_buy", evidence: APP_EVIDENCE });
+    insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: 44.6, currency: "usd", occurredOn: "2025-05-15", unitsDelta: 1.25, flowKind: "stock_buy", evidence: APP_EVIDENCE });
     read(NO_CLI_TICKER, "1.25");
     read(NO_CLI_TICKER, "1.25");
     const key = brokerHoldingConditionKey("fintual", NO_CLI_TICKER);
@@ -518,7 +519,7 @@ describe("the triage worker", () => {
 
   it("asks which listed movement it was, once; the answer makes that one the fix", { timeout: 180_000 }, async () => {
     const stock = account("brokerage_acciones__spy", ASK_TICKER, ASK_TICKER);
-    insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: 70, currency: "usd", occurredOn: "2025-05-04", unitsDelta: 2, flowKind: "stock_buy" });
+    insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: 70, currency: "usd", occurredOn: "2025-05-04", unitsDelta: 2, flowKind: "stock_buy", evidence: APP_EVIDENCE });
     read(ASK_TICKER, "2");
     read(ASK_TICKER, "2.5");
     read(ASK_TICKER, "2.5");
@@ -741,7 +742,7 @@ describe("the triage worker", () => {
       MAIL.snippet,
       "2025-05-20T15:00:00.000Z"
     );
-    insertMovement({ accountId: wallet, amount: 777.77, currency: "usd", occurredOn: "2025-05-20", flowKind: "withdrawal" });
+    insertMovement({ accountId: wallet, amount: 777.77, currency: "usd", occurredOn: "2025-05-20", flowKind: "withdrawal", evidence: APP_EVIDENCE });
     insertAppMessage("notification", "Broker mail not classified", "x", { conditionKey: MAIL_KEY });
     const copy = scrubBrokerMail(MAIL, 1);
     const code = {

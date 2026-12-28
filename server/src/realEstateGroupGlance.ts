@@ -28,7 +28,7 @@ import type {
   RealEstateGroupValueBandDto,
 } from "nw-tracker-contracts/dto";
 import { cachedAccountDetailBundle } from "./accountDetailBundle.js";
-import { getAccountColorRgb } from "./chartColorRgb.js";
+import { getAccountColorRgb } from "./accountDrawnColors.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { deptoCostBand } from "./deptoGlance.js";
 import { currencySmallestCoin } from "./displayUnits.js";

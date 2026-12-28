@@ -121,9 +121,8 @@ describe("statement-line plan applied", () => {
     );
   }
 
-  /** The open bucket of a line's currency (one per card currency). */
+  /** The open bucket of a line's currency (one per card currency); made again when an import emptied and dropped it. */
   function bucketOf(currency: "clp" | "usd"): number {
-    if (currency === "clp") return bucketId;
     const on = db
       .prepare(`SELECT id FROM cc_statements WHERE account_id = ? AND source_pdf = ?`)
       .get(accountId, openWebPasteSourcePdf("2026-06", currency)) as { id: number } | undefined;

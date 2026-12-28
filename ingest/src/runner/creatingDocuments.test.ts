@@ -54,15 +54,16 @@ describe("a full poll from an empty install", () => {
       `${USD} ${WAIT}`,
       "fetch:santander-docs",
       "import:cfraser-inbox",
-      USD,
+      `${USD} ${WAIT}`,
     ]);
     expect(x.steps.filter((s) => s.label === "Santander USD movements")).toHaveLength(2);
   });
 
-  it("does not try a third time", async () => {
+  it("does not try a third time, and what still waits is no failed step", async () => {
     const { x, calls } = fakeRunner({ [MOVEMENTS]: WAITING });
     await runSourcesPoll(x, FULL);
-    expect(calls.filter((c) => c.startsWith(MOVEMENTS))).toEqual([`${MOVEMENTS} ${WAIT}`, MOVEMENTS]);
+    expect(calls.filter((c) => c.startsWith(MOVEMENTS))).toEqual([`${MOVEMENTS} ${WAIT}`, `${MOVEMENTS} ${WAIT}`]);
+    expect(x.steps.filter((s) => !s.ok)).toEqual([]);
   });
 });
 
@@ -70,7 +71,7 @@ describe("a regular poll", () => {
   it("imports the documents the mail poll staged, then the waiting listing, before what reads the card lines", async () => {
     const { x, calls } = fakeRunner({ "fetch:santander": { fetch: ["card-movements"] }, [MOVEMENTS]: [WAITING, {}] });
     await runSourcesPoll(x, REGULAR);
-    expect(calls.slice(1, 5)).toEqual([`${MOVEMENTS} ${WAIT}`, "import:cfraser-inbox", MOVEMENTS, "server-task cc_payment_mirrors"]);
+    expect(calls.slice(1, 5)).toEqual([`${MOVEMENTS} ${WAIT}`, "import:cfraser-inbox", `${MOVEMENTS} ${WAIT}`, "server-task cc_payment_mirrors"]);
   });
 });
 

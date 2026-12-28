@@ -8,6 +8,7 @@ import { InputError } from "./inputError.js";
 import { incomeKindByMovementId } from "./flowsPayrollWorkEarnings.js";
 import { savingsDepositOf } from "./outsideDeposits.js";
 import { CHECKING_INCOME_KINDS } from "nw-tracker-contracts/requests/flows";
+import { compareSameDay } from "./sameDayOrder.js";
 
 
 /**
@@ -371,8 +372,7 @@ export function loadExcludedCheckingIncomeLines(): FlowExcludedCheckingIncomeLin
        FROM ${INCOME_OVERRIDES_BY_MOVEMENT} o
        JOIN movements m ON m.id = o.movement_id
        JOIN accounts a ON a.id = m.account_id
-       WHERE o.is_excluded = 1
-       ORDER BY m.occurred_on DESC, m.id DESC`
+       WHERE o.is_excluded = 1`
     )
     .all() as {
     movement_id: number;
@@ -382,6 +382,8 @@ export function loadExcludedCheckingIncomeLines(): FlowExcludedCheckingIncomeLin
     override_note: string | null;
     account_label: string;
   }[];
+
+  rows.sort((a, b) => b.received_on.localeCompare(a.received_on) || compareSameDay(b.movement_id, a.movement_id));
 
   const partly = partlyLinkedCredits();
   return rows.filter((row) => !partly.has(row.movement_id)).map((row) => {

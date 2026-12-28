@@ -7,8 +7,10 @@ import { AddPropertyForm } from "../../components/panel/AddPropertyForm";
 import { AccountExcludeFromTotalsToggle } from "../../components/panel/AccountExcludeFromTotalsToggle";
 import { GroupBasketToggle } from "../../components/panel/GroupBasketToggle";
 import { EditAccountModal } from "../../components/panel/EditAccountModal";
+import { RecolorDefaultsModal } from "../../components/panel/RecolorDefaultsModal";
 import { EntityColorPicker } from "../../components/dashboard/EntityColorPicker";
 import { Loadable } from "../../components/ui/Loadable";
+import { DEMO_EDITS_LIMITED } from "../../demoEdits";
 import styles from "./AccountsPanelPage.module.css";
 import { api } from "../../api";
 import { invalidateResources, resources } from "../../queries/resources";
@@ -40,6 +42,7 @@ export function AccountsPanelPage() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [recoloring, setRecoloring] = useState(false);
   const [editingAccount, setEditingAccount] = useState<AccountListRow | null>(null);
   /** The row (`rowKey`) whose actions are open under it (one at a time). */
   const [openActionsKey, setOpenActionsKey] = useState<string | null>(null);
@@ -73,7 +76,7 @@ export function AccountsPanelPage() {
     const inTree = netWorthNode ? navAccountIdSet(netWorthNode) : new Set<number>();
     return accountsData.accounts
       .filter((a) => !inTree.has(a.id))
-      .map((a) => ({ id: a.id, name: a.name, colorRgb: a.color_rgb ?? null }));
+      .map((a) => ({ id: a.id, name: a.name, colorRgb: a.stored_color_rgb ?? a.color_rgb ?? null }));
   }, [accountsData, panelTreeData, netWorthNode]);
 
   const treeRef = useRef<HTMLDivElement>(null);
@@ -226,7 +229,7 @@ export function AccountsPanelPage() {
                 accounts={(accountsData?.accounts ?? []).map((a) => ({
                   id: a.id,
                   name: a.name,
-                  colorRgb: a.color_rgb ?? null,
+                  colorRgb: a.stored_color_rgb ?? a.color_rgb ?? null,
                 }))}
                 standalone
               />
@@ -237,8 +240,17 @@ export function AccountsPanelPage() {
               </>
             )}
           </div>
+          {DEMO_EDITS_LIMITED ? null : (
+            <p>
+              <Button variant="secondary" onClick={() => setRecoloring(true)}>
+                {t("panelAccounts.recolor.open")}
+              </Button>
+            </p>
+          )}
         </Loadable>
       </PageGridTile>
+
+      {recoloring ? <RecolorDefaultsModal onClose={() => setRecoloring(false)} /> : null}
 
       {editingAccount ? (
         <EditAccountModal

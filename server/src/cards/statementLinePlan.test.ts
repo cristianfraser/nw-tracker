@@ -72,13 +72,12 @@ function statement(lines: CardCanonicalLine[], currency: "clp" | "usd" = "clp"):
 
 describe("card statement-line planner", () => {
   let accountId = 0;
-  let bucketId = 0;
 
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-06-25T15:00:00Z"));
     accountId = createTempCardMaster({ issuer: "santander", last4: LAST4, key: `vitest-keep-rows-${LAST4}` });
-    bucketId = insertBucket("2026-06");
+    insertBucket("2026-06");
   });
 
   afterEach(() => {
@@ -98,9 +97,8 @@ describe("card statement-line planner", () => {
     );
   }
 
-  /** The open bucket of the line's currency (one per card currency). */
+  /** The open bucket of the line's currency (one per card currency); made again when an import emptied and dropped it. */
   function bucketOf(currency: "clp" | "usd"): number {
-    if (currency === "clp") return bucketId;
     const src = openWebPasteSourcePdf("2026-06", currency);
     const on = db.prepare(`SELECT id FROM cc_statements WHERE account_id = ? AND source_pdf = ?`).get(accountId, src) as { id: number } | undefined;
     return on?.id ?? insertBucket("2026-06", currency);

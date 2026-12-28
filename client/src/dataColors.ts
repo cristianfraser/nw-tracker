@@ -16,13 +16,15 @@
  * family, never across the wheel. A red stays red and a gold stays gold.
  */
 
+import { type HueFamily, hueFamilyOf, type Oklch, rgbToOklch } from "nw-tracker-contracts/oklch";
+
 export type VgaPaint = { fill: string; line: string };
 
 const paint = (fill: string, line = fill): VgaPaint => ({ fill, line });
 const YELLOW = paint("#ffff00", "#808000");
 const OLIVE = paint("#808000");
 
-type Family = "red" | "orange" | "gold" | "green" | "cyan" | "blue" | "purple" | "magenta" | "grey";
+type Family = HueFamily | "grey";
 
 /** Each hue family's VGA paints, the one a lone colour of the family gets first. */
 const FAMILY_PAINTS: Record<Family, readonly VgaPaint[]> = {
@@ -75,51 +77,23 @@ export function dataColorHex(color: string): string {
   return parts.map((n) => n.toString(16).padStart(2, "0")).join("");
 }
 
-type Look = { lightness: number; chroma: number; hue: number };
-
-/** A colour in OKLCH. */
-function lookOf(hex: string): Look {
-  const channel = (i: number) => {
-    const v = parseInt(hex.slice(i, i + 2), 16) / 255;
-    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-  };
-  const [r, g, b] = [channel(0), channel(2), channel(4)];
-  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
-  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
-  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
-  const okA = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
-  const okB = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
-  return {
-    lightness: 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
-    chroma: Math.hypot(okA, okB),
-    hue: (Math.atan2(okB, okA) * 180) / Math.PI + (okB < 0 ? 360 : 0),
-  };
-}
+const lookOf = (hex: string): Oklch => {
+  const channel = (i: number) => parseInt(hex.slice(i, i + 2), 16);
+  return rgbToOklch([channel(0), channel(2), channel(4)]);
+};
 
 /** Chroma under this reads as grey; the slates of the cool side need more to read as a hue. */
 const GREY_CHROMA = 0.038;
 const COOL_GREY_CHROMA = 0.045;
 /** A colour this light is a pale one, and takes its family's bright step. */
 const PALE_LIGHTNESS = 0.8;
-/** Each family's hues start here (OKLCH degrees); under the first it is magenta, past 325 too. */
-const HUE_STARTS: readonly (readonly [number, Family])[] = [
-  [8, "red"],
-  [45, "orange"],
-  [78, "gold"],
-  [115, "green"],
-  [165, "cyan"],
-  [245, "blue"],
-  [280, "purple"],
-  [325, "magenta"],
-];
-
-function familyOf({ chroma, hue }: Look): Family {
+function familyOf({ chroma, hue }: Oklch): Family {
   if (chroma < (hue >= 200 && hue < 290 ? COOL_GREY_CHROMA : GREY_CHROMA)) return "grey";
-  return [...HUE_STARTS].reverse().find(([from]) => hue >= from)?.[1] ?? "magenta";
+  return hueFamilyOf(hue);
 }
 
 /** The family's paints in the order one colour takes them: a pale one the bright step first. */
-function paintsFor(family: Family, look: Look): readonly VgaPaint[] {
+function paintsFor(family: Family, look: Oklch): readonly VgaPaint[] {
   const paints = FAMILY_PAINTS[family];
   return family === "cyan" && look.lightness >= PALE_LIGHTNESS ? [...paints].reverse() : paints;
 }

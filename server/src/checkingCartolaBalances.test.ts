@@ -9,6 +9,7 @@ import { importCheckingPartialMovements } from "./checkingPartialMovementsImport
 import { findMatchingTransferLegId } from "./checkingTransferLegReconcile.js";
 import { bankPostedOn, recordBankPosting } from "./movementBankPostings.js";
 import { sumClpThroughDate } from "./movementTransfer.js";
+import { stateFixtureDocuments } from "./test/dailyListingFacts.js";
 
 const TEST_MONTH_EARLY = "2099-01";
 const TEST_MONTH_LATE = "2099-02";
@@ -126,6 +127,7 @@ describe("checkingCartolaBalances", () => {
           `${TEST_MONTH_LATE}-10`,
           `import:cartola|${TEST_MONTH_LATE}|401|Test|on:${TEST_MONTH_LATE}-10|amt:-100|idx:0`
         );
+        stateFixtureDocuments();
 
 
 
@@ -238,6 +240,7 @@ describe("cartola-derived anchor with transfer legs", () => {
         `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note)
          VALUES (?, 50000, 'clp', ?, 'import:cartola|2099-01|1|abono')`
       ).run(accountId, `${TEST_MONTH_EARLY}-15`);
+      stateFixtureDocuments();
       db.prepare(
         `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, note)
          VALUES (?, ?, 30000, 'clp', ?, 'vitest transfer leg')`
@@ -276,6 +279,7 @@ describe("bank posting day: a transfer the bank posted in the next month", () =>
         `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note)
          VALUES (?, 500000, 'clp', ?, 'import:cartola|2099-01|1|abono')`
       ).run(accountId, `${TEST_MONTH_EARLY}-15`);
+      stateFixtureDocuments();
       transferId = Number(
         db
           .prepare(

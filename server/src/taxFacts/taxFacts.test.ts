@@ -14,6 +14,7 @@ import { rentalFacts } from "./rentals.js";
 import { feeReceiptFacts, usPayStubFacts } from "./salaries.js";
 import { bookMarkedFundSeriesKey, holdingPositionsOn, holdingTransactionFacts } from "./fundHoldings.js";
 import { propertyAppraisalOn, propertyFacts } from "./properties.js";
+import { stateFixtureDocuments } from "../test/dailyListingFacts.js";
 
 const PREFIX = "vitest-tax-facts";
 /** A year no fixture person reaches. */
@@ -138,6 +139,7 @@ describe("tax facts", () => {
         .run(checkingAccountId(), day, `import:cartola|${day.slice(0, 7)}|—|ARRIENDO VITEST|on:${day}|amt:400000|idx:996001`)
         .lastInsertRowid
     );
+    stateFixtureDocuments();
     movements.push(credit);
     upsertCheckingIncomeMovementOverride(credit, { income_kind: "rent", rent_place_slug: "vitest_tax_facts_place" });
     const bill = db.prepare(`INSERT INTO expense_entries (amount_minor, spent_on, category, expense_account_id) VALUES (?, ?, ?, ?)`);

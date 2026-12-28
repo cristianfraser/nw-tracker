@@ -31,6 +31,7 @@ import {
 import { POLL_NAMES, pollUnitTable, raiseIngestUnitFailures, resolveCoveredIngestUnits, resolveSwitchedOffIngestUnits, settleBankLogins, settleKeyedNotices } from "./ingestRunConditions.js";
 import { storeReportedSourceSwitches } from "./sourceSwitches.js";
 import { db } from "./db.js";
+import { applyDefaultColors } from "./defaultColors.js";
 import { completeJob, jobById } from "./jobQueue.js";
 
 /**
@@ -418,6 +419,8 @@ export function completeIngestRun(id: number, completion: IngestRunCompletion): 
       const poll = row.kind === "unit" ? row.poll : row.kind;
       if (completion.units && poll) resolveSwitchedOffIngestUnits(poll, completion.units);
     }
+    // Its accounts came one by one, in the order the documents arrived: their colours are dealt again over all of them.
+    if (!completion.dry_run) applyDefaultColors(db);
     // The run's queue job ends with it (a job already finished — a duplicate report — is left alone).
     if (row.job_id != null) {
       const job = jobById(row.job_id);
@@ -493,7 +496,8 @@ function recordUnitRunMessage(row: IngestRunRow, steps: readonly DailyRunStep[])
 /**
  * A command run by hand, as it reported itself (`ingestHandRunReportSchema`): the installation's
  * switches are stored as a run's are, and, unless it was a dry run, the step's keyed notices are
- * settled as a run's (the same keys open and end whoever ran the command) and a log says what ran.
+ * settled as a run's (the same keys open and end whoever ran the command), the default colours are dealt
+ * again as at a run's end, and a log says what ran.
  * It raises and resolves no `ingest:<poll>` and no unit's key: it answers no slot, and the person
  * who ran it read its failure.
  */
@@ -502,6 +506,7 @@ export function recordHandRun(report: IngestHandRunReport, now: Date = new Date(
     storeReportedSourceSwitches(report.source_switches, now);
     if (report.dry_run || report.steps.length === 0) return { raised: [], resolved: [] };
     const settled = settleKeyedNotices(report.steps);
+    applyDefaultColors(db);
     const failed = report.steps.some((s) => !s.ok);
     insertAppMessage("log", `${failed ? "Run by hand failed" : "Run by hand"}: ${report.command}`, formatRunStepLines(report.steps).join("\n"));
     return settled;

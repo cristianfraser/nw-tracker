@@ -1,5 +1,8 @@
 import {
+  billingMonthContainingPurchase,
+  billingMonthForPlantedPurchase,
   billingMonthForPurchaseFromOpen,
+  lastPdfBillingMonthForAccount,
   statementCloseDdMmYyyyForBillingMonth,
   targetBillingMonthForManualImports,
 } from "./cards/facturacion.js";
@@ -104,6 +107,28 @@ export function ensurePrimaryOpenBucketsBeside(accountId: number, documents: rea
   }
 }
 
+/** The card's open buckets with no line; `beside`: another currency's of the same month has one. */
+const selEmptyOpenBuckets = db.prepare(
+  `SELECT s.id, s.currency, EXISTS (
+     SELECT 1 FROM cc_statements b JOIN cc_statement_lines l ON l.statement_id = b.id
+     WHERE b.account_id = s.account_id AND b.source_kind = 'listing_open' AND b.statement_date = s.statement_date) AS beside
+   FROM cc_statements s WHERE s.account_id = ? AND s.source_kind = 'listing_open'
+     AND NOT EXISTS (SELECT 1 FROM cc_statement_lines l WHERE l.statement_id = s.id)`
+);
+const delStatement = db.prepare(`DELETE FROM cc_statements WHERE id = ?`);
+
+/**
+ * Deletes the card's open buckets left with no line, whichever step of a write emptied them: a bucket is dated
+ * on its month's config close, so an empty one is a facturación of nothing, up to a month ahead. The primary
+ * currency's stays beside a month's line in another one. Returns how many went.
+ */
+export function deleteEmptyOpenBuckets(accountId: number): number {
+  const empty = selEmptyOpenBuckets.all(accountId) as { id: number; currency: string; beside: 0 | 1 }[];
+  const gone = empty.filter((b) => !(b.beside === 1 && b.currency === cardPrimaryStatementCurrency(accountId)));
+  for (const b of gone) delStatement.run(b.id);
+  return gone.length;
+}
+
 /**
  * The bucket a line of bucket `bucketBm` belongs in when it is dated on/after the next cycle's first
  * day (`nextStart`): its own cycle, never before the open month (a stale bucket's line goes to the
@@ -192,4 +217,29 @@ export function moveOpenBucketLinesToBillingMonth(
     moveBucketLine(to, row.currency, { id, currency: row.currency });
   }
   return lineIds.length;
+}
+
+const selPlantedOpenLines = db.prepare(
+  `SELECT l.id, l.transaction_date, l.posting_date, s.source_pdf FROM cc_planted_charge_lines p
+   JOIN cc_statement_lines l ON l.id = p.line_id JOIN cc_statements s ON s.id = l.statement_id
+   WHERE s.account_id = ? AND s.source_kind = 'listing_open' ORDER BY l.id`
+);
+
+/**
+ * The planted purchases (`ccPlantedCharges.ts`) whose bucket is not their facturación's, by the closes on file now,
+ * each with the month it belongs in (`billingMonthForPlantedPurchase`). One whose own cycle a statement has closed is
+ * none of them: that statement did not bill it, and its settlement chose the bucket.
+ */
+export function misfiledPlantedCharges(accountId: number): { line_id: number; billing_month: string }[] {
+  const planted = selPlantedOpenLines.all(accountId) as { id: number; transaction_date: string | null; posting_date: string | null; source_pdf: string }[];
+  if (planted.length === 0) return [];
+  const statements = listCcStatementsForAccount(accountId);
+  const lastBilled = lastPdfBillingMonthForAccount(accountId);
+  return planted.flatMap((l) => {
+    const day = linePurchaseIso(l.transaction_date, l.posting_date);
+    if (!day) throw new Error(`planted card line ${l.id} has no purchase day`);
+    if (lastBilled != null && billingMonthContainingPurchase(accountId, day, statements) <= lastBilled) return [];
+    const month = billingMonthForPlantedPurchase(accountId, day, statements);
+    return month === parseOpenWebPasteBillingMonth(l.source_pdf) ? [] : [{ line_id: l.id, billing_month: month }];
+  });
 }

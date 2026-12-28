@@ -694,6 +694,8 @@ export interface NavTreeNodeDto {
   api_group: string | null;
   api_subgroup: string | null;
   color_rgb: string | null;
+  /** An account leaf drawn in another colour than its own (a small account of a crowded bucket): its own, for the pickers. */
+  stored_color_rgb?: string;
   color: string | null;
   /** `nav_bucket` = sidebar grouping only (e.g. inversiones, efectivo). */
   group_kind: "bucket" | "reference" | "nav_bucket" | "liability_group";

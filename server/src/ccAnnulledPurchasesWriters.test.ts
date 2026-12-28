@@ -670,7 +670,8 @@ describe("annulled purchases: the writers", () => {
     applyLinePlan(accountId, "vitest annul", plan);
     const doc = (db.prepare(`SELECT retired_document_key AS k FROM flows WHERE id = ?`).get(flow) as { k: string | null }).k;
     expect(doc).not.toBeNull();
-    const other = insertLine(sept, "2026-09-11", "VITEST OTHER", 3_000);
+    // The write dropped the bucket it emptied.
+    const other = insertLine(bucket(), "2026-09-11", "VITEST OTHER", 3_000);
     expect(foldRetiredFlowOfDocumentInto(flowOfLine(other), "cc_statement_lines", accountId, doc)).toBeNull();
     expect(annulments()[0]!.flow_id).toBe(flow);
   });

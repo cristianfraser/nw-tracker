@@ -38,7 +38,10 @@ import { runOrderOfArrival599 } from "./migrationHooks/orderOfArrival599.js";
 import { runFlowCategorySetBy592 } from "./migrationHooks/flowCategorySetBy592.js";
 import { runCardReplacements594 } from "./migrationHooks/cardReplacements594.js";
 import { runAccountDefaultColor595 } from "./migrationHooks/accountDefaultColor595.js";
+import { runGroupDefaultColor603 } from "./migrationHooks/groupDefaultColor603.js";
 import { runStatementGaps597 } from "./migrationHooks/statementGaps597.js";
+import { runUnemploymentFundTrueUps601 } from "./migrationHooks/unemploymentFundTrueUps601.js";
+import { runMovementEvidenceStated600 } from "./migrationHooks/movementEvidenceStated600.js";
 import { runEquitySplitNotices580 } from "./migrationHooks/equitySplitNotices580.js";
 import { runPositionOpeningHoldings486 } from "./migrationHooks/positionOpeningHoldings486.js";
 import { runAutomaticMirrorPairs501 } from "./migrationHooks/automaticMirrorPairs501.js";
@@ -230,6 +233,9 @@ const POST_MIGRATION_HOOKS: Record<string, (dbi: DatabaseType) => void> = {
   "595_account_default_color.sql": runAccountDefaultColor595,
   "597_statement_gaps.sql": runStatementGaps597,
   "599_order_of_arrival.sql": runOrderOfArrival599,
+  "600_movement_evidence_stated.sql": runMovementEvidenceStated600,
+  "601_unemployment_fund_true_ups.sql": runUnemploymentFundTrueUps601,
+  "603_group_default_color.sql": runGroupDefaultColor603,
 };
 
 /**
@@ -385,7 +391,12 @@ export function runMigrationsIn(
   dbInternal.exec = (sql: string) => {
     noteDbWrite();
     transactionEpoch += 1; // an `exec` may open, release or roll back a transaction or savepoint by hand
-    return exec(sql);
+    const outside = !dbInternal.inTransaction;
+    try {
+      return exec(sql);
+    } finally {
+      if (outside && dbInternal.inTransaction) outermostTransactions += 1;
+    }
   };
 }
 
@@ -396,13 +407,18 @@ export function runMigrationsIn(
 // transaction begins and when it ends, and when any transaction function exits by throwing (its
 // writes rolled back, to the savepoint or wholesale).
 let transactionEpoch = 0;
+/** How many outermost transactions have begun: unlike the epoch, it stands still while one goes on. */
+let outermostTransactions = 0;
 {
   type TxFn = (...args: unknown[]) => unknown;
   const transaction = dbInternal.transaction.bind(dbInternal) as (fn: TxFn) => Database.Transaction<TxFn>;
   const wrap = (run: TxFn): TxFn =>
     function (this: unknown, ...args: unknown[]) {
       const outer = !dbInternal.inTransaction;
-      if (outer) transactionEpoch += 1;
+      if (outer) {
+        transactionEpoch += 1;
+        outermostTransactions += 1;
+      }
       try {
         return run.apply(this, args);
       } catch (e) {
@@ -423,6 +439,11 @@ let transactionEpoch = 0;
 /** Moves whenever a transaction begins or ends, or a transaction function rolls back (see above). */
 export function dbTransactionEpoch(): number {
   return transactionEpoch;
+}
+
+/** Which outermost transaction is open (or was last): a reader tells a new one from the one it read in. */
+export function dbOutermostTransactionId(): number {
+  return outermostTransactions;
 }
 
 const db = wrapDatabaseForVerboseLog(dbInternal);

@@ -26,6 +26,7 @@ import { agreeingCartolaBalances } from "./test/cartolaFixtureBalances.js";
 import { readOnChileDay } from "./test/listingFetch.js";
 import { importStatementOnFile } from "./test/statementOnFile.js";
 import { createTempCardMaster } from "./test/tempCardMaster.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 /**
  * When a payment is written from its receipt alone, and when one so written is overdue: only once the paying account's own bank
@@ -541,7 +542,7 @@ describe("a receipt with no debit on file", () => {
     const goal = account("demand_deposit");
     expect(statement(a, "2026-06", "2026-05-29", "2026-06-30", 1_000_000, [["2026-06-10", 500]])).toEqual(["imported"]);
     // The mail says paid on Friday 07-31; the bank lists the credit on Monday 08-03.
-    const retiro = insertMovement({ fromAccountId: goal.id, toAccountId: a.id, amount: AMOUNT, currency: "clp", occurredOn: "2026-07-31", note: "vitest retiro" });
+    const retiro = insertMovement({ fromAccountId: goal.id, toAccountId: a.id, amount: AMOUNT, currency: "clp", occurredOn: "2026-07-31", note: "vitest retiro", evidence: APP_EVIDENCE });
     recordSyntheticRetiroTransfer(retiro, "<vitest-closing-day-retiro@test>", AMOUNT, "2026-07-31");
     expect(balances(a, ["2026-07-31"])).toEqual([["2026-07-31", 1_000_500 + AMOUNT, 1_000_500]]);
     expect(statement(a, "2026-07", "2026-06-30", "2026-07-31", 1_000_500, [["2026-07-10", 700]])).toEqual(["imported"]);
@@ -576,7 +577,7 @@ describe("a receipt with no debit on file", () => {
         },
       ],
     });
-    const credit = insertMovement({ accountId: a.id, amount: AMOUNT, currency: "clp", occurredOn: "2026-07-31", note: "vitest transfer notice" });
+    const credit = insertMovement({ accountId: a.id, amount: AMOUNT, currency: "clp", occurredOn: "2026-07-31", note: "vitest transfer notice", evidence: { kind: "mail_rebuilt", documentKey: null } });
     db.prepare(`INSERT INTO transfer_notice_movements (message_id, movement_id, account_id, amount, notice_date) VALUES (?, ?, ?, ?, '2026-07-31')`).run(messageId, credit, a.id, AMOUNT);
     expect(balances(a, ["2026-07-31"])).toEqual([["2026-07-31", 1_000_500 + AMOUNT, 1_000_500]]);
     expect(statement(a, "2026-07", "2026-06-30", "2026-07-31", 1_000_500, [["2026-07-10", 700]])).toEqual(["imported"]);
@@ -630,7 +631,7 @@ describe("a receipt with no debit on file", () => {
   it("whose debit the mirror already made a transfer, on an account no bank document covers: no second payment", inRollback(() => {
     const a = account("checking");
     cardBillingPaymentOn("7783", "2026-08-10");
-    insertMovement({ accountId: a.id, amount: -AMOUNT, currency: "clp", occurredOn: "2026-08-07", note: `vitest|${CARD_PAYMENT_TEXT}|coverage` });
+    insertMovement({ accountId: a.id, amount: -AMOUNT, currency: "clp", occurredOn: "2026-08-07", note: `vitest|${CARD_PAYMENT_TEXT}|coverage`, evidence: APP_EVIDENCE });
     const transfer = convertPayment(a);
     expect(bankDocumentsSettledThrough(a.id)).toBeNull();
 
@@ -640,35 +641,37 @@ describe("a receipt with no debit on file", () => {
     expect(paymentRows(a)).toEqual([{ occurred_on: PAID_ON, bank_day: "2026-08-07" }]);
   }));
 
-  it("that re-dated the debit before the mirror took it: the transfer keeps the payment day, as in the other order", inRollback(() => {
+  /** What is left of the payment to explain: debits the mirror would offer, planted lines waiting for a document. */
+  const leftToPair = (a: Account, card: number) => [
+    ...listCcPaymentMirrorCandidates().filter((c) => c.out.account_id === a.id),
+    ...(db.prepare(`SELECT line_id FROM cc_planted_payment_lines WHERE account_id = ?`).all(card) as object[]),
+  ];
+
+  it("whose debit is listed but not converted yet makes it the payment, on the payment day: the card's statement bills it, and no debit is left to pair", inRollback(() => {
     const a = account("checking");
     const card = cardBillingPaymentOn("7786", "2026-08-10");
     expect(statement(a, "2026-08", "2026-07-31", "2026-08-31", 1_000_000, [["2026-08-07", -AMOUNT, CARD_PAYMENT_TEXT]])).toEqual(["imported"]);
     expect(receive(a, PAID_ON, "7786")).toMatchObject({ status: "redated" });
-    convertPayment(a);
     expect(paymentRows(a)).toEqual([{ occurred_on: PAID_ON, bank_day: "2026-08-07" }]);
-    expect(listCcPaymentPairings(card).map((p) => p.pago_iso)).toEqual(["2026-08-10"]);
-    expect(ccPaymentPairingsWithoutEvidence(card)).toEqual([]);
+    expect(leftToPair(a, card)).toEqual([]);
     expect(statement(a, "2026-09", "2026-08-31", "2026-09-30", 1_000_000 - AMOUNT, [["2026-09-10", 200]])).toEqual(["imported"]);
   }));
 
-  it("that found the debit already on the payment day before the mirror took it: the transfer keeps that day too", inRollback(() => {
+  it("whose debit is already on the payment day makes it the payment too", inRollback(() => {
     const a = account("checking");
     const card = cardBillingPaymentOn("7787", "2026-08-10");
     // Paid Friday 08-07 before the cutoff: the bank posts it that day, the statement header says 08-10.
     expect(statement(a, "2026-08", "2026-07-31", "2026-08-31", 1_000_000, [["2026-08-07", -AMOUNT, CARD_PAYMENT_TEXT]])).toEqual(["imported"]);
     expect(receive(a, "2026-08-07", "7787")).toMatchObject({ status: "already_dated" });
-    convertPayment(a);
     expect(paymentRows(a)).toEqual([{ occurred_on: "2026-08-07", bank_day: "2026-08-07" }]);
-    expect(listCcPaymentPairings(card).map((p) => p.pago_iso)).toEqual(["2026-08-10"]);
-    expect(ccPaymentPairingsWithoutEvidence(card)).toEqual([]);
+    expect(leftToPair(a, card)).toEqual([]);
   }));
 
   /** A receipt of the account's payment of AMOUNT to the card, applied under its own mail. */
   const apply = (a: Account, paidOn: string, last4: string, mail: string) =>
     applyPaymentReceipt({ kind: "clp", paid_from_account_id: a.id, paid_on: paidOn, amount_clp: AMOUNT, amount_usd: null, card_last4: last4 }, `<vitest-claim-${mail}@test>`);
   const payTo = (a: Account, card: number, occurredOn: string) =>
-    insertMovement({ fromAccountId: a.id, toAccountId: card, amount: AMOUNT, currency: "clp", occurredOn, note: "vitest pago tarjeta", flowKind: "pago_tarjeta" });
+    insertMovement({ fromAccountId: a.id, toAccountId: card, amount: AMOUNT, currency: "clp", occurredOn, note: "vitest pago tarjeta", flowKind: "pago_tarjeta", evidence: APP_EVIDENCE });
 
   it("two equal payments on consecutive days, one transfer on file: each receipt stands for its own payment", inRollback(() => {
     const a = account("checking");
@@ -691,7 +694,7 @@ describe("a receipt with no debit on file", () => {
   it("two debits no receipt stands for yet: ambiguous, until the other receipt has taken its own", inRollback(() => {
     const a = account("checking");
     createTempCardMaster({ issuer: "santander", last4: "7789", key: "vitest-receipt-claim-7789" });
-    const debit = (day: string) => insertMovement({ accountId: a.id, amount: -AMOUNT, currency: "clp", occurredOn: day, note: `vitest debit ${day}` });
+    const debit = (day: string) => insertMovement({ accountId: a.id, amount: -AMOUNT, currency: "clp", occurredOn: day, note: `vitest debit ${day}`, evidence: APP_EVIDENCE });
     const [first, second] = [debit(PAID_ON), debit("2026-08-07")];
     expect(apply(a, PAID_ON, "7789", "first")).toMatchObject({ status: "ambiguous", movement_id: null });
     expect(apply(a, "2026-08-07", "7789", "second")).toMatchObject({ status: "already_dated", movement_id: second });
@@ -710,7 +713,7 @@ describe("a receipt with no debit on file", () => {
   it("the debit a receipt stands for, once the mirror makes it a transfer, is still that receipt's alone", inRollback(() => {
     const a = account("checking");
     cardBillingPaymentOn("7792", "2026-08-10");
-    insertMovement({ accountId: a.id, amount: -AMOUNT, currency: "clp", occurredOn: "2026-08-07", note: `vitest|${CARD_PAYMENT_TEXT}|claim` });
+    insertMovement({ accountId: a.id, amount: -AMOUNT, currency: "clp", occurredOn: "2026-08-07", note: `vitest|${CARD_PAYMENT_TEXT}|claim`, evidence: APP_EVIDENCE });
     expect(apply(a, PAID_ON, "7792", "first")).toMatchObject({ status: "redated" });
     const transfer = convertPayment(a);
     expect(apply(a, PAID_ON, "7792", "first")).toMatchObject({ status: "already_dated", movement_id: transfer });
@@ -724,7 +727,7 @@ describe("a receipt with no debit on file", () => {
     const card = createTempCardMaster({ issuer: "santander", last4: "7784", key: "vitest-receipt-transfer-7784" });
     expect(statement(a, "2026-07", "2026-06-30", "2026-07-31", 1_000_000, [["2026-07-10", 500]])).toEqual(["imported"]);
     const pay = (toAccountId: number, occurredOn: string) =>
-      insertMovement({ fromAccountId: a.id, toAccountId, amount: AMOUNT, currency: "clp", occurredOn, note: "vitest pago tarjeta", flowKind: "pago_tarjeta" });
+      insertMovement({ fromAccountId: a.id, toAccountId, amount: AMOUNT, currency: "clp", occurredOn, note: "vitest pago tarjeta", flowKind: "pago_tarjeta", evidence: APP_EVIDENCE });
     const transfer = pay(card, "2026-08-07");
     // Neither a payment to another card nor one outside the posting window is this receipt's.
     pay(createTempCardMaster({ issuer: "santander", last4: "7785", key: "vitest-receipt-transfer-7785" }), "2026-08-07");
@@ -744,7 +747,7 @@ describe("a receipt with no debit on file", () => {
     const a = account("checking");
     const card = createTempCardMaster({ issuer: "santander", last4: "7786", key: "vitest-receipt-transfer-7786" });
     for (const day of [PAID_ON, "2026-08-07"]) {
-      insertMovement({ fromAccountId: a.id, toAccountId: card, amount: AMOUNT, currency: "clp", occurredOn: "2026-08-07", note: `vitest pago tarjeta ${day}`, flowKind: "pago_tarjeta" });
+      insertMovement({ fromAccountId: a.id, toAccountId: card, amount: AMOUNT, currency: "clp", occurredOn: "2026-08-07", note: `vitest pago tarjeta ${day}`, flowKind: "pago_tarjeta", evidence: APP_EVIDENCE });
     }
     expect(receive(a, PAID_ON, "7786")).toMatchObject({ status: "ambiguous", movement_id: null });
     expect(paymentRows(a).map((r) => r.occurred_on)).toEqual(["2026-08-07", "2026-08-07"]);

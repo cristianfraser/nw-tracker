@@ -11,6 +11,7 @@ import { oneSidedOwnTransfers } from "./oneSidedOwnTransfers.js";
 import { ownMoneyPairing } from "./ownMoneyPairing.js";
 import { stateListingFactsOfFixtures } from "./test/dailyListingFacts.js";
 import { createTempCardMaster } from "./test/tempCardMaster.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 let seq = 0;
 const TO_VISTA = "Traspaso Internet a Cuenta Vista";
@@ -31,12 +32,12 @@ function checkingPair(): { bank: number; vista: number } {
 }
 
 function line(accountId: number, day: string, amount: number, text = "Cargo"): number {
-  return insertMovement({ accountId, amount, currency: "clp", occurredOn: day, note: `import:cartola|${day.slice(0, 7)}|Principal|${text}|on:${day}|amt:${amount}|idx:${++seq}` });
+  return insertMovement({ accountId, amount, currency: "clp", occurredOn: day, note: `import:cartola|${day.slice(0, 7)}|Principal|${text}|on:${day}|amt:${amount}|idx:${++seq}`, evidence: APP_EVIDENCE });
 }
 const row = (accountId: number, day: string, amount: number, flowKind: string | null = null) =>
-  insertMovement({ accountId, amount, currency: "clp", occurredOn: day, note: `vitest-own-money ${++seq}`, flowKind });
+  insertMovement({ accountId, amount, currency: "clp", occurredOn: day, note: `vitest-own-money ${++seq}`, flowKind, evidence: APP_EVIDENCE });
 const transfer = (fromAccountId: number, toAccountId: number, day: string, amount: number, flowKind: string | null = null) =>
-  insertMovement({ fromAccountId, toAccountId, amount, currency: "clp", occurredOn: day, note: `vitest-own-money ${++seq}`, flowKind });
+  insertMovement({ fromAccountId, toAccountId, amount, currency: "clp", occurredOn: day, note: `vitest-own-money ${++seq}`, flowKind, evidence: APP_EVIDENCE });
 const cartola = (accountId: number, month: string) =>
   db.prepare(`INSERT INTO checking_cartola_imports (account_id, period_month, source_file) VALUES (?, ?, ?)`).run(accountId, month, `vitest-own-money-${++seq}.xlsx`);
 

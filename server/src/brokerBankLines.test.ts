@@ -25,6 +25,7 @@ import { convertMirrorPairs } from "./movementMirrorConvert.js";
 import { reportUnlistedDeposits } from "./retiroUnlistedCondition.js";
 import { runBankRowCounterparts500 } from "./migrationHooks/bankRowCounterparts500.js";
 import { brokerNotification, fintualRetiroPaid } from "./test/brokerNotificationFixtures.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 const GOAL = "Vitest Linea Corredora";
 const NUMBER = "9900990088";
@@ -223,7 +224,7 @@ describe.each(Object.entries(BANK))("a broker's mail and two bank lines that fit
         if (order === "mail first") send();
         bank();
         expect(send().planned.map((p) => p.state)).toEqual(["manual"]);
-        const arrival = insertMovement({ accountId: brokerCashAccountIdIn("racional", "clp"), amount: AMOUNT, currency: "clp", occurredOn: "2097-03-12" });
+        const arrival = insertMovement({ accountId: brokerCashAccountIdIn("racional", "clp"), amount: AMOUNT, currency: "clp", occurredOn: "2097-03-12", evidence: APP_EVIDENCE });
         const debit = db.prepare(`SELECT id FROM movements WHERE account_id = ? AND occurred_on = '2097-03-12' AND amount_minor = ?`).get(checkingAccountId(), -AMOUNT) as { id: number };
         expect(convertMirrorPairs([{ out_movement_id: debit.id, in_movement_id: arrival }]).refused).toEqual([]);
         expect(send()).toMatchObject({ written: 0, planned: [{ state: "duplicate" }] });
@@ -340,7 +341,7 @@ it("a transfer entered by hand takes the row that names its broker, not the earl
     // Racional's accounts are created by its first mail.
     applyBrokerNotifications({ broker: "racional", notifications: [deposit("2097-01-15")] });
     const racional = brokerCashAccountIdIn("racional", "clp");
-    const id = insertMovement({ fromAccountId: checking, toAccountId: racional, amount: AMOUNT, currency: "clp", occurredOn: "2097-03-12" });
+    const id = insertMovement({ fromAccountId: checking, toAccountId: racional, amount: AMOUNT, currency: "clp", occurredOn: "2097-03-12", evidence: APP_EVIDENCE });
     const { removed_ids } = supersedeImportedCheckingRowsForTransfer(id, checking, racional, AMOUNT, "2097-03-12");
     expect(removed_ids).toHaveLength(1);
     const left = db

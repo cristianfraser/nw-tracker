@@ -211,6 +211,7 @@ export function promoteCheckingLineToDeposit(p: {
     fromAccountId: p.checking_account_id,
     toAccountId: p.broker_account_id,
     note: before.note,
+    evidence: "kept",
     unitsDelta: p.units_delta ?? null,
     occurredOn: p.occurred_on,
   });

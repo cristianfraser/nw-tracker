@@ -13,6 +13,7 @@ import { checkingAccountId } from "./checkingCartolaImport.js";
 import { listCcPaymentMirrorCandidates } from "./ccPaymentMirrors.js";
 import { chileCalendarAddDays, chileCalendarTodayYmd } from "./chileDate.js";
 import { snapshotTables } from "./test/snapshotTables.js";
+import { stateFixtureDocuments } from "./test/dailyListingFacts.js";
 
 const restoreTables = snapshotTables([
   "cc_statements",
@@ -270,6 +271,7 @@ describe("manual card payments", () => {
     const ins = db
       .prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, -66611, 'clp', ?, ?)`)
       .run(checkingAccountId(), P, `import:cartola-partial|${P}|-66611|Traspaso Internet a T. Crédito`);
+    stateFixtureDocuments();
     createdMovements.push(Number(ins.lastInsertRowid));
     const offered = () => listCcPaymentMirrorCandidates().filter((c) => c.out.movement_id === Number(ins.lastInsertRowid));
     expect(offered()).toHaveLength(0);

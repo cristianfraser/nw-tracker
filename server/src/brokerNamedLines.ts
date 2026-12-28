@@ -35,6 +35,7 @@ import { listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts
 import { FLOW_KIND_OPENING_BALANCE, FLOW_KIND_OPENING_UNITS } from "./movementFlowType.js";
 import { listMirrorPairCandidates, MIRROR_PAIR_MAX_DAY_GAP, mirrorPairDaysAllowed, type MirrorPairCandidate } from "./movementMirrorPairs.js";
 import { transferBankEvidence } from "./transferBankEvidence.js";
+import { compareSameDay } from "./sameDayOrder.js";
 
 export type BrokerNamedLineReason = "waiting_for_person" | "no_matching_row" | "after_last_document" | "before_first_document";
 
@@ -52,7 +53,10 @@ export type BrokerNamedLine = {
   waits_on: number[];
 };
 
-/** The first and last day of each broker's history on file; a broker with none has no entry. */
+/**
+ * The first and last day of each broker's history on file; a broker with none has no entry. A transfer paired with
+ * a movement of the broker counts, though its evidence is the bank line that lists it (`transferBankLine.ts`).
+ */
 function brokerHistories(brokers: ReadonlySet<BrokerSlug>): Map<BrokerSlug, { first: string; last: string }> {
   const out = new Map<BrokerSlug, { first: string; last: string }>();
   for (const broker of brokers) {
@@ -62,7 +66,7 @@ function brokerHistories(brokers: ReadonlySet<BrokerSlug>): Map<BrokerSlug, { fi
         `SELECT MIN(m.occurred_on) AS first, MAX(m.occurred_on) AS last FROM movements m
          WHERE (m.account_id IN (${accounts}) OR m.from_account_id IN (${accounts}) OR m.to_account_id IN (${accounts}))
            AND COALESCE(m.flow_kind, '') NOT IN ('${FLOW_KIND_OPENING_BALANCE}', '${FLOW_KIND_OPENING_UNITS}')
-           AND NOT COALESCE(${movementSourceKindInSql("m", CHECKING_LISTED_SOURCE_KINDS)}, 0)`
+           AND (${movementSourceKindInSql("m", ["cartola", "daily_listing"])} AND m.account_id IS NULL OR NOT COALESCE(${movementSourceKindInSql("m", CHECKING_LISTED_SOURCE_KINDS)}, 0))`
       )
       .get() as { first: string | null; last: string | null };
     if (span.first != null && span.last != null) out.set(broker, { first: span.first, last: span.last });
@@ -215,5 +219,5 @@ export function listBrokerNamedLines(
     if (waits_on.length === 0 && hasFreeRow(line)) continue;
     out.push(line);
   }
-  return out.sort((a, b) => b.occurred_on.localeCompare(a.occurred_on) || b.movement_id - a.movement_id);
+  return out.sort((a, b) => b.occurred_on.localeCompare(a.occurred_on) || compareSameDay(b.movement_id, a.movement_id));
 }

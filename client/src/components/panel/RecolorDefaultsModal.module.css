@@ -1,0 +1,46 @@
+/* New default colours: the accounts tree as a list of ticks, each with the colour it has and the one it would get. */
+.note {
+  margin: 0 0 var(--space-6);
+  line-height: var(--line-height-normal);
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: var(--font-size-ui);
+}
+
+.row,
+.all {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-1) 0;
+}
+
+.row {
+  padding-left: calc(var(--depth) * var(--space-8));
+}
+
+.group {
+  font-weight: 500;
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.swatch {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  border-radius: var(--radius-md);
+}
+
+/* A bucket that follows its largest member has no colour to show. */
+.swatch:not([style]) {
+  border: 1px dashed var(--border);
+}

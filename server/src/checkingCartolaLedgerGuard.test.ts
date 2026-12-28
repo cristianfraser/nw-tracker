@@ -20,6 +20,7 @@ import { openBankHistoryGaps } from "./bankHistoryGaps.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { CHECKING_LEDGER_CONTRADICTED, CheckingLedgerContradictedError, guardCheckingLedgerWrite } from "./checkingLedgerWriteGuard.js";
 import { supersedeImportedCheckingRowsForTransfer } from "./checkingTransferLegReconcile.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 /**
  * The cartola import's ledger guard (`checkingCartolaLedgerGuard.ts`) and the second-document
@@ -294,7 +295,7 @@ describe("a month on file and a second document", () => {
     const account = febOnFile("mirror");
     const other = createAccount("mirror-other");
     const credit = rows(account).find((r) => r.amount === 7_000)!;
-    const debit = insertMovement({ accountId: other, amount: -7_000, currency: "clp", occurredOn: "1807-02-12", note: `${TAG} traspaso` });
+    const debit = insertMovement({ accountId: other, amount: -7_000, currency: "clp", occurredOn: "1807-02-12", note: `${TAG} traspaso`, evidence: APP_EVIDENCE });
     const { converted } = convertMirrorPairs([{ out_movement_id: debit, in_movement_id: credit.id }]);
     expect(converted).toHaveLength(1);
     expect([...cartolaMonthListingOnFile(account, "1807-02").values()].map((r) => r.kept_on)).toEqual(["cartola_row", "cartola_row", "converted_leg"]);
@@ -343,7 +344,7 @@ describe("the guard's frame: drift, order, the anchor at the run's end", () => {
     febDailyRows(account);
     run(account, [FEB()]);
     // A row in January written past every guard: the cartolas on file no longer derive the anchor.
-    insertMovement({ accountId: account, amount: -3_000, currency: "clp", occurredOn: "1807-01-25", note: `${TAG} stray` });
+    insertMovement({ accountId: account, amount: -3_000, currency: "clp", occurredOn: "1807-01-25", note: `${TAG} stray`, evidence: APP_EVIDENCE });
     const [log] = run(account, [MAR()]);
     expect(log!.status).toBe("refused");
     expect(log!.problems!.join("\n")).toMatch(/the ledger already disagrees with the cartolas on file before this one: .*difference 3000\)/);
@@ -352,7 +353,7 @@ describe("the guard's frame: drift, order, the anchor at the run's end", () => {
   it("an anchor that no longer matches at the run's end is reported as its own entry; the run's cartolas stay", inRollback(() => {
     const account = createAccount("finish");
     run(account, [JAN()]);
-    insertMovement({ accountId: account, amount: -3_000, currency: "clp", occurredOn: "1807-01-25", note: `${TAG} stray` });
+    insertMovement({ accountId: account, amount: -3_000, currency: "clp", occurredOn: "1807-01-25", note: `${TAG} stray`, evidence: APP_EVIDENCE });
     const logs: CheckingCartolaFileImportLog[] = [{ file: "x.xlsx", period_month: "1807-01", status: "imported", movements_parsed: 0, movements_imported: 0, skipped_rows: [], saldo_final_clp: null, saldo_inicial_clp: null }];
     expect(() => finishCartolaImportRun(account, {}, logs)).not.toThrow();
     expect(logs.map((f) => [f.file, f.status])).toEqual([
@@ -479,7 +480,7 @@ describe("a hand movement on a cartola account (checkingLedgerWriteGuard)", () =
     run(account, [FEB(), MAR()]);
     return account;
   }
-  const hand = (account: number, day: string, amount: number) => () => insertMovement({ accountId: account, amount, currency: "clp", occurredOn: day, note: `${TAG} hand` });
+  const hand = (account: number, day: string, amount: number) => () => insertMovement({ accountId: account, amount, currency: "clp", occurredOn: day, note: `${TAG} hand`, evidence: APP_EVIDENCE });
 
   it("one dated in a month a cartola states is refused, coded with the month, and rolled back", inRollback(() => {
     const account = threeMonths("hand-closed");
@@ -499,7 +500,7 @@ describe("a hand movement on a cartola account (checkingLedgerWriteGuard)", () =
   it("one after the newest cartola is written; an earlier drift is reported, never blamed on it", inRollback(() => {
     const account = threeMonths("hand-after");
     expect(guardCheckingLedgerWrite([account], "1807-04-05", hand(account, "1807-04-05", -4_000)).drift).toEqual([]);
-    insertMovement({ accountId: account, amount: -3_000, currency: "clp", occurredOn: "1807-01-25", note: `${TAG} stray` });
+    insertMovement({ accountId: account, amount: -3_000, currency: "clp", occurredOn: "1807-01-25", note: `${TAG} stray`, evidence: APP_EVIDENCE });
     const { drift } = guardCheckingLedgerWrite([account], "1807-04-06", hand(account, "1807-04-06", -1_000));
     expect(drift).toEqual([{ account_id: account, stored_anchor_clp: 100_000, derived_anchor_clp: 103_000 }]);
   }));
@@ -509,7 +510,7 @@ describe("a hand movement on a cartola account (checkingLedgerWriteGuard)", () =
     const other = createAccount("hand-transfer-other");
     const compraC = rows(account).find((r) => r.amount === -5_000)!;
     const { result } = guardCheckingLedgerWrite([account, other], "1807-02-10", () => {
-      const id = insertMovement({ fromAccountId: account, toAccountId: other, amount: 5_000, currency: "clp", occurredOn: "1807-02-10" });
+      const id = insertMovement({ fromAccountId: account, toAccountId: other, amount: 5_000, currency: "clp", occurredOn: "1807-02-10", evidence: APP_EVIDENCE });
       return supersedeImportedCheckingRowsForTransfer(id, account, other, 5_000, "1807-02-10");
     });
     expect(result.removed_ids).toEqual([compraC.id]);

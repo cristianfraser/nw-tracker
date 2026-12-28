@@ -47,6 +47,7 @@ import { nothingFiled } from "./interchangeableRows.js";
 import { deleteMovements, insertMovement, promoteSingleLegToTransfer } from "./movementWrites.js";
 import type { MoveSide, ReadCertificates } from "./pensionCertificateRows.js";
 import { CUOTA_TOLERANCE, certificateRowPriceWindow, firstVisibleDayOfValue } from "./pensionLedgerShape.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 const KEY_PREFIX = "pension-transfer:";
 /** Keyed by the transfer's movement. */
@@ -336,6 +337,7 @@ export function writePensionMoves(moves: ReadonlyMap<string, readonly PlannedMov
           unitsDelta: from.cuotas,
           counterUnitsDelta: to.cuotas,
           flowKind: FLOW_KIND_AFP_FUND_SWITCH,
+          evidence: APP_EVIDENCE,
         })
       );
     }
@@ -508,10 +510,10 @@ export function settlePensionManagerTransfers(): SettledTransfers {
       let id = inn.opening;
       if (id === null) {
         closeSide(inn);
-        id = insertMovement({ ...transfer, currency: HOME_CURRENCY });
+        id = insertMovement({ ...transfer, currency: HOME_CURRENCY, evidence: APP_EVIDENCE });
       } else {
         // In place: what a person filed on the opening stays on it.
-        if (!promoteSingleLegToTransfer(id, transfer)) throw new Error(`pension: the opening ${id} of account ${to.accountId} is no single-leg movement`);
+        if (!promoteSingleLegToTransfer(id, { ...transfer, evidence: APP_EVIDENCE })) throw new Error(`pension: the opening ${id} of account ${to.accountId} is no single-leg movement`);
         db.prepare(`DELETE FROM pension_arrival_openings WHERE movement_id = ?`).run(id);
       }
       db.prepare(`INSERT INTO pension_manager_transfer_matches (transfer_movement_id, out_occurred_on, in_amount_minor, in_currency) VALUES (?, ?, ?, ?)`).run(
@@ -551,6 +553,7 @@ function openWith(arrival: OpenRow): number {
     note: "Saldo traspasado desde una AFP anterior, sin cuenta registrada",
     unitsDelta: arrival.cuotas,
     flowKind: FLOW_KIND_OPENING_BALANCE,
+    evidence: APP_EVIDENCE,
   });
   db.prepare(`INSERT INTO pension_arrival_openings (movement_id) VALUES (?)`).run(id);
   return id;

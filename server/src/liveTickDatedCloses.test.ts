@@ -3,6 +3,7 @@ import { insertMovement } from "./movementWrites.js";
 import { chileCalendarAddDays } from "./chileDate.js";
 import { db } from "./db.js";
 import { TRIM_NOTE, changeParity, installLiveTickCleanup } from "./test/liveTickParity.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 /**
  * A dated change (a restated close, a late movement) trims the history tier from its date; the
@@ -74,7 +75,7 @@ describe("a dated change: rebuild on the trimmed history == full rebuild", () =>
           )
           .get() as { id: number }
       ).id;
-      insertMovement({ accountId: checking, amount: -54_321, currency: "clp", occurredOn: chileCalendarAddDays(today, -10), note: TRIM_NOTE });
+      insertMovement({ accountId: checking, amount: -54_321, currency: "clp", occurredOn: chileCalendarAddDays(today, -10), note: TRIM_NOTE, evidence: APP_EVIDENCE });
     });
     expect(differing).toEqual([]);
   }, 300_000);

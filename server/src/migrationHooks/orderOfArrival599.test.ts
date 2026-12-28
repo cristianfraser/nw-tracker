@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { checkingAccountId } from "../checkingCartolaImport.js";
 import { db } from "../db.js";
+import { APP_EVIDENCE } from "../flows/movementEvidence.js";
 import { rolledBack } from "../ingestReceiver.js";
 import { insertMovement, promoteSingleLegToTransfer, restateMovementAmount } from "../movementWrites.js";
 import { runOrderOfArrival599 } from "./orderOfArrival599.js";
@@ -11,8 +12,8 @@ const flowOf = (movementId: number) =>
 
 /** A bank credit that turned out to come from another account, dated again. */
 function promoted(): number {
-  const id = insertMovement({ accountId: checkingAccountId(), amount: 1_234_500, currency: "clp", occurredOn: "2097-03-02", note: "vitest 599" });
-  expect(promoteSingleLegToTransfer(id, { fromAccountId: brokerCash(), toAccountId: checkingAccountId(), note: "vitest 599 transfer", unitsDelta: null, occurredOn: "2097-03-01" })).toBe(true);
+  const id = insertMovement({ accountId: checkingAccountId(), amount: 1_234_500, currency: "clp", occurredOn: "2097-03-02", note: "vitest 599", evidence: APP_EVIDENCE });
+  expect(promoteSingleLegToTransfer(id, { fromAccountId: brokerCash(), toAccountId: checkingAccountId(), note: "vitest 599 transfer", evidence: APP_EVIDENCE, unitsDelta: null, occurredOn: "2097-03-01" })).toBe(true);
   return id;
 }
 const wanted = () => ({ kind: "transfer", f: brokerCash(), t: checkingAccountId(), fp: null, day: "2097-03-01", pesos: 1_234_500, description: "vitest 599" });
@@ -22,7 +23,7 @@ describe("a movement restated in place", () => {
     rolledBack(() => {
       const id = promoted();
       expect(flowOf(id)).toEqual(wanted());
-      const single = insertMovement({ accountId: checkingAccountId(), amount: -500, currency: "clp", occurredOn: "2097-03-02", note: "vitest 599" });
+      const single = insertMovement({ accountId: checkingAccountId(), amount: -500, currency: "clp", occurredOn: "2097-03-02", note: "vitest 599", evidence: APP_EVIDENCE });
       restateMovementAmount(single, { amount: 700, currency: "clp", occurredOn: "2097-03-03", note: "vitest 599" });
       expect(flowOf(single)).toMatchObject({ kind: "deposit", f: null, t: checkingAccountId(), day: "2097-03-03", pesos: 700 });
     });

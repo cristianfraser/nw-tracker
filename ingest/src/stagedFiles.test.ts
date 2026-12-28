@@ -78,9 +78,9 @@ describe("a document that names an account not on file yet", () => {
     }
   }
 
-  it("waits, staged, on the runner's first try: the step passes and says so", async () => {
+  it("waits, staged, in a runner's try: the step passes and says so", async () => {
     const { out, staged, reported } = await send(notKnown, true);
-    expect(out).toEqual({ exitCode: 0, sent: 1, conflicts: 0 });
+    expect(out).toEqual({ exitCode: 0, sent: 1, conflicts: 0, waiting: { doc: expect.stringMatching(/b\.json$/), notKnown: "no card carries ·0002" } });
     expect(staged).toEqual(["b.json", "c.json"]);
     expect(reported).toEqual({ waiting_for_account: true, nothing_to_do: "waits for an account not on file yet: no card carries ·0002" });
   });

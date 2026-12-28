@@ -2,9 +2,12 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { LIDER_HAND_CHECK_COMMAND, SOURCE_IDS, ingestNoticeConditionKey, type IngestRunCompletion, type IngestRunStep, type IngestRunUnit, type SourceId, type SourceSwitches } from "nw-tracker-contracts";
 import { appMessagesAttention, insertAppMessage, resolveAppMessagesByHand } from "./appMessages.js";
 import { HOURLY_RUN_CONDITION_KEY, NIGHTLY_RUN_CONDITION_KEY } from "./dailyRunLog.js";
+import { removeAccountPlacement } from "./accountPlacement.js";
 import { db } from "./db.js";
+import { applyDefaultColors } from "./defaultColors.js";
+import { createImportedAccount } from "./importedAccounts.js";
 import { bankLoginConditionKey, bankLoginPushes, ingestUnitConditionKey } from "./ingestRunConditions.js";
-import { completeIngestRun } from "./ingestRuns.js";
+import { completeIngestRun, recordHandRun } from "./ingestRuns.js";
 import { enqueueJob } from "./jobQueue.js";
 import { clearJobs, setPersonJobHistoryAside } from "./test/jobQueueTestUtils.js";
 
@@ -94,6 +97,31 @@ function written(): { kind: string; title: string; body: string; condition_key: 
 function isOpen(key: string): boolean {
   return db.prepare(`SELECT 1 FROM app_messages WHERE condition_key = ? AND resolved_at IS NULL AND id > ?`).get(key, messageIdFloor) != null;
 }
+
+describe("the default colours at the end of a run", () => {
+  it("are dealt again over what is still on its default, and by no dry run", () => {
+    const id = createImportedAccount({ assetGroupSlug: "cash_eqs__fondo_reserva", name: "vitest-run-colour", importKey: "import:vitest-run-colour" });
+    const color = () => db.prepare(`SELECT color_rgb FROM accounts WHERE id = ?`).pluck().get(id);
+    try {
+      db.prepare(`UPDATE accounts SET color_rgb = '1,1,1', default_color_rgb = '1,1,1' WHERE id = ?`).run(id);
+      completeIngestRun(requested("mail"), completion([ok("fetch mail", "mail")], { dry_run: true }));
+      expect(color()).toBe("1,1,1");
+      completeIngestRun(requested("mail"), completion([ok("fetch mail", "mail")]));
+      expect(color()).not.toBe("1,1,1");
+      db.prepare(`UPDATE accounts SET color_rgb = '1,1,1', default_color_rgb = '1,1,1' WHERE id = ?`).run(id);
+      const at = "2099-06-01T00:00:00.000Z";
+      recordHandRun({ command: "vitest:command", started_at: at, finished_at: at, exit_code: 0, dry_run: false, steps: [{ label: "vitest", ok: true, seconds: 1 }] });
+      expect(color()).not.toBe("1,1,1");
+      db.prepare(`UPDATE accounts SET color_rgb = '1,1,1', default_color_rgb = NULL WHERE id = ?`).run(id);
+      completeIngestRun(requested("mail"), completion([ok("fetch mail", "mail")]));
+      expect(color()).toBe("1,1,1");
+    } finally {
+      removeAccountPlacement(id);
+      db.prepare(`DELETE FROM accounts WHERE id = ?`).run(id);
+      applyDefaultColors(db);
+    }
+  });
+});
 
 describe("one key per failed unit", () => {
   it("a nightly with two failed units raises two unit keys and records the run as one keyless log", () => {

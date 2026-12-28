@@ -20,6 +20,7 @@ import { convertMirrorPairs, MirrorPairConflictError } from "./movementMirrorCon
 import { listMirrorPairCandidates } from "./movementMirrorPairs.js";
 import { insertMovement } from "./movementWrites.js";
 import { stateListingFactsOfFixtures } from "./test/dailyListingFacts.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 /** Synthetic accounts in 2098, each case in a rolled-back transaction. */
 const X = 73_219;
@@ -351,7 +352,7 @@ describe("a deposit a person said someone else paid in, beside a debit they link
 
   it("nor does a debit matched to a transfer into the account, which names no deposit row, land on it", world((w) => {
     const other = account("cash_eqs__cuenta_ahorro_vivienda");
-    insertMovement({ fromAccountId: other, toAccountId: w.savings, amount: X, currency: "clp", occurredOn: "2098-11-30", note: "vitest debit claims" });
+    insertMovement({ fromAccountId: other, toAccountId: w.savings, amount: X, currency: "clp", occurredOn: "2098-11-30", note: "vitest debit claims", evidence: APP_EVIDENCE });
     const outside = deposit(w.savings, "2098-11-30", X);
     markOutsideDeposits([outside]);
     const free = debit(w.bank, "2098-11-20", X);

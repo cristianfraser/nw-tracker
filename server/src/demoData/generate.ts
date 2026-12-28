@@ -29,9 +29,10 @@ import { setExpenseCategoryRule } from "../expenseCategoryRules.js";
 import { readFileSync } from "node:fs";
 import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
 import { db } from "../db.js";
-import { assignDefaultAccountColor } from "../defaultColors.js";
+import { applyDefaultColors, assignDefaultAccountColor, defaultPortfolioGroupColorRgb } from "../defaultColors.js";
+import { updatePortfolioGroupColorRgb } from "../entityColors.js";
 import { insertMovement } from "../movementWrites.js";
-import { recordBankListingFacts } from "../movementListingFacts.js";
+import { bankListingEvidence, recordBankListingFacts } from "../movementListingFacts.js";
 import { createPanelAccount } from "../createPanelAccount.js";
 import { assignOptionContract } from "../optionAssignment.js";
 import { declareTaxResidency } from "../taxResidency.js";
@@ -135,6 +136,8 @@ import { resetDemoDatabaseToPristine, saveDemoPristineCopy } from "../demoWritab
 import fs from "node:fs";
 import { toMinorIn } from "../displayUnits.js";
 import { NYSE, isMarketTradingDay } from "../marketSession.js";
+import { movementDescription } from "../bankRowFacts.js";
+import { APP_EVIDENCE } from "../flows/movementEvidence.js";
 
 /** Passes of the life simulation before the April settlements must agree with the tax module. */
 const MAX_TAX_PASSES = 6;
@@ -461,6 +464,7 @@ function writeDirect(ledger: Ledger, ids: Map<Acct, number>): void {
           note: m.note,
           unitsDelta: m.units ?? null,
           flowKind: m.flowKind ?? null,
+          evidence: APP_EVIDENCE,
         });
         if (m.cryptoKind) insKind.run(mid, m.cryptoKind);
         if (m.exchangeTrade) {
@@ -481,6 +485,7 @@ function writeDirect(ledger: Ledger, ids: Map<Acct, number>): void {
           unitsDelta: m.units ?? null,
           counterUnitsDelta: m.counterUnits ?? null,
           flowKind: m.flowKind,
+          evidence: APP_EVIDENCE,
         });
       }
     }
@@ -490,7 +495,7 @@ function writeDirect(ledger: Ledger, ids: Map<Acct, number>): void {
 /**
  * The US checking account's statement rows (`renderUsStatementRows`): no US statement importer
  * exists, so they are written as the cartola import writes a statement row — single-leg, the
- * statement identity in the note, the bank's evidence kind from it. A row a transfer explains
+ * statement identity in the note and on its evidence. A row a transfer explains
  * (checking ↔ savings) is skipped, as the import keeps the transfer leg for a cartola row.
  */
 function writeUsStatementRows(ledger: Ledger, ids: Map<Acct, number>): void {
@@ -508,6 +513,7 @@ function writeUsStatementRows(ledger: Ledger, ids: Map<Acct, number>): void {
         occurredOn: r.date,
         note: r.note,
         flowKind: r.amount > 0 ? "fx_purchase" : "withdrawal",
+        evidence: bankListingEvidence({ documentKey: r.note, listed: r.listed }),
       });
       // What the statement prints, on the row's evidence, as the cartola import states it.
       recordBankListingFacts(movementId, r.listed, db);
@@ -586,6 +592,7 @@ function writeMortgage(m: Ledger["mortgages"][number], ids: Map<Acct, number>): 
       currency: HOME_CURRENCY,
       occurredOn: pie.occurred_on,
       note: deptoPaymentHumanNote("property", "pie", false),
+      evidence: APP_EVIDENCE,
     });
     insertLoanPaymentRow({ movement_id: pieMovementId, loan_account_id: loanId, leg: "property", origin: "import", ...loanPaymentColumnsFromPaymentRow(pie) });
     upsertPropertyAppraisalUf(propertyId, m.pieDate, r4(h.valueUf));
@@ -645,9 +652,10 @@ function writePlaces(person: Person, ids: Map<Acct, number>): void {
 
 /** The single-leg checking movement the bank printed `description` on for `clp` that day. */
 function checkingMovementFor(checkingId: number, day: Ymd, clp: number, description: string): number {
-  const rows = db
-    .prepare(`SELECT id FROM movements WHERE account_id = ? AND occurred_on = ? AND ${minorAmountSql("amount_minor", "currency")} = ? AND note LIKE ?`)
-    .all(checkingId, day, clp, `%${description}%`) as { id: number }[];
+  const ofDay = db
+    .prepare(`SELECT id FROM movements WHERE account_id = ? AND occurred_on = ? AND ${minorAmountSql("amount_minor", "currency")} = ?`)
+    .all(checkingId, day, clp) as { id: number }[];
+  const rows = ofDay.filter((r) => movementDescription(r.id).includes(description));
   if (rows.length !== 1) throw new Error(`demo: ${rows.length} checking movements for «${description}» ${clp} on ${day}`);
   return rows[0]!.id;
 }
@@ -750,6 +758,7 @@ function writeAfc(ledger: Ledger, afcId: number, market: MarketReader): void {
         unitsDelta: Math.round((c.clp / market.fundUnit(DEMO_AFC_SERIES_KEY, c.date)) * 1e4) / 1e4,
         occurredOn: c.date,
         note: `Cotización AFC ${c.month}`,
+        evidence: APP_EVIDENCE,
       });
       insPeriod.run(movementId, c.month);
     }
@@ -801,20 +810,22 @@ function seedCategoryRules(ledger: Ledger, ids: Map<Acct, number>): void {
   );
 }
 
-const GROUP_COLORS: ReadonlyArray<[string, string]> = [
+/** The colours the person picked: the buckets'. Everything in them has the default one (`defaultColors.ts`). */
+const PICKED_GROUP_COLORS: ReadonlyArray<[string, string]> = [
   ["net_worth", "255,255,255"],
   ["inversiones", "245,158,11"],
   ["brokerage", "36,36,191"],
-  ["brokerage_acciones", "29,153,168"],
-  ["brokerage_crypto", "234,179,8"],
   ["cash_eqs", "160,218,232"],
-  ["cash_savings", "157,227,245"],
   ["liabilities", "143,24,24"],
   ["real_estate", "186,104,240"],
   ["retirement", "26,171,19"],
-  ["retirement_afp_afc", "32,201,58"],
-  ["retirement_apv", "38,181,126"],
 ];
+
+function applyPickedColors(): void {
+  for (const [slug, rgb] of PICKED_GROUP_COLORS) {
+    if (!updatePortfolioGroupColorRgb(slug, rgb)) throw new Error(`demo: no portfolio group ${slug} to colour`);
+  }
+}
 
 /**
  * Each themed group's bucket row, filed under its parent's (data, like a managed portfolio): a seeded
@@ -829,14 +840,17 @@ function writeBrokerageThemeBuckets(person: Person): void {
   const insert = db.prepare(
     `INSERT INTO portfolio_groups (
        parent_id, slug, label, label_i18n_key, sort_order, route_path, active_prefix, nav_end, show_leaf_hyphen,
-       api_group, api_subgroup, asset_group_slug, sidebar_section, group_kind, kind_slug, exclude_from_parent_total
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 1, 'brokerage', ?, ?, 'nested', 'bucket', ?, 0)`
+       api_group, api_subgroup, asset_group_slug, sidebar_section, group_kind, kind_slug, exclude_from_parent_total,
+       color_rgb, default_color_rgb
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 1, 'brokerage', ?, ?, 'nested', 'bucket', ?, 0, ?, ?)`
   );
   for (const theme of person.brokerageThemes) {
     const existing = db.prepare(`SELECT id FROM portfolio_groups WHERE slug = ?`).get(theme.slug) as { id: number } | undefined;
     if (existing) continue;
     const kind = theme.slug.replace(/^brokerage_/, "");
-    insert.run(groupId(theme.parent), theme.slug, theme.label, theme.label_i18n_key, theme.sortOrder, theme.route, theme.route, kind, theme.slug, kind);
+    const parentId = groupId(theme.parent);
+    const rgb = defaultPortfolioGroupColorRgb(db, theme.slug, parentId);
+    insert.run(parentId, theme.slug, theme.label, theme.label_i18n_key, theme.sortOrder, theme.route, theme.route, kind, theme.slug, kind, rgb, rgb);
   }
 }
 
@@ -862,38 +876,6 @@ function translateDemoGroupLabels(person: Person): void {
   const labels = [...DEMO_TRANSLATED_GROUP_LABELS, ...person.brokerageThemes.map((t) => ({ slug: t.slug, label_i18n_key: t.label_i18n_key }))];
   for (const { slug, label_i18n_key } of labels) {
     if (set.run(label_i18n_key, slug).changes !== 1) throw new Error(`demo: no portfolio group ${slug} to translate`);
-  }
-}
-
-function applyColors(person: Person, ids: Map<Acct, number>): void {
-  const g = db.prepare(`UPDATE portfolio_groups SET color_rgb = ? WHERE slug = ?`);
-  for (const [slug, rgb] of GROUP_COLORS) g.run(rgb, slug);
-  for (const theme of person.brokerageThemes) g.run(theme.color, theme.slug);
-  const a = db.prepare(`UPDATE accounts SET color_rgb = ? WHERE id = ?`);
-  const colors: [Acct, string][] = [
-    ["checking", "161,11,29"],
-    ["checkingUsd", "90,90,150"],
-    ["usChecking", "60,110,200"],
-    ["usSavings", "40,160,120"],
-    ["savingsClp", "120,190,160"],
-    ["k401", "59,130,246"],
-    ["hsa", "14,165,233"],
-    ["rothIra", "124,58,237"],
-    ["rothCash", "168,130,240"],
-    ["ibkrUsd", "200,40,40"],
-    ["dap", "120,160,200"],
-    ["btc", "234,179,8"],
-    ["eth", "98,126,234"],
-    ["stock:NVDA", "118,185,0"],
-    ["stock:SPY", "35,55,217"],
-    ["card:main", "75,153,189"],
-    ["card:second", "180,120,60"],
-    ["card:us", "190,30,45"],
-    ["card:eu", "30,90,170"],
-  ];
-  for (const [key, rgb] of colors) {
-    const id = ids.get(key);
-    if (id != null) a.run(rgb, id);
   }
 }
 
@@ -937,6 +919,9 @@ export function generateDemoDb(opts: GenerateDemoDbOptions): DemoDbReport {
   // The instruments first: the registry decides every holding's calendar and currency.
   declareDemoInstruments([...person.brokerTickers, ...(person.btc ? [BTC_TICKER] : []), ...(person.eth ? [ETH_TICKER] : [])]);
   declareDemoIssuers(person.brokerTickers);
+  // The tree and its picked colours before the accounts: an account's default colour comes from its bucket's.
+  seedNavTree();
+  applyPickedColors();
   const ids = createAccounts(person);
   // After the accounts: the payers are read off their roles and bank numbers.
   declareDemoInterestPayers();
@@ -944,13 +929,14 @@ export function generateDemoDb(opts: GenerateDemoDbOptions): DemoDbReport {
   db.prepare(`INSERT INTO owner_identity (kind, value) VALUES ('name_pattern', ?)`).run(DEMO_OWNER_NAME_PATTERN);
   // The tax residency he declares, before the April loop: the F22 of every year reads it.
   for (const d of person.taxResidency) declareTaxResidency({ jurisdiction: d.jurisdiction, fromDate: d.from, note: d.note });
+  // Again, now that there are cards and loans to list under Pasivos.
   seedNavTree();
   // After the tree: a place enters the menu when it is created.
   writePlaces(person, ids);
   writeBrokerageThemeBuckets(person);
   // With US retirement accounts the Retirement tree reads Chile / US (the personal instance never splits).
   if (ids.has("k401")) ensureRetirementCountrySplit();
-  // The accounts were written before the tree existed: each takes its place now.
+  // The accounts were written without a place in the tree: each takes its own now.
   placeAllAccounts();
   renameTreesCategoryToHobbies();
 
@@ -1038,7 +1024,7 @@ export function generateDemoDb(opts: GenerateDemoDbOptions): DemoDbReport {
   seedNavTree();
   writeDemoClocks(person);
   translateDemoGroupLabels(person);
-  applyColors(person, ids);
+  applyDefaultColors(db);
 
   const report = assertDemoInvariants(ledger, ids, market, today, { payslips: payslipResult });
   // Last: the history reads the finished ledger (the bank checks state what it holds).

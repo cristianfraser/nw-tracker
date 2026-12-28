@@ -1,5 +1,6 @@
 import { accountChartInactive } from "./accountChartInactive.js";
-import { colorRgbOfLargestBalanceAccount, getAccountColorRgb, rgbTripletToCss } from "./chartColorRgb.js";
+import { accountColorFields } from "./accountDrawnColors.js";
+import { colorRgbOfLargestBalanceAccount, rgbTripletToCss } from "./chartColorRgb.js";
 import { cardIdleSettled } from "./cards/idleSettled.js";
 import { cardHasGroupLane, cardNavRetired, cardSuperseded, supersededTargetLast4 } from "./cards/lifecycle.js";
 import { resolveMasterAccountIdForCardLast4 } from "./cards/config.js";
@@ -65,10 +66,10 @@ export type LiabilityTreeOptions = { includeChartInactiveAccounts?: boolean; kee
 function accountLeaf(
   group: LiabilityGroupRow,
   accountId: number,
-  accountMeta: Map<number, { name: string; color_rgb: string }>
+  accountMeta: Map<number, { name: string }>
 ): NavTreeNodeDto {
   const meta = accountMeta.get(accountId);
-  const color_rgb = meta?.color_rgb ?? getAccountColorRgb(accountId);
+  const colors = accountColorFields(accountId);
   return {
     node_id: `liab-acc.${accountId}`,
     slug: `liability_account_${accountId}`,
@@ -93,8 +94,8 @@ function accountLeaf(
     ...(group.liability_kind === "credit_card" ? { has_cc_lane: cardHasGroupLane(accountId) } : {}),
     api_group: null,
     api_subgroup: group.liability_kind,
-    color_rgb,
-    color: rgbTripletToCss(color_rgb),
+    ...colors,
+    color: rgbTripletToCss(colors.color_rgb),
     group_kind: "bucket",
     children: [],
   };
@@ -104,7 +105,7 @@ function buildLiabilityNode(
   group: LiabilityGroupRow,
   itemsByGroup: Map<number, LiabilityItemRow[]>,
   groupsById: Map<number, LiabilityGroupRow>,
-  accountMeta: Map<number, { name: string; color_rgb: string }>,
+  accountMeta: Map<number, { name: string }>,
   options: LiabilityTreeOptions,
   extraLeavesByGroup: ReadonlyMap<number, readonly number[]>
 ): NavTreeNodeDto {
@@ -237,23 +238,21 @@ export function getLiabilitiesNavChildren(options: LiabilityTreeOptions = {}): N
 
   const accountMeta = new Map<
     number,
-    { name: string; color_rgb: string }
+    { name: string }
   >();
   if (accountIds.size > 0) {
     const ph = [...accountIds].map(() => "?").join(",");
     const rows = db
       .prepare(
-        `SELECT id, name, color_rgb FROM accounts WHERE id IN (${ph})`
+        `SELECT id, name FROM accounts WHERE id IN (${ph})`
       )
       .all(...accountIds) as {
       id: number;
       name: string;
-      color_rgb: string | null;
     }[];
     for (const r of rows) {
       accountMeta.set(r.id, {
         name: r.name,
-        color_rgb: r.color_rgb ?? getAccountColorRgb(r.id),
       });
     }
   }

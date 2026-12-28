@@ -1,3 +1,4 @@
+import { accountColorFields } from "./accountDrawnColors.js";
 import { db } from "./db.js";
 import { leafPortfolioGroupSlugByAccountIds } from "./portfolioGroupTree.js";
 import { listAccountsForGroupTab } from "./valuationTimeseries.js";
@@ -17,7 +18,7 @@ export async function listPortfolioGroupAccountsForApi(
   const ph = tabRows.map(() => "?").join(",");
   const fetched = db
     .prepare(
-      `SELECT a.id, a.name, a.notes, a.created_at, a.exclude_from_group_totals, a.color_rgb,
+      `SELECT a.id, a.name, a.notes, a.created_at, a.exclude_from_group_totals,
               g.slug AS bucket_slug, g.label AS bucket_label
        FROM accounts a
        INNER JOIN asset_groups g ON g.id = a.asset_group_id
@@ -33,6 +34,7 @@ export async function listPortfolioGroupAccountsForApi(
 
   return rows.map((row) => ({
     ...row,
+    ...accountColorFields(row.id as number),
     group_slug: leafGroupSlugById.get(row.id as number) ?? row.bucket_slug,
     chart_inactive: inactiveById.get(row.id as number) ?? false,
   }));

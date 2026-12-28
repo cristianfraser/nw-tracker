@@ -1,4 +1,5 @@
-import { averageRgbTriplets, getAccountColorRgb } from "./chartColorRgb.js";
+import { getAccountColorRgb, storedAccountColorRgb } from "./accountDrawnColors.js";
+import { averageRgbTriplets } from "./chartColorRgb.js";
 import { db } from "./db.js";
 import { pageChartPlan } from "./groupChartBuckets.js";
 import { getNavChartGroupNodeBySlug } from "./navTree.js";
@@ -37,7 +38,7 @@ export function coverageDebtBuckets(groupSlug: string, liabilityAccountIds: read
     const accountIds = idsByKey.get(key);
     if (!accountIds) return [];
     const m = plan.meta[key]!;
-    const color_rgb = m.color_rgb ?? averageRgbTriplets(accountIds.map((id) => getAccountColorRgb(id))) ?? null;
+    const color_rgb = m.color_rgb ?? averageRgbTriplets(accountIds.map((id) => storedAccountColorRgb(id))) ?? null;
     return [
       {
         meta: {

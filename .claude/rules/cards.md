@@ -137,14 +137,16 @@ paths:
     facturación is still the closing one while a new purchase already belongs to the next: file what a person enters by
     `billingMonthForPurchaseFromOpen`, not under the open month.
   - A payment the app plants late goes to the provisionally closed cycle it was made in, never to the open month
-    (`billingMonthForPlantedPayment`): there the cupo would count it against the bill just closed.
+    (`billingMonthForPlantedPayment`): there the cupo would count it against the bill just closed. A receipt's planted
+    purchase goes to its own cycle too, and moves when a later close says it is another (`misfiledPlantedCharges`).
   - The bank rolls its list the night after the close day, so a feed row goes to the later of the feed's month and its
     own cycle.
 - **A provisional close (seen or announced, no statement yet) moves the open month but proves nothing about cuotas**:
   only a statement says which ones it billed. Whatever asks which cuotas were billed reads
   `lastPdfBillingMonthForAccount`; whatever asks which month is open reads `lastClosedBillingMonthForAccount`.
 - **One open bucket per card currency and month**, its name built and read only in `cards/openWebPasteSource.ts`. Create
-  one only when a line moves in: an empty one gives a retired card an open facturación every month.
+  one only when a line moves in: an empty one gives a retired card an open facturación every month, so a card write
+  ends by dropping the ones it emptied (`deleteEmptyOpenBuckets`).
 - **A statement settles its bucket by matching lines, never by a date window** (`planBucketSettlement`), and only the
   bucket of its own currency. A purchase inside the cycle that the bank did not bill is kept as annulled; one outside it
   moves to the open facturación. When several candidates fit, nothing is paired and the line is reported.

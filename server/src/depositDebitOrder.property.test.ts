@@ -21,6 +21,7 @@ import { classifyDepositsReconciliation } from "./flowsDepositsReconciliation.js
 import { rolledBack } from "./ingestReceiver.js";
 import { rejectMirrorPairs } from "./movementMirrorConvert.js";
 import { insertMovement } from "./movementWrites.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 const NUMBER = "9900990066";
 const OWNER = "11111112k";
@@ -59,7 +60,7 @@ function after<T = null>(docs: readonly Doc[], then?: () => T) {
         return;
       }
       if (doc.what === "mail") sendMail(doc, n);
-      else if (doc.what === "deposit") insertMovement({ accountId: fundId(), amount: AMOUNT, currency: "clp", occurredOn: ymd(doc.day), note: "vitest debit order" });
+      else if (doc.what === "deposit") insertMovement({ accountId: fundId(), amount: AMOUNT, currency: "clp", occurredOn: ymd(doc.day), note: "vitest debit order", evidence: APP_EVIDENCE });
       else {
         debits.push(doc.day);
         importCheckingPartialMovements(checking, [...debits].sort().map((day) => ({ occurred_on: ymd(day), amount_clp: -AMOUNT, description: "Transf. Internet a otro Bancos", document_no: "" })), { fetchedAt: new Date(NOW) });

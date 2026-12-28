@@ -146,7 +146,7 @@ function joinConfig(kept: number, gone: number): void {
   db.prepare(`UPDATE credit_card_cupos SET account_id = ? WHERE account_id = ?`).run(kept, gone);
 }
 
-/** Two open buckets of one month and currency are one; a bucket left with nothing beside it goes. */
+/** Two open buckets of one month and currency are one; the write's end drops the ones left empty. */
 function joinOpenBuckets(kept: number, gone: number): void {
   const pairs = db
     .prepare(
@@ -161,12 +161,6 @@ function joinOpenBuckets(kept: number, gone: number): void {
     // A bucket is found by the day its cycle ends, and the newer card's cycle is the one in force.
     db.prepare(`UPDATE cc_statements SET statement_date = ? WHERE id = ?`).run(p.statement_date, p.kept_id);
   }
-  // The month's bucket in another currency keeps an empty one beside it (`ensureOpenWebPasteStatementId`).
-  db.prepare(
-    `DELETE FROM cc_statements WHERE account_id IN (?, ?) AND source_kind = 'listing_open'
-       AND NOT EXISTS (SELECT 1 FROM cc_statement_lines l JOIN cc_statements b ON b.id = l.statement_id
-         WHERE b.account_id = cc_statements.account_id AND b.source_kind = 'listing_open' AND b.statement_date = cc_statements.statement_date)`
-  ).run(kept, gone);
 }
 
 type StatementPlan = Parameters<typeof installmentPurchaseLedgerDedupeKey>[0] & { id: number; flow_id: number | null };

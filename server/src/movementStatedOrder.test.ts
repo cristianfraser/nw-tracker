@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createPanelAccount } from "./createPanelAccount.js";
 import { db } from "./db.js";
 import { equityTaxLotEventsFromRows, type EquityTaxLotRow } from "./equityTaxLotEvents.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 import { foreignCashScope, loadForeignWalkRequests, loadForeignWalkRows } from "./foreignCashLotWalk.js";
 import { foreignCashTaxDisposalsFromRows } from "./foreignCashTaxLotEvents.js";
 import { movementEventTimesMs, recordMovementEventTime } from "./movementEventTimes.js";
@@ -39,13 +40,13 @@ describe("the stated order of a day's movements", () => {
   type Doc = { at?: string; write: () => number };
   const buyUsd = (on: string, dollars: number, clp: number, at?: string): Doc => ({
     at,
-    write: () => insertMovement({ fromAccountId: pesos, toAccountId: usd, amount: clp, currency: "clp", counterAmount: dollars, counterCurrency: "usd", occurredOn: on, flowKind: "fx_exchange" }),
+    write: () => insertMovement({ fromAccountId: pesos, toAccountId: usd, amount: clp, currency: "clp", counterAmount: dollars, counterCurrency: "usd", occurredOn: on, flowKind: "fx_exchange", evidence: APP_EVIDENCE }),
   });
   const spendUsd = (on: string, dollars: number, at?: string): Doc => ({
     at,
-    write: () => insertMovement({ fromAccountId: usd, toAccountId: pesos, amount: dollars, currency: "usd", occurredOn: on, flowKind: "pago_tarjeta" }),
+    write: () => insertMovement({ fromAccountId: usd, toAccountId: pesos, amount: dollars, currency: "usd", occurredOn: on, flowKind: "pago_tarjeta", evidence: APP_EVIDENCE }),
   });
-  const fee = (on: string, dollars: number, at?: string): Doc => ({ at, write: () => insertMovement({ accountId: usd, amount: dollars, currency: "usd", occurredOn: on, flowKind: "cash_fee" }) });
+  const fee = (on: string, dollars: number, at?: string): Doc => ({ at, write: () => insertMovement({ accountId: usd, amount: dollars, currency: "usd", occurredOn: on, flowKind: "cash_fee", evidence: APP_EVIDENCE }) });
 
   const permutations = <T,>(xs: readonly T[]): T[][] => (xs.length < 2 ? [[...xs]] : xs.flatMap((x, i) => permutations([...xs.slice(0, i), ...xs.slice(i + 1)]).map((p) => [x, ...p])));
 
@@ -114,8 +115,8 @@ describe("the stated order of a day's movements", () => {
 
   it("matches shares bought twice in one day the same way", () => {
     const buy = (occurredOn: string, units: number, amount: number) =>
-      insertMovement({ fromAccountId: usd, toAccountId: stock, amount, currency: "usd", occurredOn, unitsDelta: units, flowKind: "stock_buy" });
-    const sell = () => insertMovement({ fromAccountId: stock, toAccountId: usd, amount: 500, currency: "usd", occurredOn: "2097-04-01", unitsDelta: 3, flowKind: "stock_sell" });
+      insertMovement({ fromAccountId: usd, toAccountId: stock, amount, currency: "usd", occurredOn, unitsDelta: units, flowKind: "stock_buy", evidence: APP_EVIDENCE });
+    const sell = () => insertMovement({ fromAccountId: stock, toAccountId: usd, amount: 500, currency: "usd", occurredOn: "2097-04-01", unitsDelta: 3, flowKind: "stock_sell", evidence: APP_EVIDENCE });
     const docs = [() => buy("2097-03-01", 3, 300), () => buy("2097-03-01", 3, 330), sell];
     const costs = permutations(docs).map((p) => {
       for (const d of p) written.push(d());

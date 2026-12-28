@@ -26,6 +26,8 @@ export interface AccountListRow {
   exclude_from_group_totals?: number;
   /** Chart line color as `r,g,b` (0–255). */
   color_rgb?: string | null;
+  /** The account's own colour, when it is drawn in another (a small account of a crowded bucket): what a picker shows. */
+  stored_color_rgb?: string;
   /** Long trailing-zero tail; hidden from nav child cards, kept in group charts/tables. */
   chart_inactive?: boolean;
   /** The full list only: the currency a cash ledger account holds (`accounts.cash_currency` or its leaf's), null for any other account. */

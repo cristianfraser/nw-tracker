@@ -6,6 +6,7 @@ import { AFP_UNO_CUOTA_SERIES_KEY, afpDisplaySeriesKey, parseAfpDisplaySeriesKey
 import { cuotaLedgerDisplayTicker, cuotaLedgerSeriesKeyForAccount } from "./cuotaLedgerAccounts.js";
 import { IngestRefusal, rolledBack } from "./ingestReceiver.js";
 import { insertMovement } from "./movementWrites.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 const FIXTURE_PREFIX = "vitest afpAccounts";
 const UNO_A = { afp: "uno", fund: "A" };
@@ -113,7 +114,7 @@ describe("listFollowedAfpFundAccounts", () => {
     rolledBack(() => {
       const [held, emptied, fresh] = ["held", "emptied", "fresh"].map((n) => insertAfpAccount(n, "afp_modelo_cuota_c")) as [number, number, number];
       const move = (id: number, cuotas: number) =>
-        insertMovement({ accountId: id, amount: 1000 * cuotas, currency: "clp", occurredOn: "2030-01-02", unitsDelta: cuotas });
+        insertMovement({ accountId: id, amount: 1000 * cuotas, currency: "clp", occurredOn: "2030-01-02", unitsDelta: cuotas, evidence: APP_EVIDENCE });
       move(held, 5);
       move(emptied, 5);
       move(emptied, -5);

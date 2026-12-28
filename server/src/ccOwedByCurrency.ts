@@ -1,3 +1,4 @@
+import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { ymCompare } from "./calendarMonth.js";
 import { billingDetailCacheForAccount } from "./ccBillingDetailCache.js";
 import { facturacionNetByStream } from "./ccBillingViews.js";
@@ -9,6 +10,7 @@ import { cardStoppedBilling } from "./cards/lifecycle.js";
 import { findLines, supersededOneShotLineIds } from "./cards/purchases.js";
 import { closeDateForBillingMonth, lastClosedBillingMonthForAccount, lastPdfBillingMonthForAccount } from "./cards/facturacion.js";
 import { annulledOwedAtYmd } from "./ccAnnulledPurchasesRead.js";
+import { statementLineDateIso } from "./ccInstallmentPayBy.js";
 import { facturacionMonthByStatementDate } from "./cards/facturacionByStatementDate.js";
 
 /**
@@ -135,13 +137,61 @@ export function assembleCcOwedByCurrency(inp: CcOwedByCurrencyInputs): CcOwedByC
   };
 }
 
+/**
+ * The latest facturación closed by `asOfIso`. A card that stopped billing has none after its last
+ * statement (its announced next close passes with nothing to bill), so its last statement is its last close.
+ */
+function lastClosedAsOf(accountId: number, asOfIso: string): string | null {
+  return cardStoppedBilling(accountId) ? lastPdfBillingMonthForAccount(accountId) : lastClosedBillingMonthForAccount(accountId, asOfIso);
+}
+
+/**
+ * The lines of every facturación later than `lastClosed`, by the one rule that files a statement's
+ * lines under a facturación (a stale bucket's leftovers belong to the open month). Cuota lines stay
+ * out: the plans carry them in the remainder; so does a one-shot line a plan stands for (a line
+ * converted to cuotas stays on file under its plan, `supersededOneShotLineIds`). A line is in its own
+ * currency (migration 319).
+ */
+function linesAfterClose(accountId: number, lastClosed: string | null): { line_id: number; day: string | null; currency: string; amount: number }[] {
+  const monthByDate = facturacionMonthByStatementDate(accountId);
+  const lines: { line_id: number; day: string | null; currency: string; amount: number }[] = [];
+  for (const r of findLines({ accountId, excludeLineIds: supersededOneShotLineIds(accountId) })) {
+    const bm = monthByDate.get(r.statement_date);
+    if (!bm) throw new Error(`Account ${accountId}: statement ${r.statement_date} belongs to no facturación`);
+    if (lastClosed && ymCompare(bm, lastClosed) <= 0) continue;
+    if (r.installment_flag === 1) continue;
+    const native = cardLineNativeAmount({ ...r, installment_flag: 0 });
+    if (!native) continue;
+    lines.push({ line_id: r.line_id, day: statementLineDateIso(r), ...native });
+  }
+  return lines;
+}
+
+/**
+ * The part of {@link ccOwedByCurrency}'s figures dated `ymd` or later, per currency: the open lines
+ * and the plans bought that day. A bank reading taken during `ymd` may hold them or not.
+ */
+export function ccOwedDatedFrom(accountId: number, ymd: string): Record<string, number> {
+  const lastClosed = lastClosedAsOf(accountId, ymd);
+  const out: Record<string, number> = {};
+  const add = (currency: string, amount: number) => {
+    out[currency] = roundToCurrency((out[currency] ?? 0) + amount, currency);
+  };
+  for (const l of linesAfterClose(accountId, lastClosed)) {
+    if (l.day == null) throw new Error(`Account ${accountId}: card line ${l.line_id} has no day`);
+    if (l.day >= ymd) add(l.currency, roundToCurrency(l.amount, l.currency));
+  }
+  const before = addDaysIso(ymd, -1);
+  for (const currency of [cardBillingCurrency(accountId), ...cardNonFramePlanCurrencies(accountId)]) {
+    const through = (day: string) => installmentRemainderAfterFacturacion(accountId, lastClosed, day, currency).amount;
+    add(currency, through(ymd) - through(before));
+  }
+  return out;
+}
+
 export function ccOwedByCurrency(accountId: number, asOfIso: string): CcOwedByCurrency {
   const frame = cardBillingCurrency(accountId);
-  // A card that stopped billing has no facturación after its last statement (its announced next
-  // close passes with nothing to bill), so its last statement is its last close.
-  const lastClosed = cardStoppedBilling(accountId)
-    ? lastPdfBillingMonthForAccount(accountId)
-    : lastClosedBillingMonthForAccount(accountId, asOfIso);
+  const lastClosed = lastClosedAsOf(accountId, asOfIso);
 
   const facturado = new Map<string, number>();
   if (lastClosed) {
@@ -157,22 +207,7 @@ export function ccOwedByCurrency(accountId: number, asOfIso: string): CcOwedByCu
     for (const [currency, amount] of Object.entries(facturacionNetByStream(accountId, row))) facturado.set(currency, amount);
   }
 
-  // The lines of every later facturación, by the one rule that files a statement's lines under a
-  // facturación (a stale bucket's leftovers belong to the open month). Cuota lines stay out: the
-  // plans carry them in the remainder; so does a one-shot line a plan stands for (a line converted
-  // to cuotas stays on file under its plan, `supersededOneShotLineIds`). A line is in its own
-  // currency (migration 319).
-  const monthByDate = facturacionMonthByStatementDate(accountId);
-  const lines: { currency: string; amount: number }[] = [];
-  for (const r of findLines({ accountId, excludeLineIds: supersededOneShotLineIds(accountId) })) {
-    const bm = monthByDate.get(r.statement_date);
-    if (!bm) throw new Error(`Account ${accountId}: statement ${r.statement_date} belongs to no facturación`);
-    if (lastClosed && ymCompare(bm, lastClosed) <= 0) continue;
-    if (r.installment_flag === 1) continue;
-    const native = cardLineNativeAmount({ ...r, installment_flag: 0 });
-    if (!native) continue;
-    lines.push(native);
-  }
+  const lines: { currency: string; amount: number }[] = linesAfterClose(accountId, lastClosed);
 
   // A purchase the bank annulled before billing it: the bank's cupo held it from its purchase day
   // until it dropped it from the listing (`cc_annulled_purchases`).

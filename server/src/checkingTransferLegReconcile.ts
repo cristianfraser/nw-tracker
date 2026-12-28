@@ -16,7 +16,9 @@
 import { HOME_CURRENCY, currencyMinorDigits } from "./displayUnits.js";
 import { movementSourceKindInSql } from "./flows/flowEvidence.js";
 import { moveHandReturnAnswer } from "./handReturnLinks.js";
+import { bankLineOf, type BankLine } from "./movementListingFacts.js";
 import { deleteMovements } from "./movementWrites.js";
+import { stateBankLineOnTransfer } from "./transferBankLine.js";
 import { adoptMovementFlow } from "./flows/flowIdentity.js";
 import { checkingMovementPurchaseKey } from "./expenseKeys.js";
 import type { Database } from "better-sqlite3";
@@ -199,14 +201,16 @@ export function pickTransferLegForBankRow(
   return null;
 }
 
-/** Claim a matched transfer leg for the bank row that lists it: records the bank's posting day. */
+/** Claim a matched transfer leg for the bank row that lists it: records the bank's posting day, and its line (null: a feed that writes no rows). */
 export function claimTransferLegForBankRow(
   transferMovementId: number,
   accountId: number,
   bankDateYmd: string,
+  line: BankLine | null,
   dbHandle: Database = db
 ): void {
   recordBankPosting(transferMovementId, accountId, bankDateYmd, dbHandle);
+  if (line != null) stateBankLineOnTransfer(transferMovementId, accountId, line, dbHandle);
 }
 
 /**
@@ -317,10 +321,11 @@ export function supersedeImportedCheckingRowsForTransfer(
     // row's flow and whatever the user hung off it (a category, a refund mark, a note).
     moveHandReturnAnswer(match.id, transferMovementId, dbHandle);
     adoptMovementFlow(match.id, transferMovementId, checkingMovementPurchaseKey(transferMovementId), dbHandle);
+    const line = bankLineOf(match.id, dbHandle);
     deleteMovements([match.id], dbHandle);
     removed_ids.push(match.id);
     // The deleted row was the bank's listing: its bank day is the transfer's posting day here.
-    recordBankPosting(transferMovementId, endpoint, match.bank_posted_on, dbHandle);
+    claimTransferLegForBankRow(transferMovementId, endpoint, match.bank_posted_on, line, dbHandle);
   }
   return { removed_ids };
 }

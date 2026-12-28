@@ -99,41 +99,21 @@ function incomeFlowValues(a: string): string {
 export const FLOW_COLUMNS = `kind, from_account_id, to_account_id, from_party_id, to_party_id, occurred_on, amount_minor, currency,
   counter_amount_minor, counter_currency, description`;
 
-/**
- * A movement's document kind, from its note's provenance (the one place the note grammar is read;
- * readers read `flow_evidence.source_kind`). Migration 291 keeps it in step when a note is rewritten.
- */
-export function movementEvidenceKindSql(a: string): string {
-  const mail = `(${a}.note LIKE 'import:santander-mail|%' OR ${a}.note LIKE 'import:mach-mail|%' OR ${a}.note LIKE 'import:bancochile-mail|%')`;
-  return `CASE
-    WHEN ${a}.note LIKE 'import:cartola|anchor|%' OR ${a}.note LIKE 'import:cartola|opening|%' THEN 'cartola_anchor'
-    WHEN ${a}.note LIKE 'import:cartola-partial|%' THEN 'daily_listing'
-    WHEN ${a}.note LIKE 'import:cartola|%' THEN 'cartola'
-    WHEN ${mail} AND EXISTS (SELECT 1 FROM transfer_notice_movements t WHERE t.movement_id = ${a}.id) THEN 'mail_notice'
-    WHEN ${mail} THEN 'mail_rebuilt'
-    WHEN ${a}.note LIKE 'import:fintual|%' OR ${a}.note LIKE 'import:racional%' THEN 'broker_document'
-    WHEN ${a}.note LIKE 'import:buda|%' OR ${a}.note LIKE 'import:excel|%' OR ${a}.note LIKE 'import:dap|%' THEN 'legacy_import'
-    ELSE 'manual' END`;
+/** Evidence of a movement as the trigger states it: a hand entry's. A document's writer states its own (`movementEvidence.ts`). */
+function movementEvidenceValues(a: string): string {
+  return `'manual', 'movements', ${a}.id, NULL, ${a}.occurred_on, ${a}.amount_minor, ${a}.currency, ${a}.note, 1`;
 }
 
 /**
- * A bank document's row is identified by the row its importer writes (the cartola identity, the
- * daily listing's): the document key adoption looks for when the row comes back (migration 290).
+ * The update trigger: a row no bank document or mail describes states itself, so its evidence follows its
+ * day and its amount, and its description its note where the note is what describes it. A bank's or a mail's own
+ * words stay as they were stated.
  */
-export function movementDocumentKeySql(a: string): string {
-  return `CASE WHEN ${movementEvidenceKindSql(a)} IN ('cartola', 'cartola_anchor', 'daily_listing') THEN ${a}.note END`;
-}
-
-export function movementEvidenceAuthoritySql(a: string): string {
-  return `CASE ${movementEvidenceKindSql(a)} WHEN 'cartola' THEN 3 WHEN 'cartola_anchor' THEN 3 WHEN 'daily_listing' THEN 2
-    WHEN 'mail_notice' THEN 2 ELSE 1 END`;
-}
-
-/** Evidence of a movement: its document by its note's provenance (the note stays human text). */
-export function movementEvidenceValues(a: string): string {
-  return `${movementEvidenceKindSql(a)}, 'movements', ${a}.id, ${movementDocumentKeySql(a)}, ${a}.occurred_on, ${a}.amount_minor,
-    ${a}.currency, ${a}.note, ${movementEvidenceAuthoritySql(a)}`;
-}
+export const MOVEMENT_EVIDENCE_TRIGGER_SQL = `CREATE TRIGGER flow_movements_evidence_au AFTER UPDATE OF note, occurred_on, amount_minor, currency ON movements BEGIN
+  UPDATE flow_evidence SET stated_on = NEW.occurred_on, stated_amount_minor = NEW.amount_minor, stated_currency = NEW.currency,
+    stated_description = IIF(stated_description IS OLD.note, NEW.note, stated_description)
+  WHERE source_table = 'movements' AND source_row_id = NEW.id AND source_kind IN ('manual', 'broker_document', 'legacy_import', 'cartola_anchor');
+END`;
 
 /** The document prefix of a card statement estimated from receipts (docs/untangle-flow-model.md C). */
 export const ESTIMATE_DOCUMENT_PREFIX = "import:estimate|";

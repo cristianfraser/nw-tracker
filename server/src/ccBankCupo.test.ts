@@ -1,12 +1,15 @@
 import { minorAmountSql } from "./moneySql.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cardUnbilledMovementsKind } from "nw-tracker-contracts";
+import { cardUnbilledMovementsKind, EMPTY_CARD_STATEMENT_HEADER, type CardCanonicalStatement } from "nw-tracker-contracts";
 import { bankDifferenceConditionKey } from "./bankDifferenceNotices.js";
 import { db } from "./db.js";
+import { clearAggregationCache } from "./cacheRegistry.js";
+import { insertLines } from "./cards/lineWrites.js";
 import { learnCardContract } from "./cards/documentAccount.js";
 import { runIngestTask } from "./ingestTasks.js";
 import { toMinorIn } from "./displayUnits.js";
 import { bankCupoRowsFromListing } from "./santanderBankCupo.js";
+import { importStatementDocumentsReplacing } from "./test/statementOnFile.js";
 import { applyListing, balanceRow, listing, listingCard, listingLine } from "./test/cardListingPayloads.js";
 import { ccOwedByCurrency, owedFrameStream } from "./ccOwedByCurrency.js";
 import {
@@ -347,6 +350,124 @@ describe("bank cupo check", () => {
     expect(db.prepare(`SELECT COUNT(*) AS n FROM cc_annulled_purchases WHERE account_id = ?`).get(accountId)).toEqual({ n: 1 });
     expect(usdLines()).toHaveLength(1);
     expect(judgeLatestBankCupoCapture({ issuer: "santander" }).verdicts.every((v) => v.status === "ok")).toBe(true);
+  });
+
+  describe("a statement that lands after the reading was judged", () => {
+    /** July's statement, whose one line is the first of six cuotas: the plan the app learns from it. */
+    const lateStatement: CardCanonicalStatement = {
+      document: "vitest bank cupo 2026-07-24 clp.pdf",
+      card_group: CARD_GROUP,
+      close: "24/07/2026",
+      period_from: "24/06/2026",
+      period_to: "24/07/2026",
+      pay_by: "05/08/2026",
+      card_last4: LAST4,
+      card_product: null,
+      currency: "clp",
+      layout: "compact",
+      header: { ...EMPTY_CARD_STATEMENT_HEADER, next_period_from: "24/07/2026", next_period_to: "25/08/2026" },
+      lines: [
+        {
+          kind: "installment_cuota",
+          transaction_date: "2026-07-10",
+          posting_date: null,
+          printed_transaction_date: "10/07/2026",
+          printed_posting_date: null,
+          merchant: "VITEST CUOTAS",
+          description: "VITEST CUOTAS",
+          place: null,
+          country: null,
+          currency: "clp",
+          amount: 120_000,
+          origin_amount: null,
+          installment: { number: 1, count: 6, cuota_amount: 20_000, total_amount: 120_000, interest_rate_text: null, cuota_type: null, plan_id: null },
+          origin_card_last4: null,
+          cuota_purchase: null,
+          document: { line_id: "vitest-cupo-cuota-1", dedupe_key: "vitest-cupo-cuota-1", section: "compact", raw_text: "VITEST CUOTAS 01/06", duplicate_across_statements: false },
+        } as CardCanonicalStatement["lines"][number],
+      ],
+    };
+    // Cuotas 1 to 3 are billed by the September close.
+    const PLAN_LEFT = 60_000;
+    const statementLands = () => void importStatementDocumentsReplacing(accountId, [lateStatement]);
+    const read = (bankClp: number) => {
+      applyListing(feed(cupos(bankClp)), "card-movements-vitest-late.json");
+      runIngestTask("cc_bank_cupo_check", { dry_run: false, recheck: false });
+    };
+    /** A purchase another source tells the app, with no new reading of the cupo. */
+    const buys = (date: string) =>
+      void insertLines(accountId, {
+        lines: [{ transaction_date: date, merchant: "VITEST DESPUES", currency: "clp", amount: 7_000, raw_line: `${date} VITEST DESPUES` }],
+        errors: [],
+      });
+    const outcome = () => ({
+      verdicts: db
+        .prepare(
+          `SELECT s.currency, k.status, k.diff, k.app_owed FROM cc_bank_cupo_checks k JOIN cc_bank_cupo_snapshots s ON s.id = k.snapshot_id
+           WHERE s.account_id = ? ORDER BY s.currency`
+        )
+        .all(accountId),
+      open: db
+        .prepare(`SELECT condition_key, body FROM app_messages WHERE condition_key LIKE ? AND resolved_at IS NULL ORDER BY condition_key`)
+        .all(`bank-cupo:${accountId}:%`),
+    });
+    const verdict = () => (outcome().verdicts as { currency: string; status: string; diff: number }[]).find((v) => v.currency === "clp")!;
+
+    afterEach(() => {
+      db.prepare(`DELETE FROM app_messages WHERE condition_key LIKE ?`).run(`bank-cupo:${accountId}:%`);
+      db.prepare(`DELETE FROM bank_difference_notices WHERE account_id = ?`).run(accountId);
+    });
+
+    it("ends the difference it explains", () => {
+      read(BANK_CLP_USED + PLAN_LEFT);
+      expect(verdict()).toMatchObject({ status: "mismatch", diff: -PLAN_LEFT });
+      expect(outcome().open).toHaveLength(1);
+      statementLands();
+      expect(verdict()).toMatchObject({ status: "ok", diff: 0 });
+      expect(outcome().open).toEqual([]);
+    });
+
+    it("opens the difference it makes", () => {
+      read(BANK_CLP_USED);
+      expect(outcome().open).toEqual([]);
+      statementLands();
+      expect(verdict()).toMatchObject({ status: "mismatch", diff: PLAN_LEFT });
+      expect(outcome().open).toHaveLength(1);
+    });
+
+    it.each([
+      ["the bank counts the plan", BANK_CLP_USED + PLAN_LEFT],
+      ["the bank does not", BANK_CLP_USED],
+    ])("ends as if the statement had come first: %s", (_name, bankClp) => {
+      const inOrder = (steps: (() => void)[]) => {
+        db.exec("SAVEPOINT vitest_cupo_order");
+        try {
+          for (const step of steps) step();
+          return outcome();
+        } finally {
+          db.exec("ROLLBACK TO vitest_cupo_order; RELEASE vitest_cupo_order");
+          clearAggregationCache();
+        }
+      };
+      const readingFirst = inOrder([() => read(bankClp), statementLands]);
+      expect(readingFirst).toEqual(inOrder([statementLands, () => read(bankClp)]));
+    });
+
+    it("holds the reading to no purchase made after it", () => {
+      read(BANK_CLP_USED + PLAN_LEFT);
+      vi.setSystemTime(new Date("2026-10-03T15:00:00Z"));
+      buys("2026-10-03");
+      statementLands();
+      expect(verdict()).toMatchObject({ status: "ok", diff: 0 });
+    });
+
+    it("leaves the verdict when a purchase of the reading's day came later and the totals differ", () => {
+      read(BANK_CLP_USED);
+      buys("2026-10-02");
+      statementLands();
+      expect(verdict()).toMatchObject({ status: "ok", diff: 0 });
+      expect(outcome().open).toEqual([]);
+    });
   });
 
   it("does not compare across different closes", () => {

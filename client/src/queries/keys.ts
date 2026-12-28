@@ -1,3 +1,4 @@
+import type { RecolorDefaults } from "nw-tracker-contracts/requests/accounts";
 import type { ExpensesSpentParams, FlowsExpenseLinesSelector } from "../types";
 /**
  * A display unit: a lowercase core currency code the server loads (`clp`, `usd`, `eur`, …;
@@ -95,6 +96,8 @@ export const queryKeys = {
     withEntity(["groupConsolidatedMonthlyPage", group, unit, period, page, pageSize, installmentMode] as const, 2),
   sidebarNav: () => ["sidebarNav"] as const,
   panelNetWorthTree: () => ["panelNetWorthTree"] as const,
+  /** Under the panel tree's key: a colour changed there changes the preview. */
+  recolorPreview: (ticked: RecolorDefaults) => ["panelNetWorthTree", "recolorPreview", ticked] as const,
   accountsAll: () => ["accountsAll"] as const,
   accountsByPortfolioGroup: (portfolioGroup: string, unit: DisplayUnit) =>
     withEntity(["accounts", "portfolioGroup", portfolioGroup, unit] as const, 3),

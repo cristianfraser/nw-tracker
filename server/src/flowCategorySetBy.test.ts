@@ -7,6 +7,7 @@ import { getFlowCategory, putFlowCategory } from "./flows/flowCategories.js";
 import { checkingGastosMovementPurchaseKey } from "./flowsCheckingGastos.js";
 import { rolledBack } from "./ingestReceiver.js";
 import { insertMovement } from "./movementWrites.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 describe("who filed a category", () => {
   it("migration 592 takes as the app's own only what it files by itself, with no other sign of a person", () => {
@@ -52,7 +53,7 @@ describe("who filed a category", () => {
     rolledBack(() => {
       const account = checkingAccountId();
       const [mine, other] = db.prepare(`SELECT id FROM cc_expense_categories ORDER BY id LIMIT 2`).pluck().all() as [number, number];
-      const key = checkingGastosMovementPurchaseKey(insertMovement({ accountId: account, amount: -4321, currency: "clp", occurredOn: "2097-05-05", note: "vitest set by" }), "gastos");
+      const key = checkingGastosMovementPurchaseKey(insertMovement({ accountId: account, amount: -4321, currency: "clp", occurredOn: "2097-05-05", note: "vitest set by", evidence: APP_EVIDENCE }), "gastos");
       expect(putFlowCategory(account, key, other, "replace", "automatic")).toBe(true);
       expect(putFlowCategory(account, key, mine, "replace", "person")).toBe(true);
       for (const mode of ["replace", "keep", "coalesce"] as const) expect(putFlowCategory(account, key, other, mode, "automatic")).toBe(false);

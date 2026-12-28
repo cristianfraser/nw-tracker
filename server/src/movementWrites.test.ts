@@ -2,6 +2,7 @@ import { minorAmountSql } from "./moneySql.js";
 import { describe, expect, it } from "vitest";
 import { db } from "./db.js";
 import { insertMovement } from "./movementWrites.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 class Rollback extends Error {}
 
@@ -31,7 +32,7 @@ const day = { occurredOn: "2020-01-02" };
 describe("insertMovement", () => {
   it("stores a single-leg row with every column it was not given null", () => {
     rolledBack(() => {
-      const id = insertMovement({ accountId: a!, amount: -1500, currency: "clp", ...day });
+      const id = insertMovement({ accountId: a!, amount: -1500, currency: "clp", ...day, evidence: APP_EVIDENCE });
       expect(stored(id)).toEqual({
         account_id: a, from_account_id: null, to_account_id: null, amount: -1500, currency: "clp",
         counter_amount: null, counter_currency: null, occurred_on: "2020-01-02", note: null,
@@ -45,6 +46,7 @@ describe("insertMovement", () => {
       const id = insertMovement({
         fromAccountId: a!, toAccountId: b!, amount: 950000, currency: "clp", counterAmount: 1000, counterCurrency: "usd",
         note: "vitest transfer", unitsDelta: "1.25", counterUnitsDelta: 2, flowKind: "fx_exchange", ...day,
+        evidence: APP_EVIDENCE,
       });
       expect(stored(id)).toEqual({
         account_id: null, from_account_id: a, to_account_id: b, amount: 950000, currency: "clp",
@@ -63,8 +65,8 @@ describe("insertMovement", () => {
              JOIN flow_first_seen f ON f.flow_id = m.flow_id WHERE m.id = ?`
           )
           .get(id) as { at: string; seq: number } | undefined;
-      const first = stamp(insertMovement({ accountId: a!, amount: -10, currency: "clp", ...day }));
-      const second = stamp(insertMovement({ accountId: a!, amount: -20, currency: "clp", ...day }));
+      const first = stamp(insertMovement({ accountId: a!, amount: -10, currency: "clp", ...day, evidence: APP_EVIDENCE }));
+      const second = stamp(insertMovement({ accountId: a!, amount: -20, currency: "clp", ...day, evidence: APP_EVIDENCE }));
       expect(first?.at).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
       expect(second!.seq).toBeGreaterThan(first!.seq);
     });
@@ -74,15 +76,15 @@ describe("insertMovement", () => {
     const count = () => (db.prepare(`SELECT COUNT(*) AS n FROM movements`).get() as { n: number }).n;
     const before = count();
     const transfer = { fromAccountId: a!, toAccountId: b!, amount: 10, currency: "clp", ...day };
-    expect(() => insertMovement({ ...transfer, toAccountId: a! })).toThrow(/to itself/);
-    expect(() => insertMovement({ ...transfer, counterAmount: 5 })).toThrow(/both or neither/);
-    expect(() => insertMovement({ ...transfer, counterCurrency: "usd" })).toThrow(/both or neither/);
-    expect(() => insertMovement({ ...transfer, counterAmount: 5, counterCurrency: "clp" })).toThrow(/own currency/);
-    expect(() => insertMovement({ ...transfer, accountId: a! } as never)).toThrow(/two accounts/);
-    expect(() => insertMovement({ accountId: a!, amount: 10, currency: "clp", counterAmount: 5, counterCurrency: "usd", ...day } as never)).toThrow(
+    expect(() => insertMovement({ ...transfer, toAccountId: a!, evidence: APP_EVIDENCE })).toThrow(/to itself/);
+    expect(() => insertMovement({ ...transfer, counterAmount: 5, evidence: APP_EVIDENCE })).toThrow(/both or neither/);
+    expect(() => insertMovement({ ...transfer, counterCurrency: "usd", evidence: APP_EVIDENCE })).toThrow(/both or neither/);
+    expect(() => insertMovement({ ...transfer, counterAmount: 5, counterCurrency: "clp", evidence: APP_EVIDENCE })).toThrow(/own currency/);
+    expect(() => insertMovement({ ...transfer, accountId: a!, evidence: APP_EVIDENCE } as never)).toThrow(/two accounts/);
+    expect(() => insertMovement({ accountId: a!, amount: 10, currency: "clp", counterAmount: 5, counterCurrency: "usd", ...day, evidence: APP_EVIDENCE } as never)).toThrow(
       /only a transfer/
     );
-    expect(() => insertMovement({ accountId: a!, amount: Number.NaN, currency: "clp", ...day })).toThrow(/not a number/);
+    expect(() => insertMovement({ accountId: a!, amount: Number.NaN, currency: "clp", ...day, evidence: APP_EVIDENCE })).toThrow(/not a number/);
     expect(count()).toBe(before);
   });
 });

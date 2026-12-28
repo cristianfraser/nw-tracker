@@ -42,6 +42,8 @@ export type NavTreeNodeDto = {
   api_group: string | null;
   api_subgroup: string | null;
   color_rgb: string | null;
+  /** An account leaf drawn in another colour than its own (`accountDrawnColors.ts`): its own, for the pickers. */
+  stored_color_rgb?: string;
   color: string | null;
   kind_slug: string | null;
   dashboard_bucket_slug: string | null;

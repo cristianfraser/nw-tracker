@@ -53,6 +53,7 @@ import { deleteMovements, insertMovement } from "./movementWrites.js";
 import { BROKERAGE_SHARE_UNITS_FLOW_KINDS } from "./shareUnitsFlowKinds.js";
 import { unitsText } from "./unitsText.js";
 import { recordedSplitsOfAccount, splitFactorBetween, type RecordedSplit } from "./stockSplitRows.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 /** Shares within this are none: the float noise of a broker's 9-decimal counts summed. */
 const UNITS_EPS = 1e-8;
@@ -291,6 +292,7 @@ function writeEntry(accountId: number, currentId: number | null, wanted: Entry |
     note: "Shares held before the first document on file",
     unitsDelta: wanted.units,
     flowKind: FLOW_KIND_OPENING_UNITS,
+    evidence: APP_EVIDENCE,
   });
 }
 

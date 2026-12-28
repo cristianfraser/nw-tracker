@@ -5,8 +5,8 @@ import { accountsWithRole } from "./accountRoles.js";
 import { listCreditCardMasterAccountIdsInNavOrder } from "./creditCardTree.js";
 
 const upsertGroup = db.prepare(`
-  INSERT INTO liability_groups (parent_id, slug, label, sort_order, label_i18n_key, route_path, liability_kind, color_rgb)
-  VALUES (@parent_id, @slug, @label, @sort_order, @label_i18n_key, @route_path, @liability_kind, @color_rgb)
+  INSERT INTO liability_groups (parent_id, slug, label, sort_order, label_i18n_key, route_path, liability_kind, color_rgb, default_color_rgb)
+  VALUES (@parent_id, @slug, @label, @sort_order, @label_i18n_key, @route_path, @liability_kind, @color_rgb, @color_rgb)
   ON CONFLICT(slug) DO NOTHING
 `);
 

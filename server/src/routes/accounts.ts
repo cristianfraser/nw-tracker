@@ -18,9 +18,12 @@ import {
   panelAccountUpdateSchema,
   portfolioGroupBasketPatchSchema,
   positionOpeningHoldingPutSchema,
+  recolorDefaultsSchema,
   cashOpeningBalancePutSchema,
 } from "nw-tracker-contracts/requests/accounts";
 import { InputError, writeHandler } from "../inputError.js";
+import { accountColorFields } from "../accountDrawnColors.js";
+import { applyRecolor, recolorPreview } from "../recolorDefaults.js";
 import { assignDefaultAccountColor } from "../defaultColors.js";
 import { updateAccountColorRgb, updateLiabilityGroupColorRgb, updatePortfolioGroupBasket, updatePortfolioGroupColorRgb } from "../entityColors.js";
 import { updateAccountExcludeFromGroupTotals } from "../accountExcludeFromGroupTotals.js";
@@ -79,7 +82,7 @@ app.get("/api/accounts", async (req, res) => {
 
   const rows = db
     .prepare(
-      `SELECT a.id, a.name, a.notes, a.created_at, a.exclude_from_group_totals, a.color_rgb,
+      `SELECT a.id, a.name, a.notes, a.created_at, a.exclude_from_group_totals,
               g.slug AS bucket_slug, g.label AS bucket_label
        FROM accounts a
        INNER JOIN asset_groups g ON g.id = a.asset_group_id
@@ -92,6 +95,7 @@ app.get("/api/accounts", async (req, res) => {
   res.json({
     accounts: rows.map((r) => ({
       ...r,
+      ...accountColorFields(r.id),
       cash_currency: accountCashCurrency(r.id),
       ledger_currency: accountLedgerCurrency(r.id),
     })),
@@ -199,6 +203,15 @@ app.patch("/api/accounts/:id/color", writeHandler((req, res) => {
     return;
   }
   res.json(updated);
+}));
+
+/** What new default colours would change, given the older rows ticked. Changes nothing. */
+app.post("/api/colors/recolor-preview", writeHandler((req, res) => {
+  res.json(recolorPreview(parseBody(recolorDefaultsSchema, req)));
+}));
+
+app.post("/api/colors/recolor", writeHandler((req, res) => {
+  res.json(applyRecolor(parseBody(recolorDefaultsSchema, req)));
 }));
 
 app.patch("/api/accounts/:id/exclude-from-group-totals", writeHandler((req, res) => {

@@ -32,6 +32,7 @@ import { explainSlice } from "../investigate/explain.js";
 import { ROW_SQL, chileDay, roleOf, sliceAccount, type BankBalanceSlice, type Row, type SliceAccountRole, type SliceRead } from "../investigate/slice.js";
 import { SYNTH, drawInCoin, plantAccount, shiftInstant, sliceNumbers, type Synthesis } from "../investigate/synthesize.js";
 import type { JudgeReading, RulesContext, TriageFamilyModule } from "./types.js";
+import { APP_EVIDENCE } from "../../flows/movementEvidence.js";
 
 const PREFIX = "bank-balance:";
 
@@ -176,7 +177,7 @@ function synthesizeBankBalance(real: BankBalanceSlice, seed: number): Synthesis 
     const note = `${SYNTH} movement`;
     // The window opens with a balance like the real one, so the ledger is never negative where it was not.
     if (real.opening_cash !== 0) {
-      insertMovement({ accountId: account, amount: Math.abs(draw(real.opening_cash)), currency: real.currency, occurredOn: addDaysIso(day(real.since), -1), flowKind: "deposit", note });
+      insertMovement({ accountId: account, amount: Math.abs(draw(real.opening_cash)), currency: real.currency, occurredOn: addDaysIso(day(real.since), -1), flowKind: "deposit", note, evidence: APP_EVIDENCE });
     }
     const plantedEffects: number[] = [];
     for (const m of real.movements) {
@@ -195,8 +196,9 @@ function synthesizeBankBalance(real: BankBalanceSlice, seed: number): Synthesis 
               occurredOn: day(m.occurred_on),
               flowKind: m.flow_kind,
               note,
+              evidence: APP_EVIDENCE,
             })
-          : insertMovement({ accountId: accountFor(m.account_role) ?? account, amount, currency: m.currency, occurredOn: day(m.occurred_on), flowKind: m.flow_kind, note });
+          : insertMovement({ accountId: accountFor(m.account_role) ?? account, amount, currency: m.currency, occurredOn: day(m.occurred_on), flowKind: m.flow_kind, note, evidence: APP_EVIDENCE });
       const row = db.prepare(`${ROW_SQL} WHERE id = ?`).get(id) as Row;
       plantedEffects.push(roundToCurrency(effectOn(row, account, real.currency), real.currency));
     }
