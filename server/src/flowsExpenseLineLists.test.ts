@@ -12,6 +12,7 @@ import {
   parseExpenseLinesPage,
   parseExpenseLinesSelector,
   sortLargestFirst,
+  sortNewestFirst,
   UNCATEGORIZED_DEFAULT_PAGE_SIZE,
   selectExpenseLines,
 } from "./flowsExpenseLineLists.js";
@@ -237,10 +238,36 @@ describe("paging the uncategorized list", () => {
       amount: { value: pesos, currency: "clp" },
       values: { clp: { value: pesos, rate_source: "native" as const } },
       occurred_on,
+      merchant: "SHOP",
+      purchase_key: `line:${pesos}:${occurred_on}`,
+      statement_line_id: 1,
     });
     expect(
       sortLargestFirst([row(10, "2026-01-01"), row(50, "2026-01-01"), row(10, "2026-03-01"), row(30, "2026-02-01")])
     ).toEqual([row(50, "2026-01-01"), row(30, "2026-02-01"), row(10, "2026-03-01"), row(10, "2026-01-01")]);
+  });
+
+  it("orders the lines of one day by what they state, whichever document was read first", () => {
+    const line = (id: number, merchant: string, pesos: number, purchase_on: string) => ({
+      amount: { value: pesos, currency: "clp" },
+      values: { clp: { value: pesos, rate_source: "native" as const } },
+      occurred_on: "2026-02-20",
+      purchase_on,
+      merchant,
+      purchase_key: `line:${merchant}`,
+      statement_line_id: id,
+    });
+    const shops = (rows: ReturnType<typeof line>[]) => rows.map((r) => r.merchant);
+    const read = (ids: [number, number, number, number]) => [
+      line(ids[0], "BAKERY", 500, "2026-02-03"),
+      line(ids[1], "CAFE", 500, "2026-02-03"),
+      line(ids[2], "MARKET", 900, "2026-02-03"),
+      line(ids[3], "CINEMA", 100, "2026-02-10"),
+    ];
+    for (const rows of [read([1, 2, 3, 4]), read([4, 3, 2, 1]).reverse(), read([2, 1, 4, 3])]) {
+      expect(shops(sortNewestFirst(rows))).toEqual(["CINEMA", "MARKET", "BAKERY", "CAFE"]);
+      expect(shops(sortLargestFirst(rows))).toEqual(["MARKET", "BAKERY", "CAFE", "CINEMA"]);
+    }
   });
 
   it("slices pages of the cached list, clamps past the end and leaves the list as it was", () => {
