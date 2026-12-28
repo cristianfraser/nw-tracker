@@ -117,6 +117,7 @@ async function main(): Promise<number> {
   if (files.length === 0) {
     console.log(`No fetched movement files in ${dir}. Run: npm run fetch:santander -w nw-tracker-ingest`);
     reportStepResult({ nothing_to_do: "no fetched movement files" });
+    if (!dryRun) reportWaitingFeed("santander-cards", null, chileDayOf(new Date()));
     return 0;
   }
   if (dryRun) {

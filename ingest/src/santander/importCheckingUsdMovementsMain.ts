@@ -39,6 +39,7 @@ async function main(): Promise<number> {
   if (dirs.length === 0) {
     console.log("=== Checking USD movements (no capture staged) ===");
     reportStepResult({ nothing_to_do: "no capture staged" });
+    if (!dryRun) reportWaitingFeed("santander-checking-usd", null, chileDayOf(new Date()));
     return 0;
   }
   console.log(`=== Import checking USD movements${dryRun ? " (dry run)" : ""} ===`);
