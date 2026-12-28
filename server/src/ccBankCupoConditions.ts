@@ -19,5 +19,5 @@ export function settleBankCupoVerdicts(verdicts: readonly BankCupoVerdict[]): vo
 
 /** After a statement or a plan of the card landed: its latest reading judged again, and its conditions with it. */
 export function resettleCardBankCupo(accountId: number): void {
-  db.transaction(() => settleBankCupoVerdicts(rejudgeCardBankCupo(accountId)))();
+  rejudgeCardBankCupo(accountId, settleBankCupoVerdicts);
 }

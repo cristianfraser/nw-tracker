@@ -220,23 +220,25 @@ const selJudgedSnapshots = db.prepare(
 /**
  * Judges a card's reading in its issuer's latest capture again, after a statement or a plan of the
  * card landed: the verdict follows from what is on file, whichever of the two came first. A reading
- * no run has judged yet is left to its check. Returns the card's verdicts, `fresh` those that changed;
- * none when nothing did.
+ * no run has judged yet is left to its check. When a verdict changed, `settle` gets the card's verdicts
+ * (`fresh`: those that changed) in the transaction that stores them; judging stays out of it, where the
+ * caches serve.
  *
  * What is on file by now may hold purchases made after the reading, which the bank's figure lacks.
  * So what is dated the reading's day or later counts as it stood when it was first judged. When that
  * part has changed since and the two sides still differ, the difference proves nothing and the stored
  * verdict stands until the next reading.
  */
-export function rejudgeCardBankCupo(accountId: number): BankCupoVerdict[] {
+export function rejudgeCardBankCupo(accountId: number, settle: (verdicts: readonly BankCupoVerdict[]) => void): void {
   const rows = selJudgedSnapshots.all(accountId) as (BankCupoSnapshot & {
     status: BankCupoCheckStatus; app_owed: number | null; diff: number | null; tolerance: number | null; detail: string;
   })[];
   const first = rows[0];
-  if (!first) return [];
+  if (!first) return;
   const day = chileWallClockAt(new Date(first.observed_at)).ymd;
   const owed = ccOwedByCurrency(accountId, day);
-  const datedNow = ccOwedDatedFrom(accountId, day);
+  let datedNow: Record<string, number> | null = null;
+  const changed: { verdict: BankCupoVerdict; detail: CheckDetail }[] = [];
   const verdicts = rows.map((row): BankCupoVerdict => {
     const { status, app_owed, diff, tolerance, detail: detailText, ...snapshot } = row;
     // json-ok: detail is this module's own CheckDetail
@@ -244,6 +246,7 @@ export function rejudgeCardBankCupo(accountId: number): BankCupoVerdict[] {
     const kept: BankCupoVerdict = { snapshot, status, app_owed, diff, tolerance, reason: stored.reason, owed: storedOwed(row.id, stored), fresh: false };
     const judged = judgeBankCupo(snapshot, owed);
     if (judged.status === "mismatch") {
+      datedNow ??= ccOwedDatedFrom(accountId, day);
       const now = datedNow[row.currency] ?? 0;
       const then = stored.dated_from_day === undefined ? null : (stored.dated_from_day[row.currency] ?? 0);
       if (then !== now) {
@@ -254,10 +257,15 @@ export function rejudgeCardBankCupo(accountId: number): BankCupoVerdict[] {
     }
     if (judged.status === status && judged.diff === diff) return kept;
     const detail: CheckDetail = { reason: judged.reason, owed, dated_from_day: stored.dated_from_day };
-    upsertCheck.run(row.id, judged.status, judged.app_owed, judged.diff, judged.tolerance, JSON.stringify(detail));
-    return { ...judged, snapshot, owed, fresh: true };
+    const verdict: BankCupoVerdict = { ...judged, snapshot, owed, fresh: true };
+    changed.push({ verdict, detail });
+    return verdict;
   });
-  return verdicts.some((v) => v.fresh) ? verdicts : [];
+  if (changed.length === 0) return;
+  db.transaction(() => {
+    for (const { verdict: v, detail } of changed) upsertCheck.run(v.snapshot.id, v.status, v.app_owed, v.diff, v.tolerance, JSON.stringify(detail));
+    settle(verdicts);
+  })();
 }
 
 /** A log's amount: pesos «$1.234», dollars «US$1,23», any other currency «EUR 1,23». */
