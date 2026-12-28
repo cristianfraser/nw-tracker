@@ -15,7 +15,7 @@ import type { Database } from "better-sqlite3";
 import { addCalendarMonths } from "nw-tracker-contracts";
 import { accountEarlyHistory } from "./accountEarlyHistory.js";
 import { settleAccountEarlyHistory } from "./accountEarlyHistorySettle.js";
-import { hasOpenAppMessage, raiseConditionOnce, resolveAppMessages } from "./appMessages.js";
+import { hasOpenAppMessage, markConditionRead, raiseConditionOnce, resolveAppMessages } from "./appMessages.js";
 import { bankDocumentsFirstDay } from "./bankDataCoverage.js";
 import { openBankHistoryGaps } from "./bankHistoryGaps.js";
 import { cardStatementGaps, missingMonthsText } from "./cards/cardStatementGaps.js";
@@ -72,7 +72,12 @@ function missingHistory(accountId: number, dbHandle: Database): MissingHistory[]
   ];
 }
 
-/** Raises or ends the account's condition by what is missing of its history. */
+/**
+ * Raises or ends the account's condition by what is missing of its history now, whatever was missing before. Unread only
+ * while a recent month is missing: one that joins raises it again as news, and once none is left (the month arrived, or
+ * grew old) the open notice is marked read. A person's own mark stands: nothing but a recent month they have not
+ * been told of makes it unread.
+ */
 export function reportHistoryGaps(accountId: number, dbHandle: Database = db): void {
   const missing = missingHistory(accountId, dbHandle);
   const key = historyGapsConditionKey(accountId);
@@ -95,6 +100,7 @@ export function reportHistoryGaps(accountId: number, dbHandle: Database = db): v
       missing.map((m) => m.line).join("\n"),
     { facts: missing.flatMap((m) => m.facts), read: !newRecent }
   );
+  if (!missing.some((m) => m.recent)) markConditionRead(key);
 }
 
 /** The first day a document of the account answers for, as its mark is dated: a card's by its billing currency. */

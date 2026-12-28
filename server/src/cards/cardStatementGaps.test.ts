@@ -232,4 +232,29 @@ describe("who hears of a gap", () => {
     expect(hasOpenAppMessage(key())).toBe(true);
     expect(unread()).toBe(true);
   });
+
+  const OLD_GAP = [bill("2024-01", "2023-12"), bill("2024-03", "2024-02"), bill("2024-04", "2024-03"), ...["05", "06", "07", "08", "09", "10", "11", "12"].map((m, i) => bill(`2024-${m}`, `2024-${String(i + 4).padStart(2, "0")}`)), JAN, FEB, MAR];
+
+  it("is read once the recent month arrives and only old ones are missing, as when they came in order", () => {
+    at("2025-05-26");
+    importAll([...OLD_GAP, MAY]);
+    expect(unread()).toBe(true);
+    importAll([APR]);
+    expect([hasOpenAppMessage(key()), unread()]).toEqual([true, false]);
+    // In order, nothing was ever unread.
+    deleteTempCardMaster(card());
+    dropHistoryNoticesOfGoneAccounts();
+    importAll([...OLD_GAP, APR]);
+    importAll([MAY]);
+    expect([hasOpenAppMessage(key()), unread()]).toEqual([true, false]);
+  });
+
+  it("a recent one a person read stays read, however often it is worked out again", () => {
+    at("2025-05-26");
+    importAll([...OLD_GAP, MAY]);
+    db.prepare(`UPDATE app_messages SET read_at = datetime('now') WHERE condition_key = ?`).run(key());
+    settleHistoryGaps();
+    importAll([MAY]);
+    expect([hasOpenAppMessage(key()), unread()]).toEqual([true, false]);
+  });
 });

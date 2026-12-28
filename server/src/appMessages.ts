@@ -345,6 +345,13 @@ export function markNotificationRead(id: number): number | null {
   return db.prepare(`UPDATE app_messages SET read_at = datetime('now') WHERE id = ? AND read_at IS NULL`).run(id).changes;
 }
 
+/** Marks the condition's open notification read: its raiser found that what needed attention in it is over, though the condition stands. Never the other way. */
+export function markConditionRead(conditionKey: string): void {
+  db.prepare(
+    `UPDATE app_messages SET read_at = datetime('now') WHERE kind = 'notification' AND condition_key = ? AND resolved_at IS NULL AND read_at IS NULL`
+  ).run(conditionKey);
+}
+
 export function markAllNotificationsRead(): number {
   const r = db
     .prepare(
