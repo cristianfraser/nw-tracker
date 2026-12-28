@@ -36,17 +36,19 @@ import { expenseLinesForDepositLinkSync, expenseLinesForDepositLinkSyncInPieces 
 import { depositsTheirMailDecides } from "./brokerMailTransfers.js";
 import { changeLogHeadId } from "./markInputChanges.js";
 import { settleWithdrawalAnswerConditions } from "./withdrawalAnswers.js";
+import { settleCardClosings } from "./cards/cardClosedByHand.js";
 import { registerExpenseLinkSync, requestExpenseLinkSync } from "./expenseLinkSync.js";
 
 // ---------------------------------------------------------------------------------------------
 // Expense deposit links: synced after the writes that can change them
 // ---------------------------------------------------------------------------------------------
 
-/** Re-syncs the expense deposit links from the lines on file (churn-free: unchanged rows stay), and says which answers the write undid. */
+/** Re-syncs the expense deposit links from the lines on file (churn-free: unchanged rows stay), says which answers the write undid, and judges again what a payment written or gone does to a card whose statements stopped. */
 export function syncExpenseLinksNow(): void {
   syncExpenseDepositLinksFromGastosLines(expenseLinesForDepositLinkSync());
   settleWithdrawalAnswerConditions();
   endSettledDepositTies();
+  settleCardClosings();
 }
 
 /** How many times {@link syncExpenseLinksInPieces} builds the lines before it syncs in one go. */
@@ -67,6 +69,7 @@ export async function syncExpenseLinksInPieces(between: () => Promise<void>): Pr
       syncExpenseDepositLinksFromGastosLines(lines);
       settleWithdrawalAnswerConditions();
       endSettledDepositTies();
+      settleCardClosings();
       return;
     }
   }

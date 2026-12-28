@@ -18,8 +18,10 @@ import { dbStateMemo } from "../dbStateMemo.js";
 import { roundToCurrency } from "../displayUnits.js";
 import { documentLateIsRecent, documentLateOn } from "../documentLateDays.js";
 import { cardDebtNeverStated } from "./billingLedger.js";
-import { cardClosedMark, cardPaidInFullRows } from "./cardClosings.js";
+import { cardClosedMark, cardPaidInFullRows, type CardPaidInFull } from "./cardClosings.js";
 import { cardBillingCurrency } from "./cardCurrencies.js";
+import { paidAllOwedOn } from "./cardPaidInFull.js";
+import { cardPaymentsOnFile } from "./cardPaymentsOnFile.js";
 import { openReplacement } from "./cardReplacements.js";
 import { cardGapOwedUnknownOn } from "./cardStatementGaps.js";
 import { cardStoppedBilling } from "./lifecycle.js";
@@ -75,7 +77,7 @@ function lastMonthOnFile(accountId: number): { close: string; month: string } | 
 }
 
 /** What the card owes per currency by its last bill and the evidence dated after it; null when no walk states it. */
-export function owedAfterLastBill(accountId: number): CcOwedNative | null {
+function owedAfterLastBill(accountId: number): CcOwedNative | null {
   const last = lastMonthOnFile(accountId);
   if (last == null) return null;
   const today = chileCalendarTodayYmd();
@@ -91,18 +93,19 @@ export function owedAfterLastBill(accountId: number): CcOwedNative | null {
 const datedEvidence = (accountId: number) => [...normalizedPostCloseLines(accountId), ...normalizedInstallmentPurchaseEvents(accountId)];
 
 /** The days after `day` the card's documents date a charge, a payment or a plan on, of one currency or of any. */
-export function cardEvidenceDaysAfter(accountId: number, day: string, currency?: string): string[] {
+function cardEvidenceDaysAfter(accountId: number, day: string, currency?: string): string[] {
   return datedEvidence(accountId).flatMap((e) => (e.iso > day && e.amount != null && e.amount !== 0 && (currency == null || e.currency === currency) ? [e.iso] : []));
 }
 
 /** The close of the card's last statement; a listing's month is none. */
-export function lastStatementClose(accountId: number): string | null {
+function lastStatementClose(accountId: number): string | null {
   return listCcStatementsForAccount(accountId).filter((st) => !isListingSourceKind(st.source_kind)).map((st) => st.statement_date_iso).sort().at(-1) ?? null;
 }
 
 /**
  * The day of the first document that says the card went on after a person's «closed on `closedOn`»: a statement that closed
- * later and bills or states a debt, or a charge, payment or plan dated later. Null when none does.
+ * later and bills or states a debt, or a charge, payment or plan dated later, a transfer to the card that no document of
+ * it lists included. Null when none does.
  */
 export function closingContradictedOn(accountId: number, closedOn: string): string | null {
   const evidence = datedEvidence(accountId);
@@ -112,14 +115,15 @@ export function closingContradictedOn(accountId: number, closedOn: string): stri
     // One that prints no total bills its lines.
     return stated.length > 0 ? stated.some((a) => a !== 0) : evidence.some((e) => e.statement_date === st.statement_date);
   });
-  return [...statements.map((st) => st.statement_date_iso), ...cardEvidenceDaysAfter(accountId, closedOn)].sort()[0] ?? null;
+  const payments = cardPaymentsOnFile(accountId, null).flatMap((p) => (p.paid_on > closedOn ? [p.paid_on] : []));
+  return [...statements.map((st) => st.statement_date_iso), ...cardEvidenceDaysAfter(accountId, closedOn), ...payments].sort()[0] ?? null;
 }
 
 /** From when the card is known to owe nothing, and whether only a person's word says so. */
 export type CardOwesNothing = { on: string; closed_by_hand: boolean };
 
 /**
- * The first day from which the card is known to owe nothing although no statement closes at zero: the one bank payment that
+ * The first day from which the card is known to owe nothing although no statement closes at zero: the one payment that
  * equals all it owed after its last statement (`cardPaidInFull.ts`), or the day a person said it was closed, while no
  * later document contradicts it ({@link closingContradictedOn}: the document wins). Null otherwise. With a payment the days
  * from the last bill to it are known too: it paid exactly what the bill left owed.
@@ -135,13 +139,36 @@ export function cardOwesNothingFrom(accountId: number): CardOwesNothing | null {
   });
 }
 
+/** What each currency the card owed after its last statement was settled by, from the payments on file; none unless its statements stopped. */
+export function cardPaidInFull(accountId: number): readonly CardPaidInFull[] {
+  return dbStateMemo("card_paid_in_full_derived", accountId, () => {
+    const close = statementsStopped(accountId) == null ? null : lastStatementClose(accountId);
+    if (close == null) return [];
+    return Object.entries(owedAfterLastBill(accountId) ?? {})
+      .flatMap(([currency, owed]) => {
+        // A charge or a payment its documents date after the close: what was owed is not what the statement left.
+        const paid_on = cardEvidenceDaysAfter(accountId, close, currency).length > 0 ? null : paidAllOwedOn(accountId, close, currency, roundToCurrency(owed, currency));
+        return paid_on == null ? [] : [{ currency, paid_on }];
+      })
+      .sort((a, b) => a.currency.localeCompare(b.currency));
+  });
+}
+
+/** The stored payments (`cardClosings.ts`) the payments on file still bear out: one gone or joined by another settles nothing from then on. */
+function settledPayments(accountId: number): readonly CardPaidInFull[] {
+  const rows = cardPaidInFullRows(accountId);
+  if (rows.length === 0) return rows;
+  const derived = cardPaidInFull(accountId);
+  return rows.filter((r) => derived.some((d) => d.currency === r.currency && d.paid_on === r.paid_on));
+}
+
 /**
  * The day the last of what the card owed was paid, by the payments its documents do not list and those they do; null while
  * something owed in any currency has no payment.
  */
 function paidInFullOn(accountId: number): string | null {
-  const rows = cardPaidInFullRows(accountId);
-  if (rows.length === 0 || statementsStopped(accountId) == null) return null;
+  const rows = settledPayments(accountId);
+  if (rows.length === 0) return null;
   const owed = owedAfterLastBill(accountId) ?? {};
   if (Object.entries(owed).some(([c, qty]) => roundToCurrency(qty, c) !== 0 && !rows.some((r) => r.currency === c))) return null;
   const close = lastStatementClose(accountId)!;
@@ -159,7 +186,7 @@ export function owedLessSettled(accountId: number, ymd: string, owed: CcOwedNati
   const nothing = cardOwesNothingFrom(accountId);
   if (nothing == null) return owed;
   const settled = (c: string): boolean =>
-    ymd >= nothing.on || (!nothing.closed_by_hand && cardPaidInFullRows(accountId).some((r) => r.currency === c && r.paid_on <= ymd));
+    ymd >= nothing.on || (!nothing.closed_by_hand && settledPayments(accountId).some((r) => r.currency === c && r.paid_on <= ymd));
   return Object.fromEntries(Object.entries(owed).map(([c, qty]) => [c, settled(c) ? 0 : qty]));
 }
 

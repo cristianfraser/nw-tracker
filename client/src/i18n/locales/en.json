@@ -2312,7 +2312,7 @@
       "question": "Was this card closed? From the day you give, it owes nothing. You can undo it.",
       "markedOn": "Marked as closed on {{day}}",
       "markedHint": "Its statements stopped while it owed. By your mark, it owes nothing from {{day}}.",
-      "contradictedHint": "A document of this card has a statement, a charge or a payment of {{later}}, after {{day}}. The document counts and the mark does not: undo it, or give the day the card was really closed.",
+      "contradictedHint": "This card has a statement, a charge or a payment of {{later}}, after {{day}}. That counts and the mark does not: undo it, or give the day the card was really closed.",
       "day": "Day it was closed",
       "dayRequired": "Give the day the card was closed.",
       "mark": "Mark as closed",

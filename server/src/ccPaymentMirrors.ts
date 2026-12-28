@@ -352,10 +352,7 @@ function impliedRateFits(currency: string, implied: number, day: string): boolea
   return rate != null && implied >= DIVISAS_IMPLIED_RATE_BAND[0] * rate && implied <= DIVISAS_IMPLIED_RATE_BAND[1] * rate;
 }
 
-type UnpairedDebit = { id: number; account_id: number; account_name: string; occurred_on: string; note: string | null } & MovementAmountFields;
-
-/** The debits of the checking accounts that are nothing else on file yet and whose bank text `pays`. */
-function unpairedCheckingDebits(pays: (text: string) => boolean): UnpairedDebit[] {
+export function listCcPaymentMirrorCandidates(): CcPaymentMirrorCandidate[] {
   const movements = db
     .prepare(
       `SELECT m.id, m.account_id, a.name AS account_name, m.occurred_on,
@@ -367,23 +364,21 @@ function unpairedCheckingDebits(pays: (text: string) => boolean): UnpairedDebit[
          AND ${MOVEMENT_CLP_LEG_SQL} < 0
        ORDER BY m.occurred_on, m.id`
     )
-    .all() as UnpairedDebit[];
+    .all() as ({
+    id: number;
+    account_id: number;
+    account_name: string;
+    occurred_on: string;
+    note: string | null;
+  } & MovementAmountFields)[];
   // Any account under Checking accounts can pay a card: the cuenta vista did, nine times between
   // 2019 and 2024, and those debits were never offered while this read the cuenta corriente only.
   const checkingIds = new Set(accountIdsUnderCheckingAccounts());
-  return movements.filter((m) => checkingIds.has(m.account_id) && pays(movementDescription(m.id)));
-}
-
-/** The peso debits whose text pays a card and that no card's document is paired with; a purchase of currency pays another amount than its own. */
-export function cardPaymentDebitsNotPaired(): { occurred_on: string; amount: number }[] {
-  return unpairedCheckingDebits((text) => checkingTextPaysCard(text) && !DIVISAS_DESC_RE.test(text)).map((m) => ({
-    occurred_on: m.occurred_on,
-    amount: Math.abs(requireMovementClp(m, "card payment debit")),
-  }));
-}
-
-export function listCcPaymentMirrorCandidates(): CcPaymentMirrorCandidate[] {
-  const outs = unpairedCheckingDebits((text) => checkingTextPaysCard(text) || (KHIPU_TRANSFER_DESC_RE.test(text) && !paysOverdraftLine(text)));
+  const outs = movements.filter(
+    (m) =>
+      checkingIds.has(m.account_id) &&
+      (checkingTextPaysCard(movementDescription(m.id)) || (KHIPU_TRANSFER_DESC_RE.test(movementDescription(m.id)) && !paysOverdraftLine(movementDescription(m.id))))
+  );
 
   const evidence = unclaimedCcPaymentEvidence();
   const byAmount = new Map<number, CcPaymentEvidence[]>();

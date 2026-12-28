@@ -1,22 +1,22 @@
 /**
  * A person's «this card was closed on <day>» (`card_closed_marks`, migration 605), for a card whose statements stopped while
  * it owed and that no payment on file settles. It owes nothing from that day (`cardOwesNothingFrom`), until it is undone or a
- * later document of the card contradicts it: the document counts then, and `card-closed-contradicted:<account>` says so
+ * later document of the card or payment to it contradicts it: that counts then, and `card-closed-contradicted:<account>` says so
  * until the mark is undone or moved.
  */
 import type { CardClosingDto } from "nw-tracker-contracts/dto/creditCard";
 import { openAppMessageKeys, raiseConditionOnce, resolveAppMessages } from "../appMessages.js";
 import { chileCalendarTodayYmd } from "../chileDate.js";
 import { acknowledgedConditionKeys } from "../conditionFacts.js";
+import { listCreditCardMasterAccountIds } from "../creditCardTree.js";
 import { db } from "../db.js";
 import { InputError } from "../inputError.js";
-import { cardClosedMark } from "./cardClosings.js";
-import { cardOwedUnknownWhy, closingContradictedOn, statementsStopped } from "./cardDebtKnown.js";
-import { settleCardsPaidInFull } from "./cardPaidInFull.js";
+import { cardClosedMark, cardPaidInFullRows } from "./cardClosings.js";
+import { cardOwedUnknownWhy, cardPaidInFull, closingContradictedOn, statementsStopped } from "./cardDebtKnown.js";
 
 const KEY_PREFIX = "card-closed-contradicted:";
 export const cardClosedContradictedKey = (accountId: number): string => `${KEY_PREFIX}${accountId}`;
-export const CARD_CLOSED_CONTRADICTED_TITLE = "A card marked as closed has a later document";
+export const CARD_CLOSED_CONTRADICTED_TITLE = "A card marked as closed went on after that day";
 
 /** Whether a person may say the card was closed: its debt is unknown because its statements stopped. */
 function mayBeMarkedClosed(accountId: number): boolean {
@@ -60,13 +60,23 @@ function reportCardClosedContradicted(accountId: number): void {
   raiseConditionOnce(
     key,
     CARD_CLOSED_CONTRADICTED_TITLE,
-    `«${name}» was marked as closed on ${closedOn}, and a document of it says it went on: a statement, a charge or a payment of ${later}. ` +
-      `The document counts and the mark does not. On the card's page, undo the mark, or give the day the card was really closed.`,
+    `«${name}» was marked as closed on ${closedOn}, and it went on after that: it has a statement, a charge or a payment of ${later}. ` +
+      `That counts and the mark does not. On the card's page, undo the mark, or give the day the card was really closed.`,
     { facts: [`${closedOn} ${later}`] }
   );
 }
 
-/** What ends a stopped card's debt, judged again for every card: after a card write, after card payments are paired, and each night. */
+/** The stored payments in full of every card, brought to what its documents and payments say. */
+function settleCardsPaidInFull(): void {
+  for (const id of listCreditCardMasterAccountIds()) {
+    const rows = cardPaidInFull(id);
+    if (JSON.stringify(rows) === JSON.stringify(cardPaidInFullRows(id))) continue;
+    db.prepare(`DELETE FROM card_paid_in_full WHERE account_id = ?`).run(id);
+    for (const r of rows) db.prepare(`INSERT INTO card_paid_in_full (account_id, currency, paid_on) VALUES (?, ?, ?)`).run(id, r.currency, r.paid_on);
+  }
+}
+
+/** What ends a stopped card's debt, judged again for every card: after a card write, after movements are written (with the expense links), at boot and each night. */
 export function settleCardClosings(): void {
   db.transaction(() => {
     settleCardsPaidInFull();
