@@ -162,6 +162,24 @@ describe("an unemployment fund account with mailed statements alone", () => {
     });
   });
 
+  it("months that arrive with ones already on file are new, by statement and by certificate", () => {
+    rolledBack(() => {
+      const id = send([YEAR_2021]).account_id!;
+      const seqs = (from: string, to: string) =>
+        db.prepare(`SELECT s.first_seen_seq FROM movements m JOIN flow_first_seen s ON s.flow_id = m.flow_id WHERE m.account_id = ? AND m.occurred_on BETWEEN ? AND ?`).pluck().all(id, from, to) as number[];
+      let last = maxFirstSeenSeq();
+      send([JAN_APR, MAY_AUG, JAN_APR_2023]);
+      expect(seqs("2021-01-01", "2021-12-31").every((s) => s <= last)).toBe(true);
+      const later = seqs("2022-01-01", "2023-12-31");
+      expect([later.length > 0, later.every((s) => s > last)]).toEqual([true, true]);
+      last = maxFirstSeenSeq();
+      send([], certificate("2023-06"));
+      send([], { ...certificate("2023-06"), legs: [...certificate("2023-06").legs, { ...certificate("2023-06").legs[0]!, period_month: "2023-05", paid_on: "2023-06-10" }], total: certificate("2023-06").total + 10_000 });
+      expect(seqs("2021-01-01", "2023-04-30").every((s) => s <= last)).toBe(true);
+      expect(seqs("2023-06-10", "2023-06-10").map((s) => s > last)).toEqual([true]);
+    });
+  });
+
   it("takes a corrected statement over the one it corrects, whichever comes first", () => {
     const first = { ...MAY_AUG, issued_on: "2021-09-10" };
     const corrected = { ...statement("2021-04-30", 92_500, "2021-08-31", months(2021, 5, 8), 9_000, 500), issued_on: "2021-10-02" };

@@ -18,11 +18,11 @@ import { importCheckingPartialMovements } from "./checkingPartialMovementsImport
 import { supersedeImportedCheckingRowsForTransfer } from "./checkingTransferLegReconcile.js";
 import { db } from "./db.js";
 import { declareFintualGoal } from "./fintualGoalDeclare.js";
-import { flowArrival, type FlowArrival } from "./flows/flowFirstSeen.js";
+import { flowArrival, maxFirstSeenSeq, movementArrival, type FlowArrival } from "./flows/flowFirstSeen.js";
 import { rolledBack } from "./ingestReceiver.js";
 import { BANK_POSTED_ON_SQL, BANK_POSTING_JOIN_SQL } from "./movementBankPostings.js";
 import { cartolaCashAccountIdOptional } from "./movementBalanceCashAccounts.js";
-import { insertMovement, promoteSingleLegToTransfer } from "./movementWrites.js";
+import { deleteMovements, insertMovement, promoteSingleLegToTransfer } from "./movementWrites.js";
 import { convertMirrorPairs } from "./movementMirrorConvert.js";
 import { reportUnlistedDeposits } from "./retiroUnlistedCondition.js";
 import { runBankRowCounterparts500 } from "./migrationHooks/bankRowCounterparts500.js";
@@ -262,10 +262,11 @@ describe.each(Object.entries(BANK))("a broker's mail and two bank lines that fit
 });
 
 describe("money on file under a mail's transfer that is taken back", () => {
-  const send = (...notifications: BrokerNotification[]) => applyBrokerNotifications({ broker: "racional", notifications });
+  const sendTo = (broker: BrokerSlug, ...notifications: BrokerNotification[]) => applyBrokerNotifications({ broker, notifications });
+  const send = (...notifications: BrokerNotification[]) => sendTo("racional", ...notifications);
   const arrivals = (): FlowArrival[] =>
-    (db.prepare(`SELECT flow_id FROM movements WHERE ? IN (account_id, from_account_id) AND occurred_on LIKE '2097-03-%' AND amount_minor IN (?, ?) ORDER BY id`).pluck().all(checkingAccountId(), AMOUNT, -AMOUNT) as number[]).map((id) => flowArrival(id));
-  const transfers = () => ledger().filter((r) => r.t !== 0);
+    (db.prepare(`SELECT flow_id FROM movements WHERE ? IN (account_id, from_account_id, to_account_id) AND occurred_on LIKE '2097-03-%' AND amount_minor IN (?, ?) ORDER BY id`).pluck().all(checkingAccountId(), AMOUNT, -AMOUNT) as number[]).map((id) => flowArrival(id));
+  const transfers = () => ledger().filter((r) => r.t !== 0 && r.f !== 0);
   const silent = (day: string): Line => ({ day, description: "Transf. Internet a otro Bancos", amount: -AMOUNT });
 
   it.each(Object.entries(BANK))("the line it had is written again in its place, by a %s, and only the new line is new", (_name, bank) =>
@@ -285,17 +286,49 @@ describe("money on file under a mail's transfer that is taken back", () => {
     })
   );
 
-  it("its mail booked again in the same send is no new arrival", () =>
+  it.each([
+    ["racional", deposit, -AMOUNT],
+    ["fintual", retiro, AMOUNT],
+  ] as const)("its mail booked again in the same send is no new arrival, of %s", (broker, mail, amount) =>
     rolledBack(() => {
       fintualGoal();
-      send(deposit("2097-03-12"));
-      byListing([silent("2097-03-13")]);
+      sendTo(broker, mail("2097-03-12"));
+      byListing([{ ...silent("2097-03-13"), amount }]);
       const [arrived] = arrivals();
       expect(transfers()).toHaveLength(1);
-      // The second deposit is nearer to the line: it is that one's, and the first waits for its own.
-      send(deposit("2097-03-12"), deposit("2097-03-13"));
-      expect(transfers().map((r) => r.day)).toEqual(["2097-03-12", "2097-03-13"]);
+      // The second mail is nearer to the line, on file already: it is that one's, and the first waits for its own.
+      sendTo(broker, mail("2097-03-12"), mail("2097-03-13"));
+      expect(transfers().map((r) => r.bank_day)).toEqual(["2097-03-12", "2097-03-13"]);
       expect(arrivals()).toEqual([arrived, arrived]);
+    })
+  );
+
+  it("a second deposit of the same day and pesos is new", () =>
+    rolledBack(() => {
+      send(deposit("2097-03-12"));
+      byListing([silent("2097-03-12")]);
+      const [arrived] = arrivals();
+      const seq = maxFirstSeenSeq();
+      send(deposit("2097-03-12"), deposit("2097-03-12", 2));
+      const [first, second, ...more] = arrivals();
+      expect([first, more]).toEqual([arrived, []]);
+      expect(second).toMatchObject({ kind: "stamped", stamp: { seq: seq + 1 } });
+    }));
+
+  it("the line that takes the place of a deposit's row on its goal takes its arrival", () =>
+    rolledBack(() => {
+      const goal = fintualGoal();
+      const mails = goalDeposit("2097-03-12", "2097-03-13");
+      sendTo("fintual", ...mails);
+      const onGoal = db.prepare(`SELECT id FROM movements WHERE account_id = ? AND amount_minor = ?`).pluck().get(goal, AMOUNT) as number;
+      const arrived = movementArrival(onGoal);
+      byListing([silent("2097-03-12"), silent("2097-03-13")]);
+      const [one, other] = db.prepare(`SELECT id FROM movements WHERE account_id = ? AND amount_minor = ? AND occurred_on LIKE '2097-03-%' ORDER BY occurred_on`).pluck().all(checkingAccountId(), -AMOUNT) as [number, number];
+      deleteMovements([other]);
+      sendTo("fintual", ...mails);
+      expect(transfers()).toHaveLength(1);
+      expect(db.prepare(`SELECT 1 FROM movements WHERE id = ?`).get(onGoal)).toBeUndefined();
+      expect(movementArrival(one)).toEqual(arrived);
     }));
 });
 

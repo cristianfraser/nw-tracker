@@ -980,7 +980,7 @@ export function applyFintualEmailMovementsWithIds(planned: readonly FintualPlann
     }
     for (const [index, p] of planned.entries()) {
       const id = movement_ids[index];
-      if (id != null) movementArrivesAs(id, p.known_arrival);
+      if (id != null && p.duplicate_of == null) movementArrivesAs(id, p.known_arrival);
     }
   })();
   return { written: writable.length, movement_ids };

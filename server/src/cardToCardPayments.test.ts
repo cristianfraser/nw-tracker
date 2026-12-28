@@ -4,8 +4,10 @@ import { db } from "./db.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { snapshotCardDerivedTables } from "./test/snapshotTables.js";
 import { syncCardToCardPaymentTransfers } from "./cardToCardPayments.js";
-import { flowArrival, movementArrival, olderArrival } from "./flows/flowFirstSeen.js";
+import { flowArrival, maxFirstSeenSeq, movementArrival, olderArrival } from "./flows/flowFirstSeen.js";
 import { rolledBack } from "./ingestReceiver.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
+import { deleteMovements, insertMovement } from "./movementWrites.js";
 import {
   deleteCcFacturadoFinancingLink,
   listCcFacturadoFinancingLinks,
@@ -201,6 +203,20 @@ describe("card-to-card facturado payments as transfers", () => {
       const restated = syncCardToCardPaymentTransfers();
       expect([restated.created.length, restated.deleted.length]).toEqual([2, 2]);
       expect(restated.created.map((r) => movementArrival(r.movement_id))).toEqual([arrived, arrived]);
+    });
+
+    // One payment restated beside one the record did not have: only the restated one was on file.
+    rolledBack(() => {
+      const [charged, planned] = ["charge", "plan"].map((kind) => transfers().find((r) => r.part_kind === kind)!.id) as [number, number];
+      const arrived = movementArrival(planned);
+      insertMovement({ accountId: checkingId, amount: 1_000, currency: "clp", occurredOn: "2035-03-01", evidence: APP_EVIDENCE });
+      const last = maxFirstSeenSeq();
+      deleteMovements([charged]);
+      db.prepare(`UPDATE card_to_card_payments SET part_ref = -part_ref WHERE movement_id = ?`).run(planned);
+      db.prepare(`UPDATE movements SET amount_minor = amount_minor - 1 WHERE id = ?`).run(planned);
+      const byKind = new Map(syncCardToCardPaymentTransfers().created.map((r) => [r.part_kind, movementArrival(r.movement_id)]));
+      expect(byKind.get("plan")).toEqual(arrived);
+      expect(byKind.get("charge")).toMatchObject({ kind: "stamped", stamp: { seq: last + 1 } });
     });
 
     // The plan is gone: its transfer goes.

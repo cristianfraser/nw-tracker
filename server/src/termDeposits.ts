@@ -32,7 +32,7 @@
  *   bank states. Renewals no document states are one line: their periods are not invented.
  * - **A row that splits or restates a stretch already booked is not a new arrival** ({@link bookedStretches}): it takes
  *   the arrival of the end or renewal that closed the stretch. One past everything booked for its deposit, or before
- *   its opening, is.
+ *   its opening, is: also the principal that goes back in on the day the deposit was thought to end.
  * - **Rows this module does not own are never touched.** A deposit whose first day is on or before
  *   the account's last such row is taken as already entered there (`covered`) and is not booked.
  * - **The part of a covered deposit before the account's first row for it is booked** (`leads`): when
@@ -631,7 +631,7 @@ function settleStored(deposits: ReturnType<typeof storedDeposits>, today: string
     } else {
       const id = insertMovement({ accountId, amount: w.amount, currency: "clp", occurredOn: w.on, note, flowKind: w.flowKind, evidence: { kind: "legacy_import", documentKey: null, generatedNote: true } });
       own.run(id, w.bank, w.number, w.part, w.renewedOn);
-      movementArrivesAs(id, bookedArrivalOn(before.get(w.deposit), w.on));
+      movementArrivesAs(id, bookedArrivalOn(before.get(w.deposit), w.on, w.part === "principal"));
     }
     changed++;
   }

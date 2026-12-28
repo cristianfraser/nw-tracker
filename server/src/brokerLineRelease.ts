@@ -17,7 +17,7 @@ import { movementExplained, printExplains } from "./brokerMoneyLines.js";
 import { heldByAPerson, openMailTransfers, recordedTransferLines, releaseTransferLine } from "./brokerMailTransfers.js";
 import type { BrokerSlug } from "./brokerSlug.js";
 import { db } from "./db.js";
-import { movementArrival, olderArrival, type FlowArrival } from "./flows/flowFirstSeen.js";
+import { movementArrival, oldestArrival, type FlowArrival } from "./flows/flowFirstSeen.js";
 import { brokerLineVerdicts, type BrokerLineSeeker } from "./matching/brokerLineVerdicts.js";
 import { bankPostedOn } from "./movementBankPostings.js";
 import { listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts.js";
@@ -89,7 +89,11 @@ export function releaseContestedLines(p: {
     // The owner's RUT may have been learnt since: until then a line that prints another person's says nothing.
     return byPrint(t.description) ? [{ t, why: "what its bank line prints is another's money" }] : [];
   });
-  const remember = (messageId: string, transfer: number) => p.released.set(messageId, olderArrival(movementArrival(transfer), p.released.get(messageId) ?? { kind: "not_an_arrival" }));
+  const remember = (messageId: string, transfer: number) => {
+    const before = p.released.get(messageId);
+    const arrival = oldestArrival([movementArrival(transfer), ...(before ? [before] : [])]);
+    if (arrival !== null) p.released.set(messageId, arrival);
+  };
   for (const { t, why } of outdated) {
     remember(t.message_id, t.id);
     releaseTransferLine(t.id, true);

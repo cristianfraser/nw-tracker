@@ -29,7 +29,7 @@
  * by its day (`unemployment_fund_statement_movements`, one per printed saldo day); re-imports are idempotent and a changed printed amount is reported as a mismatch, never
  * overwritten.
  */
-import { bookedArrivalOn, movementArrivesAs, olderArrival, type BookedStretches, type FlowArrival } from "./flows/flowFirstSeen.js";
+import { bookedArrivalOn, movementArrivesAs, oldestArrival, type BookedStretches, type FlowArrival } from "./flows/flowFirstSeen.js";
 import { minorAmountSql } from "./moneySql.js";
 import type { UnemploymentFundDocumentsApplyDetails, UnemploymentFundDocumentsPayload } from "nw-tracker-contracts";
 import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
@@ -483,10 +483,10 @@ export function applyStatements(
       written += b.inserted + b.updated + b.deleted;
       t = planAfcTrueUp(accountId, day, days.get(day)!);
     }
-    const covered = bookedArrivalOn(known.booked, day) ?? { kind: "not_an_arrival" };
-    const replaced = known.provisional.filter((p) => p.on <= day && (i.from == null || p.on > i.from));
-    const arrival = replaced.reduce<FlowArrival>((a, p) => olderArrival(a, p.arrival), covered);
-    applyAfcTrueUp(accountId, t, arrival.kind === "not_an_arrival" ? null : arrival);
+    const covered = bookedArrivalOn(known.booked, day);
+    // A gain is not the commission a provisional row had booked.
+    const replaced = t.flow_kind === "cash_fee" ? known.provisional.filter((p) => p.on <= day && (i.from == null || p.on > i.from)) : [];
+    applyAfcTrueUp(accountId, t, oldestArrival([...(covered ? [covered] : []), ...replaced.map((p) => p.arrival)]));
     if (t.status !== "unchanged" && t.status !== "none") written += 1;
     log(
       `${t.status.padEnd(10)} saldo ${day}  target ${t.target_units.toFixed(4)} cuotas, ledger ${t.ledger_units.toFixed(4)} → true-up ${t.units.toFixed(4)} cuotas = ${fmt(t.amount_clp)} CLP (${t.flow_kind ?? "—"})`

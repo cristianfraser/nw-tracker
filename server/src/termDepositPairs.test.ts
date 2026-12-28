@@ -9,7 +9,7 @@ import type { ParsedCheckingMovement } from "./checkingCartolaParse.js";
 import { undoConfirmedMirrorPair } from "./confirmedMirrorPairs.js";
 import { db } from "./db.js";
 import { expectedBankInterest } from "./f22/bankInterest.js";
-import { flowArrival, maxFirstSeenSeq, movementArrival, setFlowArrival } from "./flows/flowFirstSeen.js";
+import { flowArrival, maxFirstSeenSeq, movementArrival, olderArrival, setFlowArrival } from "./flows/flowFirstSeen.js";
 import { movementFlowId } from "./flows/flowIdentity.js";
 import "./checkingRestatementCarry.js";
 import { syncExpenseLinksNow } from "./expenseAssignmentWrites.js";
@@ -335,6 +335,8 @@ describe("what the ledger already covered never arrives again", () => {
     const seq = maxFirstSeenSeq();
     certificate([p1, p2], 2024, TODAY, "700012024");
     expect(of(R1).filter((r) => r.part !== "principal")).toEqual(booked.map((r) => ({ ...r, renewed_on: R1 })));
+    // It was thought to have ended: that it went on is as new as its later end.
+    expect(row(R1, "principal").seq).toBeGreaterThan(seq);
     expect(of(R2).map((r) => [r.part, r.renewed_on, r.seq! > seq])).toEqual([["interest", "", true], ["payout", "", true]]);
   }));
 
@@ -346,6 +348,55 @@ describe("what the ledger already covered never arrives again", () => {
     certificate([p1, p2, p3]);
     expect(row(R2, "principal")).toEqual({ id, day: R2, part: "principal", renewed_on: R2, seq });
     expect(row(OPENED, "principal").seq).toBeGreaterThan(last);
+  }));
+
+  it("a new period is new, and the renewals before it that arrive with it are not", world((w) => {
+    opening();
+    payout();
+    const booked = of(LAST).map((r) => movementArrival(r.id));
+    const covering = booked.reduce(olderArrival);
+    somethingNew(w);
+    const seq = maxFirstSeenSeq();
+    // The end it had turns out a renewal, and the next period ends just now.
+    const NOW = "2024-12-30";
+    db.prepare(`DELETE FROM term_deposit_receipts WHERE deposit_number = ? AND event = 'collected'`).run(NUMBER);
+    db.prepare(
+      `INSERT INTO term_deposit_receipts (bank, deposit_number, event, currency, principal_minor, payout_minor, start_on, end_on, renewable, message_id)
+       VALUES ('santander', ?, 'collected', 'clp', 1009000, 1012000, ?, ?, 1, '<vitest-dap-later@test>')`
+    ).run(NUMBER, LAST, NOW);
+    certificate([p1, p2, p3, period({ start_on: LAST, end_on: NOW, principal: 1_009_000, payout: 1_012_000 })], 2024, NOW);
+    expect([...of(R1), ...of(R2)].map((r) => movementArrival(r.id))).toEqual(Array(6).fill(covering));
+    expect(of(NOW).map((r) => r.seq! > seq)).toEqual([true, true]);
+    expect(row(LAST, "principal").seq).toBeGreaterThan(seq);
+    expect(["interest", "payout"].map((part) => movementArrival(row(LAST, part).id))).toEqual(booked);
+  }));
+
+  it("migration 607 leaves the periods before the opening a deposit had, as the settle does", world(() => {
+    payout();
+    certificate([p1, p2, p3]);
+    const placed = rows();
+    runRestatedDepositArrivals607(db);
+    expect(rows()).toEqual(placed);
+  }));
+
+  it("migration 607 carries an arrival through renewals split off one after another, and once is enough", world(() => {
+    const [FIRST, SECOND, THIRD] = ["2023-10-03", "2023-11-06", "2024-01-08"];
+    receipt({ start_on: FIRST, end_on: SECOND });
+    receipt({ event: "collected", principal: 1_006_000, payout: 1_009_000, start_on: THIRD, end_on: LAST });
+    const covering = of(LAST).map((r) => movementArrival(r.id)).reduce(olderArrival);
+    certificate([period({ start_on: SECOND, end_on: THIRD, principal: 1_003_000, payout: 1_006_000 }), period({ start_on: THIRD, end_on: LAST, principal: 1_006_000, payout: 1_009_000 })]);
+    certificate([period({ start_on: FIRST, end_on: SECOND })], 2023);
+    const stamps = () => rows().map((r) => r.seq);
+    const right = stamps();
+    const split = [...of(THIRD), ...of(SECOND)];
+    expect(split).toHaveLength(6);
+    for (const r of split) setFlowArrival(movementFlowId(r.id), { kind: "stamped", stamp: { on: "2099-01-01", at: "2099-01-01T00:00:00.000Z", seq: maxFirstSeenSeq() + 1 } });
+    runRestatedDepositArrivals607(db);
+    expect(split.map((r) => movementArrival(r.id))).toEqual(split.map(() => covering));
+    expect(stamps()).toEqual(right);
+    const settled = changes();
+    runRestatedDepositArrivals607(db);
+    expect(changes()).toBe(settled);
   }));
 
   it("migration 607 puts back what was stamped again, the paired end included, and nothing else", world((w) => {

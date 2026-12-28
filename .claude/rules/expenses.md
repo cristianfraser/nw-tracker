@@ -108,7 +108,8 @@ paths:
   line must never date an old credit today.
 - **A row re-derived from money already on file is no arrival**: a row that splits a booked stretch, or is written in the
   place of one that goes, takes its arrival (`movementArrivesAs`, `bookedArrivalOn`), read before that row is deleted:
-  the stamp goes with it. Never decide it by the row's age.
+  the stamp goes with it. Never decide it by the row's age. What the booked rows did not cover is new, however near it
+  is: a period after the last one booked, a second payment beside a restated one.
 - **`movement_event_times` belongs to the dollar lot walk**: do not write other sources there.
 - **A movement is listed once**: the expense, income or card payment row that owns its flow wins over the ledger row.
   Mortgage legs and ledger anchors are left out.

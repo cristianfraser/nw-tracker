@@ -11,6 +11,8 @@ import { INGEST_HANDLERS } from "./ingestHandlers.js";
 import { IngestRefusal, receiveIngestDocument, rolledBack } from "./ingestReceiver.js";
 import { minorAmountSql } from "./moneySql.js";
 import { createMovementForAccount } from "./movementCreate.js";
+import { movementArrival, setFlowArrival, type FlowArrival } from "./flows/flowFirstSeen.js";
+import { movementFlowId } from "./flows/flowIdentity.js";
 import { deleteMovements } from "./movementWrites.js";
 import { applyPensionAccountBalance, applyPensionAccountCertificates, fetchPensionPrices } from "./pensionAccountCertificatesApply.js";
 import { reportOpenPensionTransfers, settlePensionManagerTransfers } from "./pensionManagerTransfers.js";
@@ -584,6 +586,18 @@ describe("a change of manager", () => {
         expect(outcome()).toEqual({ transfers: 1, waiting: 0 });
         kappaSaysOmega();
         expect(outcome()).toEqual({ transfers: 0, waiting: 2 });
+      });
+      const madeId = () => db.prepare(`SELECT transfer_movement_id FROM pension_manager_transfer_matches`).pluck().get() as number;
+      // The arrival paired again with the departure its certificate states, on file by then, is no new money.
+      fresh(() => {
+        zetaSays();
+        send(read("omega", { A: stated.cuotas }, { A: [row("omega|A", "110101", "2022-04-11", stated.cuotas)] }, "2022-04-22"));
+        kappaSamePesos();
+        const arrived: FlowArrival = { kind: "stamped", stamp: { on: "2022-07-01", at: "2022-07-01T00:00:00.000Z", seq: 1 } };
+        setFlowArrival(movementFlowId(madeId()), arrived);
+        kappaSaysOmega();
+        expect(transfers()).toMatchObject([{ src: account("omega", "A") }]);
+        expect(movementArrival(madeId())).toEqual(arrived);
       });
       // With omega's own document the stated one is the transfer, and zeta's waits.
       const omegaSays = () => send(read("omega", {}, { A: [row("omega|A", "110101", "2022-04-11", stated.cuotas), stated] }));

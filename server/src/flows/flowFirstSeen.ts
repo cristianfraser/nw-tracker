@@ -155,6 +155,11 @@ export function olderArrival(a: FlowArrival, b: FlowArrival): FlowArrival {
   return stampIsEarlier(a.stamp, b.stamp) ? a : b;
 }
 
+/** The oldest of several ({@link olderArrival}); null when there is none. */
+export function oldestArrival(arrivals: readonly FlowArrival[]): FlowArrival | null {
+  return arrivals.reduce<FlowArrival | null>((a, b) => (a === null ? b : olderArrival(a, b)), null);
+}
+
 /** Writes an arrival onto a flow: its stamp, or none. */
 export function setFlowArrival(flowId: number, arrival: FlowArrival, dbHandle: Database = db): void {
   if (arrival.kind !== "stamped") {
@@ -216,12 +221,14 @@ export type BookedStretches = { from: string; rows: readonly { on: string; arriv
 
 /**
  * The arrival of the booked stretch a row of day `on` splits or restates: that of the rows that closed it, the next ones
- * from its day on. Null when the ledger had nothing there: before its first stretch, or after its last.
+ * from its day on (after its day, when the row `opens` a stretch). Null when the ledger had nothing there: before its
+ * first stretch, or after its last.
  */
-export function bookedArrivalOn(booked: BookedStretches | undefined, on: string): FlowArrival | null {
+export function bookedArrivalOn(booked: BookedStretches | undefined, on: string, opens = false): FlowArrival | null {
   if (booked === undefined || on <= booked.from) return null;
-  const next = booked.rows.reduce<string | null>((day, r) => (r.on >= on && (day === null || r.on < day) ? r.on : day), null);
-  return booked.rows.filter((r) => r.on === next).reduce<FlowArrival | null>((a, r) => (a === null ? r.arrival : olderArrival(a, r.arrival)), null);
+  const closing = booked.rows.filter((r) => (opens ? r.on > on : r.on >= on));
+  const next = closing.map((r) => r.on).sort()[0];
+  return oldestArrival(closing.filter((r) => r.on === next).map((r) => r.arrival));
 }
 
 /** First-seen days of every card line, by line id (lines whose flow has one). */

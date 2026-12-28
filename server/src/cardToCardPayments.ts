@@ -31,7 +31,7 @@
  * tarjeta» row on a page holding both cards. The paid card's PAGO it explains is not offered to the
  * checking payment mirror (`ccPaymentMirrors.ts`), so a same-pesos checking debit cannot pair with it.
  */
-import { movementArrival, movementArrivesAs, olderArrival, type FlowArrival } from "./flows/flowFirstSeen.js";
+import { compareArrival, movementArrival, movementArrivesAs, oldestArrival, type FlowArrival } from "./flows/flowFirstSeen.js";
 import { minorAmountSql } from "./moneySql.js";
 import { roundToCurrency } from "./displayUnits.js";
 import { cardBillingCurrency } from "./cards/cardCurrencies.js";
@@ -234,6 +234,31 @@ function transferSignature(p: {
   return [p.financing_link_id, p.from_account_id, p.to_account_id, p.amount, p.currency, p.occurred_on].join("|");
 }
 
+type KnownPayment = { amount: number; arrival: FlowArrival };
+
+/**
+ * The arrival each new part takes from the payments of its record that go. No more parts than payments, or no more
+ * money: all of it was on file, and each takes the oldest. Otherwise one part per payment, the nearest in amount, and
+ * the parts left over are new.
+ */
+function arrivalsOfRestated(parts: readonly CardToCardPart[], known: readonly KnownPayment[]): Map<CardToCardPart, FlowArrival> {
+  const total = (xs: readonly { amount: number }[]) => xs.reduce((sum, x) => sum + x.amount, 0);
+  const oldest = oldestArrival(known.map((k) => k.arrival));
+  if (oldest === null) return new Map();
+  if (parts.length <= known.length || total(parts) <= total(known)) return new Map(parts.map((p) => [p, oldest]));
+  const nearest = parts
+    .flatMap((part) => known.map((k) => ({ part, k, away: Math.abs(part.amount - k.amount) })))
+    .sort((a, b) => a.away - b.away || partKey(a.part).localeCompare(partKey(b.part)) || compareArrival(a.k.arrival, b.k.arrival));
+  const taken = new Map<CardToCardPart, FlowArrival>();
+  const used = new Set<KnownPayment>();
+  for (const { part, k } of nearest) {
+    if (taken.has(part) || used.has(k)) continue;
+    taken.set(part, k.arrival);
+    used.add(k);
+  }
+  return taken;
+}
+
 /** The same record, cards and currency: a payment whose amount or day moved (a statement re-dated it). */
 function recordSignature(p: { financing_link_id: number; from_account_id: number; to_account_id: number; currency: string }): string {
   return [p.financing_link_id, p.from_account_id, p.to_account_id, p.currency].join("|");
@@ -334,8 +359,7 @@ export function syncCardToCardPaymentTransfers(): CardToCardSyncResult {
     for (const p of expected.values()) newBySignature.set(transferSignature(p), [...(newBySignature.get(transferSignature(p)) ?? []), p]);
     const goneBySignature = new Map<string, number>();
     for (const g of gone) goneBySignature.set(transferSignature(g.before), (goneBySignature.get(transferSignature(g.before)) ?? 0) + 1);
-    // What a record's payments that go had arrived as: its new ones state the same debt paid again.
-    const known = new Map<string, FlowArrival>();
+    const known = new Map<string, KnownPayment[]>();
     for (const g of gone) {
       const signature = transferSignature(g.before);
       const fresh = newBySignature.get(signature) ?? [];
@@ -361,13 +385,16 @@ export function syncCardToCardPaymentTransfers(): CardToCardSyncResult {
         result.updated.push({ before: g.before, after: { ...want, movement_id: movementId } });
         continue;
       }
-      known.set(recordSignature(g.before), olderArrival(movementArrival(g.stored.movement_id), known.get(recordSignature(g.before)) ?? { kind: "not_an_arrival" }));
+      const record = recordSignature(g.before);
+      known.set(record, [...(known.get(record) ?? []), { amount: g.before.amount, arrival: movementArrival(g.stored.movement_id) }]);
       deleteMovements([g.stored.movement_id]);
       result.deleted.push(g.before);
     }
-    for (const p of expected.values()) {
+    const fresh = [...expected.values()];
+    const restated = new Map([...known].flatMap(([record, payments]) => [...arrivalsOfRestated(fresh.filter((p) => recordSignature(p) === record), payments)]));
+    for (const p of fresh) {
       const id = write(p);
-      movementArrivesAs(id, known.get(recordSignature(p)));
+      movementArrivesAs(id, restated.get(p));
       result.created.push({ ...p, movement_id: id });
     }
     return result;
