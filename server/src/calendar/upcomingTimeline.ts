@@ -10,7 +10,7 @@
  */
 import type { CalendarEventDto, UpcomingPaymentsDto, UpcomingTimelineDto, UpcomingTimelineLaneDto, UpcomingTimelineTickDto, UpcomingTimelineWindowDto } from "nw-tracker-contracts/dto";
 import { addCalendarMonths, addDaysIso, daysBetweenIso, isoWeekdayOf, monthEndUtcYmd } from "nw-tracker-contracts";
-import { compareEventsAsStated } from "./calendarEvents.js";
+import { compareEventsAsStated } from "./eventOrder.js";
 
 /** Lanes drawn; the rest is a count that links to the calendar. */
 export const UPCOMING_TIMELINE_MAX_LANES = 3;

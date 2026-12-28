@@ -55,6 +55,7 @@ import { loadAllDeptoLedgers } from "../deptoLedgerFromMovements.js";
 import { realEstateBillSlotsReadOnly } from "../flowsRealEstateExpenses.js";
 import { numericCuota } from "../loanSchedule.js";
 import { CONTRIBUCIONES_DUE_MONTHS } from "../realEstateExpenseMerchants.js";
+import { compareEventsAsStated } from "./eventOrder.js";
 import { ufProjectorIfSynced } from "../ufProjection.js";
 import {
   accountRoutePath,
@@ -437,20 +438,6 @@ export function deliveryEvents(today: string, range: CalendarRange): CalendarEve
   return listOpenShipments(today)
     .filter((s) => (s.date_from ?? today) <= range.to)
     .map((s) => deliveryEvent(s, today));
-}
-
-/** Events tied on all else, by what they state (name, last day, amount); a key may hold a row's id, so it only comes last. */
-export function compareEventsAsStated(
-  a: Pick<CalendarEvent, "name" | "amount" | "key"> & { range_to?: string | undefined; date_to?: string | undefined },
-  b: Pick<CalendarEvent, "name" | "amount" | "key"> & { range_to?: string | undefined; date_to?: string | undefined }
-): number {
-  const last = (e: typeof a) => e.date_to ?? e.range_to ?? "";
-  return (
-    a.name.localeCompare(b.name) ||
-    last(a).localeCompare(last(b)) ||
-    (b.amount?.value ?? 0) - (a.amount?.value ?? 0) ||
-    a.key.localeCompare(b.key)
-  );
 }
 
 /** A delivery nobody dated yet (`dated` false): listed apart, never on a day. */

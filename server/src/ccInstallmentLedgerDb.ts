@@ -11,7 +11,7 @@ import {
   type LedgerPlan,
   type LedgerPlanCuota,
 } from "./cards/purchases.js";
-import { sortActivePurchases, sortCuotaLinesInActiveOrder } from "./ccActivePurchaseOrder.js";
+import { compareCompletedPurchases, sortActivePurchases, sortCuotaLinesInActiveOrder } from "./ccActivePurchaseOrder.js";
 import { withActivePurchaseBars } from "./ccActivePurchaseBars.js";
 import {
   computeCuotaRetirements,
@@ -1325,7 +1325,7 @@ export function ccInstallmentsDbApiPayloadWithStreams(accountId: number): {
     },
     purchases: activeBars.purchases,
     active_purchases_max_installments: activeBars.max_installments,
-    purchases_completed: others.length === 0 ? own.purchases_completed : all.flatMap((st) => st.purchases_completed).sort(completedOrder),
+    purchases_completed: others.length === 0 ? own.purchases_completed : all.flatMap((st) => st.purchases_completed).sort(compareCompletedPurchases),
     hidden_cancelled_purchases: all.flatMap((st) => st.hidden_cancelled_purchases),
     months,
     installment_history_months,
@@ -1362,13 +1362,6 @@ export function installmentMonthsByCurrency(
     if (months.length > 0) out.push({ currency: st.currency, months });
   }
   return out;
-}
-
-/** «Compras completadas» order: the latest purchase month first, then by label. */
-function completedOrder(a: CcInstallmentPurchaseComputed, b: CcInstallmentPurchaseComputed): number {
-  const cmp = ymCompare(b.purchase_month ?? "1970-01", a.purchase_month ?? "1970-01");
-  if (cmp !== 0) return cmp;
-  return a.label.localeCompare(b.label);
 }
 
 /** Each stream's plan schedule (`cardPlanCurrencies`, the frame first), natively in its currency. */
@@ -1630,7 +1623,7 @@ function streamInstallmentSchedule(accountId: number, currency: string): CcInsta
 
   const purchases_completed = computed
     .filter((c) => !cancelledPurchaseIds.has(c.purchase_db_id ?? -1) && !purchaseIsActive(c))
-    .sort(completedOrder);
+    .sort(compareCompletedPurchases);
   const hidden_cancelled_purchases = computed.filter((c) => cancelledPurchaseIds.has(c.purchase_db_id ?? -1));
 
   return {

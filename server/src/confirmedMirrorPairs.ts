@@ -18,8 +18,9 @@ import { mergedMirrorLegs, type MergedMirrorLegs } from "./mergedMirrorLegs.js";
 import { convertMirrorPairs, rejectMirrorPairs, undoMirrorConversion, type MirrorPairRef } from "./movementMirrorConvert.js";
 import { closeness, loadPairingContext, mirrorLegIsMonthPrecision, pairingWindow, toLegDto } from "./movementMirrorPairs.js";
 import { movementWrite } from "./movementWrites.js";
+import { compareSameDay } from "./sameDayOrder.js";
 
-const newestFirst = (a: MergedMirrorLegs, b: MergedMirrorLegs) => b.kept_out_day.localeCompare(a.kept_out_day) || b.transfer - a.transfer;
+const newestFirst = (a: MergedMirrorLegs, b: MergedMirrorLegs) => b.kept_out_day.localeCompare(a.kept_out_day) || compareSameDay(a.transfer, b.transfer);
 
 function mergedPair(m: MergedMirrorLegs, kindSlugFor: (accountId: number) => string | null): MergedMirrorPair {
   return {
@@ -48,7 +49,7 @@ export function listConfirmedMirrorPairs(): ConfirmedMirrorPair[] {
       const others = ctx.ins
         .filter((i) => pairingWindow(ctx, out, i) != null)
         .map((i) => ({ i, days: closeness(out, i, byMonth(out.account_id) || byMonth(i.account_id)) }))
-        .sort((a, b) => a.days - b.days || a.i.id - b.i.id);
+        .sort((a, b) => a.days - b.days || a.i.occurred_on.localeCompare(b.i.occurred_on) || compareSameDay(a.i.id, b.i.id));
       return { ...mergedPair(m, ctx.kindSlugFor), other_inflows: others.map(({ i }) => toLegDto(i, ctx.kindSlugFor(i.account_id))) };
     });
 }

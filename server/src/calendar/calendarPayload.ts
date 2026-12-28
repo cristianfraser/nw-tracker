@@ -16,7 +16,8 @@ import { chileHolidaysCoveredThroughYear, isChileBankDay, personHolidayCalendars
 import { holidaysOn } from "./holidaysOn.js";
 import { convertCurrency, type CurrencyCode } from "../rates.js";
 import { UPCOMING_PAYMENTS_HORIZON_MONTHS } from "../upcomingPayments.js";
-import { buildCalendarEvents, compareEventsAsStated, isUndatedDelivery, type CalendarEvent } from "./calendarEvents.js";
+import { compareEventsAsStated } from "./eventOrder.js";
+import { buildCalendarEvents, isUndatedDelivery, type CalendarEvent } from "./calendarEvents.js";
 
 /** The default window: the «Upcoming» horizon. */
 export const CALENDAR_DEFAULT_MONTHS = UPCOMING_PAYMENTS_HORIZON_MONTHS;
