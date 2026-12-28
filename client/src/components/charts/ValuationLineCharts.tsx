@@ -49,6 +49,7 @@ import {
   type ChartDisplayUnit,
 } from "./chartLayout";
 import { UNDER_SERIES_Z_INDEX } from "./chartZIndex";
+import { useStatementGapAreas } from "./StatementGapAreas";
 import {
   ChartTooltipRows,
   dedupeTooltipPayloadPreferVisibleStroke,
@@ -569,6 +570,8 @@ export function LineChartPanel({
   );
 
   const tailClippedKeys = block.tail_clipped_keys;
+  // The days a total lacks a card's debt (`cards/cardDebtGaps.ts`).
+  const cardDebtGaps = useStatementGapAreas(block.card_debt_gaps, "cardDebt");
 
   // ATH marker: the grid row that carries the peak day at this granularity (exact day / its
   // month / its year), or none when the Rango clip left it out of the window.
@@ -724,6 +727,7 @@ export function LineChartPanel({
             }),
           }}
         >
+            {cardDebtGaps.areas(plotChartData.map((r) => String(r.as_of_date)), xAxisGranularity, true)}
             <CartesianGrid {...chartGridProps("#334155", 0.35)} />
             {legendBelow || legendEl == null ? null : <Legend content={() => legendEl} />}
             {yScale.showZeroReference ? (

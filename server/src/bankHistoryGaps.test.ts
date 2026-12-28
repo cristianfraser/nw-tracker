@@ -4,11 +4,12 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { BankAccountStatementsPayload } from "nw-tracker-contracts";
 import { addCalendarMonths, monthEndUtcYmd } from "nw-tracker-contracts";
-import { hasOpenAppMessage } from "./appMessages.js";
+import { hasOpenAppMessage, resolveAppMessagesByHand } from "./appMessages.js";
 import { applyBankAccountStatements } from "./bankAccountStatementsApply.js";
 import { bankDocumentsCover, recordBankListingRead } from "./bankDataCoverage.js";
 import { bankStatementGaps } from "./bankStatementGaps.js";
-import { historyGapsConditionKey } from "./bankHistoryGapCondition.js";
+import { historyGapsConditionKey, reportHistoryGaps } from "./historyGapCondition.js";
+import { carryBankGapNotices } from "./migrationHooks/statementGaps597.js";
 import { openBankHistoryGaps, resettleOpenBankHistoryGaps, settleBankHistoryGaps } from "./bankHistoryGaps.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { resolveMasterAccountIdForImportCardLast4 } from "./ccConsolidatedCards.js";
@@ -139,6 +140,37 @@ describe("the months a feeder may download", () => {
     expect(missing()?.months).toEqual(["1807-03"]);
     run(account, [MAR()]);
     expect(missing()).toBeUndefined();
+  }));
+});
+
+describe("a notice a person read or closed before it stated its months (migration 597)", () => {
+  const rows = (key: string) =>
+    db.prepare(`SELECT read_at IS NOT NULL AS read, resolved_at IS NOT NULL AS closed FROM app_messages WHERE condition_key = ? ORDER BY id`).all(key);
+  const migrated = (name: string, before: (key: string) => void) => {
+    const account = createAccount(name);
+    run(account, [JAN(), APR()]);
+    const key = historyGapsConditionKey(account);
+    before(key);
+    db.prepare(`DELETE FROM condition_facts WHERE condition_key = ?`).run(key);
+    carryBankGapNotices(db);
+    return { account, key };
+  };
+
+  it("stays closed, also when the gap shrinks, and is raised again for another month", inRollback(() => {
+    const { account, key } = migrated("closed-before", (k) => void resolveAppMessagesByHand(k));
+    const closed = rows(key);
+    reportHistoryGaps(account);
+    expect(rows(key)).toEqual(closed);
+    run(account, [FEB()]);
+    expect(rows(key)).toEqual(closed);
+    run(account, [cartola("1807-06", 149_000, [mv("1807-06-03", -1_000, "Compra G")])]);
+    expect(hasOpenAppMessage(key)).toBe(true);
+  }));
+
+  it("stays the one open notice, read as it was", inRollback(() => {
+    const { account, key } = migrated("read-before", (k) => void db.prepare(`UPDATE app_messages SET read_at = datetime('now') WHERE condition_key = ?`).run(k));
+    reportHistoryGaps(account);
+    expect(rows(key)).toEqual([{ read: 1, closed: 0 }]);
   }));
 });
 

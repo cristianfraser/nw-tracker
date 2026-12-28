@@ -38,7 +38,7 @@ import {
 import { countExistingCartolaMovementsForMonth } from "./checkingCartolaMonthRecord.js";
 import { cartolaImportOrder } from "./checkingCartolaImportOrder.js";
 import { cartolaFollowsMissingMonth, settleBankHistoryGaps } from "./bankHistoryGaps.js";
-import { reportBankHistoryGaps } from "./bankHistoryGapCondition.js";
+import { reportHistoryGapsAfterImport } from "./historyGapCondition.js";
 import { cartolaCashAccountId } from "./movementBalanceCashAccounts.js";
 import type { ImportFlowItem, SkippedImportFlowItem } from "./checkingPartialMovementsImport.js";
 import { describeRestatementCarry, restatementCarryIsEmpty, restatementIdentityHook, type RestatementCarry } from "./checkingRestatementHook.js";
@@ -727,7 +727,7 @@ export function finishCartolaImportRun(
     }
 
   // A gap is no failure: one condition per account says which months are missing, until none is.
-  if (!opts.dryRun) reportBankHistoryGaps(accountId);
+  if (!opts.dryRun) reportHistoryGapsAfterImport(accountId);
 
   const runLog: CheckingCartolaImportRunLog = {
     account_id: accountId,

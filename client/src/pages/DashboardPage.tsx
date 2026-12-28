@@ -292,6 +292,7 @@ export function DashboardPage() {
     return {
       lines,
       points,
+      card_debt_gaps: overviewDailyData.card_debt_gaps,
       ...(ts.unit === overviewDailyData.unit
         ? { referenceMilestoneByDate: ts.overview.referenceMilestoneByDate }
         : {}),
@@ -330,9 +331,11 @@ export function DashboardPage() {
       lines: ts.overview.lines,
       points: ts.overview.points,
       referenceMilestoneByDate: ts.overview.referenceMilestoneByDate,
+      card_debt_gaps: ts.overview.card_debt_gaps,
     };
     if (overviewPrefs.period !== "year") return base;
-    return { ...base, points: rollupTimeseriesBlockYearEnd(base).points };
+    const { points, card_debt_gaps } = rollupTimeseriesBlockYearEnd(base);
+    return { ...base, points, card_debt_gaps };
   }, [ts?.overview, overviewPrefs.period]);
 
   const bucketColorBySlug = useMemo(() => {

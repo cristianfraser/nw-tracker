@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { addCalendarMonths, monthEndUtcYmd } from "./calendarMonth";
-import { rollupPerfPointsYearly } from "./dashboardTimeseriesYearly";
+import { rollupPerfPointsYearly, rollupTimeseriesBlockYearEnd } from "./dashboardTimeseriesYearly";
 import { clipMonthsThenRollup } from "./timeRange";
 
 type Row = Record<string, string | number | null>;
@@ -98,5 +98,20 @@ describe("rollupPerfPointsYearly (P/L combos, yearly view)", () => {
       return copy;
     });
     expect(() => rollupPerfPointsYearly(withoutLevel, OPTS)).toThrow(/accumulated_earnings/);
+  });
+});
+
+describe("a year chart of a total that lacks a card's debt for a time", () => {
+  it("marks the years whose last point is in it, not the others it touches", () => {
+    const block = (from: string, to: string) =>
+      rollupTimeseriesBlockYearEnd({
+        accounts: [],
+        points: ["2030-06-30", "2030-12-31", "2031-05-20"].map((as_of_date) => ({ as_of_date, total: 1 })),
+        card_debt_gaps: [{ from, to }],
+      }).card_debt_gaps;
+    expect(block("2030-12-23", "2031-02-21")).toEqual([{ from: "2030-12-31", to: "2030-12-31" }]);
+    expect(block("2030-05-01", "2030-07-01")).toBeUndefined();
+    // The year under way closes, so far, at its last point.
+    expect(block("2031-05-01", "2031-05-20")).toEqual([{ from: "2031-12-31", to: "2031-12-31" }]);
   });
 });

@@ -498,6 +498,11 @@ export type ConsolidatedMonthlyPerfRow = {
    * latest month's (= the year's YTD through its last month).
    */
   ytd_pct?: number | null;
+  /**
+   * The debt of a card this row counts is not known on its closing day (server `cards/cardDebtGaps.ts`): `partial`, the
+   * close is everything else; `unknown`, `closing_value` is an earlier month's and must not be shown as this one's.
+   */
+  card_debt?: "unknown" | "partial";
   /** Net worth's server-paginated rows only: the month's (or year's) income and expenses. */
   income?: number;
   expenses?: number;

@@ -85,6 +85,11 @@ export function bankDocumentsCover(accountId: number, from: string, to: string, 
   return unknownFrom > to;
 }
 
+/** The first day any bank document of the account answers for, null when it has none. */
+export function bankDocumentsFirstDay(accountId: number, dbHandle: Database = db): string | null {
+  return documentSpans(accountId, dbHandle)[0]?.first ?? null;
+}
+
 /** Whether any bank document of the account answers for a day from `from` through `to`. */
 export function bankDocumentsTouch(accountId: number, from: string, to: string, dbHandle: Database = db): boolean {
   return documentSpans(accountId, dbHandle).some((s) => s.first <= to && s.last >= from);

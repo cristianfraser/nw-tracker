@@ -303,6 +303,12 @@ export const CURRENT_MARK_INPUT_SPECS: readonly TriggerSpec[] = [
     watch: ["older_account_id", "newer_account_id", "newer_last4", "state"],
   },
   {
+    // Inside a gap the card's days have no value.
+    table: "card_statement_gaps",
+    targets: (r) => [{ account: `${r}.account_id`, date: `${r}.from_day` }],
+    watch: ["account_id", "currency", "from_day", "next_month", "known_from"],
+  },
+  {
     // A feed close's SALDO INICIAL per currency re-frames its billing month.
     table: "cc_feed_billing_close_amounts",
     targets: (r) => [
@@ -456,10 +462,10 @@ export const UNLOGGED_TABLES: readonly string[] = [
 
 /** Tables with write triggers. */
 export const WRITE_LOGGED_TABLES: readonly string[] = [
-  "accounts", "app_settings", "art107_instruments", "asset_groups",
+  "account_early_history", "accounts", "app_settings", "art107_instruments", "asset_groups",
   "bank_account_numbers",
   "bank_transfer_notices", "benchmarks", "broker_dj1929_files", "broker_dj1929_rows", "broker_read_coverage", "broker_withdrawal_requests", "buda_wallet_movement_kinds", "categories",
-  "card_replacements", "cc_expense_big_groups",
+  "card_replacements", "card_statement_gaps", "cc_expense_big_groups",
   "cc_expense_categories", "cc_expense_generic_unique_merchants", "cc_expense_line_categories",
   "cc_facturado_financing_links", "cc_feed_billing_closes", "cc_feed_installment_plans",
   "cc_header_payment_legs", "cc_installment_payments", "cc_installment_purchases", "cc_manual_payments",

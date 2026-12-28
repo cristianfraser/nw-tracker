@@ -3,7 +3,7 @@ import { useTranslation } from "../../i18n";
 import { AccountDetailSharedLayout } from "./AccountDetailSharedLayout";
 import { PageGridTile } from "../../components/layout/PageGridTile";
 import { AccountActions } from "../../components/account/AccountActions";
-import { CashOpeningNotice } from "../../components/account/AccountHistoryNotice";
+import { CashOpeningNotice, EarlyHistoryNotice } from "../../components/account/AccountHistoryNotice";
 import { CheckingLedgerAnchorForm } from "../../components/account/CheckingLedgerAnchorForm";
 import { CheckingStatement } from "../../components/account/CheckingStatement";
 import { GlanceTitleLine } from "../../components/account/PositionGlance";
@@ -56,6 +56,10 @@ export function CheckingAccountDetailPage({ data }: Props) {
       {data.openingBalance != null ? (
         <PageGridTile id="history-missing" className={styles.fullRow}>
           <CashOpeningNotice key={summary.account_id} accountId={summary.account_id} opening={data.openingBalance} />
+        </PageGridTile>
+      ) : data.historyMarks?.history_missing_before != null ? (
+        <PageGridTile id="history-missing" className={styles.fullRow}>
+          <EarlyHistoryNotice before={data.historyMarks.history_missing_before} />
         </PageGridTile>
       ) : null}
 

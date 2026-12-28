@@ -7,9 +7,12 @@
  * Nothing stored changes, so every figure is back once the pair is settled.
  */
 import type { CardAccountsOfOneCard } from "nw-tracker-contracts";
+import type { CardOwedUnknownDto } from "nw-tracker-contracts/dto/creditCard";
+import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { listCcStatementsForAccount } from "../ccStatementsDb.js";
 import { db } from "../db.js";
 import { dbStateMemo } from "../dbStateMemo.js";
+import { cardGapOwedUnknownOn } from "./cardStatementGaps.js";
 
 /**
  * Two of the owner's choices, each a switch. Accounts proved one card are joined by the import with nobody asked;
@@ -39,10 +42,17 @@ export function openReplacement(accountId: number): OpenReplacement | null {
   });
 }
 
-/** Whether what the card owes on `ymd` is not known. */
+/** Whether what the card owes on `ymd` is not known: it may have been replaced, or no statement answers for the day. */
 export function cardOwedUnknownOn(accountId: number, ymd: string): boolean {
+  return cardOwedUnknownWhy(accountId, ymd) != null;
+}
+
+/** Why what the card owes on `ymd` is not known, and the last day it was; null when it is known. */
+export function cardOwedUnknownWhy(accountId: number, ymd: string): CardOwedUnknownDto | null {
   const open = openReplacement(accountId);
-  return open != null && ymd > open.known_through;
+  if (open != null && ymd > open.known_through) return { after: open.known_through, newer_last4: open.newer_last4 };
+  const gap = cardGapOwedUnknownOn(accountId, ymd);
+  return gap && { after: addDaysIso(gap.from_day, -1), first_missing_month: gap.first_missing_month, last_missing_month: gap.last_missing_month };
 }
 
 /** Whether what the card billed in `billingMonth`, and what its plans had left after it, is known. */

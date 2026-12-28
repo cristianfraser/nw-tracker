@@ -57,7 +57,9 @@ import {
   getGroupConsolidatedMonthlyPerfForRows,
 } from "./groupMonthlyPerfConsolidation.js";
 import { seriesAccountIdForGroupTab } from "./groupTabAccounts.js";
-import { buildCoverageAmounts, buildReferenceCoverage, sumKeysPerRow, type CoverageAmountsBlock } from "./referenceCoverage.js";
+import type { StatementGapSpanDto } from "nw-tracker-contracts/dto/creditCard";
+import { cardDebtGapsField, cardsCountedInGroup } from "./cards/cardDebtGaps.js";
+import { buildCoverageAmounts, buildReferenceCoverage, referenceCoverageGaps, sumKeysPerRow, type CoverageAmountsBlock } from "./referenceCoverage.js";
 import { coverageDebtBuckets } from "./coverageDebtBuckets.js";
 import { applyTrailingZeroTailClipToBlock } from "./timeseriesTailClip.js";
 
@@ -89,6 +91,7 @@ import type { TsUnit } from "./rates.js";
 
 /** Class-tab valuation block; optional `lines` for synthetic series (e.g. Liabilities “Available”). */
 type GroupTabValuationBlock = {
+  card_debt_gaps?: StatementGapSpanDto[];
   accounts: AccountLine[];
   points: Record<string, string | number | null>[];
   lines?: {
@@ -754,7 +757,7 @@ function liabilitiesCoverageFromBlock(
   rows: readonly GroupTabAccountRow[],
   groupSlug: string,
   chartHostSlug: string
-): { coverage: ProportionalSeriesBlock; amounts: CoverageAmountsBlock } | null {
+): { coverage: ProportionalSeriesBlock; amounts: CoverageAmountsBlock; gaps: ReturnType<typeof referenceCoverageGaps> } | null {
   const liabilityRows = rows.filter((r) => accountIsDebt(r.account_id));
   if (!liabilityRows.length) return null;
   const keyOf = (r: GroupTabAccountRow) => String(seriesAccountIdForGroupTab(r, groupSlug));
@@ -780,7 +783,7 @@ function liabilitiesCoverageFromBlock(
     ...b.meta,
     values: sumKeysPerRow(points, b.accountIds.map((id) => keyByAccount.get(id)!)),
   }));
-  return { coverage, amounts: buildCoverageAmounts(dates, owed, debts, references) };
+  return { coverage, amounts: buildCoverageAmounts(dates, owed, debts, references), gaps: referenceCoverageGaps(liabilityRows.map((r) => r.account_id)) };
 }
 
 /** Reference overlay lines for a chart host (e.g. Pasivos root tab). */
@@ -847,7 +850,10 @@ function getDashboardValuationTimeseriesInner(unit: TsUnit) {
 
   return {
     unit,
-    overview: applyTrailingZeroTailClipToBlock(withReferenceLines(slice.overview, unit)),
+    overview: {
+      ...applyTrailingZeroTailClipToBlock(withReferenceLines(slice.overview, unit)),
+      ...cardDebtGapsField(cardsCountedInGroup("net_worth", listAccountsForGroupTab("liabilities").map((r) => r.account_id))),
+    },
     allocation_proportional,
   };
 }
@@ -1079,6 +1085,7 @@ function aggregateBlockByBuckets(
     accounts: [...(totalLine ? [totalLine] : []), ...synth, ...unmappedMembers],
     points,
     ...(base.lines?.length ? { lines: base.lines } : {}),
+    ...(base.card_debt_gaps ? { card_debt_gaps: base.card_debt_gaps } : {}),
     ...(base.referenceMilestoneByDate ? { referenceMilestoneByDate: base.referenceMilestoneByDate } : {}),
   };
 }
@@ -1253,6 +1260,7 @@ function getGroupValuationTimeseriesInnerUncached(
       };
     });
   }
+  accounts_in_group = { ...accounts_in_group, ...cardDebtGapsField(cardsCountedInGroup(groupSlug, rows.map((r) => r.account_id))) };
   // Composition timeseries: shares of the pre-clip per-account lines.
   const group_allocation_proportional = buildProportionalFromBlock(accounts_in_group);
 
@@ -1268,7 +1276,7 @@ function getGroupValuationTimeseriesInnerUncached(
     accounts_in_group: applyTrailingZeroTailClipToBlock(accounts_in_group),
     group_allocation_proportional,
     ...(reference_coverage
-      ? { reference_coverage: reference_coverage.coverage, reference_coverage_amounts: reference_coverage.amounts }
+      ? { reference_coverage: reference_coverage.coverage, reference_coverage_amounts: reference_coverage.amounts, ...reference_coverage.gaps }
       : {}),
     ...grouped,
   };

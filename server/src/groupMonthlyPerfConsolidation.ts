@@ -16,6 +16,7 @@ import {
 import { anyValuationIncomplete, returnExcludedValueShare } from "./valuationIncomplete.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { pickMonthlyPerfRowsByMonth } from "./accountPeriodMetrics.js";
+import { withCardDebtMarks } from "./cards/cardDebtGaps.js";
 import { rollupMonthlyPerfYearly, withRunningPlTotals } from "./monthlyPerfRollup.js";
 import { endChargedFlow, flowAdjustedPct, groupStartFrameFlow, periodPl } from "./perfKernel.js";
 import { monthEndCloseFromPerfRows } from "./accountPeriodMarks.js";
@@ -364,8 +365,8 @@ export function monthlyPerfForAccountId(
   return {
     account_id: accountId,
     bucket_slug: row.bucket_slug,
-    monthly,
-    yearly: rollupMonthlyPerfYearly(monthly),
+    monthly: withCardDebtMarks(monthly, [accountId]),
+    yearly: withCardDebtMarks(rollupMonthlyPerfYearly(monthly), [accountId], { monthly }),
   };
 }
 

@@ -16,6 +16,8 @@ import { addCalendarMonths } from "nw-tracker-contracts";
 import type { ImportSyncDocumentAccount } from "./importSyncDocumentTypes.js";
 import type { ImportSyncDocumentHistoryGap, ImportSyncDocumentRef } from "nw-tracker-contracts/dto/sync";
 import { openBankHistoryGaps } from "./bankHistoryGaps.js";
+import { cardStatementGaps } from "./cards/cardStatementGaps.js";
+import { HOME_CURRENCY } from "./displayUnits.js";
 
 export type {
   CcStatementCoverageCurrency,
@@ -265,11 +267,14 @@ export function buildImportSyncDocumentCoveragePayload(
     rawCells,
     currentYm
   );
-  // A missing month between two cartolas on file is a history gap: its cell says what would fill it.
+  // A missing month between two statements on file is a history gap: its cell says what would fill it.
   const history_gaps: ImportSyncDocumentHistoryGap[] = [];
   accounts.forEach((acc, column) => {
-    if (acc.document_kind === "cc_statement") return;
-    for (const g of openBankHistoryGaps(acc.account_id)) {
+    const gaps =
+      acc.document_kind === "cc_statement"
+        ? cardStatementGaps(acc.account_id).filter((g) => g.currency === (acc.cc_statement_currency ?? HOME_CURRENCY))
+        : openBankHistoryGaps(acc.account_id).map((g) => ({ ...g, balances: { before: g.balance_before, after: g.balance_after, net: g.net } }));
+    for (const g of gaps) {
       const index = history_gaps.length;
       history_gaps.push({
         column,
@@ -277,10 +282,8 @@ export function buildImportSyncDocumentCoveragePayload(
         last_missing_month: g.last_missing_month,
         from_day: g.from_day,
         to_day: g.to_day,
-        balance_before: g.balance_before,
-        balance_after: g.balance_after,
-        net: g.net,
         currency: g.currency,
+        ...("balances" in g ? { balance_before: g.balances.before, balance_after: g.balances.after, net: g.balances.net } : {}),
       });
       monthList.forEach((ym, row) => {
         const cell = cells[row]![column]!;

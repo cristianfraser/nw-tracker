@@ -29,12 +29,18 @@ function knownFacts(conditionKey: string): { facts: Set<string>; acknowledged: b
   return { facts: new Set(parseFacts(conditionKey, row.facts_json)), acknowledged: row.acknowledged_at != null };
 }
 
+/** What the condition was last made of, open or closed by hand; empty when neither. */
+export function conditionFactsHeld(conditionKey: string): ReadonlySet<string> {
+  return knownFacts(conditionKey)?.facts ?? new Set();
+}
+
 /** Whether a person closed the condition knowing every one of `facts`. What it no longer holds is forgotten, unless `partial`. */
 export function conditionFactsAcknowledged(conditionKey: string, facts: readonly string[], partial: boolean): boolean {
   const known = knownFacts(conditionKey);
   if (!known?.acknowledged || !facts.every((f) => known.facts.has(f))) return false;
   if (partial) return true;
-  db.prepare(`UPDATE condition_facts SET facts_json = ? WHERE condition_key = ?`).run(JSON.stringify(facts), conditionKey);
+  const json = JSON.stringify(facts);
+  db.prepare(`UPDATE condition_facts SET facts_json = ? WHERE condition_key = ? AND facts_json <> ?`).run(json, conditionKey, json);
   return true;
 }
 
@@ -43,7 +49,8 @@ export function storeConditionFacts(conditionKey: string, title: string, facts: 
   const all = partial ? [...new Set([...(knownFacts(conditionKey)?.facts ?? []), ...facts])] : facts;
   db.prepare(
     `INSERT INTO condition_facts (condition_key, title, facts_json) VALUES (?, ?, ?)
-     ON CONFLICT (condition_key) DO UPDATE SET title = excluded.title, facts_json = excluded.facts_json, acknowledged_at = NULL`
+     ON CONFLICT (condition_key) DO UPDATE SET title = excluded.title, facts_json = excluded.facts_json, acknowledged_at = NULL
+     WHERE title <> excluded.title OR facts_json <> excluded.facts_json OR acknowledged_at IS NOT NULL`
   ).run(conditionKey, title, JSON.stringify(all));
 }
 
