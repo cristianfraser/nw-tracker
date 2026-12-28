@@ -11,7 +11,7 @@ import { invalidateResources, resources } from "../../queries/resources";
 import { Tooltip } from "../ui/Tooltip";
 import styles from "./AccountHistoryNotice.module.css";
 
-/** What the server states of an account whose history is not all on file (`positionOpeningView.ts`, `equityPriceHistory.ts`, `unemploymentFundStatements.ts`, `cards/cardReplacements.ts`, `accountEarlyHistory.ts`). */
+/** What the server states of an account whose history is not all on file (`positionOpeningView.ts`, `equityPriceHistory.ts`, `unemploymentFundStatements.ts`, `cards/cardDebtKnown.ts`, `accountEarlyHistory.ts`). */
 export type AccountHistoryMarks = {
   history_missing_before?: string;
   price_history_missing_from?: string;

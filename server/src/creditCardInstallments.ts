@@ -1,5 +1,5 @@
 import type { StatementGapSpanDto } from "nw-tracker-contracts/dto/creditCard";
-import { openReplacement } from "./cards/cardReplacements.js";
+import { cardDebtKnownThrough } from "./cards/cardDebtKnown.js";
 import { cardStatementGapSpans } from "./cards/cardStatementGaps.js";
 import { cardBillingCurrency } from "./cards/cardCurrencies.js";
 import { markJsonResponseCacheable } from "./jsonResponse.js";
@@ -106,8 +106,8 @@ function ccCupoSnapshotForAccount(
   openBillingMonth: string | null
 ): CcCupoSnapshot {
   const cupo = getCreditCardAccountConfig(accountId).cupo.find((c) => c.currency === frame)?.value ?? null;
-  // What the card uses of its line is not known while another card may have replaced it.
-  return openReplacement(accountId) == null ? ccCupoSnapshot(cupo, rows, openBillingMonth) : ccCupoSnapshot(cupo, [], null);
+  // What the card uses of its line is not known while its debt is not.
+  return cardDebtKnownThrough(accountId) == null ? ccCupoSnapshot(cupo, rows, openBillingMonth) : ccCupoSnapshot(cupo, [], null);
 }
 
 export type CcInstallmentsMeta = {

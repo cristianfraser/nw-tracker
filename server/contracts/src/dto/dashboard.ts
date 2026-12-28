@@ -69,7 +69,7 @@ export interface DashboardAccountRow {
   valued_from_statements_on?: string;
   /**
    * A card whose debt after the day `after`, a bill's, is not known, so its value is null and no total counts it. Absent
-   * otherwise. Why (`cards/cardReplacements.ts`): another card may have replaced it, or statements of it are missing.
+   * otherwise. Why (`cards/cardDebtKnown.ts`): another card may have replaced it, or statements of it are missing.
    */
   owed_unknown?: CardOwedUnknownDto;
   /** True when any linked global sync source is currently stale. */

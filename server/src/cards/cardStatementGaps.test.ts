@@ -203,7 +203,7 @@ describe("what the card owes in a gap", () => {
     expect(owed("2025-10-10")).not.toHaveProperty("usd");
     expect(owed("2025-10-10").clp).toBeGreaterThan(0);
     // Bought within the bill after the gap: nothing owed on its first day, and the purchase from its own.
-    expect([owed("2025-10-22").usd ?? 0, owed("2025-11-25").usd]).toEqual([0, 7]);
+    expect([owed("2025-10-22").usd ?? 0, owed("2025-11-22").usd]).toEqual([0, 7]);
     expect([...ccRevaluationCostByDate(card(), "clp").keys()].filter((d) => d >= "2025-09-23" && d <= "2025-10-22")).toEqual([]);
   });
 });

@@ -5,6 +5,7 @@ import { clearAggregationCache } from "../cacheRegistry.js";
 import { resolveMasterAccountIdForImportCardLast4 } from "../ccConsolidatedCards.js";
 import { importCardStatements } from "../ccParsedStatementsApply.js";
 import { upsertCreditCardValuationsFromLedger } from "../ccCreditCardValuations.js";
+import { ccOwedByCurrencyAtYmd } from "../ccOwedWalk.js";
 import { buildDashboardAccountRow } from "../dashboardAccounts.js";
 import { db } from "../db.js";
 import { historyGapsConditionKey } from "../historyGapCondition.js";
@@ -12,7 +13,8 @@ import { settleHistoryGaps } from "../historyGapsSettle.js";
 import { parsedStatements } from "../test/parsedStatementRecords.js";
 import { createTempCardMaster, deleteTempCardMaster } from "../test/tempCardMaster.js";
 import { cardHasBillingLedger } from "./billingLedger.js";
-import { cardOwedUnknownWhy } from "./cardReplacements.js";
+import { cardDebtGapSpans } from "./cardDebtGaps.js";
+import { cardOwedUnknownWhy } from "./cardDebtKnown.js";
 import { planCount } from "./purchases.js";
 
 const LAST4 = "7743";
@@ -61,9 +63,9 @@ it("writes month ends and today's value of a card with statements and no plan", 
   expect(anchors(card).length).toBeGreaterThan(0);
   expect(cardOwedUnknownWhy(card, TODAY)).toBeNull();
   const today = accountTodayValue(card);
-  // The last bill, its charge being all the card ever moved after the first one.
+  // What the last bill states.
   expect(today).not.toBeNull();
-  expect(Math.abs(today!.value_clp)).toBeGreaterThanOrEqual(70000);
+  expect(today!.value_clp).toBe(70000);
 });
 
 it("fills the month ends a database from before never had, at boot", () => {
@@ -108,4 +110,70 @@ it("drops a month end it wrote and no longer derives, owed or not, and none it d
   db.prepare(`INSERT INTO valuations (account_id, as_of_date, value, currency) VALUES (?, '2025-10-31', 7, 'clp')`).run(card);
   upsertCreditCardValuationsFromLedger(card);
   expect(points()).toEqual([{ as_of_date: "2025-10-31", value: 7 }, ...before]);
+});
+
+const at = (today: string) => {
+  vi.setSystemTime(new Date(`${today}T15:00:00Z`));
+  clearAggregationCache();
+};
+
+it("states each statement's own balance at its month end, dollars in dollars", () => {
+  const usd = parsedStatements([
+    {
+      card_group: "INTL", source_pdf: `2026-02-22 estado de cuenta USD tarjeta ${LAST4}.pdf`, statement_date: "22/02/2026", period_from: "22/01/2026", period_to: "22/02/2026",
+      card_last4: LAST4, card_product: "MASTER", parser_layout: "international_usd", transaction_date: "10/02/2026", merchant: "VITEST NO PLAN", dedupe_key: "vitest-no-plan|usd",
+      canonical_row_id: "vitest-no-plan|usd", currency: "usd", amount_usd: "25", amount_clp: "", statement_monto_facturado: "25", statement_deuda_total: "25",
+    },
+  ])[0]!;
+  const file = [statement("2026-01", "2025-12", 50000), statement("2026-02", "2026-01", 70000), usd];
+  db.transaction(() => importCardStatements(file))();
+  const card = (id = resolveMasterAccountIdForImportCardLast4(LAST4)!);
+  clearAggregationCache();
+  expect(db.prepare(`SELECT currency, amount FROM cc_owed_anchors WHERE account_id = ? AND as_of_date = '2026-02-28' ORDER BY currency`).all(card)).toEqual([
+    { currency: "clp", amount: 70000 },
+    { currency: "usd", amount: 25 },
+  ]);
+  expect(ccOwedByCurrencyAtYmd(card, TODAY)!.owed).toEqual({ clp: 70000, usd: 25 });
+});
+
+it("keeps a balance as today's debt only while its next statement can still be reported late", () => {
+  const card = importOne();
+  // March's statement is late from 7 April, and news for 60 days.
+  at("2026-06-05");
+  expect(cardOwedUnknownWhy(card, "2026-06-05")).toBeNull();
+  expect(accountTodayValue(card)).not.toBeNull();
+  at("2026-07-15");
+  const why = { after: "2026-02-22", first_missing_month: "2026-03", last_missing_month: "2026-06" };
+  expect(cardOwedUnknownWhy(card, "2026-02-22")).toBeNull();
+  expect(cardOwedUnknownWhy(card, "2026-02-23")).toEqual(why);
+  expect(accountTodayValue(card)).toBeNull();
+  expect(buildDashboardAccountRow(card, "clp")).toMatchObject({ current_value: null, owed_unknown: why });
+  expect(cardDebtGapSpans([card])).toEqual([{ from: "2026-02-23", to: "2026-07-15" }]);
+  // The next statement on file, however late, says what is owed again.
+  db.transaction(() => importCardStatements([statement("2026-01", "2025-12", 50000), statement("2026-02", "2026-01", 70000), statement("2026-06", "2026-05", 30000)]))();
+  clearAggregationCache();
+  expect(cardOwedUnknownWhy(card, "2026-07-15")).toBeNull();
+});
+
+it("goes on reading zero, not unknown, for a card whose last statement closed with nothing owed", () => {
+  db.transaction(() => importCardStatements([statement("2026-01", "2025-12", 0), statement("2026-02", "2026-01", 0)]))();
+  const card = (id = resolveMasterAccountIdForImportCardLast4(LAST4)!);
+  at("2027-04-15");
+  expect(cardOwedUnknownWhy(card, "2027-04-15")).toBeNull();
+  expect(accountTodayValue(card)?.value_clp).toBe(0);
+});
+
+it("reads the bank's own recent reading of the card as an answer", () => {
+  const card = importOne();
+  at("2026-07-15");
+  const capture = db.prepare(`INSERT INTO cc_bank_cupo_captures (source_file, observed_at) VALUES ('vitest-no-plan', '2026-07-10T12:00:00.000Z') RETURNING id`).pluck().get();
+  try {
+    db.prepare(
+      `INSERT INTO cc_bank_cupo_snapshots (capture_id, account_id, currency, bank_account, plastic_last4, cupo_total, cupo_utilizado, cupo_disponible) VALUES (?, ?, 'clp', 'x', ?, 9, 7, 2)`
+    ).run(capture, card, LAST4);
+    clearAggregationCache();
+    expect(cardOwedUnknownWhy(card, "2026-07-15")).toBeNull();
+  } finally {
+    db.prepare(`DELETE FROM cc_bank_cupo_captures WHERE id = ?`).run(capture);
+  }
 });

@@ -1,6 +1,6 @@
 /**
  * The days a total leaves out the debt of a card because it is not known: a stretch with statements missing
- * (`cardStatementGaps.ts`), or the time after the last bill of a card another may have replaced (`cardReplacements.ts`).
+ * (`cardStatementGaps.ts`), or the time after the last bill of a card whose debt is not known since (`cardDebtKnown.ts`).
  * The total is then higher by a debt nobody can state, so every surface that sums or nets a card marks those days: the
  * charts hatch them (`card_debt_gaps`), the month and year rows say so (`card_debt`), and no all-time high falls on one.
  */
@@ -10,7 +10,7 @@ import { chileCalendarTodayYmd } from "../chileDate.js";
 import { listCreditCardMasterAccountIds } from "../creditCardTree.js";
 import { linkedCreditCardMasterIds } from "../linkedCreditCards.js";
 import { nodeNetsLinkedCards } from "../nodeValue.js";
-import { openReplacement } from "./cardReplacements.js";
+import { cardDebtKnownThrough } from "./cardDebtKnown.js";
 import { cardStatementGaps, mergedSpans } from "./cardStatementGaps.js";
 
 /** The days the debt of one of `cardIds` is not known, whole or in one currency, through today; spans do not touch. */
@@ -18,10 +18,10 @@ export function cardDebtGapSpans(cardIds: readonly number[]): StatementGapSpanDt
   const today = chileCalendarTodayYmd();
   return mergedSpans(
     cardIds.flatMap((id) => {
-      const open = openReplacement(id);
+      const through = cardDebtKnownThrough(id);
       return [
         ...cardStatementGaps(id).filter((g) => g.known_from > g.from_day).map((g) => ({ from: g.from_day, to: addDaysIso(g.known_from, -1) })),
-        ...(open != null && open.known_through < today ? [{ from: addDaysIso(open.known_through, 1), to: today }] : []),
+        ...(through != null && through < today ? [{ from: addDaysIso(through, 1), to: today }] : []),
       ];
     })
   );

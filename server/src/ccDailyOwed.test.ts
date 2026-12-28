@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { accountMarkClpAtYmd } from "./accountMarkClpAtYmd.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { db } from "./db.js";
@@ -16,6 +16,8 @@ let accountId: number | null = null;
 let statementId: number | null = null;
 
 beforeAll(() => {
+  // Days on which the statements after these can still come: later, what the card owes since the last one is not known.
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-06-30T15:00:00Z") });
   const leaf = db
     .prepare(
       `SELECT id, slug FROM asset_groups WHERE slug LIKE '%__credit_card' OR slug LIKE 'credit_cards__%' LIMIT 1`
@@ -56,6 +58,7 @@ beforeAll(() => {
 });
 
 afterAll(() => {
+  vi.useRealTimers();
   if (statementId != null) {
     db.prepare(`DELETE FROM cc_statement_lines WHERE statement_id = ?`).run(statementId);
     db.prepare(`DELETE FROM cc_statements WHERE id = ?`).run(statementId);

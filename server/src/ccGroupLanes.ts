@@ -28,7 +28,7 @@
  * «Upcoming» converts). A card whose frame is the unit is never converted, so with every frame
  * the unit the sums are the raw frame sums.
  */
-import { cardOwedUnknownWhy } from "./cards/cardReplacements.js";
+import { cardOwedUnknownWhy } from "./cards/cardDebtKnown.js";
 import { addDaysIso, daysBetweenIso } from "nw-tracker-contracts";
 import type {
   CcGlanceAmountDto,

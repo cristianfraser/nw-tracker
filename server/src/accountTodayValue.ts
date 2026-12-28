@@ -13,7 +13,7 @@ import {
 import { accountProfileOptional, type AccountProfile } from "./accountProfile.js";
 import { equityChartZeroClpAtYmd, equityTodayNativeValue } from "./brokerageEquityMtm.js";
 import { liveDayConversionYmd } from "./liveDayAnchor.js";
-import { cardOwedUnknownOn } from "./cards/cardReplacements.js";
+import { cardOwedUnknownOn } from "./cards/cardDebtKnown.js";
 import { checkingMovementBalanceLive } from "./checkingCartolaBalances.js";
 import { chileCalendarTodayYmd, chileWallClockAt } from "./chileDate.js";
 import { cardNativeValueInUnit } from "./cardValueInUnit.js";

@@ -369,7 +369,7 @@ paths:
 - **A contract number is no such proof:** the bank has listed a plastic under another card's dormant contract.
 - **While two accounts may be one card, or are proved one and not joined, what the older one owes after its last bill is not known**
   (`cards/cardReplacements.ts`, `card_replacements`): every reader of owed or of plans to come answers null, not 0, so no
-  total counts it. A new reader asks `cardOwedUnknownOn` or `openReplacement`. The import's own question «does it still
+  total counts it. A new reader asks `cardOwedUnknownOn` or `cardDebtKnownThrough` (`cards/cardDebtKnown.ts`). The import's own question «does it still
   owe?» reads the figures on file (`cardOwesNothingToday`), or a pair would open and close at every run. A person's «two
   cards» is stored there too, and beats any later proof. The owner's two choices are constants there: whether the import
   joins on proof unasked, and whether a proven pair's debt is unknown.
@@ -379,8 +379,12 @@ paths:
   - **Inside a gap what the card owes in that currency is unknown.** In the billing currency that is the whole card
     (`cardOwedUnknownOn`; not `openReplacement`, which means «from here on»), in another only its part
     (`cardCurrencyUnknownOn`). It is known again on the first day of the next bill, walked back from that bill's month
-    end, so **today is never unknown for a missing statement**. A card whose month-end values are written apart from its
+    end. A card whose month-end values are written apart from its
     statements keeps them.
+  - **A card whose statements stopped while it owed is unknown from its last one on** (`statementsStopped`), once the next
+    is too late to be news (`documentLateIsRecent`): until then the late-document notice speaks and the balance walks on.
+    A card that owed nothing stays at zero, since no statement is what is expected of it, and a recent bank reading of
+    its cupo counts as an answer.
   - **A total without a card's debt is marked wherever it is shown** (`cards/cardDebtGaps.ts`): a new chart or table
     that sums or nets a card sends `card_debt_gaps` or `card_debt`. The debt leaving and returning is a flow, never P/L.
 - **Closing the `card-account-split` notice by hand settles nothing**: it states a fact, so it stays listed with its

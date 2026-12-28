@@ -4,9 +4,10 @@ import { planCount } from "./cards/purchases.js";
 import { cardBillingCurrency } from "./cards/cardCurrencies.js";
 import { isHomeCurrency } from "./displayUnits.js";
 import { deptoLedgerForAccount } from "./deptoLedgerFromMovements.js";
-import { cardOwedUnknownOn } from "./cards/cardReplacements.js";
+import { cardOwedUnknownOn } from "./cards/cardDebtKnown.js";
 import { creditCardBillingBalanceTotalClpAsOf } from "./ccCreditCardValuations.js";
-import { ccHasNativeOwedAnchors, ccOwedClpAtYmd, ccOwedWalkClpAtYmd } from "./ccOwedWalk.js";
+import { ccHasNativeOwedAnchors } from "./ccOwedOnFile.js";
+import { ccOwedClpAtYmd, ccOwedWalkClpAtYmd } from "./ccOwedWalk.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import {
   deptoMortgageCloseClpBySnapshotDates,
