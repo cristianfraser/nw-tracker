@@ -1,6 +1,6 @@
 import { db } from "./db.js";
 import { chileWallClockAt } from "./chileDate.js";
-import { ccOwedByCurrency, ccOwedTotalIn, owedStreamIn, type CcOwedByCurrency } from "./ccOwedByCurrency.js";
+import { ccOwedByCurrency, ccOwedDatedFrom, ccOwedTotalIn, owedStreamIn, type CcOwedByCurrency } from "./ccOwedByCurrency.js";
 import { isHomeCurrency, roundToCurrency } from "./displayUnits.js";
 
 /**
@@ -18,9 +18,8 @@ function storedOwed(snapshotId: number, detail: CheckDetail): CcOwedByCurrency |
 
 /**
  * The bank's cupo utilizado per card and currency (`santanderBankCupo.ts`) against what the app
- * says the card owes in that currency (`ccOwedByCurrency.ts`), judged once per snapshot, right
- * after the import that recorded it — `check:cc-bank-cupo`, a nightly step that fails on a
- * mismatch.
+ * says the card owes in that currency (`ccOwedByCurrency.ts`), judged right after the import that
+ * recorded it, and again when a statement or a plan of the card lands (`rejudgeCardBankCupo`).
  *
  * The two sides share the bank's identity (utilizado = SALDO INICIAL + saldo capital cuotas +
  * unbilled feed rows), so they agree to the cent in dollars and to the peso in pesos: the app's
@@ -126,7 +125,12 @@ const upsertCheck = db.prepare(
      diff = excluded.diff, tolerance = excluded.tolerance, detail = excluded.detail`
 );
 
-type CheckDetail = { reason: string | null; owed: CcOwedByCurrency | null };
+type CheckDetail = {
+  reason: string | null;
+  owed: CcOwedByCurrency | null;
+  /** What of `owed` is dated the reading's day or later (`ccOwedDatedFrom`); absent on a verdict stored before 2026-12-28. */
+  dated_from_day?: Record<string, number>;
+};
 
 export type BankCupoRun = {
   issuer: string;
@@ -186,9 +190,10 @@ export function judgeLatestBankCupoCapture(opts: {
       });
       continue;
     }
-    const owed = owedFor(snapshot.account_id, chileWallClockAt(new Date(snapshot.observed_at)).ymd);
+    const day = chileWallClockAt(new Date(snapshot.observed_at)).ymd;
+    const owed = owedFor(snapshot.account_id, day);
     const judgement = judgeBankCupo(snapshot, owed);
-    const detail: CheckDetail = { reason: judgement.reason, owed };
+    const detail: CheckDetail = { reason: judgement.reason, owed, dated_from_day: ccOwedDatedFrom(snapshot.account_id, day) };
     upsertCheck.run(
       snapshot.id,
       judgement.status,
@@ -200,6 +205,59 @@ export function judgeLatestBankCupoCapture(opts: {
     verdicts.push({ ...judgement, snapshot, owed, fresh: true });
   }
   return { issuer, capture: header, capture_error: null, verdicts };
+}
+
+const selJudgedSnapshots = db.prepare(
+  `SELECT s.id, s.account_id, s.currency, c.observed_at, s.plastic_last4, s.cupo_total, s.cupo_utilizado,
+          s.cupo_disponible, s.feed_close_iso, k.status, k.app_owed, k.diff, k.tolerance, k.detail
+   FROM cc_bank_cupo_snapshots s
+   JOIN cc_bank_cupo_captures c ON c.id = s.capture_id
+   JOIN cc_bank_cupo_checks k ON k.snapshot_id = s.id
+   WHERE s.account_id = ? AND c.id = (SELECT MAX(l.id) FROM cc_bank_cupo_captures l WHERE l.issuer = c.issuer)
+   ORDER BY s.currency`
+);
+
+/**
+ * Judges a card's reading in its issuer's latest capture again, after a statement or a plan of the
+ * card landed: the verdict follows from what is on file, whichever of the two came first. A reading
+ * no run has judged yet is left to its check. Returns the card's verdicts, `fresh` those that changed;
+ * none when nothing did.
+ *
+ * What is on file by now may hold purchases made after the reading, which the bank's figure lacks.
+ * So what is dated the reading's day or later counts as it stood when it was first judged. When that
+ * part has changed since and the two sides still differ, the difference proves nothing and the stored
+ * verdict stands until the next reading.
+ */
+export function rejudgeCardBankCupo(accountId: number): BankCupoVerdict[] {
+  const rows = selJudgedSnapshots.all(accountId) as (BankCupoSnapshot & {
+    status: BankCupoCheckStatus; app_owed: number | null; diff: number | null; tolerance: number | null; detail: string;
+  })[];
+  const first = rows[0];
+  if (!first) return [];
+  const day = chileWallClockAt(new Date(first.observed_at)).ymd;
+  const owed = ccOwedByCurrency(accountId, day);
+  const datedNow = ccOwedDatedFrom(accountId, day);
+  const verdicts = rows.map((row): BankCupoVerdict => {
+    const { status, app_owed, diff, tolerance, detail: detailText, ...snapshot } = row;
+    // json-ok: detail is this module's own CheckDetail
+    const stored = JSON.parse(detailText) as CheckDetail;
+    const kept: BankCupoVerdict = { snapshot, status, app_owed, diff, tolerance, reason: stored.reason, owed: storedOwed(row.id, stored), fresh: false };
+    const judged = judgeBankCupo(snapshot, owed);
+    if (judged.status === "mismatch") {
+      const now = datedNow[row.currency] ?? 0;
+      const then = stored.dated_from_day === undefined ? null : (stored.dated_from_day[row.currency] ?? 0);
+      if (then !== now) {
+        const asRead = then === null ? null : roundToCurrency(ccOwedTotalIn(owed, row.currency) - now + then, row.currency);
+        if (asRead !== row.cupo_utilizado) return kept;
+        Object.assign(judged, { status: "ok", app_owed: asRead, diff: 0 });
+      }
+    }
+    if (judged.status === status && judged.diff === diff) return kept;
+    const detail: CheckDetail = { reason: judged.reason, owed, dated_from_day: stored.dated_from_day };
+    upsertCheck.run(row.id, judged.status, judged.app_owed, judged.diff, judged.tolerance, JSON.stringify(detail));
+    return { ...judged, snapshot, owed, fresh: true };
+  });
+  return verdicts.some((v) => v.fresh) ? verdicts : [];
 }
 
 /** A log's amount: pesos «$1.234», dollars «US$1,23», any other currency «EUR 1,23». */

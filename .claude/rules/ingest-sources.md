@@ -993,6 +993,8 @@ paths:
   would be held to purchases it had not listed yet.
 - **The bank's own cupo is checked with no tolerance** (`ccBankCupoCheck.ts`, `ccOwedByCurrency.ts`): the identity is the
   bank's own, so any difference is a missing or repeated line. A snapshot on another close is `indeterminate`.
+  A statement or a plan that lands later judges the card's latest reading again (`rejudgeCardBankCupo`); a new listed
+  purchase does not, since the bank's figure may be older than it.
 - **The bank's own deposit-account balances are checked too** (`bankAccountBalances.ts`), only for numbers declared in
   `bank_account_numbers`. A foreign cuenta corriente the summary lists is declared from it, and created when the app has
   none: its cartola prints the number but not the currency. The dollar feed takes its account number from the same summary.

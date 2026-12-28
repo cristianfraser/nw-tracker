@@ -12,7 +12,7 @@
  *    then the card's statement gaps are worked out from the statements that remain (`cardStatementGapsSettle.ts`);
  * 3. after the transaction, ONCE: the billing balances recomputed, then the valuations re-synced
  *    with the earliest evidence date the write touched (the contradicted daily stamps go with it);
- * 4. the follow-ups the write asked for (the facturado-financing links), and the expense deposit
+ * 4. the follow-ups the write asked for (the facturado-financing links, the bank cupo judged again), and the expense deposit
  *    links re-synced from the lines the write left (`expenseAssignmentWrites.ts`).
  *
  * Nothing invalidates a cache by hand: the write-log triggers see the tables (docs/cache-registry.md).
@@ -21,6 +21,7 @@
 import type { CcBucketsNotComingResult } from "./bucketsNotComing.js";
 import { db } from "../db.js";
 import { cardBillingCurrency } from "./cardCurrencies.js";
+import { resettleCardBankCupo } from "../ccBankCupoConditions.js";
 import { settleCardHistoryGaps } from "../historyGapCondition.js";
 import { dropPlantedPaymentsBilled, reportCardPaymentTies } from "./cardPaymentTies.js";
 import { billingMonthForPlantedPayment, billingMonthForPlantedPurchase } from "./facturacion.js";
@@ -91,6 +92,8 @@ export const CARD_LINE_WRITE_FRAME: CardLineWriteFrame = {
     if (followUps.depositLinks) requestExpenseLinkSync();
     // A statement or a listing just landed may cover a receipt, or name the store another one waits for.
     settleWaitingReceiptCardLines(accountId, insertLines);
+    // A statement or a plan just landed is part of what the bank's latest reading is held to.
+    if (followUps.financingLinks) resettleCardBankCupo(accountId);
   },
 };
 registerCardLineWriteFrame(CARD_LINE_WRITE_FRAME);
