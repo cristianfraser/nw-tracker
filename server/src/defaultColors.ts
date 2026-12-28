@@ -161,7 +161,7 @@ export function applyDefaultColorsToUncolouredInstall(dbi: DatabaseType): void {
   }
   for (const g of dbi.prepare(`SELECT slug FROM liability_groups WHERE color_rgb IS NULL`).all() as { slug: string }[]) uncoloured.add(g.slug);
 
-  // The columns that keep a default come later (migrations 595 and 601).
+  // The columns that keep a default come later (migrations 595 and 603).
   const tree = loadColorTree(dbi, { defaults: false });
   const changes = defaultColorsFor(tree, {
     account: (a) => a.color_rgb === null || a.color_rgb === prettyRgbTripletForAccountId(a.id),
