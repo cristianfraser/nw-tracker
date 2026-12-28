@@ -9,6 +9,9 @@ import {
   decodeMercadoLibreShipment,
   decodeMiCocaColaShipment,
   decodeSandbagEdenShipment,
+  SHIPMENT_FIRST_READ_DAYS,
+  SHIPMENT_MAIL_SOURCES,
+  shipmentStreamSpec,
 } from "./shipmentMails.js";
 
 /** Synthetic mails in the archived text's shape (HTML stripped, whitespace collapsed); no real order or person. */
@@ -327,5 +330,11 @@ describe("Amazon's order and shipping mails", () => {
     expect(valid(decodeAmazonShipment(mail("Ordered: Thing", body("&#xA0;&#xA0; Thanks", "Arriving January 8"), "2096-12-27 12:28"))).order_ref).toBe(ORDER);
     expect(() => decodeAmazonShipment(mail("Ordered: Thing", "Thanks Arriving January 8", "2096-12-27 12:28"))).toThrow("no order number");
     expect(() => decodeAmazonShipment(mail("Ordered: Thing", body("x", "Arriving tomorrow"), "2096-12-27 12:28"))).toThrow("Arriving");
+  });
+});
+
+describe("shipment streams' first read", () => {
+  it("never reaches further back than the shipment window, whatever the source", () => {
+    for (const source of SHIPMENT_MAIL_SOURCES) expect(shipmentStreamSpec(source, 7).fullHistoryDays).toBe(SHIPMENT_FIRST_READ_DAYS);
   });
 });

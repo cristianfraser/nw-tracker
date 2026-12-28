@@ -566,7 +566,14 @@ export const shipmentArchiveSpec = (source: ShipmentMailSource) => ({
   ...(source.link ? { link: source.link } : {}),
 });
 
+/**
+ * How far back a shipment stream's first read goes (and its normal window). A purchase older than
+ * this is long delivered, and with no mail that closes it (Amazon's) it would stay open for good,
+ * so the first read of a new stream must not take the mailbox's whole history.
+ */
+export const SHIPMENT_FIRST_READ_DAYS = 45;
+
 /** The mail stream a shipment mailer is read as (`shipment-mails/<slug>`). */
 export function shipmentStreamSpec(source: ShipmentMailSource, bootstrapDays: number): MailStreamSpec {
-  return { ...shipmentArchiveSpec(source), stream: `shipment-mails/${source.slug}`, bootstrapDays };
+  return { ...shipmentArchiveSpec(source), stream: `shipment-mails/${source.slug}`, bootstrapDays, fullHistoryDays: SHIPMENT_FIRST_READ_DAYS };
 }
