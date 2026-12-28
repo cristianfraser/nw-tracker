@@ -10,10 +10,13 @@
  *    before. It still teaches its branch (`groceryBranchLearning.ts`): most of what a new install learns comes from here.
  *  - **Its day is in the open one**: at a branch with a merchant the line is planted (`created`), or a line on file is
  *    the purchase (`covered`); at an unknown one it waits, `pending_branch`, until any receipt of the branch teaches it.
+ *    A planted line follows its purchase's cycle when a close that comes later says it is another one.
  *
  * It takes the listing writer as a parameter: the card write that ends with this pass is that writer's own.
  */
 import { closeEvidenceForBillingMonth, lastPdfBillingMonthForAccount } from "./cards/facturacion.js";
+import { noteCardLineWritten, withCardLineSession } from "./cards/lineWriteSession.js";
+import { misfiledPlantedCharges, moveOpenBucketLinesToBillingMonth } from "./ccOpenWebPasteRepair.js";
 import type { CcListingLine, CcListingParseResult } from "./ccWebPasteParse.js";
 import { db } from "./db.js";
 import { learnBranchForPendingReceipt, markReceiptCardLine, receiptCardLineRawLinePrefix, type GroceryCardLineStatus } from "./groceryBranchLearning.js";
@@ -172,5 +175,11 @@ export function settleWaitingReceiptCardLines(accountId: number, insert: InsertR
       const waiting = receipts.filter(waits);
       for (const r of [...waiting.filter(closed), ...waiting.filter((o) => !closed(o))]) settleOne(r, rule, accountId, closedThrough, insert);
     }
+    const misfiled = misfiledPlantedCharges(accountId);
+    if (misfiled.length === 0) return;
+    withCardLineSession(accountId, "planted receipt lines, to their own facturación", () => {
+      for (const l of misfiled) moveOpenBucketLinesToBillingMonth(accountId, [l.line_id], l.billing_month);
+      noteCardLineWritten(accountId);
+    });
   });
 }

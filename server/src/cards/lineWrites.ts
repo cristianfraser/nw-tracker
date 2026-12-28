@@ -21,7 +21,7 @@ import type { CcBucketsNotComingResult } from "./bucketsNotComing.js";
 import { db } from "../db.js";
 import { cardBillingCurrency } from "./cardCurrencies.js";
 import { dropPlantedPaymentsBilled, reportCardPaymentTies } from "./cardPaymentTies.js";
-import { billingMonthForPlantedPayment } from "./facturacion.js";
+import { billingMonthForPlantedPayment, billingMonthForPlantedPurchase } from "./facturacion.js";
 import { recomputeCcBillingMonthBalances } from "../ccBillingMonthBalancesRecompute.js";
 import { upsertCreditCardValuationsFromLedger } from "../ccCreditCardValuations.js";
 import { keepingCcPaymentEvidence } from "../ccPaymentMirrorEvidence.js";
@@ -222,14 +222,13 @@ export function insertLines(
   const restates = !isPlantedChargeSource(batchKind) && !isPlantingBatchKind(batchKind) && opts?.relistAnnulment == null;
   return withCardLineSession(accountId, `listing import (${batchKind})`, () => {
     const batchId = newWebPasteBatchId();
+    const plantedMonth = isPlantingBatchKind(batchKind) ? billingMonthForPlantedPayment : isPlantedChargeSource(batchKind) ? billingMonthForPlantedPurchase : null;
     const { statements, skipped_cuota_billing, skipped_saldo_inicial } = listingStatements(
       accountId,
       meta.cardGroup,
       meta.cardLast4,
       parsed.lines,
-      isPlantingBatchKind(batchKind)
-        ? { ...opts, lineBillingMonths: parsed.lines.map((l) => billingMonthForPlantedPayment(accountId, l.transaction_date)) }
-        : opts
+      plantedMonth ? { ...opts, lineBillingMonths: parsed.lines.map((l) => plantedMonth(accountId, l.transaction_date)) } : opts
     );
     // The rows by their one-shot key (`#dupN` by occurrence), the planner's row identity.
     const rowKeys = webPasteListingDedupeKeys(meta.cardGroup, parsed.lines);

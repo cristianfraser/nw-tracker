@@ -1,4 +1,5 @@
 import {
+  billingMonthForPlantedPurchase,
   billingMonthForPurchaseFromOpen,
   statementCloseDdMmYyyyForBillingMonth,
   targetBillingMonthForManualImports,
@@ -214,4 +215,26 @@ export function moveOpenBucketLinesToBillingMonth(
     moveBucketLine(to, row.currency, { id, currency: row.currency });
   }
   return lineIds.length;
+}
+
+const selPlantedOpenLines = db.prepare(
+  `SELECT l.id, l.transaction_date, l.posting_date, s.source_pdf FROM cc_planted_charge_lines p
+   JOIN cc_statement_lines l ON l.id = p.line_id JOIN cc_statements s ON s.id = l.statement_id
+   WHERE s.account_id = ? AND s.source_kind = 'listing_open' ORDER BY l.id`
+);
+
+/**
+ * The planted purchases (`ccPlantedCharges.ts`) whose bucket is not their facturación's, by the closes on file now,
+ * each with the month it belongs in (`billingMonthForPlantedPurchase`).
+ */
+export function misfiledPlantedCharges(accountId: number): { line_id: number; billing_month: string }[] {
+  const planted = selPlantedOpenLines.all(accountId) as { id: number; transaction_date: string | null; posting_date: string | null; source_pdf: string }[];
+  if (planted.length === 0) return [];
+  const statements = listCcStatementsForAccount(accountId);
+  return planted.flatMap((l) => {
+    const day = linePurchaseIso(l.transaction_date, l.posting_date);
+    if (!day) throw new Error(`planted card line ${l.id} has no purchase day`);
+    const month = billingMonthForPlantedPurchase(accountId, day, statements);
+    return month === parseOpenWebPasteBillingMonth(l.source_pdf) ? [] : [{ line_id: l.id, billing_month: month }];
+  });
 }

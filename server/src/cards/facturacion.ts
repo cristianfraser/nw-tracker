@@ -655,6 +655,21 @@ export function billingMonthForPlantedPayment(
   return billingMonthForPurchaseFromOpen(accountId, paidIso, targetBillingMonthForManualImports(accountId), statements);
 }
 
+/**
+ * The facturación a purchase the app plants (a grocery receipt's) is filed under: its own cycle, also when the open
+ * month is already a later one, as it would have been on its day. Filed under the open month instead, it would depend on
+ * which statement had come when the receipt did. {@link billingMonthForPurchaseFromOpen} for one after the open month.
+ */
+export function billingMonthForPlantedPurchase(
+  accountId: number,
+  purchaseIso: string,
+  statements: readonly CcStatementRow[] = listCcStatementsForAccount(accountId)
+): string {
+  const own = billingMonthContainingPurchase(accountId, purchaseIso, statements);
+  const open = targetBillingMonthForManualImports(accountId);
+  return ymCompare(own, open) <= 0 ? own : billingMonthForPurchaseFromOpen(accountId, purchaseIso, open, statements);
+}
+
 /** Card last4 for a credit-card master account (`credit_card_account_config.card_last4` —
  * the card identity; a master without a config row is a data problem). */
 export function cardLast4ForCreditCardAccount(accountId: number): string | null {
