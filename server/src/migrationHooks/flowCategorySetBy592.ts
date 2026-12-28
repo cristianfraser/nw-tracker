@@ -17,9 +17,10 @@ export function runFlowCategorySetBy592(dbi: DatabaseType): void {
 
 /**
  * The empty categories the SQL left as the app's own are a person's unless the app must have written them, or a
- * later match would file again what somebody cleared. The app wrote an empty one in one place: the first time it read
- * a line whose text names nobody (`isGenericTransferText`), on that line's own half. Clearing a line by hand
- * empties both halves (spending and deposit), so a line with both empty is taken as cleared.
+ * later match would file again what somebody cleared. The app wrote an empty one on a line whose text names nobody
+ * (`isGenericTransferText`), the first time it read it, on that line's own half. Clearing a line by hand empties
+ * both halves (spending and deposit), so a line with both empty is taken as cleared. The backfill of the generic
+ * merchants emptied both too and cannot be told from it: those stay as they were read until now, closed to a match.
  */
 export function keepClearedCategoriesAPersons(dbi: DatabaseType): void {
   const rows = dbi
