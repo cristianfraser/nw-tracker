@@ -4,9 +4,9 @@
  * (`card_closed_marks`, written by `cardClosedByHand.ts`). Only the rows: what they mean of a day is
  * `cardOwesNothingFrom` (`cardDebtKnown.ts`), the one reader.
  *
- * The payment's row is there for the change log: it settles days before its own, from the last bill on, which the
- * payment's movement does not trim from the card's cached series. A row alone settles nothing: the reader holds it to
- * the payments on file.
+ * The payment's row and a mark's `contradicted_on` are there for the change log: they change what is known of days before
+ * the payment or the document that made them, which its own row does not trim from the card's cached series. Neither
+ * decides anything alone: the reader works both out again from what is on file.
  */
 import { db } from "../db.js";
 import { dbStateMemo } from "../dbStateMemo.js";

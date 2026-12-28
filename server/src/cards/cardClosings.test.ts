@@ -1,6 +1,8 @@
 /** What ends the debt of a card whose statements stopped while it owed: one payment of all of it, or a person's word. Invented cards. */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { cardClosedPutSchema } from "nw-tracker-contracts/requests/creditCard";
+import { accountValueSeriesOnGrid } from "../accountMarkDailyCache.js";
 import { accountTodayValue } from "../accountTodayValue.js";
 import { hasOpenAppMessage } from "../appMessages.js";
 import { clearAggregationCache } from "../cacheRegistry.js";
@@ -23,7 +25,7 @@ import { APP_EVIDENCE } from "../flows/movementEvidence.js";
 import { deleteMovements, insertMovement, movementWrite } from "../movementWrites.js";
 import { syncExpenseLinksNow } from "../expenseAssignmentWrites.js";
 import { registerExpenseLinkSync } from "../expenseLinkSync.js";
-import { cardClosedContradictedKey, cardClosingDto, markCardClosed } from "./cardClosedByHand.js";
+import { cardClosedContradictedKey, cardClosingDto, markCardClosed, settleCardClosings } from "./cardClosedByHand.js";
 import { cardDebtGapSpans } from "./cardDebtGaps.js";
 import { cardHasOpenCycle, cardOwedUnknownWhy } from "./cardDebtKnown.js";
 import { cardIdleSettled } from "./idleSettled.js";
@@ -99,8 +101,8 @@ const statusOf = (fn: () => void): number | null => {
   }
 };
 
-// A movement write judges the cards again with the links it syncs, as in the app (the setup file registers none).
-beforeAll(() => registerExpenseLinkSync(syncExpenseLinksNow));
+// A movement write judges the cards again, as the app's sync of the expense links does; the links themselves are other rows' business.
+beforeAll(() => registerExpenseLinkSync(settleCardClosings));
 afterAll(() => registerExpenseLinkSync(() => undefined));
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date(`${TODAY}T15:00:00Z`) });
@@ -178,6 +180,20 @@ describe("a payment of all the card owed after its last statement", () => {
     expect(db.prepare(`SELECT 1 FROM card_paid_in_full WHERE account_id = ?`).get(card())).toBeUndefined();
   });
 
+  it("is judged with the expense links, which every movement write syncs", () => {
+    put(JAN(), FEB());
+    db.exec("SAVEPOINT vitest_closings");
+    try {
+      insertMovement({ fromAccountId: checking, toAccountId: card(), amount: 70000, currency: "clp", occurredOn: "2026-03-05", note: "vitest-closings", flowKind: "pago_tarjeta", evidence: APP_EVIDENCE });
+      expect(unknown()).toBe(true);
+      syncExpenseLinksNow();
+      expect(unknown()).toBe(false);
+    } finally {
+      db.exec("ROLLBACK TO vitest_closings; RELEASE vitest_closings");
+      clearAggregationCache();
+    }
+  });
+
   it("counts nothing between the write that removes it and the next settle", () => {
     put(JAN(), FEB());
     const paid = transfer("2026-03-05", 70000);
@@ -238,6 +254,43 @@ describe("a payment of all the card owed after its last statement", () => {
     put(bill("2026-06", "2026-05", 20000));
     expect(owed(TODAY)).toEqual({ clp: 20000 });
     expect(db.prepare(`SELECT 1 FROM card_paid_in_full WHERE account_id = ?`).get(card())).toBeUndefined();
+  });
+});
+
+describe("the days a chart read before the write", () => {
+  const DAYS = ["2026-02-22", "2026-03-04", "2026-03-20", "2026-05-04", "2026-05-06"];
+  // Nothing clears the cached series here: only the change log does, as on the server.
+  const GRID = Array.from({ length: 74 }, (_, i) => addDaysIso(DAYS[0]!, i));
+  const drawn = () => {
+    const values = accountValueSeriesOnGrid({ account_id: card() }, GRID, "clp");
+    return DAYS.map((d) => values[GRID.indexOf(d)]!).map((v) => (v == null ? null : Math.abs(v)));
+  };
+  const pay = (day: string, amount: number) =>
+    movementWrite(() =>
+      insertMovement({ fromAccountId: checking, toAccountId: card(), amount, currency: "clp", occurredOn: day, note: "vitest-closings", flowKind: "pago_tarjeta", evidence: APP_EVIDENCE })
+    );
+
+  it("follow a payment that comes and goes", () => {
+    put(JAN(), FEB());
+    const unpaid = drawn();
+    expect(unpaid.slice(1)).toEqual([null, null, null, null]);
+    const paid = pay("2026-03-05", 70000);
+    expect(drawn().slice(1)).toEqual([70000, 0, 0, 0]);
+    movementWrite(() => deleteMovements([paid]));
+    expect(drawn()).toEqual(unpaid);
+  });
+
+  it("follow a mark, the payment that contradicts it and its end", () => {
+    put(JAN(), FEB());
+    const unmarked = drawn();
+    markCardClosed(card(), "2026-03-10");
+    expect(drawn().slice(1)).toEqual([null, 0, 0, 0]);
+    const later = pay("2026-05-05", 30000);
+    expect(drawn()).toEqual(unmarked);
+    movementWrite(() => deleteMovements([later]));
+    expect(drawn().slice(1)).toEqual([null, 0, 0, 0]);
+    markCardClosed(card(), null);
+    expect(drawn()).toEqual(unmarked);
   });
 });
 

@@ -52,6 +52,7 @@ function reportCardClosedContradicted(accountId: number): void {
   const key = cardClosedContradictedKey(accountId);
   const closedOn = cardClosedMark(accountId);
   const later = closedOn == null ? null : closingContradictedOn(accountId, closedOn);
+  db.prepare(`UPDATE card_closed_marks SET contradicted_on = ? WHERE account_id = ? AND contradicted_on IS NOT ?`).run(later, accountId, later);
   if (later == null) {
     resolveAppMessages(key);
     return;

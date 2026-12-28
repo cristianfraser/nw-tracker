@@ -312,7 +312,7 @@ export const CURRENT_MARK_INPUT_SPECS: readonly TriggerSpec[] = [
     // From its closing a card owes nothing; until then, from its last bill on, its days have no value.
     table: "card_closed_marks",
     targets: (r) => [{ account: `${r}.account_id`, date: FULL_HISTORY }],
-    watch: ["account_id", "closed_on"],
+    watch: ["account_id", "closed_on", "contradicted_on"],
   },
   {
     table: "card_paid_in_full",
