@@ -17,13 +17,16 @@ import { reportCashOpenings } from "./cashOpeningCondition.js";
 import { streamDebtPaymentsForAccount } from "./ccFacturacionStreamRate.js";
 import { ccRevaluationCostByDate } from "./ccOwedWalk.js";
 import { cashBalanceMissingBeforeDay, cashOpeningBalanceDto } from "./cashOpeningView.js";
+import { recordUnbookedCash, unbookedCashOf } from "./brokerUnbookedCash.js";
 import { buildCheckingStatement } from "./checkingStatement.js";
 import { db } from "./db.js";
 import { loadForeignCashCapitalSortFlows } from "./equityBrokerageCapitalFlows.js";
 import { buildF22Draft } from "./f22/draft.js";
 import { foreignFxTaxGainsForYear, type ForeignFxTaxGainsOptions } from "./f22/foreignFx.js";
 import { foreignOutflowPesoCostByMovement } from "./foreignCashCostLots.js";
-import { foreignCashScope, loadForeignWalkRows } from "./foreignCashLotWalk.js";
+import { foreignCashScope, loadForeignWalkRows, loadUnbookedArrivals } from "./foreignCashLotWalk.js";
+import type express from "express";
+import { terminalErrorHandler } from "./terminalErrorHandler.js";
 import { foreignCashTaxDisposalsFromRows } from "./foreignCashTaxLotEvents.js";
 import { listedLedgerMovements } from "./latestMovements.js";
 import { sumNativeThroughDate } from "./movementTransfer.js";
@@ -340,6 +343,7 @@ const loadWallet = () => {
     scope,
     rows: loadForeignWalkRows(scope),
     requests: [],
+    unbooked: loadUnbookedArrivals(scope),
     eventTimes: new Map(),
     posture: "oficio_2573",
     purchaseCost: "pesos_paid",
@@ -434,6 +438,95 @@ describe("what each reader makes of the balance held before the documents", () =
       expect(foreignOutflowPesoCostByMovement().get(paid)!.clp).toBeNull();
       expect(streamDebtPaymentsForAccount(card.id, "usd", "clp").filter((p) => p.date_iso === day(9))).toEqual([{ date_iso: day(9), amount: 30, paid: { amount: 30, currency: "usd" } }]);
       expect(() => ccRevaluationCostByDate(card.id, "clp")).not.toThrow();
+    });
+  });
+
+  it("takes no balance from before for dollars a sale waiting for its ticker brought in, and the walks give what they paid no cost until it books", () => {
+    onCleanInstall(() => {
+      const card = db.prepare(`SELECT account_id AS id FROM credit_card_account_config ORDER BY account_id LIMIT 1`).get() as { id: number };
+      const waiting = { ...sell("s1", 6, 1, 40), ticker: null, fund_name: "Vitest Company Nobody Lists" };
+      const spent = buy("b2", 8, 4, 45);
+      send([waiting]);
+      fund(5, 10);
+      send([waiting, spent]);
+      expect(cashOpeningBalance(wallet())).toBeNull();
+      expect(balance(8)).toBe(-35);
+      const purchase = () => (db.prepare(`SELECT id FROM movements WHERE flow_kind = 'stock_buy' AND from_account_id = ? AND occurred_on = ?`).get(wallet(), day(8)) as { id: number }).id;
+      insertMovement({ fromAccountId: wallet(), toAccountId: card.id, amount: 5, currency: "usd", occurredOn: day(9), note: "vitest card payment", flowKind: "pago_tarjeta", evidence: APP_EVIDENCE });
+      expect(foreignOutflowPesoCostByMovement().get(purchase())!.clp).toBeNull();
+
+      // The answer: the same mail books, and nothing of the wait is left.
+      send([{ ...waiting, ticker: TICKER }, spent]);
+      expect(cashOpeningBalance(wallet())).toBeNull();
+      expect(balance(8)).toBe(5);
+      expect(foreignOutflowPesoCostByMovement().get(purchase())!.clp).toBeGreaterThan(0);
+      expect(db.prepare(`SELECT COUNT(*) AS n FROM broker_unbooked_cash`).get()).toEqual({ n: 0 });
+    });
+  });
+
+  it("counts a sale that waits in a mail and in the broker's list once, on its earlier day, and two sales as two", () => {
+    onCleanInstall(() => {
+      const row = (document_key: string, d: number, amount: number | null) => ({ document_key, flow_kind: "stock_sell" as const, occurred_on: day(d), currency: "usd", direction: "in" as const, amount });
+      const state = (kind: "mail" | "list", rows: ReturnType<typeof row>[]) => recordUnbookedCash("racional", kind, new Set(rows.map((r) => r.document_key)), rows);
+      state("mail", [row("m1", 6, 40)]);
+      state("list", [row("l1", 5, 40), row("l2", 7, 40), row("l3", 7, null)]);
+      expect(unbookedCashOf("racional", "usd")).toEqual([
+        { day: day(5), direction: "in", minor: 4000 },
+        { day: day(7), direction: "in", minor: 4000 },
+        { day: day(7), direction: "in", minor: null },
+      ]);
+    });
+  });
+
+  it("drops a held sale the moment another document or a person books it, in either order, and reads the overdraft again", () => {
+    const held = { ...sell("s1", 6, 1, 40), ticker: null, fund_name: "Vitest Company Nobody Lists" };
+    const position = () => (db.prepare(`SELECT to_account_id AS id FROM movements WHERE flow_kind = 'stock_buy' AND from_account_id = ? AND occurred_on = ?`).get(wallet(), day(5)) as { id: number }).id;
+    const byHand = () => insertMovement({ fromAccountId: position(), toAccountId: wallet(), amount: 40, currency: "usd", unitsDelta: 1, occurredOn: day(7), note: "vitest hand sale", flowKind: "stock_sell", evidence: APP_EVIDENCE });
+    const waiting = () => (db.prepare(`SELECT COUNT(*) AS n FROM broker_unbooked_cash`).get() as { n: number }).n;
+    onCleanInstall(() => {
+      send([buy("b0", 5, 1, 10), held, buy("b2", 8, 4, 45)]);
+      expect([waiting(), cashOpeningBalance(wallet())?.amount]).toEqual([1, 15]);
+      // A deposit of the same money is no sale: 15 of the 40 it brings were short.
+      fund(9, 40);
+      expect(waiting()).toBe(1);
+      byHand();
+      settleBrokerCashOpenings("fintual");
+      // 40 in once, not twice: 55 spent leave 15 to have been there before.
+      expect([waiting(), cashOpeningBalance(wallet())?.amount]).toEqual([0, 15]);
+      // The mail that still waits is sent again: its money is on file.
+      send([buy("b0", 5, 1, 10), held, buy("b2", 8, 4, 45)]);
+      expect([waiting(), cashOpeningBalance(wallet())?.amount]).toEqual([0, 15]);
+    });
+    // A sale of the same money that has its own mail is another.
+    onCleanInstall(() => {
+      send([sell("s0", 7, 1, 40), held]);
+      expect(waiting()).toBe(1);
+    });
+  });
+
+  it("answers a tax year that uses money still waiting with 409, its currency and that it waits, never with a figure", () => {
+    onCleanInstall(() => {
+      send([{ ...sell("s1", 6, 1, 40), ticker: null, fund_name: "Vitest Company Nobody Lists" }, buy("b2", 8, 4, 40)]);
+      let thrown: unknown;
+      try {
+        foreignFxTaxGainsForYear(2098, options, loadWallet);
+      } catch (e) {
+        thrown = e;
+      }
+      expect(thrown).toBeInstanceOf(ForeignCashCostUnknownError);
+      const answer: { status?: number; body?: unknown } = {};
+      const res = {
+        headersSent: false,
+        status(code: number) {
+          answer.status = code;
+          return this;
+        },
+        json(body: unknown) {
+          answer.body = body;
+        },
+      };
+      terminalErrorHandler(thrown, { method: "GET", baseUrl: "", route: { path: "/api/f22" } } as unknown as express.Request, res as unknown as express.Response, () => undefined);
+      expect(answer).toMatchObject({ status: 409, body: { code: "cost_basis_unknown", currency: "usd", waits: true } });
     });
   });
 

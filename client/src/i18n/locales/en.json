@@ -2600,6 +2600,7 @@
     "noneOption": "(none)",
     "apiUnreachable": "Can't reach the server. Check your connection and try again.",
     "costBasisUnknown": "«{{account}}» counts {{units}} shares on {{date}} whose purchase is not on file, so no result on them can be computed. Enter their purchase day and cost on the position's page («shares held before…»).",
+    "cashCostWaits": "«{{account}}» used {{amount}} on {{date}} that came in with a document of the broker the app has not booked yet, so what that money cost in pesos is unknown and no result on it can be computed. Answer what it waits for under «Needs attention».",
     "cashCostUnknown": "«{{account}}» used {{amount}} on {{date}} that it held before its first document on file, so what that money cost in pesos is unknown and no result on it can be computed. Enter the day it was bought and the pesos paid on the account's page («balance held before…»).",
     "seriesNotSynced": {
       "uf": "The UF has not been synced yet. It loads by itself at the next market sync.",

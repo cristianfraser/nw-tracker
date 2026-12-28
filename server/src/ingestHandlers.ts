@@ -17,6 +17,7 @@ import { applyBrokerHoldings } from "./brokerHoldings.js";
 import { applyBankProductSummary } from "./bankProductSummaryApply.js";
 import { settleAutomaticMirrorPairs } from "./automaticMirrorSettle.js";
 import { applyBankTransferNotices } from "./bankTransferNotices.js";
+import { retryPaidWithdrawals } from "./fintualPaidWithdrawals.js";
 import { applyForeignBankStatements } from "./foreignAccountStatements.js";
 import { applyIncomingWires } from "./incomingWires.js";
 import { buildFlowsExpenseLines } from "./flowsExpenses.js";
@@ -253,7 +254,8 @@ const HANDLERS: IngestHandlerMap = {
   "bank_account.transfer_notices": {
     apply({ payload }) {
       const details = applyBankTransferNotices(payload);
-      // A mail names the account a line went to.
+      // A mail may have written the credit of a broker's withdrawal, and names the account a line went to.
+      retryPaidWithdrawals();
       settleAutomaticMirrorPairs();
       return { details };
     },

@@ -59,18 +59,26 @@ import {
   foreignCashScope,
   loadForeignWalkRequests,
   loadForeignWalkRows,
+  loadUnbookedArrivals,
   walkForeignCashLots,
   type ForeignLotSlice,
   type ForeignWalkOutflow,
   type ForeignWalkRequest,
   type ForeignWalkRow,
+  type UnbookedArrival,
 } from "./foreignCashLotWalk.js";
 
 export type ForeignFxPosture = "oficio_2573" | "oficio_2390" | "none";
 export type ForeignPurchaseCost = "observado" | "pesos_paid";
 
 export type ForeignFxDisposalTag = "realized" | "deferred" | "fee";
-export type ForeignFxDisposal = TaxLotDisposal & { accountId: number; currency: string; tag: ForeignFxDisposalTag };
+export type ForeignFxDisposal = TaxLotDisposal & {
+  accountId: number;
+  currency: string;
+  tag: ForeignFxDisposalTag;
+  /** The units of unknown cost came in with a document that waits to be booked (`brokerUnbookedCash.ts`), not before the first one. */
+  costWaits?: true;
+};
 
 export type ForeignCashOpenLot = TaxLotSlice & { accountId: number; currency: string };
 
@@ -128,6 +136,7 @@ export function foreignCashTaxDisposalsFromRows(input: {
   observadoOn: ObservadoLookup;
   /** The pesos a person stated an `opening_balance` entry cost (`cashOpeningEntryCostClp`); null or absent: unknown. */
   openingCostClp?: (movementId: number) => number | null;
+  unbooked?: ReadonlyMap<number, readonly UnbookedArrival[]>;
 }): ForeignCashTaxDisposals {
   const { scope, posture, purchaseCost, observadoOn } = input;
   const walk = walkForeignCashLots({
@@ -135,6 +144,7 @@ export function foreignCashTaxDisposalsFromRows(input: {
     rows: input.rows,
     requests: input.requests,
     eventTimes: input.eventTimes,
+    ...(input.unbooked ? { unbooked: input.unbooked } : {}),
     // The fee's money keeps its own cost: lost, never capitalized into the delivered money.
     feeCostToNet: false,
     priceInflow: ({ row, accountId, currency, minor, source }) => {
@@ -191,6 +201,7 @@ export function foreignCashTaxDisposalsFromRows(input: {
       slices,
       tag,
       ...(costUnknownUnits > 0 ? { costUnknownUnits } : {}),
+      ...(o.slices.some((x) => x.unbooked) ? { costWaits: true as const } : {}),
     });
   }
   const openLots: ForeignCashOpenLot[] = [];
@@ -208,6 +219,7 @@ export function foreignCashTaxDisposals(opts: { posture: ForeignFxPosture; purch
     scope,
     rows: loadForeignWalkRows(scope),
     requests: loadForeignWalkRequests(scope),
+    unbooked: loadUnbookedArrivals(scope),
     eventTimes: movementEventTimesMs(),
     posture: opts.posture,
     purchaseCost: opts.purchaseCost,

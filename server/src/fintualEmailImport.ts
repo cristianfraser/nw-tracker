@@ -37,6 +37,8 @@ import {
   planDepositFromMail,
 } from "./brokerAdapter.js";
 import { claimLedgerRows } from "./matching/ledgerClaims.js";
+import { listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts.js";
+import { isHomeCurrency } from "./displayUnits.js";
 import { recordSyntheticRetiroTransfer } from "./fintualSyntheticRetiros.js";
 import {
   findSplitBankCredits,
@@ -355,38 +357,43 @@ export function planFintualEmailMovement(
       // Where the pesos landed: the account number a «Pagamos tu retiro» mail prints (the corriente
       // or the cuenta vista have numbers of their own). A «Devolvimos tu saldo» that prints none went
       // to the corriente.
-      let bankAccountId: number;
+      let bankAccountIds: readonly number[];
+      let unstated: string | null = null;
       if (event.kind === "withdrawal_paid" || event.destination_account != null) {
         const destination = retiroDestinationAccount(event.destination_account);
-        if ("requires_manual" in destination) return { ...base, requires_manual: destination.requires_manual };
-        bankAccountId = destination.account_id;
+        if ("account_id" in destination) bankAccountIds = [destination.account_id];
+        else if ("unstated" in destination) {
+          unstated = destination.requires_manual;
+          bankAccountIds = listMovementBalanceCashAccountIds().filter((id) => id !== balance);
+        } else return { ...base, requires_manual: destination.requires_manual };
       } else {
         const checking = accountOrNull(() => checkingAccountId());
         if (checking == null) {
           return { ...base, code: "undeclared_account", requires_manual: "no checking account on file to receive the returned balance — import its statements first" };
         }
-        bankAccountId = checking;
+        bankAccountIds = [checking];
       }
       // Already reconciled on an earlier run (or by hand): the transfer this e-mail describes is
       // in the ledger, so it is a duplicate rather than something still waiting for its bank leg.
-      const existing = (goalAccountId == null ? [] : findNearbyTransfers.all(
-        goalAccountId,
-        bankAccountId,
-        base.currency,
-        addDaysIso(base.occurred_on, -EMAIL_MATCH_WINDOW_DAYS),
-        addDaysIso(base.occurred_on, EMAIL_MATCH_WINDOW_DAYS)
-      )) as { id: number; amount: number }[];
-      const already = existing.find((r) => Math.round(r.amount) === Math.round(base.amount) && !taken.has(r.id));
-      if (already) return { ...base, duplicate_of: already.id };
-      const alreadySplit = findSplitBankCredits(bankAccountId, base.amount, base.occurred_on, goalAccountId ?? undefined);
-      if (goalAccountId != null && alreadySplit === "ambiguous") {
-        return { ...base, requires_manual: "several groups of transfers from the goal on file add up to it — compare them with the goal's retiros" };
+      if (goalAccountId != null) {
+        const window = [base.currency, addDaysIso(base.occurred_on, -EMAIL_MATCH_WINDOW_DAYS), addDaysIso(base.occurred_on, EMAIL_MATCH_WINDOW_DAYS)] as const;
+        for (const bankAccountId of bankAccountIds) {
+          const existing = findNearbyTransfers.all(goalAccountId, bankAccountId, ...window) as { id: number; amount: number }[];
+          const already = existing.find((r) => Math.round(r.amount) === Math.round(base.amount) && !taken.has(r.id));
+          if (already) return { ...base, duplicate_of: already.id };
+        }
+        for (const bankAccountId of bankAccountIds) {
+          const alreadySplit = findSplitBankCredits(bankAccountId, base.amount, base.occurred_on, goalAccountId);
+          if (alreadySplit === "ambiguous") {
+            return { ...base, requires_manual: "several groups of transfers from the goal on file add up to it — compare them with the goal's retiros" };
+          }
+          if (alreadySplit != null && !alreadySplit.some((c) => taken.has(c.id))) return { ...base, duplicate_of: alreadySplit[0]!.id };
+        }
       }
-      if (goalAccountId != null && Array.isArray(alreadySplit) && !alreadySplit.some((c) => taken.has(c.id))) return { ...base, duplicate_of: alreadySplit[0]!.id };
 
       // Sold into the peso balance on file: this retiro too, when those pesos went on to the bank.
       if (sold != null && balance != null) {
-        if (balanceSentOn(balance, bankAccountId, base.amount, base.occurred_on)) return { ...base, duplicate_of: sold.id };
+        if (bankAccountIds.some((id) => balanceSentOn(balance, id, base.amount, base.occurred_on))) return { ...base, duplicate_of: sold.id };
         return { ...base, requires_manual: `the cuotas left the goal for the peso balance on file (movement ${sold.id}), and nothing on file takes those pesos on to the bank — enter that transfer by hand` };
       }
 
@@ -407,9 +414,10 @@ export function planFintualEmailMovement(
         ...base,
         ...goalLeg,
         from_account_id: goalAccountId,
-        to_account_id: bankAccountId,
+        to_account_id: unstated == null ? requireAt(bankAccountIds, 0, "the retiro's destination") : null,
         units_delta: event.units,
         awaits_credit: true,
+        ...(unstated == null ? {} : { destination_unstated: unstated }),
       };
     }
     default:
@@ -417,8 +425,13 @@ export function planFintualEmailMovement(
   }
 }
 
-const awaiting = (p: FintualPlannedMovement): RetiroCreditQuery | null =>
-  p.awaits_credit && p.to_account_id != null ? { account_id: p.to_account_id, amount: p.amount, paid_on: p.occurred_on, from: p.from_account_id ?? p.create_goal_account?.name ?? "", message_id: p.source.message_id } : null;
+/** A paid retiro whose pesos may be a credit of the bank: one that looks for it, or one only a person can place. */
+function awaiting(p: FintualPlannedMovement): RetiroCreditQuery | null {
+  const query = { amount: p.amount, paid_on: p.occurred_on, from: p.from_account_id ?? p.create_goal_account?.name ?? "", message_id: p.source.message_id };
+  if (p.awaits_credit) return { ...query, account_id: p.to_account_id };
+  const paidToBank = p.source.kind === "cash_returned" || (p.source.kind === "withdrawal_paid" && p.source.paid_to !== "broker_balance");
+  return paidToBank && p.requires_manual != null && p.duplicate_of == null && p.amount > 0 && isHomeCurrency(p.currency) ? { ...query, account_id: null, waits_for_person: true } : null;
+}
 
 /**
  * The retiros nothing on file stands for yet, held to the bank's credits, one to one across the batch
@@ -426,22 +439,24 @@ const awaiting = (p: FintualPlannedMovement): RetiroCreditQuery | null =>
  * the transfer is written from the mail alone. The mail states the pesos, the payment day, the goal and the
  * cuotas, and a retiro paid in the morning has no credit until the nightly bank session, its NAV drop
  * standing as a loss until then. The bank document that brings the credits decides that transfer
- * with the same verdict (`transferLegAssignment.ts`).
+ * with the same verdict (`transferLegAssignment.ts`). A mail that names no destination account is never
+ * written alone nor in parts: only the one credit that can be nothing else places it, whenever that is on file.
  */
 function bookRetiros(planned: readonly FintualPlannedMovement[]): FintualPlannedMovement[] {
   const verdicts = matchRetiroCredits(planned.map(awaiting));
   return planned.map((p, i): FintualPlannedMovement => {
     const q = awaiting(p);
-    if (q == null) return p;
-    const { awaits_credit: _awaits, create_goal_account: createGoal, ...row } = p;
+    if (q == null || !p.awaits_credit) return p;
+    const { awaits_credit: _awaits, destination_unstated: unstated, create_goal_account: createGoal, ...row } = p;
     const booked = { ...row, ...(createGoal ? { create_goal_account: createGoal } : {}) };
     const manual = (why: string) => ({ ...row, from_account_id: null, to_account_id: null, units_delta: null, requires_manual: why });
     const match = verdicts[i];
     if (match === "ambiguous") return manual("several unpaired checking credits, or another retiro of the same pesos, match — link it in /panel/mirror-pairs");
     if (match != null) {
       // The payment day is when the money moved; the credit's date may be the bank's next-workday posting.
-      return { ...booked, occurred_on: transferDayOfLine(match.occurred_on, q.paid_on), promote_movement_id: match.id, retiro_paid_on: q.paid_on };
+      return { ...booked, to_account_id: match.account_id, occurred_on: transferDayOfLine(match.occurred_on, q.paid_on), promote_movement_id: match.id, retiro_paid_on: q.paid_on };
     }
+    if (q.account_id == null) return manual(unstated ?? "the e-mail names no destination account — link it in /panel/mirror-pairs");
     // The bank caps a transfer, so a large retiro arrives as several credits of one day.
     const parts = findSplitBankCredits(q.account_id, q.amount, q.paid_on);
     if (parts === "ambiguous") return manual("several groups of unpaired checking credits add up to it — link them in /panel/mirror-pairs");
@@ -797,9 +812,10 @@ export function planFintualEmailMails(events: readonly BrokerNotification[]): Fi
 /** {@link planFintualEmailMails} for a send about to be written: the matches its mails would not make together are taken back first. */
 export function settleAndPlanFintualMails(events: readonly BrokerNotification[]): FintualEmailBatchPlan {
   const messageIds = new Set(events.map((e) => e.message_id));
+  const unplaced = events.filter((e) => e.kind === "withdrawal_paid" && !e.destination_account).map((e) => ({ message_id: e.message_id, paid_on: eventChileYmd(e) }));
   return planUntilNothingReleased(
     () => planFintualEmailMails(events),
-    (plan) => releaseContestedDeposits("fintual", plan.open_deposits, messageIds, plan.stated_deposits) + releaseContestedRetiros(plan.open_retiros, messageIds)
+    (plan) => releaseContestedDeposits("fintual", plan.open_deposits, messageIds, plan.stated_deposits) + releaseContestedRetiros(plan.open_retiros, messageIds, unplaced)
   );
 }
 

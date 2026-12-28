@@ -273,7 +273,7 @@ describe("planCupoGap", () => {
     const bucket = db.prepare(`SELECT id FROM cc_statements WHERE account_id = ? AND source_pdf LIKE 'import:web-paste%'`).get(accountId) as { id: number };
     const forward = insertLine(bucket.id, "2026-09-22", "VITEST PREAUTORIZADO", 4_000);
     const lines = listOpenBucketLines(accountId).filter((l) => l.id === voided || l.id === forward);
-    const { plan: linePlan, annulled } = annulUnlistedLines(accountId, lines, { fetchedOnIso: "2026-09-20", basis: "cupo_gap", evidence: "vitest-cupogap" });
+    const { plan: linePlan, annulled } = annulUnlistedLines(accountId, lines, { fetchedOnIso: "2026-09-20", basis: "cupo_gap", droppedAfterSeq: 0, evidence: "vitest-cupogap" });
     expect(linePlan.deleteLineIds).toEqual([voided, forward]);
     expect(annulled.map((a) => [a.id, a.basis])).toEqual([
       [voided, "cupo_gap"],

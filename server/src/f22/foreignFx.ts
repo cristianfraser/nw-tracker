@@ -184,7 +184,7 @@ export function foreignFxTaxGainsForYear(
   for (const d of load({ posture, purchaseCost }).disposals) {
     if (!inYear(d)) continue;
     if (d.costUnknownUnits != null) {
-      throw new ForeignCashCostUnknownError(accountProfileOptional(d.accountId)?.name ?? String(d.accountId), d.date, d.costUnknownUnits, d.currency);
+      throw new ForeignCashCostUnknownError(accountProfileOptional(d.accountId)?.name ?? String(d.accountId), d.date, d.costUnknownUnits, d.currency, d.costWaits === true);
     }
     const base = { accountId: d.accountId, date: d.date, movementId: d.movementId, currency: d.currency, amount: d.units };
     if (d.tag === "fee") {

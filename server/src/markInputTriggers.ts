@@ -442,6 +442,10 @@ export const UNLOGGED_TABLES: readonly string[] = [
   // A lender's readings no loan takes yet, and the prepayments the ledger cannot take yet: read only by payloads
   // built on each request (mortgageCompleteness.ts), and what an apply writes from them is logged.
   "mortgage_lender_readings", "loan_stated_prepayments",
+  // Fintual's paid withdrawals as mailed: read only by a bank document's import, which logs the movements it pairs.
+  "fintual_paid_withdrawals",
+  // When a card's line was last listed, and a joined re-listing's undo: read only by the card imports, which log what they write.
+  "card_line_last_listed", "cc_relisted_purchases",
   // Read only while a lender's document looks for its loan.
   "loan_lender_credit_refusals",
   // Which mail a deposit's transfer stands for: written with the movement it names, in the same apply (logged).
@@ -464,7 +468,7 @@ export const UNLOGGED_TABLES: readonly string[] = [
 export const WRITE_LOGGED_TABLES: readonly string[] = [
   "account_early_history", "accounts", "app_settings", "art107_instruments", "asset_groups",
   "bank_account_numbers",
-  "bank_transfer_notices", "benchmarks", "broker_dj1929_files", "broker_dj1929_rows", "broker_read_coverage", "broker_withdrawal_requests", "buda_wallet_movement_kinds", "categories",
+  "bank_transfer_notices", "benchmarks", "broker_dj1929_files", "broker_dj1929_rows", "broker_read_coverage", "broker_unbooked_cash", "broker_withdrawal_requests", "buda_wallet_movement_kinds", "categories",
   "card_replacements", "card_statement_gaps", "cc_expense_big_groups",
   "cc_expense_categories", "cc_expense_generic_unique_merchants", "cc_expense_line_categories",
   "cc_facturado_financing_links", "cc_feed_billing_closes", "cc_feed_installment_plans",

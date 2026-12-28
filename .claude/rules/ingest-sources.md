@@ -130,6 +130,8 @@ paths:
     from the ledger (a person's entry of foreign money states its purchase day and pesos), so keep every new writer of a broker cash account's movements calling it. The entry is capital of
     its day (like the checking anchor), never income, P/L or a listed movement, and the broker's list comparison leaves
     it out.
+    An overdraft that money waiting in the broker's documents explains is no money from before: whoever refuses or holds a
+    row that moves broker cash states it (`recordUnbookedCash`, `brokerUnbookedCash.ts`), or the settle invents a balance.
   - **A mail of a Fintual goal no account carries creates that goal's account by its name** (`fintualNamedGoals.ts`),
     with no fund series and so no value; an APV goal only when the mail states its régimen. A name two goal accounts carry is refused (`goal_name_ambiguous`) with a
     condition: the name is matched exactly, by its key. One goal's other names are rows (`fintual_goal_names`), written
@@ -1159,7 +1161,11 @@ paths:
 - **A retiro is one ledger row, whichever side arrives first** (`fintualWithdrawalPairing.ts`,
   `fintualSyntheticRetiros.ts`). It is written from the mail because otherwise the NAV drop reads as a loss until the bank
   credit lands.
-  - The destination is the account number the mail prints; none, or an unknown one, is `requires_manual`.
+  - The destination is the account number the mail prints; an unknown one is `requires_manual`. With none, the only credit
+    that prints Fintual's name or RUT and fits, over every peso cash account, is it, and only while no other retiro may be
+    the one it is of; else a person says. It is never written from the mail alone, nor in parts. A second credit that
+    arrives later takes the pairing back. A bank document judges the stored retiros again by itself
+    (`fintualPaidWithdrawals.ts`): a new writer of a peso account's lines calls `retryPaidWithdrawals`.
   - The credit is searched from the payment day on, never before: a wire cannot post before it is paid.
   - One the destination account's bank documents cover and do not list fails the step: nothing else would say the
     credit in the shown balance never came («Payments known before the bank lists them»).

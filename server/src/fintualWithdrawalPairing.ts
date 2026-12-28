@@ -2,7 +2,7 @@ import { minorAmountSql } from "./moneySql.js";
 import { BROKER_SETTLEMENT_WINDOW_DAYS } from "./brokerAdapter.js";
 import { brokerPrintedOn, lineMayBeOf } from "./brokerBankLines.js";
 import { movementExplained } from "./brokerMoneyLines.js";
-import { releaseContestedLines } from "./brokerLineRelease.js";
+import { releaseContestedLines, type StatedSearch } from "./brokerLineRelease.js";
 import { retiroLineDays } from "./brokerMailTransfers.js";
 import { HOME_CURRENCY, currencyMinorDigits } from "./displayUnits.js";
 import { BANK_POSTED_ON_SQL, BANK_POSTING_JOIN_SQL, bankPostedOn, recordBankPosting } from "./movementBankPostings.js";
@@ -10,6 +10,7 @@ import { db } from "./db.js";
 import { movementNotHistoryGapSql } from "./bankHistoryGaps.js";
 import { fintualGoalAccountsNamed } from "./fintualNamedGoals.js";
 import { groupsThatFit } from "./matching/groupsThatFit.js";
+import { listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts.js";
 import { mirrorEligibleInflowsOf } from "./movementMirrorPairs.js";
 import { promoteSingleLegToTransfer } from "./movementWrites.js";
 import { brokerLineVerdicts } from "./matching/brokerLineVerdicts.js";
@@ -55,16 +56,17 @@ export function fintualGoalAccountId(goalName: string): number | null {
 
 export type CheckingCreditMatch = { id: number; occurred_on: string };
 
-export type RetiroDestination = { account_id: number } | { requires_manual: string };
+export type RetiroDestination = { account_id: number } | { unstated: true; requires_manual: string } | { requires_manual: string };
 
 /**
  * The account a retiro's pesos landed in: the one account number its mail prints
  * (`bank_account_numbers`, pesos, compared without punctuation or leading zeros). A mail that
- * prints none, or a number no account declares, is for a person — never guessed to be the corriente.
+ * prints none (`unstated`) is never guessed to be the corriente: it takes the credit only the bank's documents leave
+ * for it ({@link matchRetiroCredits}), else it is for a person, like a number no account declares.
  */
 export function retiroDestinationAccount(destinationAccount: string | null | undefined): RetiroDestination {
   if (!destinationAccount) {
-    return { requires_manual: "the e-mail names no destination account — link it in /panel/mirror-pairs" };
+    return { unstated: true, requires_manual: "the e-mail names no destination account — link it in /panel/mirror-pairs" };
   }
   const wanted = normalizeAccountNumber(destinationAccount);
   const rows = db
@@ -80,8 +82,14 @@ export function retiroDestinationAccount(destinationAccount: string | null | und
   return { account_id: hits[0]! };
 }
 
-/** A retiro looking for its credit: `from` says which goal's it is, so two of one goal are interchangeable. */
-export type RetiroCreditQuery = { account_id: number; amount: number; paid_on: string; from: string | number; message_id: string };
+/**
+ * A retiro looking for its credit: `from` says which goal's it is, so two of one goal are interchangeable. `account_id`
+ * null: its mail does not say which account it was paid into. `waits_for_person`: it takes no credit, but one may be its.
+ */
+export type RetiroCreditQuery = { account_id: number | null; amount: number; paid_on: string; from: string | number; message_id: string; waits_for_person?: true };
+
+const accountsOf = (q: RetiroCreditQuery): readonly number[] => (q.account_id != null ? [q.account_id] : listMovementBalanceCashAccountIds());
+const roleOf = (q: RetiroCreditQuery) => (q.waits_for_person ? ("rival" as const) : q.account_id == null ? ("only_way" as const) : undefined);
 
 const pesoCoins = (amount: number): number => Math.round(amount * 10 ** currencyMinorDigits(HOME_CURRENCY));
 
@@ -96,17 +104,24 @@ function unpairedCredits(accountId: number): { id: number; day: string; occurred
     .map((c) => ({ id: c.id, day: c.line_day, occurred_on: c.occurred_on, signed_coins: pesoCoins(c.amount) }));
 }
 
-/** Takes back the matches the retiros of a send would not make together (`brokerLineRelease.ts`); returns how many. */
-export function releaseContestedRetiros(queries: readonly RetiroCreditQuery[], messageIds: ReadonlySet<string>): number {
+/**
+ * Takes back the matches the retiros of a send would not make together (`brokerLineRelease.ts`); returns how many.
+ * `unplaced`: the paid retiros of the send whose mail names no destination account, matched or not: a credit of another
+ * account contests one too.
+ */
+export function releaseContestedRetiros(queries: readonly RetiroCreditQuery[], messageIds: ReadonlySet<string>, unplaced: readonly { message_id: string; paid_on: string }[]): number {
+  const everywhere = listMovementBalanceCashAccountIds();
+  const stated = new Map(unplaced.map((u): [string, StatedSearch] => [u.message_id, { mail_day: u.paid_on, ...retiroLineDays(u.paid_on), account_ids: everywhere, role: "only_way" }]));
   const looking = queries.map((q) => ({
     message_id: q.message_id,
     mail_day: q.paid_on,
     ...retiroLineDays(q.paid_on),
     signed_coins: pesoCoins(q.amount),
-    account_ids: [q.account_id],
+    account_ids: accountsOf(q),
     kind: q.from,
+    role: roleOf(q),
   }));
-  return releaseContestedLines({ broker: "fintual", side: "in", looking, messageIds, plain: unpairedCredits });
+  return releaseContestedLines({ broker: "fintual", side: "in", looking, messageIds, stated, plain: unpairedCredits });
 }
 
 /**
@@ -118,25 +133,26 @@ export function releaseContestedRetiros(queries: readonly RetiroCreditQuery[], m
  * Single-leg rows only: a row that is already a transfer has been attributed, and re-promoting it would
  * rewrite a real relationship. A credit dated before the payment day cannot be this retiro's money.
  */
-export function matchRetiroCredits(queries: readonly (RetiroCreditQuery | null)[]): (CheckingCreditMatch | "ambiguous" | null)[] {
-  const creditsOf = new Map([...new Set(queries.flatMap((q) => (q == null ? [] : [q.account_id])))].map((id) => [id, unpairedCredits(id)]));
+export function matchRetiroCredits(queries: readonly (RetiroCreditQuery | null)[]): ((CheckingCreditMatch & { account_id: number }) | "ambiguous" | null)[] {
+  const creditsOf = new Map([...new Set(queries.flatMap((q) => (q == null ? [] : accountsOf(q))))].map((id) => [id, unpairedCredits(id).map((c) => ({ ...c, account_id: id }))]));
   const explained = movementExplained();
   const candidates = queries.map((q) =>
     q == null
       ? null
-      : (creditsOf.get(q.account_id) ?? [])
+      : accountsOf(q)
+          .flatMap((id) => creditsOf.get(id) ?? [])
           .filter((c) => c.signed_coins === pesoCoins(q.amount) && c.day >= q.paid_on && c.day <= retiroLineDays(q.paid_on).last_day && !explained(c.id))
-          .map(({ id, day, occurred_on }) => ({ row: { id, day, occurred_on }, printed: brokerPrintedOn(id) }))
+          .map(({ id, day, occurred_on, account_id }) => ({ row: { id, day, occurred_on, account_id }, printed: brokerPrintedOn(id) }))
           .filter(({ printed }) => lineMayBeOf(printed, "fintual"))
           .map(({ row, printed }) => ({ ...row, named: printed != null, distance: Math.abs(daysBetweenIso(q.paid_on, row.day)) }))
   );
-  const seekers = queries.map((q, i) => (q == null ? null : { candidates: candidates[i] ?? [], kind: q.from, mail_day: q.paid_on, message_id: q.message_id }));
+  const seekers = queries.map((q, i) => (q == null ? null : { candidates: candidates[i] ?? [], kind: q.from, mail_day: q.paid_on, message_id: q.message_id, role: roleOf(q) }));
   return brokerLineVerdicts(seekers).map((verdict, i) => {
     if (verdict == null) return null;
     if ("ambiguous" in verdict) return "ambiguous";
     const mine = candidates[i]?.find((c) => c.id === verdict.line);
     if (mine == null) throw new Error(`retiro matched to credit ${verdict.line}, which was not offered`);
-    return { id: mine.id, occurred_on: mine.occurred_on };
+    return { id: mine.id, occurred_on: mine.occurred_on, account_id: mine.account_id };
   });
 }
 

@@ -16,6 +16,7 @@ import { acknowledgedConditionKeys } from "../conditionFacts.js";
 import { pairCardPayments, type CardPaymentPairing } from "./cardPaymentPairing.js";
 import { cardPaymentEvidence, cardPaymentsOnFile, type CardPaymentOnFile } from "./cardPaymentsOnFile.js";
 import { noteCardLineWritten } from "./lineWriteSession.js";
+import { cardRelistTieKey, reportRelistTies } from "./renamedRelistings.js";
 import { describeRemovedCardLine, notifyRemovedCardLinesWithFiled } from "./removedCardLines.js";
 
 const KEY_PREFIX = "card-payment-tie:";
@@ -58,8 +59,9 @@ export function dropPlantedPaymentsBilled(accountId: number): void {
 /** Judges again every card with a tie on file, open or closed by hand: a deleted payment is no card write. */
 export function recheckCardPaymentTies(): void {
   for (const key of new Set([...openAppMessageKeys(KEY_PREFIX), ...acknowledgedConditionKeys(KEY_PREFIX)])) {
-    const accountId = Number(key.slice(KEY_PREFIX.length));
+    const accountId = Number(key.slice(KEY_PREFIX.length).split(":")[0]);
     if (selName.get(accountId) == null) resolveAppMessages(key);
+    else if (key === cardRelistTieKey(accountId)) reportRelistTies(accountId);
     else reportCardPaymentTies(accountId);
   }
 }

@@ -131,6 +131,15 @@ export function flowLinksMergeConflict(a: number, b: number, dbHandle: Database 
   return null;
 }
 
+/** {@link flowLinksMergeConflict}, and what a flow holds once: a refund mark, an income classification, a payment's receipt. Says which. */
+export function flowMergeConflict(a: number, b: number, dbHandle: Database = db): string | null {
+  for (const table of ["flow_refunds", "flow_income_overrides", "card_payment_receipt_claims"]) {
+    const holds = (f: number) => dbHandle.prepare(`SELECT 1 FROM ${table} WHERE flow_id = ? LIMIT 1`).get(f) != null;
+    if (holds(a) && holds(b)) return `flows ${a} and ${b} each hold a row in ${table}`;
+  }
+  return flowLinksMergeConflict(a, b, dbHandle)?.detail ?? null;
+}
+
 /**
  * Why a checking debit cannot become a `pago_tarjeta` transfer (null when it can): what was filed on
  * it would mean nothing on a card payment, which is no expense line — a refund mark, a bill link, a

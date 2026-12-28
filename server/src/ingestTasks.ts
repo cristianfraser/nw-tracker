@@ -25,6 +25,7 @@ import { movementWrite } from "./movementWrites.js";
 import { convertCcPaymentMirrors, listCcPaymentMirrorCandidates } from "./ccPaymentMirrors.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { db } from "./db.js";
+import { retryPaidWithdrawals } from "./fintualPaidWithdrawals.js";
 import { describeParts, judgeOverdueRetiros, settleSplitRetiros } from "./fintualSplitRetiros.js";
 import { listOverdueUnconfirmedSyntheticCcPayments } from "./santanderSyntheticCcPayments.js";
 import { listOverdueUnconfirmedManualCardPayments } from "./ccManualPayments.js";
@@ -250,7 +251,11 @@ function settleOutcome(report: string[], problems: string[], inserted: number, o
  * settle found: this task, after it in every run, is where it fails). `inserted` = movements written.
  */
 function transferNoticesSettle(o: TaskOptions): TaskOutcome {
-  const { s, ownMoves } = inTaskTransaction(o, () => ({ s: settleBankTransferNotices(chileCalendarTodayYmd()), ownMoves: settleAutomaticMirrorPairs() }));
+  const { s, ownMoves } = inTaskTransaction(o, () => {
+    const settled = settleBankTransferNotices(chileCalendarTodayYmd());
+    retryPaidWithdrawals();
+    return { s: settled, ownMoves: settleAutomaticMirrorPairs() };
+  });
   const report = [`${s.paired} notice(s) paired with a bank row; unpaired ${JSON.stringify(s.unpaired)}`];
   for (const l of describeAutomaticMirrorSettlement(ownMoves)) report.push(`  ${l}`);
   for (const a of s.ambiguous.slice(0, 20)) report.push(`  ambiguous: ${a}`);

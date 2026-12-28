@@ -32,6 +32,7 @@ import {
 import { bankAccountMovementsKind } from "nw-tracker-contracts";
 import type { CardUnverifiedStatementsResponse } from "nw-tracker-contracts/dto";
 import { applyBankAccountMovements } from "../bankAccountMovementsApply.js";
+import { retryPaidWithdrawals } from "../fintualPaidWithdrawals.js";
 import { movementWrite } from "../movementWrites.js";
 import { requestFeederParse } from "../ingestFeeder.js";
 import { uploadFields, uploadSingle } from "../uploadMiddleware.js";
@@ -235,7 +236,11 @@ app.post(
       throw new Error(`ingest answered ${parsed.result.kind} v${parsed.result.schema_version}, not ${bankAccountMovementsKind.kind}`);
     }
     const payload = bankAccountMovementsKind.payload.parse(parsed.result.payload);
-    const { account_id: _accountId, ...applied } = movementWrite(() => applyBankAccountMovements(payload, f.originalname, uploadedAt));
+    const { account_id: _accountId, ...applied } = movementWrite(() => {
+      const details = applyBankAccountMovements(payload, f.originalname, uploadedAt);
+      retryPaidWithdrawals();
+      return details;
+    });
     res.json({ format: "ultimos_movimientos" as const, ...applied, parse_errors: payload.rejected_rows });
   })
 );
