@@ -47,9 +47,9 @@ export function ingestRunSummary(row: IngestRunRow): IngestRunSummary {
 const storedUnitsSchema = ingestRunUnitSchema.array();
 const storedPlannedUnitsSchema = ingestRunPlannedUnitSchema.array();
 
-/** A step's notices as the view lists them: its own, then its keyed notices' texts (each an open condition on the Activity page). */
+/** A step's notices as the view lists them: its own, what it only logged, then its keyed notices' texts (each an open condition on the Activity page). */
 function stepNoticeLines(s: DailyRunStep): string[] {
-  return [...(s.notices ?? []), ...(s.keyed_notices?.notices ?? []).map((n) => n.text)];
+  return [...(s.notices ?? []), ...(s.logged ?? []), ...(s.keyed_notices?.notices ?? []).map((n) => n.text)];
 }
 
 function pipelineStep(s: DailyRunStep): IngestRunPipelineStep {

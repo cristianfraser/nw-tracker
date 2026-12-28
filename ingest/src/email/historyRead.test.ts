@@ -230,6 +230,29 @@ describe("a first read made over several runs", () => {
     expect(JSON.parse(fs.readFileSync(file, "utf8")).keyed_notices).toMatchObject({ families: ["mail-first-read-skipped"], notices: [] });
   });
 
+  it("a stream that gives up on old mail lists each once and lets it go; a recent one stays, and is the step's problem", async () => {
+    const run = async () => {
+      const s = session(mailbox(MONTHLY));
+      const r = await read(s);
+      const sent = await sendPendingMails({
+        reads: [{ label: SPEC.label, read: r }],
+        mails: r.pending.map((p) => ({ source: null, stream: SPEC.stream, label: SPEC.label, pending: p })),
+        decode: (): string => {
+          throw new Error("no amount");
+        },
+        assemble: (d) => groupDecoded(d, (x: string) => x),
+        perItem: true,
+        giveUpOnOld: true,
+        send: async () => {
+          throw new Error("nothing decodes, so nothing is sent");
+        },
+      });
+      return { givenUp: sent.givenUp.length, problems: sent.problems.length, pending: pending() };
+    };
+    expect(await run()).toEqual({ givenUp: 4, problems: 1, pending: ["<5@x>"] });
+    expect(await run()).toEqual({ givenUp: 0, problems: 1, pending: ["<5@x>"] });
+  });
+
   it("documents: a poisoned mail does not keep the step from completing, and what is on file is not written twice", async () => {
     const written: number[] = [];
     const source: MailSource = {

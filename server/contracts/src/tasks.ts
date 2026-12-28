@@ -19,7 +19,7 @@ import { TRACKING_READERS } from "./kinds/purchaseShipments.js";
  * bank's latest stated cupo against what the app says each card owes. `mortgage_card_match_check`:
  * fail when a recent mortgage cuota has no card line, or a mortgage card line no cuota, past its deadline.
  * `ledger_integrity_check`: units never below zero, the checking anchor the cartolas derive, links that
- * resolve; each finding a keyed notification (`notices`), the task failing only when it cannot run.
+ * resolve; each finding a keyed notification (`logged`), the task failing only when it cannot run.
  * `contribuciones_bills`: write an owned property's contribuciones bill from the Tesorería payment
  * that pays a cuota (`dry_run` reports only; payments left for a person are `notices`).
  *
@@ -84,6 +84,8 @@ export const ingestTaskResultSchema = z
     report: z.array(z.string()),
     /** What a person should look at without the step failing: the run message lists it. */
     notices: z.array(z.string()).optional(),
+    /** What the run message keeps and asks nobody to look at (`ingestRunStepSchema.logged`). */
+    logged: z.array(z.string()).optional(),
     /** With `ok: false`, why, one line each: the step's problems, listed in the run message. */
     problems: z.array(z.string()).optional(),
     /** What the task wrote (the settle tasks: movements from mail, booked wires, bill rows filed); absent on a dry run. */

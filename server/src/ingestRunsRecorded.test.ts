@@ -134,4 +134,22 @@ describe("recorded ingest runs", () => {
       { kind: "notification", title: "Sources poll failed" },
     ]);
   });
+
+  it("notifies a step's notice once, whichever poll repeats it, and again when it is back after days without it", () => {
+    floor();
+    const said = (kind: "nightly" | "hourly", at: string, notices: string[]) => {
+      const id = run(kind, at, { steps: [{ label: "inbox pipeline", ok: true, notices }] });
+      recordIngestRunMessage(ingestRunById(id)!, { nowYmd: at.slice(0, 10) });
+    };
+    said("nightly", "2099-05-01T01:30:00.000Z", ["vitest: A.pdf held"]);
+    said("hourly", "2099-05-01T05:30:00.000Z", ["vitest: A.pdf held", "vitest: B.pdf held"]);
+    said("nightly", "2099-05-02T01:30:00.000Z", ["vitest: A.pdf held", "vitest: B.pdf held"]);
+    said("nightly", "2099-05-09T01:30:00.000Z", ["vitest: A.pdf held"]);
+    const notified = db.prepare(`SELECT title, body FROM app_messages WHERE id > ? AND kind = 'notification' ORDER BY id`).all(messageFloor) as { title: string; body: string }[];
+    expect(notified.map((m) => [m.title, [...m.body.matchAll(/vitest: (\w)/g)].map((x) => x[1]).join("")])).toEqual([
+      ["Sources poll (full) notices", "A"],
+      ["Sources poll notices", "B"],
+      ["Sources poll (full) notices", "A"],
+    ]);
+  });
 });

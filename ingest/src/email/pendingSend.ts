@@ -4,7 +4,8 @@
  *
  * - A mail that decodes to null is not a document of the kind: final, released.
  * - A mail whose decoder throws is kept, and is a step problem. An old mail of a first read
- *   (`PendingMail.old`) is kept too, but is the step's standing notice: it would fail every run.
+ *   (`PendingMail.old`) is kept too, but is the step's standing notice: it would fail every run. Where
+ *   nothing is lost by it (`giveUpOnOld`: no money, no state of today) it is recorded once and released.
  * - Decoded mails become items (several mails may state one item: copies of a bill, of a receipt);
  *   an item's answer is the answer of each of its mails.
  * - **One envelope per send** (`perItem: false`): its answer is every item's answer — `applied` or
@@ -109,7 +110,9 @@ export type PendingSendResult<I> = {
   problems: string[];
   /** The mails whose decode threw, each with the error: still pending, and among `problems`. */
   undecodable: { mail: StreamMail<unknown>; error: string }[];
-  /** Mails released (final answers, or decoded to null). */
+  /** With `giveUpOnOld`, the old mails given up on in this run, a line each: for the run's report, once. */
+  givenUp: string[];
+  /** Mails released (final answers, decoded to null, or given up on). */
   released: number;
 };
 
@@ -125,6 +128,8 @@ export async function sendPendingMails<S, D, I>(opts: {
   decode: (m: StreamMail<S>) => D | null;
   assemble: (decoded: { decoded: D; mail: StreamMail<S> }[]) => PendingItem<I>[];
   perItem: boolean;
+  /** An old mail that does not read, or got no final answer by the pending limit, is released and listed in `givenUp`. */
+  giveUpOnOld?: boolean;
   send: ((items: I[]) => Promise<IngestResult>) | null;
 }): Promise<PendingSendResult<I>> {
   const problems: string[] = [];
@@ -135,6 +140,7 @@ export async function sendPendingMails<S, D, I>(opts: {
     release.get(m.stream)!.add(m.pending.id);
   };
   const readOf = new Map(opts.reads.map((r) => [r.read.stream, r.read]));
+  const givenUp: string[] = [];
   const oldLines = new Map<MailStreamRead, string[]>();
   const decoded: { decoded: D; mail: StreamMail<S> }[] = [];
   for (const m of opts.mails) {
@@ -148,7 +154,10 @@ export async function sendPendingMails<S, D, I>(opts: {
       undecodable.push({ mail: m, error });
       log(line);
       const read = m.pending.old ? readOf.get(m.stream) : undefined;
-      if (read) oldLines.set(read, [...(oldLines.get(read) ?? []), `${m.pending.mail.sent_at_chile.slice(0, 10)} «${m.pending.mail.subject}»: ${error}`]);
+      if (m.pending.old && opts.giveUpOnOld) {
+        givenUp.push(`${m.label} ${m.pending.mail.sent_at_chile.slice(0, 10)} «${m.pending.mail.subject}»: ${error}`);
+        releaseMail(m);
+      } else if (read) oldLines.set(read, [...(oldLines.get(read) ?? []), `${m.pending.mail.sent_at_chile.slice(0, 10)} «${m.pending.mail.subject}»: ${error}`]);
       else problems.push(line);
     }
   }
@@ -176,6 +185,13 @@ export async function sendPendingMails<S, D, I>(opts: {
     }
     problems.push(...lines);
   }
+  if (opts.giveUpOnOld) {
+    for (const m of opts.mails) {
+      if (!m.pending.old || release.get(m.stream)?.has(m.pending.id) || !readOf.get(m.stream)?.stale.some((s) => s.id === m.pending.id)) continue;
+      givenUp.push(`${m.label} ${m.pending.mail.sent_at_chile.slice(0, 10)} «${m.pending.mail.subject}»: no final answer from the server`);
+      releaseMail(m);
+    }
+  }
   let released = 0;
   if (send) {
     for (const [stream, ids] of release) {
@@ -200,7 +216,7 @@ export async function sendPendingMails<S, D, I>(opts: {
     }
   }
   if (send) for (const [read, lines] of oldLines) read.noteOld(lines);
-  return { outcomes, answers, problems: [...stale, ...problems], undecodable, released };
+  return { outcomes, answers, problems: [...stale, ...problems], undecodable, givenUp, released };
 }
 
 /** Items one per distinct key, each standing for every mail that decoded to it (the first mail's item). */

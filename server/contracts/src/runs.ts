@@ -304,9 +304,14 @@ export const ingestRunStepSchema = z
     problems: z.array(z.string().min(1).max(INGEST_RUN_STEP_LINE_MAX)).max(INGEST_RUN_STEP_PROBLEMS_MAX).optional(),
     /**
      * What the user should see although nothing failed (a file the inbox organizer held), on a
-     * passed or a failed step: listed under the step, and a run with one records a notification.
+     * passed or a failed step: listed under the step, and notified once, when no recent run said it.
      */
     notices: z.array(z.string().min(1).max(INGEST_RUN_STEP_LINE_MAX)).max(INGEST_RUN_STEP_NOTICES_MAX).optional(),
+    /**
+     * What the report keeps and asks nobody to look at: a finding that is its own condition already, an
+     * old mail recorded as unread for good. Listed under the step, never notified. Left out when empty.
+     */
+    logged: z.array(z.string().min(1).max(INGEST_RUN_STEP_LINE_MAX)).max(INGEST_RUN_STEP_NOTICES_MAX).optional(),
     /**
      * The runner killed the step at its time limit (`ok` is false then). Left out when the step
      * did not time out, so an older server still parses the report.

@@ -266,6 +266,22 @@ export function latestRecordedIngestRun(
   return null;
 }
 
+/** How long a notice a run said is not news when another run says it. */
+const NOTICE_REPEAT_DAYS = 2;
+
+/** The notices the runs recorded in the days before `run` said, whichever poll they were of: the polls share steps. */
+function recentRunNotices(run: Pick<IngestRunRow, "id" | "recorded_at">): Set<string> {
+  return new Set(
+    db
+      .prepare(
+        `SELECT DISTINCT n.value FROM ingest_runs r, json_each(r.steps_json) s, json_each(s.value, '$.notices') n
+         WHERE r.id <> ? AND datetime(r.recorded_at) BETWEEN datetime(?, ?) AND datetime(?) AND r.steps_json IS NOT NULL AND (r.dry_run IS NULL OR r.dry_run = 0)`
+      )
+      .pluck()
+      .all(run.id, run.recorded_at ?? "now", `-${NOTICE_REPEAT_DAYS} days`, run.recorded_at ?? "now") as string[]
+  );
+}
+
 /**
  * The run's app message, attached to the run's queue job (null for a run from before the queue),
  * deciding from the runs recorded before it. `nowYmd` is the Chile day it is recorded on (the
@@ -274,11 +290,12 @@ export function latestRecordedIngestRun(
 export function recordIngestRunMessage(row: IngestRunRow, opts: { nowYmd?: string } = {}): void {
   const steps = ingestRunReportSteps(row);
   settleKeyedNotices(steps, { jobId: row.job_id });
+  const seenNotices = recentRunNotices(row);
   switch (row.kind) {
     case "nightly": {
       const lastSuccessAt = latestRecordedIngestRun("nightly", { succeededOnly: true, excludingRunId: row.id })?.at ?? null;
       const shape = ingestRunFailureShape(row, steps);
-      recordDailyRun(steps, { lastSuccessAt, nowYmd: opts.nowYmd, jobId: row.job_id, shape });
+      recordDailyRun(steps, { lastSuccessAt, nowYmd: opts.nowYmd, jobId: row.job_id, shape, seenNotices });
       settleIngestUnits("nightly", shape, { jobId: row.job_id, nowYmd: opts.nowYmd });
       return;
     }
@@ -286,7 +303,7 @@ export function recordIngestRunMessage(row: IngestRunRow, opts: { nowYmd?: strin
     case "mail": {
       const previous = latestRecordedIngestRun(row.kind, { excludingRunId: row.id });
       const shape = ingestRunFailureShape(row, steps);
-      recordHourlyEmailRun(steps, { activity: row.activity === 1, previous, nowYmd: opts.nowYmd, jobId: row.job_id, shape, poll: row.kind });
+      recordHourlyEmailRun(steps, { activity: row.activity === 1, previous, nowYmd: opts.nowYmd, jobId: row.job_id, shape, poll: row.kind, seenNotices });
       settleIngestUnits(row.kind, shape, { jobId: row.job_id, nowYmd: opts.nowYmd, previous });
       return;
     }

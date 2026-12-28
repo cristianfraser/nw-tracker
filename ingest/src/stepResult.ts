@@ -44,10 +44,12 @@ export type StepResult = {
   problems?: string[];
   /**
    * What the user should see although the step passed (a file the organizer held): the run
-   * message lists them under the step, and a run with one is recorded as a notification. Never a
+   * message lists them under the step, and one no recent run said is notified. Never a
    * failure, and never read by a gate.
    */
   notices?: string[];
+  /** What the run message keeps and asks nobody to look at (contracts `ingestRunStepSchema.logged`). */
+  logged?: string[];
   /**
    * The keyed notices the command judged (contracts `ingestNotices.ts`): each family it evaluated
    * this run, even with nothing to report, and the keys that stand. Each its own condition on the
@@ -90,7 +92,7 @@ export function mergeStepFailureClass(a: StepFailureClassReport | undefined, b: 
 
 /**
  * Report this command's result; a no-op outside a run. Several reports merge, later fields
- * winning — except `notices`, `problems` and `keyed_notices`, which add up, and `failure_class`,
+ * winning — except `notices`, `logged`, `problems` and `keyed_notices`, which add up, and `failure_class`,
  * merged by {@link mergeStepFailureClass} (a command's children
  * write to the same file: the inbox pipeline's withheld statements and its statement import's
  * refusal are both the step's problems).
@@ -100,10 +102,11 @@ export function reportStepResult(result: StepResult, env: NodeJS.ProcessEnv = pr
   if (!file) return;
   // json-ok: the step's own result file, written below by this function
   const current = fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, "utf8") || "{}") as StepResult) : {};
-  const { notices: earlier = [], problems: earlierProblems = [], keyed_notices: earlierKeyed, failure_class: earlierClass, ...rest } = current;
-  const { notices: added = [], problems: addedProblems = [], keyed_notices: addedKeyed, failure_class: addedClass, ...fields } = result;
+  const { notices: earlier = [], logged: earlierLogged = [], problems: earlierProblems = [], keyed_notices: earlierKeyed, failure_class: earlierClass, ...rest } = current;
+  const { notices: added = [], logged: addedLogged = [], problems: addedProblems = [], keyed_notices: addedKeyed, failure_class: addedClass, ...fields } = result;
   const failureClass = mergeStepFailureClass(earlierClass, addedClass);
   const notices = [...earlier, ...added];
+  const logged = [...earlierLogged, ...addedLogged];
   const problems = [...earlierProblems, ...addedProblems];
   const keyed = mergeKeyedNotices(earlierKeyed, addedKeyed);
   fs.writeFileSync(
@@ -112,6 +115,7 @@ export function reportStepResult(result: StepResult, env: NodeJS.ProcessEnv = pr
       ...rest,
       ...fields,
       ...(notices.length > 0 ? { notices } : {}),
+      ...(logged.length > 0 ? { logged } : {}),
       ...(problems.length > 0 ? { problems } : {}),
       ...(keyed ? { keyed_notices: keyed } : {}),
       ...(failureClass ? { failure_class: failureClass } : {}),
