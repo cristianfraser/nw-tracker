@@ -5,7 +5,7 @@ import { mergedOrder, withUpcomingIncoming } from "./upcomingIncoming.js";
 import type { UpcomingIncomingDto, UpcomingNoteDto, UpcomingPaymentsDto } from "nw-tracker-contracts/dto";
 import { chileCalendarTodayYmd } from "../chileDate.js";
 import { loadAllDeptoLedgers } from "../deptoLedgerFromMovements.js";
-import { getAccountColorRgb } from "../chartColorRgb.js";
+import { getAccountColorRgb } from "../accountDrawnColors.js";
 import { InputError } from "../inputError.js";
 import { chileHolidaysCoveredThroughYear } from "../marketHolidays.js";
 import { buildUpcomingPayments, UPCOMING_PAYMENTS_HORIZON_MONTHS } from "../upcomingPayments.js";

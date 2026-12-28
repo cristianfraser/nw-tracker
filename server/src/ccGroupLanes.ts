@@ -51,7 +51,7 @@ import { resolveCcMasterAccountIds } from "./creditCardGroupLedger.js";
 import { cardHasGroupLane } from "./cards/lifecycle.js";
 import { creditCardInstallmentsResponse } from "./creditCardInstallments.js";
 import { listLiabilitiesTabAccountRows } from "./liabilityTabAccounts.js";
-import { getAccountColorRgb } from "./chartColorRgb.js";
+import { getAccountColorRgb } from "./accountDrawnColors.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { roundToCurrency } from "./displayUnits.js";
 import { convertCurrency, type CurrencyCode } from "./rates.js";

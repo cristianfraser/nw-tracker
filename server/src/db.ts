@@ -37,6 +37,7 @@ import { runOneOpenConditionRow591 } from "./migrationHooks/oneOpenConditionRow5
 import { runFlowCategorySetBy592 } from "./migrationHooks/flowCategorySetBy592.js";
 import { runCardReplacements594 } from "./migrationHooks/cardReplacements594.js";
 import { runAccountDefaultColor595 } from "./migrationHooks/accountDefaultColor595.js";
+import { runGroupDefaultColor603 } from "./migrationHooks/groupDefaultColor603.js";
 import { runStatementGaps597 } from "./migrationHooks/statementGaps597.js";
 import { runUnemploymentFundTrueUps601 } from "./migrationHooks/unemploymentFundTrueUps601.js";
 import { runMovementEvidenceStated600 } from "./migrationHooks/movementEvidenceStated600.js";
@@ -232,6 +233,7 @@ const POST_MIGRATION_HOOKS: Record<string, (dbi: DatabaseType) => void> = {
   "597_statement_gaps.sql": runStatementGaps597,
   "600_movement_evidence_stated.sql": runMovementEvidenceStated600,
   "601_unemployment_fund_true_ups.sql": runUnemploymentFundTrueUps601,
+  "603_group_default_color.sql": runGroupDefaultColor603,
 };
 
 /**

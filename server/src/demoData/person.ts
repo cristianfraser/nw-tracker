@@ -651,7 +651,6 @@ export type BrokerageTheme = {
   parent: "brokerage" | "brokerage_acciones";
   route: string;
   sortOrder: number;
-  color: string;
   tickers: string[];
 };
 
@@ -663,7 +662,6 @@ const BROKERAGE_THEMES: BrokerageTheme[] = [
     parent: "brokerage",
     route: "/inversiones/brokerage/long-term",
     sortOrder: 5,
-    color: "59,94,206",
     tickers: ["SPY", "CSPX.L", "VWRA.L", "CFIETFIPSA.SN"],
   },
   {
@@ -673,7 +671,6 @@ const BROKERAGE_THEMES: BrokerageTheme[] = [
     parent: "brokerage",
     route: "/inversiones/brokerage/bonds",
     sortOrder: 17,
-    color: "100,116,139",
     tickers: ["SGOV"],
   },
   {
@@ -683,7 +680,6 @@ const BROKERAGE_THEMES: BrokerageTheme[] = [
     parent: "brokerage_acciones",
     route: "/inversiones/brokerage/acciones/ai-semis",
     sortOrder: 10,
-    color: "118,185,0",
     tickers: ["NVDA", "AMD", "INTC", "000660.KS", "005930.KS", "8035.T", "6857.T", "0981.HK"],
   },
   {
@@ -693,7 +689,6 @@ const BROKERAGE_THEMES: BrokerageTheme[] = [
     parent: "brokerage_acciones",
     route: "/inversiones/brokerage/acciones/hormuz",
     sortOrder: 20,
-    color: "217,119,6",
     tickers: ["OILK", "LNG"],
   },
 ];

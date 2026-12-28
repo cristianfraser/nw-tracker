@@ -60,6 +60,7 @@ function groupNodeIds(node: NavTreeNodeDto, out: string[] = []): string[] {
 export type AccountsTreeAccount = {
   id: number;
   name: string;
+  /** Its own colour, which a small account of a crowded bucket is not drawn in. */
   colorRgb: string | null;
   /** Unique per row: an account held by two groups is two rows. */
   rowKey: string;
@@ -151,7 +152,7 @@ function NavAccountsTreeNode({
   if (node.account_id != null) {
     return (
       <AccountLeaf
-        account={{ id: node.account_id, name: label, colorRgb: node.color_rgb ?? null, rowKey: node.node_id }}
+        account={{ id: node.account_id, name: label, colorRgb: node.stored_color_rgb ?? node.color_rgb, rowKey: node.node_id }}
         rowExtras={ctx.rowExtras}
       />
     );

@@ -1,175 +1,135 @@
 /**
- * The colour a group or an account is created with: stored in `color_rgb` by the code that creates
- * the row, and a choice like any other from then on. The default palette
- * (`nw-tracker-contracts/defaultPalette`) colours the groups and says which group an account takes
- * its hue from.
+ * The colour a group or an account is created with: stored in `color_rgb`, with `default_color_rgb` saying that the app
+ * gave it. A colour a person picks has no `default_color_rgb`, and neither has one from before the app kept
+ * them: nothing here ever changes those.
  *
- * - A group with a palette entry takes it; any other takes a shade of its nearest ancestor's, the
- *   first one no other group has. A node under no entry (a page) gets none.
- * - An account takes a shade of its bucket: the group of the palette entry nearest its asset group.
- *   The base is that group's stored colour, the palette entry when it has none (NULL: the group
- *   follows its largest member, so it names no hue). Which shade is the account's identity's to say
- *   ({@link accountShade}), never its siblings': the documents of an install arrive in any order, and
- *   each account must get the same colour in all of them. A document that changes the identity or the
- *   bucket later takes the colour along ({@link keepingDefaultAccountColor}). The cost is that two accounts of one bucket
- *   may share a shade; a person changes one from the control panel.
- * - `accounts.default_color_rgb` keeps the colour the app gave by this rule. NULL: an account from before the rule, or one
- *   a person has coloured. A bucket has some 40 shades, so such a colour is now and then this rule's by chance.
+ * - The buckets and a few groups have a palette entry (`nw-tracker-contracts/defaultPalette`); every other
+ *   group and every account gets a colour in harmony with its bucket's (`harmonyColors`).
+ * - An account takes a free colour the moment it is created and moves no other one
+ *   ({@link assignDefaultAccountColor}). {@link applyDefaultColors}, at the end of each ingest run, then deals the
+ *   colours of everything still on its default over the whole tree. The documents of an install
+ *   arrive in any order, so its result depends on the set of accounts and never on which came first.
+ * - An install built before this keeps its colours until a person asks for new ones (`recolorDefaults.ts`).
  *
  * No `db` import: a migration hook runs this on the connection it is given.
  */
-import crypto from "node:crypto";
 import type { Database as DatabaseType } from "better-sqlite3";
-import { DEFAULT_PALETTE_RGB, defaultPaletteFamilyRgb, defaultPaletteFamilySlug, paletteShadeRgb } from "nw-tracker-contracts/defaultPalette";
+import { DEFAULT_PALETTE_RGB, defaultPaletteFamilyRgb, harmonyColors } from "nw-tracker-contracts/defaultPalette";
+import {
+  accountNodeId,
+  type ColorTree,
+  type ColorTreeAccount,
+  type ColorTreeGroup,
+  groupNodeId,
+  harmonyBucketOf,
+  loadColorTree,
+  prettyRgbTripletForAccountId,
+} from "./colorTree.js";
 
-/** The colour accounts were created with before the palette; a row left without one still reads as it. */
-export function prettyRgbTripletForAccountId(accountId: number): string {
-  return `${72 + ((accountId * 73) % 156)},${72 + ((accountId * 47) % 156)},${72 + ((accountId * 91) % 156)}`;
-}
+type TreeRow = { id: number; slug: string; parent_id: number | null; color_rgb: string | null };
 
-type TreeRow = { id: number; slug: string; parent_id: number | null };
-
-/** A node's slug and its ancestors', nearest first. */
-function slugChain(byId: ReadonlyMap<number, TreeRow>, id: number | null): string[] {
-  const chain: string[] = [];
-  const seen = new Set<number>();
-  for (let row = id == null ? undefined : byId.get(id); row && !seen.has(row.id); row = row.parent_id == null ? undefined : byId.get(row.parent_id)) {
-    seen.add(row.id);
-    chain.push(row.slug);
+/** A portfolio group and its ancestors, nearest first. */
+function groupChain(dbi: DatabaseType, groupId: number | null): TreeRow[] {
+  const read = dbi.prepare(`SELECT id, slug, parent_id, color_rgb FROM portfolio_groups WHERE id = ?`);
+  const chain: TreeRow[] = [];
+  let id = groupId;
+  while (id != null && !chain.some((g) => g.id === id)) {
+    const row = read.get(id) as TreeRow | undefined;
+    if (!row) break;
+    chain.push(row);
+    id = row.parent_id;
   }
   return chain;
 }
 
-function treeById(dbi: DatabaseType, table: "asset_groups" | "portfolio_groups"): Map<number, TreeRow> {
-  const rows = dbi.prepare(`SELECT id, slug, parent_id FROM ${table}`).all() as TreeRow[];
-  return new Map(rows.map((r) => [r.id, r]));
-}
-
-/** The first shade of `base`, from `from` on, that `taken` does not hold. */
-function firstFreeShade(base: string, from: number, taken: ReadonlySet<string>): string {
-  for (let n = from; n < from + 256; n++) {
-    const shade = paletteShadeRgb(base, n);
-    if (!taken.has(shade)) return shade;
-  }
-  throw new Error(`default colours: no free shade of ${base}`);
-}
-
 /** The palette entry a portfolio group's place stands under (its own or an ancestor's), or null. */
 export function portfolioGroupFamilyRgb(dbi: DatabaseType, groupId: number): string | null {
-  return defaultPaletteFamilyRgb(slugChain(treeById(dbi, "portfolio_groups"), groupId));
+  return defaultPaletteFamilyRgb(groupChain(dbi, groupId).map((g) => g.slug));
 }
 
 /**
- * The colour of a portfolio group about to be created under `parentId`, or null for a node under
- * no palette entry.
+ * The colour of a portfolio group about to be created under `parentId`: its palette entry, else its parent's until it
+ * holds an account ({@link applyDefaultColors}). Null for a node under no palette entry (a page).
  */
 export function defaultPortfolioGroupColorRgb(dbi: DatabaseType, slug: string, parentId: number | null): string | null {
-  const own = defaultPaletteFamilyRgb([slug]);
-  if (own) return own;
-  const base = defaultPaletteFamilyRgb(slugChain(treeById(dbi, "portfolio_groups"), parentId));
-  if (!base) return null;
-  const taken = new Set(
-    (dbi.prepare(`SELECT color_rgb FROM portfolio_groups WHERE color_rgb IS NOT NULL AND slug <> ?`).all(slug) as { color_rgb: string }[]).map(
-      (r) => r.color_rgb
-    )
-  );
-  return firstFreeShade(base, 1, taken);
-}
-
-type AccountRow = { id: number; asset_group_id: number; name: string; import_key: string | null; color_rgb: string | null };
-
-/** The cards and loans are coloured as Pasivos groups (`liability_groups`), under other slugs. */
-const LIABILITY_GROUP_OF_PALETTE_SLUG: Readonly<Record<string, string>> = {
-  credit_cards: "liabilities_credit_card",
-  liabilities__credit_card: "liabilities_credit_card",
-  liabilities__mortgage: "liabilities_mortgage",
-};
-
-/** The group an account takes its hue from, and the palette's colour for it. */
-function accountBucket(assetGroups: ReadonlyMap<number, TreeRow>, assetGroupId: number) {
-  const slug = defaultPaletteFamilySlug(slugChain(assetGroups, assetGroupId));
-  const paletteRgb = slug === null ? undefined : DEFAULT_PALETTE_RGB[slug];
-  if (slug === null || paletteRgb === undefined) return null;
-  const liabilityGroup = LIABILITY_GROUP_OF_PALETTE_SLUG[slug];
-  return {
-    table: liabilityGroup === undefined ? ("portfolio_groups" as const) : ("liability_groups" as const),
-    slug: liabilityGroup ?? slug,
-    paletteRgb,
-  };
-}
-
-/** Shades nearer than this (RGB distance) are not told apart on a chart. */
-const MIN_SHADE_DISTANCE = 12;
-/** How much of the shade sequence accounts draw from: further down it holds tints that no longer read as the bucket's. */
-const ACCOUNT_SHADES = 48;
-
-function rgbDistance(a: string, b: string): number {
-  const other = b.split(",").map(Number);
-  return Math.hypot(...a.split(",").map((v, i) => Number(v) - (other[i] ?? 0)));
-}
-
-/** The shades of `base` an account may take, any two of them told apart: two accounts share one or differ visibly. */
-export function accountShadesOf(base: string): string[] {
-  const kept: string[] = [];
-  for (let n = 0; n < ACCOUNT_SHADES; n++) {
-    const shade = paletteShadeRgb(base, n);
-    if (kept.every((other) => rgbDistance(shade, other) > MIN_SHADE_DISTANCE)) kept.push(shade);
+  const own = DEFAULT_PALETTE_RGB[slug];
+  if (own !== undefined) return own;
+  const chain = groupChain(dbi, parentId);
+  if (defaultPaletteFamilyRgb(chain.map((g) => g.slug)) === null) return null;
+  for (const g of chain) {
+    const rgb = g.color_rgb ?? DEFAULT_PALETTE_RGB[g.slug];
+    if (rgb !== undefined) return rgb;
   }
-  return kept;
+  return null;
 }
 
-/** The shade of `base` that `identity` draws: a function of the two alone. */
-function accountShade(base: string, identity: string): string {
-  const shades = accountShadesOf(base);
-  const shade = shades[crypto.createHash("sha256").update(identity).digest().readUInt32BE(0) % shades.length];
-  if (shade === undefined) throw new Error(`default colours: no shade of ${base}`);
-  return shade;
+type Pending = Parameters<typeof harmonyBucketOf>[2];
+export type DefaultColorChange = { node: ColorTreeAccount | ColorTreeGroup; color_rgb: string };
+
+/** Whether a node's colour is still the default the app gave it. */
+export const onDefaultColor = (node: { color_rgb: string | null; default_color_rgb: string | null }): boolean =>
+  node.default_color_rgb !== null && node.color_rgb === node.default_color_rgb;
+
+/** The default colour of each node `pending` names, given every other one's colour. */
+export function defaultColorsFor(tree: ColorTree, pending: Pending): DefaultColorChange[] {
+  const anyIn = (g: ColorTreeGroup): boolean => pending.group(g) || g.accounts.some(pending.account) || g.groups.some(anyIn);
+  return tree.buckets.filter(anyIn).flatMap((bucket) => {
+    const colors = harmonyColors(harmonyBucketOf(tree, bucket, pending));
+    const of = (id: string): string => {
+      const rgb = colors.get(id);
+      if (rgb === undefined) throw new Error(`default colours: none for ${id}`);
+      return rgb;
+    };
+    const inBucket = (g: ColorTreeGroup): DefaultColorChange[] => [
+      ...(pending.group(g) ? [{ node: g, color_rgb: of(groupNodeId(g)) }] : []),
+      ...g.accounts.filter(pending.account).map((a) => ({ node: a, color_rgb: of(accountNodeId(a)) })),
+      ...g.groups.flatMap(inBucket),
+    ];
+    return inBucket(bucket);
+  });
 }
 
-function accountColorIn(dbi: DatabaseType, assetGroups: ReadonlyMap<number, TreeRow>, account: AccountRow): string | null {
-  const bucket = accountBucket(assetGroups, account.asset_group_id);
-  if (!bucket) return null;
-  const stored = dbi.prepare(`SELECT color_rgb FROM ${bucket.table} WHERE slug = ?`).get(bucket.slug) as
-    | { color_rgb: string | null }
-    | undefined;
-  // Only an account typed through the bare route has no key: it is known by where it was put and its name.
-  const identity = account.import_key ?? `${assetGroups.get(account.asset_group_id)?.slug}|${account.name}`;
-  return accountShade(stored?.color_rgb ?? bucket.paletteRgb, identity);
+const tableOf = (node: DefaultColorChange["node"]) => ("table" in node ? node.table : "accounts");
+
+/** Stores defaults where they differ from what is stored. Returns how many rows changed. */
+export function storeDefaultColors(dbi: DatabaseType, changes: readonly DefaultColorChange[]): number {
+  const moved = changes.filter(({ node, color_rgb }) => node.color_rgb !== color_rgb || node.default_color_rgb !== color_rgb);
+  for (const { node, color_rgb } of moved) {
+    dbi.prepare(`UPDATE ${tableOf(node)} SET color_rgb = ?, default_color_rgb = ? WHERE id = ?`).run(color_rgb, color_rgb, node.id);
+  }
+  return moved.length;
 }
 
-/** Stores a new account's colour and returns it. Throws for an account on a tree the palette does not cover. */
+/** Deals the colours of every group and account still on its default, over the whole tree. */
+export function applyDefaultColors(dbi: DatabaseType): number {
+  return storeDefaultColors(dbi, defaultColorsFor(loadColorTree(dbi), { account: onDefaultColor, group: onDefaultColor }));
+}
+
+/** Stores a new account's colour, a free one beside all the others', and returns it. Throws for an account on a tree the palette does not cover. */
 export function assignDefaultAccountColor(dbi: DatabaseType, accountId: number): string {
-  const account = dbi.prepare(`SELECT id, asset_group_id, name, import_key, color_rgb FROM accounts WHERE id = ?`).get(accountId) as AccountRow | undefined;
-  if (!account) throw new Error(`default colours: no account ${accountId}`);
-  const assetGroups = treeById(dbi, "asset_groups");
-  const color = accountColorIn(dbi, assetGroups, account);
-  if (!color) {
-    throw new Error(
-      `default colours: account ${accountId} sits under no asset group of the default palette (${slugChain(assetGroups, account.asset_group_id).join(" < ")})`
-    );
-  }
-  dbi.prepare(`UPDATE accounts SET color_rgb = ?, default_color_rgb = ? WHERE id = ?`).run(color, color, accountId);
-  return color;
+  const tree = loadColorTree(dbi);
+  const account = tree.accountById.get(accountId);
+  if (!account) throw new Error(`default colours: account ${accountId} sits under no asset group of the default palette, or does not exist`);
+  const own = defaultColorsFor(tree, { account: (a) => a === account, group: () => false });
+  const [change] = own;
+  if (!change) throw new Error(`default colours: none for account ${accountId}`);
+  storeDefaultColors(dbi, own);
+  return change.color_rgb;
 }
 
 /**
  * Runs a change of an account's `import_key` or asset group that a document asks for (an older plastic of
  * its card, the id of a goal known by name). An account still on the default colour it was given takes the default of
- * what it became, as if created so: which document came first must not show. Any other colour stays, also one
- * stored before accounts kept their default (`default_color_rgb` NULL) that happens to equal it.
+ * what it became, as if created so: which document came first must not show. Any other colour stays.
  */
 export function keepingDefaultAccountColor<T>(dbi: DatabaseType, accountId: number, change: () => T): T {
-  const read = () => {
-    const account = dbi.prepare(`SELECT id, asset_group_id, name, import_key, color_rgb, default_color_rgb FROM accounts WHERE id = ?`).get(accountId) as
-      | (AccountRow & { default_color_rgb: string | null })
-      | undefined;
-    if (!account) throw new Error(`default colours: no account ${accountId}`);
-    return { stored: account.color_rgb, given: account.default_color_rgb, byDefault: accountColorIn(dbi, treeById(dbi, "asset_groups"), account) };
-  };
+  const read = () => loadColorTree(dbi).accountById.get(accountId);
   const before = read();
   const result = change();
-  const onDefault = before.stored !== null && before.stored === before.given && before.stored === before.byDefault;
-  if (onDefault && read().byDefault !== before.byDefault) assignDefaultAccountColor(dbi, accountId);
+  const after = read();
+  if (before && after && onDefaultColor(before) && (after.identity !== before.identity || after.group.slug !== before.group.slug)) {
+    assignDefaultAccountColor(dbi, accountId);
+  }
   return result;
 }
 
@@ -178,10 +138,10 @@ const NET_WORTH_ROOT_SLUGS = ["net_worth", "cash_eqs", "liabilities", "real_esta
 
 /**
  * Migration 479: an install built before the palette, on which nobody chose a colour, takes the
- * defaults a new one is created with. «Nobody chose» is stored state: none of the net-worth roots
+ * defaults. «Nobody chose» is stored state: none of the net-worth roots
  * has a colour (they were created with none, and a person's first choice is one of them). On such
  * a database every group without a colour gets its default, and every account still on its
- * generated colour (or on none) gets the shade a new one gets. A database with a
+ * generated colour (or on none) gets one too. A database with a
  * coloured root is left exactly as it is.
  */
 export function applyDefaultColorsToUncolouredInstall(dbi: DatabaseType): void {
@@ -191,25 +151,21 @@ export function applyDefaultColorsToUncolouredInstall(dbi: DatabaseType): void {
     .get(...NET_WORTH_ROOT_SLUGS);
   if (coloured) return;
 
+  const uncoloured = new Set<string>();
   const setGroup = dbi.prepare(`UPDATE portfolio_groups SET color_rgb = ? WHERE id = ?`);
-  const groups = dbi.prepare(`SELECT id, slug, parent_id FROM portfolio_groups WHERE color_rgb IS NULL ORDER BY id`).all() as TreeRow[];
-  for (const g of groups) {
+  for (const g of dbi.prepare(`SELECT id, slug, parent_id, color_rgb FROM portfolio_groups WHERE color_rgb IS NULL ORDER BY id`).all() as TreeRow[]) {
     const color = defaultPortfolioGroupColorRgb(dbi, g.slug, g.parent_id);
-    if (color) setGroup.run(color, g.id);
+    if (!color) continue;
+    setGroup.run(color, g.id);
+    uncoloured.add(g.slug);
   }
+  for (const g of dbi.prepare(`SELECT slug FROM liability_groups WHERE color_rgb IS NULL`).all() as { slug: string }[]) uncoloured.add(g.slug);
 
-  const setLiabilityGroup = dbi.prepare(`UPDATE liability_groups SET color_rgb = ? WHERE id = ?`);
-  for (const g of dbi.prepare(`SELECT id, slug FROM liability_groups WHERE color_rgb IS NULL`).all() as { id: number; slug: string }[]) {
-    const color = defaultPaletteFamilyRgb([g.slug]);
-    if (color) setLiabilityGroup.run(color, g.id);
-  }
-
-  const assetGroups = treeById(dbi, "asset_groups");
-  const accounts = dbi.prepare(`SELECT id, asset_group_id, name, import_key, color_rgb FROM accounts ORDER BY id`).all() as AccountRow[];
-  const pending = accounts.filter((a) => a.color_rgb == null || a.color_rgb === prettyRgbTripletForAccountId(a.id));
-  const setAccount = dbi.prepare(`UPDATE accounts SET color_rgb = ? WHERE id = ?`);
-  for (const a of pending) {
-    const color = accountColorIn(dbi, assetGroups, a);
-    if (color) setAccount.run(color, a.id);
-  }
+  // The columns that keep a default come later (migrations 595 and 603).
+  const tree = loadColorTree(dbi, { defaults: false });
+  const changes = defaultColorsFor(tree, {
+    account: (a) => a.color_rgb === null || a.color_rgb === prettyRgbTripletForAccountId(a.id),
+    group: (g) => uncoloured.has(g.slug),
+  });
+  for (const { node, color_rgb } of changes) dbi.prepare(`UPDATE ${tableOf(node)} SET color_rgb = ? WHERE id = ?`).run(color_rgb, node.id);
 }

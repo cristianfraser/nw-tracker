@@ -351,6 +351,10 @@ export const api = {
       method: "PATCH",
       body: JSON.stringify({ color_rgb }),
     }),
+  recolorPreview: (body: AccountsReq.RecolorDefaults) =>
+    j<import("./types").RecolorPreviewResponse>("/api/colors/recolor-preview", { method: "POST", body: JSON.stringify(body) }),
+  recolorDefaults: (body: AccountsReq.RecolorDefaults) =>
+    j<import("./types").RecolorResponse>("/api/colors/recolor", { method: "POST", body: JSON.stringify(body) }),
   currencies: () => j<import("./types").CurrenciesResponse>("/api/currencies"),
   offHoursPricesSetting: () => j<OffHoursPricesSettingResponse>("/api/settings/off-hours-prices"),
   putOffHoursPricesSetting: (body: OffHoursPricesSetting) =>

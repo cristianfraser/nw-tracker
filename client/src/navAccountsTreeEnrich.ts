@@ -19,6 +19,7 @@ function accountNavLeafFromListRow(acc: AccountListRow): NavTreeNodeDto {
     api_group: null,
     api_subgroup: null,
     color_rgb: acc.color_rgb ?? null,
+    ...(acc.stored_color_rgb ? { stored_color_rgb: acc.stored_color_rgb } : {}),
     color: null,
     kind_slug: acc.category_slug ?? null,
     dashboard_bucket_slug: null,

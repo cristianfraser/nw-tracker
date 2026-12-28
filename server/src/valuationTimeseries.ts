@@ -16,9 +16,9 @@ import {
 } from "./cacheFamilies.js";
 import { getAggregationCached } from "./cacheRegistry.js";
 import { withAccountValuationTsCache } from "./accountPerformanceContext.js";
+import { storedAccountColorRgb } from "./accountDrawnColors.js";
 import {
   averageRgbTriplets,
-  getAccountColorRgb,
 } from "./chartColorRgb.js";
 import {
   type ChartBucketPlan,
@@ -1027,7 +1027,7 @@ function aggregateBlockByBuckets(
     const anyMemberDep = groupMembers.some((a) => Boolean(a.depositDataKey));
     const color_rgb =
       m.color_rgb ??
-      averageRgbTriplets(groupMembers.map((a) => getAccountColorRgb(a.account_id))) ??
+      averageRgbTriplets(groupMembers.map((a) => storedAccountColorRgb(a.account_id))) ??
       undefined;
     const line: AccountLine = {
       account_id: m.accountId,

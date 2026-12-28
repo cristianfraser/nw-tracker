@@ -18,6 +18,11 @@ function deleteCreatedCards(): void {
   const ids = db.prepare(`SELECT account_id FROM credit_card_account_config WHERE card_last4 LIKE '770_'`).all() as { account_id: number }[];
   for (const r of ids) deleteTempCardMaster(r.account_id);
   db.prepare(`DELETE FROM app_messages WHERE title = 'Card accounts joined'`).run();
+  // The months missing between the statements raised a notice on each card, the ones joined into another too, and a later
+  // account can take the id of one that is gone.
+  for (const table of ["app_messages", "condition_facts"]) {
+    db.prepare(`DELETE FROM ${table} WHERE condition_key LIKE 'history-gaps:%' AND substr(condition_key, 14) NOT IN (SELECT CAST(id AS TEXT) FROM accounts)`).run();
+  }
   clearAggregationCache();
 }
 
@@ -242,7 +247,8 @@ describe("importCardStatements", () => {
     importAll([newer]);
     const newerAlone = identity();
     expect(newerAlone.import_key).not.toBe(together.import_key);
-    expect(newerAlone.color_rgb).not.toBe(together.color_rgb);
+    // On some other default, so that the re-key shows it deals the colour again.
+    db.prepare(`UPDATE accounts SET color_rgb = '1,1,1', default_color_rgb = '1,1,1' WHERE import_key = ?`).run(newerAlone.import_key);
     importAll([...OLD, newer]);
     expect(identity()).toEqual(together);
   });

@@ -43,7 +43,7 @@ import { ccLedgerStatementCloseDatesForAccounts } from "./ccCreditCardValuations
 import { latestCreditCardValuationRowAsOf } from "./valuationLatest.js";
 import { movementBoundsByAccountIds } from "./movementBounds.js";
 import { buildHistoryTierValue, historyTierMemo, historyTrimByDay } from "./cacheRegistry.js";
-import { getAccountColorRgb } from "./chartColorRgb.js";
+import { getAccountColorRgb } from "./accountDrawnColors.js";
 import { db } from "./db.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { accountValueInUnitFromClp as accountValueClpToUnitAt } from "./accountValue.js";

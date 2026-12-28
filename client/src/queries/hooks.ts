@@ -1,3 +1,4 @@
+import type { RecolorDefaults } from "nw-tracker-contracts/requests/accounts";
 import type { ChartReferenceLineCreate } from "nw-tracker-contracts/requests/referenceLines";
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
@@ -368,6 +369,16 @@ export function usePanelNetWorthTree() {
     queryKey: queryKeys.panelNetWorthTree(),
     queryFn: () => api.panelNetWorthTree(),
     staleTime: 60_000,
+  });
+}
+
+/** What new default colours would change, given the older rows ticked; the last answer stays while a tick loads. */
+export function useRecolorPreview(ticked: RecolorDefaults) {
+  return useQuery({
+    queryKey: queryKeys.recolorPreview(ticked),
+    queryFn: () => api.recolorPreview(ticked),
+    placeholderData: keepPreviousData,
+    staleTime: 0,
   });
 }
 

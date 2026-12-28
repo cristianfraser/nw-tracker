@@ -59,6 +59,16 @@ export const colorPatchSchema = z.object({
 });
 export type ColorPatch = z.input<typeof colorPatchSchema>;
 
+/**
+ * `POST /api/colors/recolor-preview` and `/recolor`: the accounts and groups the person ticked to give a new default
+ * colour. Those still on a default are always among them.
+ */
+export const recolorDefaultsSchema = z.object({
+  account_ids: z.array(rowIdSchema),
+  group_slugs: z.array(z.string()),
+});
+export type RecolorDefaults = z.output<typeof recolorDefaultsSchema>;
+
 /** `PATCH /api/accounts/:id/exclude-from-group-totals`. */
 export const excludeFromGroupTotalsPatchSchema = z.object({
   exclude_from_group_totals: z.boolean({ error: "exclude_from_group_totals must be boolean" }),

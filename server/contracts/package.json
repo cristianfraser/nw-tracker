@@ -35,6 +35,11 @@
       "nw-compiled": "./src/defaultPalette.js",
       "default": "./src/defaultPalette.ts"
     },
+    "./oklch": {
+      "types": "./src/oklch.ts",
+      "nw-compiled": "./src/oklch.js",
+      "default": "./src/oklch.ts"
+    },
     "./liveInputs": {
       "types": "./src/liveInputs.ts",
       "nw-compiled": "./src/liveInputs.js",
