@@ -8,6 +8,10 @@
  *
  * Between equally near ones the order of the documents may not decide: the transfer of the earlier mail and
  * the earlier line go first, whatever order they are given in.
+ *
+ * A transfer whose mail does not say where its pesos went (`only_way`) is judged after the others, and takes a line
+ * only when nothing is left to choose: one line that prints the broker fits it, over every account, and no other
+ * transfer without its line fits that one. Otherwise it is ambiguous, or has no line, and a person says.
  */
 import { requireAt } from "../requireAt.js";
 import { claimLedgerRows } from "./ledgerClaims.js";
@@ -35,6 +39,8 @@ export type BrokerLineSeeker = {
   /** The day its mail states, and the mail: which of two equally near goes first. */
   mail_day: string;
   message_id: string;
+  /** `only_way`: see above. `rival`: a mail that waits for a person and takes no line itself, but may be the one a line is of. */
+  role?: "only_way" | "rival";
 };
 
 export type BrokerLineVerdict = { line: number } | { ambiguous: number[] };
@@ -43,6 +49,21 @@ const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 /** One verdict per transfer; null for one with no line (or that looks for none). */
 export function brokerLineVerdicts(seekers: readonly (BrokerLineSeeker | null)[]): (BrokerLineVerdict | null)[] {
+  const verdicts = verdictsOfPlaced(seekers.map((s) => (s == null || s.role != null ? null : s)));
+  const settled = verdicts.map((v) => v != null && "line" in v);
+  const taken = new Set(verdicts.flatMap((v) => (v != null && "line" in v ? [v.line] : [])));
+  return seekers.map((s, i) => {
+    if (s?.role !== "only_way") return verdicts[i] ?? null;
+    const fits = s.candidates.filter((c) => c.named && !taken.has(c.id)).map((c) => c.id);
+    const [only] = fits;
+    if (only == null) return null;
+    const contested = seekers.some((o, k) => k !== i && o != null && settled[k] !== true && o.candidates.some((c) => c.id === only));
+    return fits.length === 1 && !contested ? { line: only } : { ambiguous: [...fits].sort((a, b) => a - b) };
+  });
+}
+
+/** The verdicts of the transfers whose mails say which account the line is on. */
+function verdictsOfPlaced(seekers: readonly (BrokerLineSeeker | null)[]): (BrokerLineVerdict | null)[] {
   const verdicts: (BrokerLineVerdict | null)[] = seekers.map(() => null);
   const ordered = seekers
     .flatMap((s, index) => (s == null ? [] : [{ ...s, index }]))

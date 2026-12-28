@@ -24,6 +24,8 @@ export type FintualPlannedMovement = {
   promote_split?: SplitCredit[];
   /** A retiro nothing on file stands for, before it is held to the bank's credits. */
   awaits_credit?: boolean;
+  /** Its mail names no destination account: what a person is told when no single credit can be it. */
+  destination_unstated?: string;
   /** The payment day its mail states, when the retiro takes its credit's day. */
   retiro_paid_on?: string;
   /**

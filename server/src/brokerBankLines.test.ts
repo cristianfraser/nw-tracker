@@ -20,7 +20,8 @@ import { db } from "./db.js";
 import { declareFintualGoal } from "./fintualGoalDeclare.js";
 import { rolledBack } from "./ingestReceiver.js";
 import { BANK_POSTED_ON_SQL, BANK_POSTING_JOIN_SQL } from "./movementBankPostings.js";
-import { insertMovement } from "./movementWrites.js";
+import { cartolaCashAccountIdOptional } from "./movementBalanceCashAccounts.js";
+import { insertMovement, promoteSingleLegToTransfer } from "./movementWrites.js";
 import { convertMirrorPairs } from "./movementMirrorConvert.js";
 import { reportUnlistedDeposits } from "./retiroUnlistedCondition.js";
 import { runBankRowCounterparts500 } from "./migrationHooks/bankRowCounterparts500.js";
@@ -348,6 +349,88 @@ it("a transfer entered by hand takes the row that names its broker, not the earl
       .prepare(`SELECT e.stated_description AS d FROM movements m JOIN flow_evidence e ON e.source_table = 'movements' AND e.source_row_id = m.id WHERE m.account_id = ? AND m.occurred_on = '2097-03-12'`)
       .all(checking);
     expect(left).toEqual([{ d: "Traspaso a Cuenta de Otro Banco" }]);
+  });
+});
+
+describe("a retiro whose mail names no destination account", () => {
+  const nowhere = (day: string, over: Partial<BrokerNotification> = {}): BrokerNotification => ({ ...retiro(day), destination_account: null, message_id: `<vitest-lines-nowhere-${day}@test>`, ...over });
+  const credit = (day: string, description = `${rutOf("fintual")} Transf.`): Line => ({ day, description, amount: AMOUNT });
+  const vista = (): number => {
+    const id = cartolaCashAccountIdOptional("cuenta_vista");
+    if (id == null) throw new Error("the test person has no cuenta vista");
+    return id;
+  };
+  const listed = (accountId: number, lines: Line[]) =>
+    importCheckingPartialMovements(accountId, lines.map((l) => ({ occurred_on: l.day, amount_clp: l.amount, description: l.description, document_no: "" })), { fetchedAt: new Date("2097-04-02T15:00:00.000Z") });
+
+  /** What the steps leave once the mails are sent a last time, as every full run does. */
+  const after = (steps: (tools: { send: () => void; goal: number }) => void, mails: BrokerNotification[]) =>
+    rolledBack(() => {
+      const goal = fintualGoal();
+      const send = () => applyBrokerNotifications({ broker: "fintual", notifications: mails });
+      steps({ send, goal });
+      const { planned } = send();
+      expect(send().written).toBe(0);
+      const rows = db
+        .prepare(`SELECT to_account_id AS t, occurred_on AS day, units_delta AS units FROM movements WHERE from_account_id = ? AND occurred_on LIKE '2097-03-%' ORDER BY id`)
+        .all(goal) as { t: number; day: string; units: number }[];
+      return { rows, states: planned.map((p) => p.state) };
+    });
+  const both = (mails: BrokerNotification[], bank: () => void) => {
+    const ends = [after(({ send }) => (send(), bank()), mails), after(() => bank(), mails)];
+    expect(ends[1]!.rows).toEqual(ends[0]!.rows);
+    return ends[1]!;
+  };
+
+  it("takes the one credit that prints the broker, on whichever account, before or after the mail", () => {
+    for (const account of [checkingAccountId(), vista()]) {
+      const { rows } = both([nowhere("2097-03-12")], () => void listed(account, [credit("2097-03-13")]));
+      expect(rows.map((r) => [r.t, Math.abs(r.units)])).toEqual([[account, 92.3457]]);
+    }
+  });
+
+  it("asks when no credit prints the broker, or the one that does is outside the payment window", () => {
+    for (const line of [credit("2097-03-13", `${SOMEONE} Transf. Otra Empresa`), credit("2097-03-11"), credit("2097-03-28")]) {
+      expect(both([nowhere("2097-03-12")], () => void listed(vista(), [line]))).toEqual({ rows: [], states: ["manual"] });
+    }
+  });
+
+  it("asks when two credits fit it, whichever arrives first and also once it was paired with the first", () => {
+    const a = () => void listed(vista(), [credit("2097-03-13")]);
+    const b = () => void listed(checkingAccountId(), [credit("2097-03-12")]);
+    for (const [first, second] of [[a, b], [b, a]] as const) {
+      const mails = [nowhere("2097-03-12")];
+      expect(after(() => (first(), second()), mails)).toEqual({ rows: [], states: ["manual"] });
+      expect(after(({ send }) => (send(), first(), send(), second()), mails)).toEqual({ rows: [], states: ["manual"] });
+    }
+  });
+
+  it("asks when another retiro of the same pesos may be the one the credit is of", () => {
+    const one = nowhere("2097-03-12");
+    const other = nowhere("2097-03-13");
+    const bank = () => void listed(vista(), [credit("2097-03-13")]);
+    expect(both([one, other], bank)).toEqual({ rows: [], states: ["manual", "manual"] });
+    // One of an account nobody declared waits for a person too.
+    expect(both([one, { ...other, destination_account: "9990009777" }], bank)).toEqual({ rows: [], states: ["manual", "manual"] });
+    // Paired while it was the only one, and taken back when the other's mail arrives.
+    expect(after(({ send: _all }) => (applyBrokerNotifications({ broker: "fintual", notifications: [one] }), bank(), applyBrokerNotifications({ broker: "fintual", notifications: [one] })), [one, other])).toEqual({ rows: [], states: ["manual", "manual"] });
+  });
+
+  it("leaves a credit to the retiro whose mail names its account", () => {
+    const mails = [nowhere("2097-03-12"), retiro("2097-03-12")];
+    const { rows, states } = both(mails, () => void listed(checkingAccountId(), [credit("2097-03-12")]));
+    expect(rows).toHaveLength(1);
+    expect(states[0]).toBe("manual");
+  });
+
+  it("leaves a pairing a person made alone when a second credit arrives", () => {
+    const end = after(({ goal }) => {
+      listed(vista(), [credit("2097-03-13")]);
+      const row = db.prepare(`SELECT id FROM movements WHERE account_id = ? AND occurred_on = '2097-03-13'`).get(vista()) as { id: number };
+      promoteSingleLegToTransfer(row.id, { fromAccountId: goal, toAccountId: vista(), note: null, evidence: "kept", unitsDelta: "-92.3457", occurredOn: null });
+      listed(checkingAccountId(), [credit("2097-03-12")]);
+    }, [nowhere("2097-03-12")]);
+    expect(end.rows.map((r) => r.t)).toEqual([vista()]);
   });
 });
 

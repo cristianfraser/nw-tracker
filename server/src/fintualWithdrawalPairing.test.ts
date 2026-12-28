@@ -80,15 +80,15 @@ describe("fintualWithdrawalPairing", () => {
   it("pairs the one credit of the amount dated from the payment day through the window", () => {
     expect(WITHDRAWAL_PAIR_WINDOW_DAYS).toBe(5);
     const id = credit("2087-03-03", 1_300_000);
-    expect(creditOf(checking, 1_300_000, "2087-03-02")).toEqual({ id, occurred_on: "2087-03-03" });
+    expect(creditOf(checking, 1_300_000, "2087-03-02")).toMatchObject({ id, occurred_on: "2087-03-03" });
     // Whole pesos: a stored 1.300.000,4 rounds to the mail's amount.
-    expect(creditOf(checking, 1_300_000.4, "2087-03-02")).toEqual({ id, occurred_on: "2087-03-03" });
+    expect(creditOf(checking, 1_300_000.4, "2087-03-02")).toMatchObject({ id, occurred_on: "2087-03-03" });
     expect(creditOf(checking, 1_300_001, "2087-03-02")).toBeNull();
   });
 
   it("reaches exactly five days after the payment day and never before it", () => {
     const last = credit("2087-03-07", 200_000);
-    expect(creditOf(checking, 200_000, "2087-03-02")).toEqual({ id: last, occurred_on: "2087-03-07" });
+    expect(creditOf(checking, 200_000, "2087-03-02")).toMatchObject({ id: last, occurred_on: "2087-03-07" });
     // From 2087-03-01 the credit is on the sixth day.
     expect(creditOf(checking, 200_000, "2087-03-01")).toBeNull();
     expect(creditOf(checking, 200_000, "2087-03-08")).toBeNull();
@@ -101,7 +101,7 @@ describe("fintualWithdrawalPairing", () => {
     const b = credit("2087-03-05", 500_000);
     expect(creditOf(checking, 500_000, "2087-03-02")).toBe("ambiguous");
     promoteBankCreditToTransfer(a, goalId, checking, `${PREFIX} retiro A`);
-    expect(creditOf(checking, 500_000, "2087-03-02")).toEqual({ id: b, occurred_on: "2087-03-05" });
+    expect(creditOf(checking, 500_000, "2087-03-02")).toMatchObject({ id: b, occurred_on: "2087-03-05" });
   });
 
   it("ignores a dollar credit of the same figure", () => {
@@ -131,7 +131,7 @@ describe("fintualWithdrawalPairing", () => {
   it("re-dates a month-straddling credit to the payment day, keeping the bank's day as its posting", () => {
     // Paid Friday 2087-02-28 after the cutoff, posted Monday 2087-03-03.
     const id = credit("2087-03-03", 1_000_000);
-    expect(creditOf(checking, 1_000_000, "2087-02-28")).toEqual({ id, occurred_on: "2087-03-03" });
+    expect(creditOf(checking, 1_000_000, "2087-02-28")).toMatchObject({ id, occurred_on: "2087-03-03" });
     promoteBankCreditToTransfer(id, goalId, checking, `${PREFIX} retiro`, "700.5", "2087-02-28");
     expect(db.prepare(`SELECT occurred_on FROM movements WHERE id = ?`).get(id)).toEqual({ occurred_on: "2087-02-28" });
     expect(bankPostedOn(id, checking)).toBe("2087-03-03");

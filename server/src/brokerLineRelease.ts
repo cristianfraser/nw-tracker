@@ -17,7 +17,7 @@ import { movementExplained, printExplains } from "./brokerMoneyLines.js";
 import { heldByAPerson, openMailTransfers, recordedTransferLines, releaseTransferLine } from "./brokerMailTransfers.js";
 import type { BrokerSlug } from "./brokerSlug.js";
 import { db } from "./db.js";
-import { brokerLineVerdicts } from "./matching/brokerLineVerdicts.js";
+import { brokerLineVerdicts, type BrokerLineSeeker } from "./matching/brokerLineVerdicts.js";
 import { bankPostedOn } from "./movementBankPostings.js";
 import { listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts.js";
 import { deleteMovements } from "./movementWrites.js";
@@ -44,10 +44,12 @@ export type LineSeeker = {
   kind: string | number;
   /** The lines a person said are not it. */
   refused?: ReadonlySet<number>;
+  /** A mail that does not say which account the line is on, or that takes none (`matching/brokerLineVerdicts.ts`). */
+  role?: BrokerLineSeeker["role"];
 };
 
 /** What a send says of a mail that has its transfer already. */
-export type StatedSearch = Pick<LineSeeker, "mail_day" | "first_day" | "last_day" | "account_ids">;
+export type StatedSearch = Pick<LineSeeker, "mail_day" | "first_day" | "last_day" | "account_ids" | "role">;
 
 type Line = { id: number; day: string; signed_coins: number; account_id: number; printed: BrokerSlug | null };
 
@@ -84,7 +86,10 @@ export function releaseContestedLines(p: {
   if (outdated.length > 0) return outdated.length;
 
   const seekers: (LineSeeker & { transfer?: number })[] = [...p.looking];
-  const asSeeker = (t: Transfer, account_id: number) => ({ ...t, account_ids: p.stated?.get(t.message_id)?.account_ids ?? [account_id], kind: t.other_account_id, transfer: t.id });
+  const asSeeker = (t: Transfer, account_id: number) => {
+    const now = p.stated?.get(t.message_id);
+    return { ...t, account_ids: now?.account_ids ?? [account_id], role: now?.role, kind: t.other_account_id, transfer: t.id };
+  };
   for (const id of accounts) seekers.push(...ofSend(openMailTransfers(id).filter((t) => !t.goal_alone)).map((t) => asSeeker(t, id)));
   // Each line is read once, and only when some mail is of its pesos.
   const sought = new Set([...seekers, ...matches.map((m) => m.t)].map((s) => s.signed_coins));
@@ -137,6 +142,7 @@ export function releaseContestedLines(p: {
       kind: s.kind,
       mail_day: s.mail_day,
       message_id: s.message_id,
+      role: s.role,
     }))
   );
   let released = 0;
