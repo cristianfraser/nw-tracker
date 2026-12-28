@@ -36,7 +36,7 @@
 import { minorAmountSql } from "./moneySql.js";
 import { db } from "./db.js";
 import type { EquityTaxLotRow, EquityTradeAdjustments } from "./equityTaxLotEvents.js";
-import { inStatedOrder } from "./movementStatedOrder.js";
+import { inStatedOrder } from "./sameDayOrder.js";
 import { requireOptionContract, type OptionRight } from "./optionContracts.js";
 import { realizeTaxLots, taxLotTerm, type TaxLotEvent, type TaxLotMethod, type TaxLotSelector } from "./taxLots.js";
 

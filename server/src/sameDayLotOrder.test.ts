@@ -6,11 +6,11 @@ import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 import { foreignCashScope, loadForeignWalkRequests, loadForeignWalkRows } from "./foreignCashLotWalk.js";
 import { foreignCashTaxDisposalsFromRows } from "./foreignCashTaxLotEvents.js";
 import { movementEventTimesMs, recordMovementEventTime } from "./movementEventTimes.js";
-import { inStatedOrder } from "./movementStatedOrder.js";
+import { inStatedOrder } from "./sameDayOrder.js";
 import { deleteMovements, insertMovement } from "./movementWrites.js";
 import { realizeTaxLots } from "./taxLots.js";
 
-/** One day's documents read in any order give the same lots (`movementStatedOrder.ts`). */
+/** One day's documents read in any order give the same lots (`sameDayOrder.ts`). */
 describe("the stated order of a day's movements", () => {
   const created: { account_id: number; asset_group_id: number; created_leaf_bucket: boolean }[] = [];
   const written: number[] = [];

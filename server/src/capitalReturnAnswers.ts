@@ -15,7 +15,7 @@ import { handReturnLinks } from "./handReturnLinks.js";
 import { InputError } from "./inputError.js";
 import { minorAmountSql } from "./moneySql.js";
 import { MOVEMENT_CLP_LEG_SQL } from "./movementAmounts.js";
-import { statedMovementOrder } from "./movementStatedOrder.js";
+import { statedMovementOrder } from "./sameDayOrder.js";
 import { movementWrite } from "./movementWrites.js";
 import { forgetWithdrawalAnswer, recordWithdrawalAnswer } from "./withdrawalAnswers.js";
 

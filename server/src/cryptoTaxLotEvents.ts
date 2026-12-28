@@ -23,7 +23,7 @@ import { minorAmountSql } from "./moneySql.js";
 import { db } from "./db.js";
 import { loadCryptoMovementKinds, type CryptoMovementKind } from "./cryptoMovementKinds.js";
 import { cryptoTradeFeeClp, loadCryptoTradeDetails, type CryptoTradeDetail } from "./cryptoTradeDetails.js";
-import { inStatedOrder } from "./movementStatedOrder.js";
+import { inStatedOrder } from "./sameDayOrder.js";
 import type { TaxLotEvent } from "./taxLots.js";
 
 export type CryptoLotTreatment = "acquire_at_amount" | "acquire_at_zero" | "dispose_at_amount" | "dispose_at_zero";

@@ -22,7 +22,7 @@ import { recordBankCounterpart } from "./bankCounterpart.js";
 import { bankDocumentsCover } from "./bankDataCoverage.js";
 import { db } from "./db.js";
 import { nextChileBankDayYmd } from "./marketHolidays.js";
-import { inStatedOrder } from "./movementStatedOrder.js";
+import { inStatedOrder } from "./sameDayOrder.js";
 import { postingWindowStartOf } from "./checkingTransferLegReconcile.js";
 import { recordBankPosting } from "./movementBankPostings.js";
 

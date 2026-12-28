@@ -10,7 +10,7 @@
 import { minorAmountSql } from "../moneySql.js";
 import { db } from "../db.js";
 import type { DateWindow } from "../dateWindow.js";
-import { inStatedOrder } from "../movementStatedOrder.js";
+import { inStatedOrder } from "../sameDayOrder.js";
 import type { DividendDetailSource } from "../movementDividendDetails.js";
 import { usRetirementAccountIds } from "../usRetirementAccounts.js";
 import type { UsRetirementAccountKind } from "../accountIdentityKeys.js";

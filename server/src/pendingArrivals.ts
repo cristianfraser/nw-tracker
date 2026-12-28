@@ -45,7 +45,7 @@ import { fintualGoalAccountId, retiroDestinationAccount } from "./fintualWithdra
 import { InputError } from "./inputError.js";
 import { pairOneToOne } from "./matching/pairing.js";
 import { MATCH_WINDOWS } from "./matching/windows.js";
-import { inStatedOrder } from "./movementStatedOrder.js";
+import { inStatedOrder } from "./sameDayOrder.js";
 import { insertAppMessage, resolveAppMessages } from "./appMessages.js";
 import { nextChileBankDayYmd } from "./marketHolidays.js";
 

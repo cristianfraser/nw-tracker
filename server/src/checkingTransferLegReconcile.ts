@@ -38,7 +38,7 @@ import { isMovementBalanceCashCategory, listMovementBalanceCashAccountIds } from
 
 
 import { BANK_POSTED_ON_SQL, BANK_POSTING_JOIN_SQL, recordBankPosting } from "./movementBankPostings.js";
-import { inStatedOrder } from "./movementStatedOrder.js";
+import { inStatedOrder } from "./sameDayOrder.js";
 import { signedNativeDeltaForAccountMovement, type MovementTransferRow } from "./movementTransfer.js";
 
 type TransferLegRow = MovementTransferRow & { id: number };

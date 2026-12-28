@@ -20,7 +20,7 @@ import { loadCryptoCoinAccountIdsFundedByBuda } from "../budaWallet.js";
 import { loadCryptoTaxLotEvents, type CryptoFeePolicy } from "../cryptoTaxLotEvents.js";
 import { equityMarketKind, type EquityMarketKind } from "../equityQuote.js";
 import { loadEquityTaxLotEvents } from "../equityTaxLotEvents.js";
-import { inStatedOrder } from "../movementStatedOrder.js";
+import { inStatedOrder } from "../sameDayOrder.js";
 import { optionAssignmentAdjustments } from "../optionTaxLotEvents.js";
 import { realizeTaxLots, requireDisposalCostsKnown, type TaxLotDisposal, type TaxLotEvent, type TaxLotMethod } from "../taxLots.js";
 import { isAroundTheClockMarket } from "../marketSession.js";

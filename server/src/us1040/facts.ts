@@ -20,7 +20,7 @@
 import { accountKindSlugForAccountId } from "../accountBucket.js";
 import { accountValueAt } from "../accountValue.js";
 import { db } from "../db.js";
-import { statedMovementOrder } from "../movementStatedOrder.js";
+import { statedMovementOrder } from "../sameDayOrder.js";
 import type { DateWindow } from "../dateWindow.js";
 import { equityBrokerHoldings } from "../equityBrokerHoldings.js";
 import { equityMarketKind } from "../equityQuote.js";

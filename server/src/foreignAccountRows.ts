@@ -14,7 +14,7 @@ import { movementSourceKindInSql } from "./flows/flowEvidence.js";
 import { MOVEMENT_AMOUNT_COLUMNS_SQL } from "./movementAmounts.js";
 import { BANK_POSTED_ON_SQL, BANK_POSTING_JOIN_SQL } from "./movementBankPostings.js";
 import { deleteMovements, repointMovementReferences } from "./movementWrites.js";
-import { statedMovementOrder } from "./movementStatedOrder.js";
+import { statedMovementOrder } from "./sameDayOrder.js";
 import { signedNativeDeltaForAccountMovement, type MovementTransferRow } from "./movementTransfer.js";
 import { bankLineOf } from "./movementListingFacts.js";
 

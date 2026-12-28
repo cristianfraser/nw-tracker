@@ -20,7 +20,7 @@
  * (`signedNativeDeltaForAccountMovement`), plus the broker withdrawal requests whose source account
  * is in scope. They run by Chile date, and within a day (`orderDay`) by their stated times
  * (`movement_event_times`, a request's `requested_at`), then in the order given
- * (`movementStatedOrder.ts`: what the rows state, never their ids). A request's day must have a time on
+ * (`sameDayOrder.ts`: what the rows state, never their ids). A request's day must have a time on
  * every other event of its account, or the order around it cannot be told and the walk throws.
  *
  * **Outflows** consume FIFO; a shortfall above one smallest coin throws. **Own transfers** (a
@@ -58,7 +58,7 @@ import { accountCashCurrency } from "./cashCurrency.js";
 import { currencyMinorDigits, fromMinorIn, isHomeCurrency, roundToMinorIn } from "./displayUnits.js";
 import { movementEventTimesMs } from "./movementEventTimes.js";
 import { FLOW_KIND_OPENING_BALANCE } from "./movementFlowType.js";
-import { inStatedOrder } from "./movementStatedOrder.js";
+import { inStatedOrder } from "./sameDayOrder.js";
 import { isMovementTransferRow, signedNativeDeltaForAccountMovement, type MovementTransferRow } from "./movementTransfer.js";
 
 export type ForeignLotSource = "purchase" | "conversion" | "market";

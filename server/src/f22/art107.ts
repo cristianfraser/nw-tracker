@@ -32,7 +32,7 @@
 import { listArt107Accounts, type Art107Kind } from "../art107Instruments.js";
 import { chileWallClockNow } from "../chileDate.js";
 import { db } from "../db.js";
-import { byDayAsStated } from "../movementStatedOrder.js";
+import { byDayAsStated } from "../sameDayOrder.js";
 import { wholeYearWindow, windowWithinYear, type DateWindow } from "../dateWindow.js";
 import { equityCloseEod, equityQuoteCurrency } from "../equityQuote.js";
 import { ipcReajuste, monthBeforeYmd } from "../siiOfficialIpc.js";

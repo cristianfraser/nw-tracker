@@ -8,7 +8,7 @@ import { chileWallClockNow } from "../chileDate.js";
 import { buildPayslipChecks, payrollWithholdingMonths, payrollWithholdingYear } from "../payslipChecks.js";
 import { f22Settlement } from "../f22Settlements.js";
 import { db } from "../db.js";
-import { byDayAsStated } from "../movementStatedOrder.js";
+import { byDayAsStated } from "../sameDayOrder.js";
 import { missingDividends } from "../taxFacts/missingDividends.js";
 import { portfolioStartYmd } from "../portfolioStart.js";
 import { ART107_INR_FROM } from "./art107.js";

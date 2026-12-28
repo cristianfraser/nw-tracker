@@ -6,7 +6,7 @@
  */
 import { minorAmountSql } from "../moneySql.js";
 import { db } from "../db.js";
-import { inStatedOrder } from "../movementStatedOrder.js";
+import { inStatedOrder } from "../sameDayOrder.js";
 import type { DateWindow } from "../dateWindow.js";
 import type { InterestPart } from "../savingsRows.js";
 import { loadAccountPayers, type AccountPayer } from "./payers.js";

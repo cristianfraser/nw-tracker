@@ -10,7 +10,7 @@
  */
 import { minorAmountSql } from "./moneySql.js";
 import { db } from "./db.js";
-import { inStatedOrder } from "./movementStatedOrder.js";
+import { inStatedOrder } from "./sameDayOrder.js";
 import { transferToLegUnits } from "./movementTransfer.js";
 import { openingEntryCostKnown } from "./positionOpeningHoldings.js";
 import type { TaxLotEvent } from "./taxLots.js";
