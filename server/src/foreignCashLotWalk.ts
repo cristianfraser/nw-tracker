@@ -80,6 +80,8 @@ export type ForeignLotSlice = {
   carriedBy: number | null;
   /** Nobody stated what the slice cost: `clp` is 0 and stands for nothing. */
   costUnknown?: true;
+  /** It came in with a document no movement holds yet ({@link UnbookedArrival}). */
+  unbooked?: true;
 };
 
 export type ForeignWalkRow = MovementTransferRow & { id: number };
@@ -333,7 +335,7 @@ export function walkForeignCashLots(input: ForeignWalkInput): ForeignWalkResult 
       if (short <= 0 || a.day > date) return;
       const cut = Math.min(short, a.left);
       if (cut === 0) continue;
-      queue.push({ acquiredOn: a.day, acquireMovementId: movementId, minor: cut, clp: 0, source: "market", carriedBy: null, costUnknown: true });
+      queue.push({ acquiredOn: a.day, acquireMovementId: movementId, minor: cut, clp: 0, source: "market", carriedBy: null, costUnknown: true, unbooked: true });
       a.left -= cut;
       short -= cut;
     }

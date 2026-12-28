@@ -72,7 +72,13 @@ export type ForeignFxPosture = "oficio_2573" | "oficio_2390" | "none";
 export type ForeignPurchaseCost = "observado" | "pesos_paid";
 
 export type ForeignFxDisposalTag = "realized" | "deferred" | "fee";
-export type ForeignFxDisposal = TaxLotDisposal & { accountId: number; currency: string; tag: ForeignFxDisposalTag };
+export type ForeignFxDisposal = TaxLotDisposal & {
+  accountId: number;
+  currency: string;
+  tag: ForeignFxDisposalTag;
+  /** The units of unknown cost came in with a document that waits to be booked (`brokerUnbookedCash.ts`), not before the first one. */
+  costWaits?: true;
+};
 
 export type ForeignCashOpenLot = TaxLotSlice & { accountId: number; currency: string };
 
@@ -195,6 +201,7 @@ export function foreignCashTaxDisposalsFromRows(input: {
       slices,
       tag,
       ...(costUnknownUnits > 0 ? { costUnknownUnits } : {}),
+      ...(o.slices.some((x) => x.unbooked) ? { costWaits: true as const } : {}),
     });
   }
   const openLots: ForeignCashOpenLot[] = [];

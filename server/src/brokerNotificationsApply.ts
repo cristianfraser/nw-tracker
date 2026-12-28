@@ -5,11 +5,12 @@ import type {
   BrokerNotificationsPayload,
 } from "nw-tracker-contracts";
 
-import { brokerNotificationIsBookable, isHomeCurrencyWithdrawalRequest, notificationChileYmd, notificationEventYmd, racionalFetchDecision } from "./brokerNotifications.js";
+import { brokerNotificationIsBookable, isHomeCurrencyWithdrawalRequest, notificationEventYmd, racionalFetchDecision } from "./brokerNotifications.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { isNamedTrade } from "./brokerBookedTrades.js";
 import { applyFundNameLookups, carryOverBookedNames, recordFundNameTrade, settleFundNameContradictions, settleFundNameQuestions } from "./brokerFundNames.js";
 import { applyFintualEmailMovementsWithIds, pairedDividendTicker, settleAndPlanFintualMails, tickerFromFundName } from "./fintualEmailImport.js";
+import { recordPaidWithdrawals, stampMailTimes } from "./fintualPaidWithdrawals.js";
 import { judgeOverdueRetiros } from "./fintualSplitRetiros.js";
 import { listOverdueUnconfirmedSyntheticRetiros } from "./fintualSyntheticRetiros.js";
 import { settleDepositTieConditions } from "./depositLineTies.js";
@@ -26,7 +27,6 @@ import {
 import { applyFintualPendingArrivals, notifyLatePendingArrivals } from "./pendingArrivals.js";
 import { ensurePortfolioCaja } from "./racionalPortfolio.js";
 import { racionalComisionCrawlDue } from "./racionalMovementsImport.js";
-import { recordMovementEventTime } from "./movementEventTimes.js";
 import { applyBrokerSplitNotifications } from "./brokerSplitNotifications.js";
 import { pesosOrDollars } from "./ingestCurrencies.js";
 import { endPerMailBrokerConditions, unrecognisedBrokerTemplates } from "./brokerMailUnclassified.js";
@@ -71,7 +71,6 @@ function applyFintualNotifications(payload: BrokerNotificationsPayload): BrokerN
   // A requested withdrawal is not a movement: a dollar one is kept until the wire's own mail
   // arrives, a peso one is a pending arrival until its paid retiro lands it.
   const { planned, covered } = settleAndPlanFintualMails(notifications.filter((n) => !NOT_MOVEMENTS.has(n.kind)));
-  let eventTimesStamped = 0;
   // A goal name two accounts carry, or that may be a tracked goal's, is a person's call, and says so in «Needs attention».
   for (const p of planned) {
     const goal = p.refused_goal ?? p.source.goal_name;
@@ -80,7 +79,8 @@ function applyFintualNotifications(payload: BrokerNotificationsPayload): BrokerN
   }
   const applied = applyFintualEmailMovementsWithIds(planned);
   const written = applied.written;
-  recordUnbookedCash(broker, new Set(notifications.map((n) => n.message_id)), unbookedCashOfMails(planned));
+  recordPaidWithdrawals(notifications);
+  recordUnbookedCash(broker, "mail", new Set(notifications.map((n) => n.message_id)), unbookedCashOfMails(planned));
   settleDepositTieConditions();
   settleFundNameQuestions(broker, planned.flatMap((p) => (p.requires_manual != null && p.unknown_fund ? [p.unknown_fund.name] : [])), notifications);
   for (const [index, { source }] of planned.entries()) {
@@ -106,15 +106,7 @@ function applyFintualNotifications(payload: BrokerNotificationsPayload): BrokerN
   const isCovered = new Set(covered.map((n) => n.message_id));
   // The mail's send time orders the movement within its day (`movement_event_times`): a
   // re-sent mail stamps the movement it matched too, and the earliest mail's time stays.
-  for (const [index, movementId] of applied.movement_ids.entries()) {
-    if (movementId == null) continue;
-    const { source } = planned[index]!;
-    // A mail read for a day it prints, not its own, says nothing of the order within that day.
-    if (notificationEventYmd(source) !== notificationChileYmd(source)) continue;
-    if (recordMovementEventTime(movementId, source.occurred_at, "broker_mail", source.message_id)) {
-      eventTimesStamped += 1;
-    }
-  }
+  const eventTimesStamped = stampMailTimes(planned, applied.movement_ids);
   const requests = notifications
     .filter((n) => n.kind === "withdrawal_requested" && !isHomeCurrencyWithdrawalRequest(n) && brokerNotificationIsBookable(n))
     .map((n) => withdrawalRequestFromNotification(n, "fintual"));
@@ -168,7 +160,7 @@ function applyRacionalNotifications(payload: BrokerNotificationsPayload): Broker
     }
   }
   const written = applyRacionalEmailMovements(planned).inserted;
-  recordUnbookedCash(broker, new Set(notifications.map((n) => n.message_id)), unbookedCashOfMails(planned));
+  recordUnbookedCash(broker, "mail", new Set(notifications.map((n) => n.message_id)), unbookedCashOfMails(planned));
   // A split notice records the split itself (`brokerSplitNotifications.ts`), not a movement.
   const splits = applyBrokerSplitNotifications(brokerAdapter(broker), notifications, true);
   return {

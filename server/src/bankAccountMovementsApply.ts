@@ -6,6 +6,7 @@ import type {
 } from "nw-tracker-contracts";
 import { db } from "./db.js";
 import { importCheckingPartialMovements } from "./checkingPartialMovementsImport.js";
+import { retryPaidWithdrawals } from "./fintualPaidWithdrawals.js";
 import { settleSplitRetiros } from "./fintualSplitRetiros.js";
 import { settleAutomaticMirrorPairs } from "./automaticMirrorSettle.js";
 import { settleUnemploymentFundPayments } from "./afcCertImport.js";
@@ -169,8 +170,9 @@ export function applyFetchedBankAccountMovements(
     recordBankListingRead(details.account_id, chileWallClockAt(fetchedAt).ymd, payload.movements.map((m) => m.date));
     // Judged once the listing's days are on record.
     settleSplitRetiros();
+    retryPaidWithdrawals();
     settleAutomaticMirrorPairs();
     settleUnemploymentFundPayments();
-  }
+  } else if (isHomeCurrency(payload.account.currency)) retryPaidWithdrawals();
   return details;
 }

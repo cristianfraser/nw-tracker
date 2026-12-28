@@ -59,7 +59,7 @@ export function terminalErrorHandler(
   // A sale of shares whose purchase is not on file, or foreign currency used whose cost nobody stated: the figure waits for that purchase, said, never recorded.
   if (err instanceof TaxLotCostUnknownError) {
     console.error(`[api] ${routeErrorSite(req)}: ${msg}`);
-    if (!res.headersSent) res.status(409).json({ error: msg, code: "cost_basis_unknown", account: err.accountName, date: err.date, units: err.units, ...(err instanceof ForeignCashCostUnknownError ? { currency: err.currency } : {}) });
+    if (!res.headersSent) res.status(409).json({ error: msg, code: "cost_basis_unknown", account: err.accountName, date: err.date, units: err.units, ...(err instanceof ForeignCashCostUnknownError ? { currency: err.currency, ...(err.waits ? { waits: true } : {}) } : {}) });
     return;
   }
   if (isClientError(err)) {

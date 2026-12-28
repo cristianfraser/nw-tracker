@@ -374,8 +374,8 @@ const MOVEMENTS_FOR_ACCOUNT_SQL = `
      OR to_account_id = ?
   ORDER BY occurred_on DESC, id DESC`;
 
-export function listMovementRowsForAccount(accountId: number): MovementTransferRow[] {
-  return db.prepare(MOVEMENTS_FOR_ACCOUNT_SQL).all(accountId, accountId, accountId) as MovementTransferRow[];
+export function listMovementRowsForAccount(accountId: number): (MovementTransferRow & { id: number })[] {
+  return db.prepare(MOVEMENTS_FOR_ACCOUNT_SQL).all(accountId, accountId, accountId) as (MovementTransferRow & { id: number })[];
 }
 
 export function sumClpThroughDate(accountId: number, asOfYmd: string, dbHandle: Database = db): number {

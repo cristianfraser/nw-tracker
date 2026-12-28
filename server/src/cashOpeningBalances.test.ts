@@ -23,7 +23,9 @@ import { loadForeignCashCapitalSortFlows } from "./equityBrokerageCapitalFlows.j
 import { buildF22Draft } from "./f22/draft.js";
 import { foreignFxTaxGainsForYear, type ForeignFxTaxGainsOptions } from "./f22/foreignFx.js";
 import { foreignOutflowPesoCostByMovement } from "./foreignCashCostLots.js";
-import { foreignCashScope, loadForeignWalkRows } from "./foreignCashLotWalk.js";
+import { foreignCashScope, loadForeignWalkRows, loadUnbookedArrivals } from "./foreignCashLotWalk.js";
+import type express from "express";
+import { terminalErrorHandler } from "./terminalErrorHandler.js";
 import { foreignCashTaxDisposalsFromRows } from "./foreignCashTaxLotEvents.js";
 import { listedLedgerMovements } from "./latestMovements.js";
 import { sumNativeThroughDate } from "./movementTransfer.js";
@@ -340,6 +342,7 @@ const loadWallet = () => {
     scope,
     rows: loadForeignWalkRows(scope),
     requests: [],
+    unbooked: loadUnbookedArrivals(scope),
     eventTimes: new Map(),
     posture: "oficio_2573",
     purchaseCost: "pesos_paid",
@@ -457,6 +460,58 @@ describe("what each reader makes of the balance held before the documents", () =
       expect(balance(8)).toBe(5);
       expect(foreignOutflowPesoCostByMovement().get(purchase())!.clp).toBeGreaterThan(0);
       expect(db.prepare(`SELECT COUNT(*) AS n FROM broker_unbooked_cash`).get()).toEqual({ n: 0 });
+    });
+  });
+
+  it("drops a held sale the moment another document or a person books it, in either order, and reads the overdraft again", () => {
+    const held = { ...sell("s1", 6, 1, 40), ticker: null, fund_name: "Vitest Company Nobody Lists" };
+    const position = () => (db.prepare(`SELECT to_account_id AS id FROM movements WHERE flow_kind = 'stock_buy' AND from_account_id = ? AND occurred_on = ?`).get(wallet(), day(5)) as { id: number }).id;
+    const byHand = () => insertMovement({ fromAccountId: position(), toAccountId: wallet(), amount: 40, currency: "usd", unitsDelta: 1, occurredOn: day(7), note: "vitest hand sale", flowKind: "stock_sell", evidence: APP_EVIDENCE });
+    const waiting = () => (db.prepare(`SELECT COUNT(*) AS n FROM broker_unbooked_cash`).get() as { n: number }).n;
+    onCleanInstall(() => {
+      send([buy("b0", 5, 1, 10), held, buy("b2", 8, 4, 45)]);
+      expect([waiting(), cashOpeningBalance(wallet())?.amount]).toEqual([1, 15]);
+      // A deposit of the same money is no sale: 15 of the 40 it brings were short.
+      fund(9, 40);
+      expect(waiting()).toBe(1);
+      byHand();
+      settleBrokerCashOpenings("fintual");
+      // 40 in once, not twice: 55 spent leave 15 to have been there before.
+      expect([waiting(), cashOpeningBalance(wallet())?.amount]).toEqual([0, 15]);
+      // The mail that still waits is sent again: its money is on file.
+      send([buy("b0", 5, 1, 10), held, buy("b2", 8, 4, 45)]);
+      expect([waiting(), cashOpeningBalance(wallet())?.amount]).toEqual([0, 15]);
+    });
+    // A sale of the same money that has its own mail is another.
+    onCleanInstall(() => {
+      send([sell("s0", 7, 1, 40), held]);
+      expect(waiting()).toBe(1);
+    });
+  });
+
+  it("answers a tax year that uses money still waiting with 409, its currency and that it waits, never with a figure", () => {
+    onCleanInstall(() => {
+      send([{ ...sell("s1", 6, 1, 40), ticker: null, fund_name: "Vitest Company Nobody Lists" }, buy("b2", 8, 4, 40)]);
+      let thrown: unknown;
+      try {
+        foreignFxTaxGainsForYear(2098, options, loadWallet);
+      } catch (e) {
+        thrown = e;
+      }
+      expect(thrown).toBeInstanceOf(ForeignCashCostUnknownError);
+      const answer: { status?: number; body?: unknown } = {};
+      const res = {
+        headersSent: false,
+        status(code: number) {
+          answer.status = code;
+          return this;
+        },
+        json(body: unknown) {
+          answer.body = body;
+        },
+      };
+      terminalErrorHandler(thrown, { method: "GET", baseUrl: "", route: { path: "/api/f22" } } as unknown as express.Request, res as unknown as express.Response, () => undefined);
+      expect(answer).toMatchObject({ status: 409, body: { code: "cost_basis_unknown", currency: "usd", waits: true } });
     });
   });
 

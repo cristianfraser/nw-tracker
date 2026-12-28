@@ -29,7 +29,7 @@ import type {
   BrokerMovementsPayload,
 } from "nw-tracker-contracts";
 import { chileCalendarTodayYmd, chileWallClockAt } from "./chileDate.js";
-import { recordUnbookedCash, type BrokerUnbookedCash } from "./brokerUnbookedCash.js";
+import { recordUnbookedCash, type BrokerUnbookedCash, type UnbookedCashKind } from "./brokerUnbookedCash.js";
 import { clpCashBalanceLive } from "./clpCashAccounts.js";
 import { brokerCleanThrough, recordBrokerCleanRead } from "./brokerReadCoverage.js";
 import { db } from "./db.js";
@@ -652,6 +652,14 @@ function createAccountsAndPlan(movements: readonly RacionalMovement[], registrat
   }
 }
 
+const LIST_CASH_KIND: Partial<Record<BrokerMovement["kind"], UnbookedCashKind>> = {
+  buy: "stock_buy",
+  sell: "stock_sell",
+  dividend: "dividend_payout",
+  interest: "savings_earnings",
+  fee: "cash_fee",
+};
+
 /**
  * What the rows of a list that this read leaves unbooked move in Racional's cash: the held ones, and all of a list
  * that could not be written. A fee is charged to the caja, and a bank's deposit or withdrawal is the bank side's to book.
@@ -663,7 +671,8 @@ function unbookedCashOfList(planned: readonly RacionalPlannedMovement[], listBlo
     if (onFile || p.requires_manual != null || (p.held == null && !listBlocked)) return [];
     if (kind === "corporate_action" || kind === "deposit" || kind === "withdrawal" || (kind === "fee" && isHomeCurrency(p.currency))) return [];
     const amount = Math.abs(p.amount);
-    return [{ document_key: movement_id, occurred_on, currency: p.currency, direction: kind === "buy" || kind === "fee" ? "out" : "in", amount: amount > 0 ? amount : null }];
+    const flowKind = LIST_CASH_KIND[kind] ?? null;
+    return [{ document_key: movement_id, flow_kind: flowKind, occurred_on, currency: p.currency, direction: kind === "buy" || kind === "fee" ? "out" : "in", amount: amount > 0 ? amount : null }];
   });
 }
 
@@ -726,7 +735,7 @@ export function applyRacionalRead(
       out.inserted = result.inserted;
       out.breakdowns_written += result.details.filter((d) => d.outcome !== "unchanged").length;
     }
-    recordUnbookedCash("racional", new Set(payload.movements.map((m) => m.movement_id)), unbookedCashOfList(planned.planned, out.movements_blocked));
+    recordUnbookedCash("racional", "list", new Set(payload.movements.map((m) => m.movement_id)), unbookedCashOfList(planned.planned, out.movements_blocked));
   }
 
   out.clean = problems.length === 0 && out.held === undefined;

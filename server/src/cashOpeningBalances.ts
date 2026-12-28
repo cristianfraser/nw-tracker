@@ -31,7 +31,7 @@
  */
 import { accountsWithRole, storedRolesOfAccount } from "./accountRoles.js";
 import { accountCashCurrency } from "./cashCurrency.js";
-import { unbookedCashOf, type UnbookedCashCoins } from "./brokerUnbookedCash.js";
+import { dropBookedCash, unbookedCashOf, type UnbookedCashCoins } from "./brokerUnbookedCash.js";
 import { db } from "./db.js";
 import { currencyMinorDigits, fromMinorIn, HOME_CURRENCY, isHomeCurrency, roundToMinorIn, toMinorIn } from "./displayUnits.js";
 import { InputError } from "./inputError.js";
@@ -149,19 +149,22 @@ type Wanted = {
   unbooked: UnbookedCashCoins[];
 };
 
-/** What the account's own movements prove, in coins of `currency`, with `opening` (on its day) counted as held. */
-function evidenceOf(accountId: number, currency: string, opening: { minor: number; day: string } | null): Wanted {
+/** Each movement's own effect on the account, in coins of `currency`; its opening entry is none. */
+function movesOf(accountId: number, currency: string): { id: number; day: string; minor: number; flow_kind: string | null }[] {
   const home = isHomeCurrency(currency);
-  const byDay = new Map<string, number>();
-  const moves: Wanted["moves"] = [];
-  for (const r of listMovementRowsForAccount(accountId)) {
-    if (r.flow_kind === FLOW_KIND_OPENING_BALANCE) continue;
+  return listMovementRowsForAccount(accountId).flatMap((r) => {
+    if (r.flow_kind === FLOW_KIND_OPENING_BALANCE) return [];
     const delta = home ? signedClpDeltaForAccountMovement(r, accountId) : signedNativeDeltaForAccountMovement(r, accountId, currency);
     const minor = roundToMinorIn(delta, currency);
-    if (minor === 0) continue;
-    byDay.set(r.occurred_on, (byDay.get(r.occurred_on) ?? 0) + minor);
-    moves.push({ day: r.occurred_on, minor });
-  }
+    return minor === 0 ? [] : [{ id: r.id, day: r.occurred_on, minor, flow_kind: r.flow_kind ?? null }];
+  });
+}
+
+/** What the account's own movements prove, in coins of `currency`, with `opening` (on its day) counted as held. */
+function evidenceOf(accountId: number, currency: string, opening: { minor: number; day: string } | null): Wanted {
+  const byDay = new Map<string, number>();
+  const moves = movesOf(accountId, currency);
+  for (const m of moves) byDay.set(m.day, (byDay.get(m.day) ?? 0) + m.minor);
   const days = [...byDay.entries()].map(([day, minor]) => ({ day, minor })).sort((a, b) => a.day.localeCompare(b.day));
   const broker = brokerOfCashAccount(accountId);
   if (broker == null) throw new Error(`cash opening: account ${accountId} is no broker's cash account`);
@@ -239,6 +242,8 @@ export function settleCashOpening(accountId: number): CashOpeningBalance | null 
     if (existing != null && existing.currency !== currency) {
       throw new Error(`cash opening: account ${accountId} holds ${currency}, its row ${existing.currency}`);
     }
+    const broker = brokerOfCashAccount(accountId);
+    if (broker != null) dropBookedCash(broker, currency, () => movesOf(accountId, currency));
     const bare = evidenceOf(accountId, currency, null);
 
     // A document that brings in the same amount on the day the person stated is that money: the entry goes.

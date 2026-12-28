@@ -1164,7 +1164,8 @@ paths:
   - The destination is the account number the mail prints; an unknown one is `requires_manual`. With none, the only credit
     that prints Fintual's name or RUT and fits, over every peso cash account, is it, and only while no other retiro may be
     the one it is of; else a person says. It is never written from the mail alone, nor in parts. A second credit that
-    arrives later takes the pairing back.
+    arrives later takes the pairing back. A bank document judges the stored retiros again by itself
+    (`fintualPaidWithdrawals.ts`): a new writer of a peso account's lines calls `retryPaidWithdrawals`.
   - The credit is searched from the payment day on, never before: a wire cannot post before it is paid.
   - One the destination account's bank documents cover and do not list fails the step: nothing else would say the
     credit in the shown balance never came («Payments known before the bank lists them»).

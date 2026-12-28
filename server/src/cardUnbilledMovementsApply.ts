@@ -43,6 +43,7 @@ import { feedDropAgreesWithBankCupo, planCupoGap, type CcCupoGapReport, type CcL
 import { matchPlanPrepayments, recordPlanPrepayments, type CcPlanPrepaymentPaired } from "./ccPlanPrepayments.js";
 import type { PlantedPaymentMatchResult } from "./ccPlantedPayments.js";
 import type { PlantedSamePurchase } from "./ccPlantedCharges.js";
+import { recordLinesListed } from "./cards/lineLastListed.js";
 import { settleRenamedRelistings } from "./cards/renamedRelistings.js";
 import { maxFirstSeenSeq } from "./flows/flowFirstSeen.js";
 import type { CcInstallmentFirstDueNudge } from "./ccWebPasteInstallmentNudge.js";
@@ -470,6 +471,7 @@ function applyCardListing(
     }
   }
   relistedAnnulments.push(...settleRenamedRelistings(accountId));
+  recordLinesListed(rowLines.values(), fetchedOnIso);
   // A listing proved by its cupo identity: the same identity against the app the write left.
   const cupoIdentity = checkListingCupoIdentityAfterWrite(accountId, identityDay, identities);
   return {

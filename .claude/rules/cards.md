@@ -301,9 +301,11 @@ paths:
   (`settleRelistedAnnulments`, `planAnnulmentSettlements`). When no single listed row stands for it, the annulment is
   left standing and reported.
 - **A dropped purchase the bank lists again under another name or in cuotas is known by its date**
-  (`cards/renamedRelistings.ts`): one charge, or one plan's total, of the same amount dated the day of the drop and not on
-  file before the listing that dropped it. One listed beside the purchase is another purchase and the annulment is real.
-  Two that fit are never chosen between (`card-payment-tie:<account>:relisted`).
+  (`cards/renamedRelistings.ts`): one charge, or one plan's total, of the same amount dated from the last listing that
+  showed the purchase to the one that dropped it, first seen after the former. One listed beside the purchase is another
+  purchase and the annulment is real. Two that fit are never chosen between (`card-payment-tie:<account>:relisted`). The
+  join is undone when the purchase is listed under its own name after all, so a new table that hangs off a card
+  purchase's flow is added to `flows/flowFiled.ts` too.
 - **A cupo gap annuls only when the difference moved by exactly one unlisted charge** since the bank and the app last
   agreed (`ccAnnulmentCupoGap.ts`). The difference itself is no proof: a card can carry a few stable pesos from cuota
   rounding. A planted receipt charge the bank may still list is never annulled.
