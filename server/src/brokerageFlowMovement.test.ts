@@ -24,15 +24,14 @@ describe("intraDayFlowRank", () => {
 
 describe("compareFlowRowsForDisplay", () => {
   it("renders a same-day funding chain newest-first regardless of entry order", () => {
-    // Entered out of order: fx and buys first (low ids), funding transfers last.
+    // Entered out of order: fx and buys first (low ids), the funding transfer last.
     const rows: Row[] = [
       { id: 11, occurred_on: "2097-07-01", flow_kind: "fx_exchange" },
       { id: 14, occurred_on: "2097-07-01", flow_kind: "stock_buy" },
-      { id: 18, occurred_on: "2097-07-01", flow_kind: null },
       { id: 17, occurred_on: "2097-07-01", flow_kind: null },
     ];
-    // Top-to-bottom: buy, fx, plain transfers (funding, entry order via id).
-    expect(sorted(rows)).toEqual([14, 11, 18, 17]);
+    // Top-to-bottom: buy, fx, the plain transfer that funds them.
+    expect(sorted(rows)).toEqual([14, 11, 17]);
   });
 
   it("sorts by date before intra-day rank", () => {

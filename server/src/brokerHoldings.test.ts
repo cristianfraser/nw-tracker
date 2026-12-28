@@ -11,6 +11,7 @@ import {
   splitRatioHint,
   stampBrokerListCompared,
 } from "./brokerHoldings.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 /** A list compared at `at`, as its apply records it: the stamp and the quantities it judged. */
 function listCompared(at: string, problems: BrokerListProblem[] = []): void {
@@ -77,7 +78,7 @@ afterAll(() => {
 });
 
 function buy(units: string, day = "2097-10-02", cash = wallet): number {
-  return insertMovement({ fromAccountId: cash, toAccountId: stock, amount: 60, currency: "usd", occurredOn: day, unitsDelta: units, flowKind: "stock_buy" });
+  return insertMovement({ fromAccountId: cash, toAccountId: stock, amount: 60, currency: "usd", occurredOn: day, unitsDelta: units, flowKind: "stock_buy", evidence: APP_EVIDENCE });
 }
 
 describe("applyBrokerHoldings", () => {
@@ -207,12 +208,12 @@ describe("applyBrokerHoldings", () => {
 
   it("throws on a units row with no cash leg that is not a split, and on two holders at the broker", () => {
     buy("1.5");
-    insertMovement({ accountId: stock, amount: 0, currency: "usd", occurredOn: "2097-10-03", unitsDelta: "1", flowKind: "stock_buy" });
+    insertMovement({ accountId: stock, amount: 0, currency: "usd", occurredOn: "2097-10-03", unitsDelta: "1", flowKind: "stock_buy", evidence: APP_EVIDENCE });
     expect(() => read([{ symbol: TICKER, shares: "2.5" }])).toThrow(/no cash leg/);
     db.prepare(`DELETE FROM movements WHERE account_id = ?`).run(stock);
     const twin = account("brokerage_acciones__spy", "twin", TICKER);
     try {
-      insertMovement({ fromAccountId: wallet, toAccountId: twin, amount: 10, currency: "usd", occurredOn: "2097-10-02", unitsDelta: "0.5", flowKind: "stock_buy" });
+      insertMovement({ fromAccountId: wallet, toAccountId: twin, amount: 10, currency: "usd", occurredOn: "2097-10-02", unitsDelta: "0.5", flowKind: "stock_buy", evidence: APP_EVIDENCE });
       expect(() => read([{ symbol: TICKER, shares: "2" }])).toThrow(/both hold ZZHA/);
     } finally {
       db.prepare(`DELETE FROM movements WHERE to_account_id = ?`).run(twin);

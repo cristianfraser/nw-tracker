@@ -27,6 +27,7 @@ import type { MarketDisplaySeriesRow } from "./marketDisplaySeriesTypes.js";
 import { watchlistStatsForRow } from "./watchlistStats.js";
 import { declareTestInstrument } from "./test/instrumentFixtures.js";
 import { snapshotTables } from "./test/snapshotTables.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 /**
  * A Seoul stock under decision B1 (docs/history/market-data-model-plan.md §3): the KRX session opens at
@@ -85,8 +86,8 @@ beforeAll(() => {
       .run(cashGroup.id).lastInsertRowid
   );
   placeAccount(cashId);
-  insertMovement({ accountId: cashId, amount: 800, currency: "usd", occurredOn: chileCalendarAddDays(buyYmd, -1), flowKind: "deposit" });
-  insertMovement({ fromAccountId: cashId, toAccountId: id, amount: 714.29, currency: "usd", occurredOn: buyYmd, unitsDelta: String(SHARES), flowKind: "stock_buy" });
+  insertMovement({ accountId: cashId, amount: 800, currency: "usd", occurredOn: chileCalendarAddDays(buyYmd, -1), flowKind: "deposit", evidence: APP_EVIDENCE });
+  insertMovement({ fromAccountId: cashId, toAccountId: id, amount: 714.29, currency: "usd", occurredOn: buyYmd, unitsDelta: String(SHARES), flowKind: "stock_buy", evidence: APP_EVIDENCE });
   const rate = db.prepare(`INSERT OR REPLACE INTO fx_rates (base, quote, date, mid, source) VALUES ('usd', 'krw', ?, ?, 'vitest')`);
   for (let d = chileCalendarAddDays(buyYmd, -5); d <= sessionD; d = chileCalendarAddDays(d, 1)) rate.run(d, RATE_KRW);
   const bar = db.prepare(`INSERT OR REPLACE INTO equity_daily (ticker, trade_date, close, currency) VALUES (?, ?, ?, 'krw')`);

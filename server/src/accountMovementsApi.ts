@@ -133,7 +133,7 @@ function mapMovementRows(accountId: number, rows: MovementTransferRow[]): Accoun
       forward_posted: r.occurred_on > today,
     };
   });
-  return mapped.sort(compareFlowRowsForDisplay);
+  return mapped.sort((a, b) => compareFlowRowsForDisplay(a, b, accountId));
 }
 
 /** All movements for many accounts (one query). */

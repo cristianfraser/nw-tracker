@@ -168,8 +168,8 @@ describe("movements written from transfer mails", () => {
       posted_on: bankDay,
     });
     // The feed re-lists the row the next night, and the cartola lists it once more: still one row.
-    expect(importCheckingPartialMovements(account, feed, READ_AFTER_ROWS)).toMatchObject({ inserted: 0, skipped_superseded_by_mail: 1 });
-    expect(findTransferNoticeMovementForBankRow(account, bankDay, 41_237, new Set())).toBe(credit.movement_id);
+    expect(importCheckingPartialMovements(account, feed, READ_AFTER_ROWS)).toMatchObject({ inserted: 0, skipped_duplicate: 1 });
+    expect(findTransferNoticeMovementForBankRow(account, bankDay, 41_237, new Set())).toBeNull();
     // Another credit of the same pesos on another day is someone else's money.
     const later = chileCalendarAddDays(today, 6);
     expect(
@@ -190,7 +190,7 @@ describe("movements written from transfer mails", () => {
     // A third, unmailed wire of the same pesos is the bank's own row.
     expect(importCheckingPartialMovements(account, [row("VITEST TN A"), row("VITEST TN B"), row("VITEST TN C")], READ_AFTER_ROWS)).toMatchObject({
       inserted: 1,
-      skipped_superseded_by_mail: 2,
+      skipped_duplicate: 2,
     });
   });
 

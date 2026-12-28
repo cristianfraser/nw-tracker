@@ -1,9 +1,8 @@
 /**
  * What a document says about a row, read from its evidence (docs/untangle-flow-identity.md, F9
- * step 4: provenance in columns). A movement's evidence row carries its document kind — a cartola
+ * step 4: provenance in columns). A movement's evidence row carries its document kind (a cartola
  * row, the cartola's opening anchor, a daily listing row, a mail-written row, a broker document, a
- * legacy import, a hand entry — kept in step with the row by the migration 279/291 triggers, so a
- * reader asks the kind instead of testing note prefixes.
+ * legacy import, a hand entry) as the row's writer stated it (`movementEvidence.ts`).
  */
 
 /** SQL for the document kind of the movement aliased `alias` (`flow_evidence.source_kind`). */

@@ -17,6 +17,7 @@ import { validateMovementCreate } from "./movementUnitsPolicy.js";
 import type { ShortHorizonAccountRef } from "./periodReturnsShortHorizon.js";
 import { flowEventInUnit, referenceAmountAtMid } from "./rates.js";
 import { convertValue } from "./valueConvert.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 /**
  * Trades settled in euros (untangle wave 9, `ut-trade-currency`): a euro cash account, a stock
@@ -74,6 +75,7 @@ describe("a trade settled in euros", () => {
         note: NOTE,
         unitsDelta: v.units_delta,
         flowKind: v.flow_kind,
+        evidence: APP_EVIDENCE,
       });
     }
     return insertMovement({
@@ -84,6 +86,7 @@ describe("a trade settled in euros", () => {
       note: NOTE,
       unitsDelta: v.units_delta,
       flowKind: v.flow_kind,
+      evidence: APP_EVIDENCE,
     });
   }
 

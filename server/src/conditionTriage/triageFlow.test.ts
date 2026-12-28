@@ -23,6 +23,7 @@ import { registerConditionRoutes } from "../routes/conditions.js";
 import { appMessagesAttention } from "../appMessages.js";
 import { withTriage } from "./attention.js";
 import { enqueueConditionTriage } from "./triageQueue.js";
+import { APP_EVIDENCE } from "../flows/movementEvidence.js";
 
 const PREFIX = "vitest triage flow";
 const TICKER = "ZZTF";
@@ -134,7 +135,7 @@ beforeAll(async () => {
   wallet = account("cash_eqs__cash_savings__broker_usd__usd", "USD");
   stock = account("brokerage_acciones__spy", "stock", TICKER);
   db.prepare(`INSERT INTO account_roles (account_id, role, param) VALUES (?, 'broker_cash', 'fintual|usd')`).run(wallet);
-  insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: 60, currency: "usd", occurredOn: "2096-10-02", unitsDelta: 1.5, flowKind: "stock_buy" });
+  insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: 60, currency: "usd", occurredOn: "2096-10-02", unitsDelta: 1.5, flowKind: "stock_buy", evidence: APP_EVIDENCE });
 
   const app = express();
   app.use(express.json());

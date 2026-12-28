@@ -29,6 +29,7 @@ import { termDepositPeriods } from "./termDepositPeriods.js";
 import { oneSidedOwnTransfers } from "./oneSidedOwnTransfers.js";
 import { savingsDepositOf } from "./outsideDeposits.js";
 import { applyTermDepositCertificate, applyTermDepositReceipt, settleTermDeposits } from "./termDeposits.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 const NUMBER = "099900000001";
 const OTHER = "099900000002";
@@ -92,7 +93,7 @@ const certificate = (periods: Period[] = [period(), period({ start_on: RENEWED, 
     { bank: "santander", year, certificate_number: `70000${year}`, periods, totals: { currency: "clp", real_positive: 1_000 * periods.length, real_negative: 0, adjusted_positive: 1_000 * periods.length, adjusted_negative: 0 }, other_rows: 0 },
     today
   );
-const hand = (w: World, day: string, amount: number, flowKind: string | null = null) => insertMovement({ accountId: w.dap, amount, currency: "clp", occurredOn: day, note: "by hand", flowKind });
+const hand = (w: World, day: string, amount: number, flowKind: string | null = null) => insertMovement({ accountId: w.dap, amount, currency: "clp", occurredOn: day, note: "by hand", flowKind, evidence: APP_EVIDENCE });
 
 /** The deposit account's ledger: what each row is, whichever ids it has. */
 const ledger = (w: World) =>
@@ -689,7 +690,7 @@ describe("a renewal with money added or taken out", () => {
     y(REACHED + ADDED);
     march(w);
     const goal = account("brokerage_mutual_funds__fintual_risky_norris");
-    const elsewhere = insertMovement({ accountId: goal, amount: ADDED, currency: "clp", occurredOn: RENEWED, note: "by hand" });
+    const elsewhere = insertMovement({ accountId: goal, amount: ADDED, currency: "clp", occurredOn: RENEWED, note: "by hand", evidence: APP_EVIDENCE });
     cartola(w.corriente, "2024-04", [charge(OTHER, RENEWED, ADDED)], 8_000_000, { settle: false });
     cartola(w.vista, "2024-04", [charge(NUMBER, RENEWED, ADDED)]);
     syncExpenseLinksNow();
@@ -775,7 +776,7 @@ describe("a line that does not prove the deposit", () => {
   it("a row and the line of another deposit are never offered to each other, nor the line to another account", world((w) => {
     receipt();
     receipt({ deposit_number: OTHER, principal: 2_000_000, payout: 2_003_000 });
-    insertMovement({ accountId: w.vista, amount: PRINCIPAL, currency: "clp", occurredOn: OPENED, note: "by hand" });
+    insertMovement({ accountId: w.vista, amount: PRINCIPAL, currency: "clp", occurredOn: OPENED, note: "by hand", evidence: APP_EVIDENCE });
     cartola(w.corriente, "2024-03", [charge(OTHER, OPENED, 2_000_000), line(OPENED, PRINCIPAL, `DAP ${OTHER} ABONADO`, OTHER.slice(-7))]);
     expect(ledger(w)).toMatchObject([{ number: NUMBER, rule: null }, { number: OTHER, rule: "term_deposit" }]);
     expect(offered(w)).toEqual([]);
@@ -810,7 +811,7 @@ describe("a person's answer", () => {
 
 describe("a charge a person linked to another deposit", () => {
   const chargeId = (w: World) => db.prepare(`SELECT id FROM movements WHERE account_id = ? AND amount_minor < 0`).pluck().get(w.corriente) as number;
-  const savingsDeposit = (amount: number) => insertMovement({ accountId: account("cash_eqs__cuenta_ahorro_vivienda"), amount, currency: "clp", occurredOn: "2024-03-31", note: "invented", flowKind: "deposit" });
+  const savingsDeposit = (amount: number) => insertMovement({ accountId: account("cash_eqs__cuenta_ahorro_vivienda"), amount, currency: "clp", occurredOn: "2024-03-31", note: "invented", flowKind: "deposit", evidence: APP_EVIDENCE });
   const link = (out: number, deposit: number, amount: number) =>
     db
       .prepare(`INSERT INTO flow_links (flow_id, portion, piece_seq, kind, counterpart_flow_id, account_id, payment_clp, amortization_clp, link_source)

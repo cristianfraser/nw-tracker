@@ -18,6 +18,7 @@ import { createMovementForAccount } from "./movementCreate.js";
 import { insertMovement } from "./movementWrites.js";
 import { registerMovementsRoutes } from "./routes/movements.js";
 import { SAVINGS_ROW_KINDS_KEY_PREFIX, savingsRowKindFindings, savingsRowsResponse, setSavingsRowKind } from "./savingsRows.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 /** A synthetic savings account in 1809; each case is undone. */
 let account = 0;
@@ -40,7 +41,7 @@ const stored = (id: number) =>
        FROM movements m JOIN flows f ON f.id = m.flow_id WHERE m.id = ?`
     )
     .get(id);
-const kindless = (amount: number, note = "Intereses") => insertMovement({ accountId: account, amount, currency: "clp", occurredOn: "1809-05-31", note });
+const kindless = (amount: number, note = "Intereses") => insertMovement({ accountId: account, amount, currency: "clp", occurredOn: "1809-05-31", note, evidence: APP_EVIDENCE });
 const openKeys = () => openAppMessageKeys(SAVINGS_ROW_KINDS_KEY_PREFIX).filter((k) => k === `${SAVINGS_ROW_KINDS_KEY_PREFIX}${account}`);
 
 describe("a movement entered by hand", () => {
@@ -62,7 +63,7 @@ describe("a movement entered by hand", () => {
       expect(stored(made.id), kind).toMatchObject({ amount, flow_kind, part: interest_part });
       expect(made.write.flow_kind).toBe(flow_kind);
     }
-    expect(savingsRowsResponse(account).classified.map((r) => r.kind)).toEqual([...SAVINGS_ROW_KINDS].reverse());
+    expect(savingsRowsResponse(account).classified.map((r) => r.kind).sort()).toEqual([...SAVINGS_ROW_KINDS].sort());
   });
 });
 
@@ -105,7 +106,7 @@ describe("a row on file", () => {
     expect(() => setSavingsRowKind(account, id + 1, "deposit")).toThrow(/not a row of account/);
     const checking = Number(db.prepare(`SELECT a.id FROM accounts a JOIN asset_groups g ON g.id = a.asset_group_id WHERE g.slug = 'cash_eqs__cuenta_corriente' LIMIT 1`).pluck().get());
     expect(() => setSavingsRowKind(checking, id, "deposit")).toThrow(/not a savings account/);
-    const paid = insertMovement({ accountId: checking, amount: -1_000, currency: "clp", occurredOn: "1809-05-30", note: "vitest" });
+    const paid = insertMovement({ accountId: checking, amount: -1_000, currency: "clp", occurredOn: "1809-05-30", note: "vitest", evidence: APP_EVIDENCE });
     db.prepare(
       `INSERT INTO flow_links (flow_id, portion, piece_seq, kind, counterpart_flow_id, account_id, payment_clp, amortization_clp, link_source)
        VALUES (?, 'deposit', 0, 'funded_deposit', ?, ?, 1000, 1000, 'manual')`

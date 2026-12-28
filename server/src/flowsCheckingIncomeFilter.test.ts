@@ -11,6 +11,7 @@ import {
   upsertCheckingIncomeMovementOverride,
   deleteCheckingIncomeMovementOverride,
 } from "./flowsCheckingIncomeOverrides.js";
+import { stateFixtureDocuments } from "./test/dailyListingFacts.js";
 
 function insertCartolaLine(
   accountId: number,
@@ -28,6 +29,7 @@ function insertCartolaLine(
        VALUES (?, ?, 'clp', ?, ?, NULL)`
     )
     .run(accountId, amountClp, occurredOn, note);
+  stateFixtureDocuments();
   return Number(ins.lastInsertRowid);
 }
 

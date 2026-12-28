@@ -3,6 +3,7 @@ import { db } from "./db.js";
 import { accountIdsWithAnyStaleSyncSource, inferSyncSourcesForAccount } from "./accountSyncSources.js";
 import { AFP_UNO_CUOTA_SERIES_KEY } from "./afpUnoSeries.js";
 import { insertMovement } from "./movementWrites.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 describe("accountSyncSources", () => {
   it("infers fintual for cert v2 notes", () => {
@@ -107,7 +108,7 @@ describe("accountSyncSources", () => {
     // A fund the money has left keeps its last price: no source follows it.
     const leftId = mk("Sync fixture AFP left", "test:sync-fixture-afp-left", null, "afp_modelo_cuota_c");
     for (const cuotas of [5, -5]) {
-      insertMovement({ accountId: leftId, amount: 1000 * cuotas, currency: "clp", occurredOn: "2030-01-02", unitsDelta: cuotas });
+      insertMovement({ accountId: leftId, amount: 1000 * cuotas, currency: "clp", occurredOn: "2030-01-02", unitsDelta: cuotas, evidence: APP_EVIDENCE });
     }
     const equityId = mk("Sync fixture SPY", "test:sync-fixture-spy", "SPY");
 

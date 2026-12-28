@@ -54,6 +54,7 @@ export function settleReceiptDebits(cardAccountId: number): number[] {
         fromAccountId: d.paid_from_id,
         toAccountId: cardAccountId,
         note: receiptPaymentNote(d),
+        evidence: "kept",
         unitsDelta: null,
         occurredOn: null,
         flowKind: FLOW_KIND_PAGO_TARJETA,

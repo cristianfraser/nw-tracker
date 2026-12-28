@@ -32,6 +32,7 @@ import { matchRetiroCredits } from "./fintualWithdrawalPairing.js";
 import { insertMovement } from "./movementWrites.js";
 import { READ_AFTER_ROWS } from "./test/listingFetch.js";
 import { applyPaymentReceipt } from "./santanderCcPaymentReceipts.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 /**
  * History gaps (`bankHistoryGaps.ts`) through the real cartola import, on synthetic accounts whose
@@ -434,7 +435,7 @@ describe("rows another writer puts inside an open gap", () => {
     const account = createAccount("retiro-inside");
     const goal = createAccount("retiro-goal");
     run(account, [JAN(), MAR()]);
-    const id = insertMovement({ fromAccountId: goal, toAccountId: account, amount: 6_000, currency: "clp", occurredOn: "1807-02-11", note: `${TAG} retiro` });
+    const id = insertMovement({ fromAccountId: goal, toAccountId: account, amount: 6_000, currency: "clp", occurredOn: "1807-02-11", note: `${TAG} retiro`, evidence: APP_EVIDENCE });
     recordSyntheticRetiroTransfer(id, "<vitest-history-gap-retiro@test>", 6_000, "1807-02-11");
     resettleOpenBankHistoryGaps([account], "vitest");
     expect(gapsOf(account)).toMatchObject([{ unexplained: -14_000 }]);

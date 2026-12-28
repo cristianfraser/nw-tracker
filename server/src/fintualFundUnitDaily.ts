@@ -128,7 +128,7 @@ export const FINTUAL_GQL_SHARES_PUBLISH_NOTE_PREFIX = "fintual:gql:shares-publis
 export function isFintualPublishedFundUnitNote(note: string | null | undefined): boolean {
   if (!note) return false;
   return FINTUAL_PUBLISHED_FUND_UNIT_NOTE_PREFIXES.some(
-    (prefix) => note === prefix || note.startsWith(`${prefix}|`)
+    (prefix) => note === prefix || note.startsWith(`${prefix}|`) // convention-ok: the source of a cuota has no column yet
   );
 }
 
@@ -172,7 +172,7 @@ export function isFintualCarryForwardFundUnitNote(note: string | null | undefine
   return (
     FINTUAL_CARRY_FORWARD_NOTES.has(note) ||
     note === FINTUAL_STAND_IN_NOTE_PREFIX ||
-    note.startsWith(`${FINTUAL_STAND_IN_NOTE_PREFIX}|`)
+    note.startsWith(`${FINTUAL_STAND_IN_NOTE_PREFIX}|`) // convention-ok: the source of a cuota has no column yet
   );
 }
 

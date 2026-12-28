@@ -197,6 +197,18 @@ describe("purchase.shipments: store and courier mails", () => {
     expect(send(storeMail(key, { sent_at_chile: "2096-03-04 10:00", shipments: withNumber("VTNUM00002") })).status).toBe("conflict");
   });
 
+  it("keeps the fullest label its mails give a shipment, whichever is read first", () => {
+    const labels = ["2 items", "Vitest crate and 1 more item"];
+    const kept = [labels, [...labels].reverse()].map((inOrder) => {
+      const key = orderKey();
+      for (const [i, label] of inOrder.entries()) {
+        send(storeMail(key, { sent_at_chile: `2096-03-0${i + 1} 10:00`, shipments: [{ shipment_ref: "1", label, date: null, carrier: null, carrier_printed: null, tracking_ref: null }] }));
+      }
+      return db.prepare(`SELECT s.label FROM shipments s JOIN purchase_orders o ON o.id = s.order_id WHERE o.order_key = ?`).pluck().all(key);
+    });
+    expect(kept).toEqual([[labels[1]], [labels[1]]]);
+  });
+
   it("reads Apple's split order: a shipment per «Envío», the shipping mail's carrier and number by label", () => {
     const key = orderKey();
     send({

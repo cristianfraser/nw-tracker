@@ -23,6 +23,7 @@ import type { ModelFinding } from "./modelAnswer.js";
 import { verdictSignature } from "./signature.js";
 import { cutSlice, synthesizeSlice } from "../families/index.js";
 import { verifyReproduction } from "./synthesize.js";
+import { APP_EVIDENCE } from "../../flows/movementEvidence.js";
 
 const PREFIX = "vitest triage investigate";
 const READ_DAY = "2097-03-31";
@@ -128,7 +129,7 @@ function listedCash(kind: "interest" | "withdrawal", amount: number, day: string
 describe("the broker.listed_missing rule on the wallet's balance", () => {
   it("books listed interest and proves it; leaves a listed withdrawal (not booked from the list) alone", () => {
     const key = brokerBalanceConditionKey(wallet, "usd"); // convention-ok: the Fintual wallet is the broker's dollar account
-    insertMovement({ accountId: wallet, amount: 500, currency: "usd", occurredOn: "2097-03-01", flowKind: "deposit" }); // convention-ok: the Fintual wallet is the broker's dollar account
+    insertMovement({ accountId: wallet, amount: 500, currency: "usd", occurredOn: "2097-03-01", flowKind: "deposit", evidence: APP_EVIDENCE }); // convention-ok: the Fintual wallet is the broker's dollar account
     // The broker holds 1.83 more than the ledger: one listed interest payment it lacks.
     const brokerCash = brokerCashLedgerBalance(wallet, "usd", READ_DAY) + 1.83; // convention-ok: the Fintual wallet is the broker's dollar account
     balanceRead(brokerCash);
@@ -142,7 +143,7 @@ describe("the broker.listed_missing rule on the wallet's balance", () => {
     const draft = rulesFinding(slice, explanation, { fintual: { broker: "fintual", wallet, pesoBalance: null } })?.draft;
     const option = draft?.options[0];
     if (option == null) throw new Error("no option");
-    expect(option.actions[0]).toMatchObject({ account_id: wallet, body: { flow_kind: "savings_earnings", note: expect.stringContaining("import:fintual-wallet|") } });
+    expect(option.actions[0]).toMatchObject({ account_id: wallet, body: { flow_kind: "savings_earnings", note: expect.not.stringContaining("import:") } });
     expect(draft?.summary).toMatch(/^Fintual's list has an interest on 2097-03-25/);
     // A broker whose list the rules do not book from (none named for it) gets no rule.
     expect(rulesFinding(slice, explanation, {})).toBeNull();
@@ -162,7 +163,7 @@ describe("the listed_missing rule on IBKR", () => {
   it("books IBKR's listed interest on its own cash account, under its own list's note", () => {
     const ibkr = account("cash_eqs__cash_savings__broker_usd__usd", "IBKR USD");
     db.prepare(`INSERT INTO account_roles (account_id, role, param) VALUES (?, 'broker_cash', 'ibkr|usd')`).run(ibkr);
-    insertMovement({ accountId: ibkr, amount: 200, currency: "usd", occurredOn: "2097-03-01", flowKind: "deposit" }); // convention-ok: IBKR's cash account is in dollars
+    insertMovement({ accountId: ibkr, amount: 200, currency: "usd", occurredOn: "2097-03-01", flowKind: "deposit", evidence: APP_EVIDENCE }); // convention-ok: IBKR's cash account is in dollars
     const stated = brokerCashLedgerBalance(ibkr, "usd", READ_DAY) + 4.12; // convention-ok: IBKR's cash account is in dollars
     for (let i = 0; i < 2; i++) {
       minute += 1;
@@ -185,7 +186,7 @@ describe("the listed_missing rule on IBKR", () => {
     const option = r.draft?.options[0];
     expect(option?.actions[0]).toMatchObject({
       account_id: ibkr,
-      body: { flow_kind: "savings_earnings", note: expect.stringContaining("import:ibkr-list|vitest-ibkr-interest") },
+      body: { flow_kind: "savings_earnings", note: expect.not.stringContaining("import:") },
     });
     expect(option?.proof?.within_tolerance).toBe(true);
   });
@@ -197,7 +198,7 @@ describe("the broker.listed_missing rule", () => {
     { kind: "sell" as const, ticker: "ZZIS", booked: 2.5, stated: "1.75", units: 0.75 },
   ])("books the listed $kind the ledger lacks, as the list's import would, and the proof closes it", ({ kind, ticker, booked, stated, units }) => {
     const stock = account("brokerage_acciones__spy", ticker, ticker);
-    insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: 80, currency: "usd", occurredOn: "2097-03-02", unitsDelta: booked, flowKind: "stock_buy" });
+    insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: 80, currency: "usd", occurredOn: "2097-03-02", unitsDelta: booked, flowKind: "stock_buy", evidence: APP_EVIDENCE });
     read(ticker, String(booked));
     read(ticker, stated);
     read(ticker, stated);
@@ -238,7 +239,7 @@ describe("a trade from before a split", () => {
   it("is sized by the read in the shares it became: the listed purchase closes the difference, and its reproduction does too", () => {
     const stock = account("brokerage_acciones__spy", TICKER, TICKER);
     db.prepare(`INSERT INTO equity_splits (ticker, ex_date, numerator, denominator, source, recorded_at) VALUES (?, ?, 3, 1, 'manual', '2097-03-20T12:00:00Z')`).run(TICKER, EX);
-    insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: 80, currency: "usd", occurredOn: "2097-03-10", unitsDelta: 2.5, flowKind: "stock_buy" });
+    insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: 80, currency: "usd", occurredOn: "2097-03-10", unitsDelta: 2.5, flowKind: "stock_buy", evidence: APP_EVIDENCE });
     read(TICKER, "7.5");
     read(TICKER, "11.25");
     read(TICKER, "11.25");
@@ -259,10 +260,10 @@ describe("the synthetic reproduction", () => {
   it("plants a doubled buy with invented values, reproduces the signature and leaks nothing", () => {
     const ticker = "ZZIR";
     const stock = account("brokerage_acciones__spy", ticker, ticker);
-    insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: 52.4, currency: "usd", occurredOn: "2097-03-03", unitsDelta: 1.5, flowKind: "stock_buy" });
+    insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: 52.4, currency: "usd", occurredOn: "2097-03-03", unitsDelta: 1.5, flowKind: "stock_buy", evidence: APP_EVIDENCE });
     read(ticker, "1.5");
-    insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: 33.1, currency: "usd", occurredOn: "2097-03-24", unitsDelta: 0.875, flowKind: "stock_buy" });
-    insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: 33.1, currency: "usd", occurredOn: "2097-03-25", unitsDelta: 0.875, flowKind: "stock_buy" });
+    insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: 33.1, currency: "usd", occurredOn: "2097-03-24", unitsDelta: 0.875, flowKind: "stock_buy", evidence: APP_EVIDENCE });
+    insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: 33.1, currency: "usd", occurredOn: "2097-03-25", unitsDelta: 0.875, flowKind: "stock_buy", evidence: APP_EVIDENCE });
     read(ticker, "2.375");
     read(ticker, "2.375");
     const key = brokerHoldingConditionKey("fintual", ticker);

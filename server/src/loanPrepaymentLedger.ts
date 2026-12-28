@@ -48,6 +48,7 @@ import { markBalanceDerived, markBalanceStatedBy, type BalanceStater } from "./l
 import { deleteMovements, insertMovement } from "./movementWrites.js";
 import { minorAmountSql } from "./moneySql.js";
 import { requireAt } from "./requireAt.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 /** A cuota is monthly and may be paid late: an older row before a prepayment means cuotas are missing. */
 export const LONGEST_CUOTA_GAP = 45;
@@ -164,6 +165,7 @@ export function writePrepaymentRow(loanAccountId: number, payment: CapitalDebit 
       occurredOn: payment.occurredOn,
       note: deptoPaymentHumanNote(name, cuota, origin === "manual"),
       ...(flowKind ? { flowKind } : {}),
+      evidence: APP_EVIDENCE,
     });
     insertLoanPaymentRow({ movement_id: movementId, loan_account_id: loanAccountId, leg: name, origin, ...columns });
     db.prepare(`UPDATE loan_payments SET parts_difference_reason = ?, capital_source = ? WHERE movement_id = ?`).run(

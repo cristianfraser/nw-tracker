@@ -13,6 +13,7 @@ import { convertMirrorPairs } from "./movementMirrorConvert.js";
 import { insertMovement } from "./movementWrites.js";
 import { oneSidedOwnTransfers } from "./oneSidedOwnTransfers.js";
 import { stateListingFactsOfFixtures } from "./test/dailyListingFacts.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 const AMOUNT = 76_543;
 const OWNER_RUT = "111111111";
@@ -39,7 +40,7 @@ const world = (fn: (w: World) => void) => () => {
   }
 };
 function line(accountId: number, day: string, amount: number, text: string): number {
-  const id = insertMovement({ accountId, amount, currency: "clp", occurredOn: day, note: `import:cartola|${day.slice(0, 7)}|Principal|${text}|on:${day}|amt:${amount}|idx:${++seq}` });
+  const id = insertMovement({ accountId, amount, currency: "clp", occurredOn: day, note: `import:cartola|${day.slice(0, 7)}|Principal|${text}|on:${day}|amt:${amount}|idx:${++seq}`, evidence: APP_EVIDENCE });
   stateListingFactsOfFixtures();
   return id;
 }

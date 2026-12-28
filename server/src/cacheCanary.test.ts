@@ -15,6 +15,7 @@ import { checkFailedConditionKey } from "./checkFailures.js";
 import { changeLogHeadId } from "./markInputChanges.js";
 import { cartolaCashAccountIdOptional } from "./movementBalanceCashAccounts.js";
 import { insertMovement } from "./movementWrites.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 describe("cache canary: the compared figures", () => {
   const bundle = (points: unknown[]) => ({ ts: { overview: { points } }, inversionesPerf: { points: [] } });
@@ -85,7 +86,7 @@ describe("cache canary: cached against cold", () => {
     const checking = cartolaCashAccountIdOptional("cuenta_corriente");
     if (checking == null) throw new Error("the synthetic person has no checking account");
     const head = changeLogHeadId();
-    planted = insertMovement({ accountId: checking, amount: 3_000_000, currency: "clp", occurredOn: chileCalendarAddDays(today, -100), note: "vitest cache canary" });
+    planted = insertMovement({ accountId: checking, amount: 3_000_000, currency: "clp", occurredOn: chileCalendarAddDays(today, -100), note: "vitest cache canary", evidence: APP_EVIDENCE });
     db.prepare(`DELETE FROM mark_input_changes WHERE id > ?`).run(head);
 
     const stale = await servedCanarySnapshot("clp", today);

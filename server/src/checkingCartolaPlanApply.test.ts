@@ -18,6 +18,7 @@ import { buildExpenseKey, checkingMovementPurchaseKey } from "./expenseKeys.js";
 import { expenseKeyParts } from "./flows/flowKeyResolve.js";
 import { setFlowNote } from "./flows/flowNotes.js";
 import { flowArrival } from "./flows/flowFirstSeen.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 /**
  * The cartola plan applied (`applyCheckingCartolaPlan`), in a rolled-back transaction: the
@@ -180,7 +181,7 @@ describe("cartola plan applied", () => {
   });
 
   it("a transfer leg the cartola lists is confirmed and the daily row of it goes", () => {
-    const leg = insertMovement({ fromAccountId: checking, toAccountId: other, amount: 300_000, currency: "clp", occurredOn: "1803-05-15" });
+    const leg = insertMovement({ fromAccountId: checking, toAccountId: other, amount: 300_000, currency: "clp", occurredOn: "1803-05-15", evidence: APP_EVIDENCE });
     const row = daily("1803-05-15", -300_000, "TRASPASO A CUENTA PROPIA");
     const r = applied(cartola([mv("1803-05-15", -300_000, "Traspaso A Cuenta Propia")]));
     expect(r.result.removed).toEqual([row]);
@@ -196,7 +197,7 @@ describe("cartola plan applied", () => {
     const arrival = flowArrival(flowOfRow(row));
     expect(arrival.kind).toBe("stamped");
     // Entered by hand after the daily row arrived: a newer arrival.
-    const leg = insertMovement({ fromAccountId: checking, toAccountId: other, amount: 250_000, currency: "clp", occurredOn: "1803-05-16" });
+    const leg = insertMovement({ fromAccountId: checking, toAccountId: other, amount: 250_000, currency: "clp", occurredOn: "1803-05-16", evidence: APP_EVIDENCE });
     const legFlow = flowOfRow(leg);
     const c = cartola([mv("1803-05-16", -250_000, "Traspaso A Cuenta Propia")]);
     const plan = planCheckingCartola(loadCheckingCartolaPlanInput(checking, c));
@@ -220,7 +221,7 @@ describe("cartola plan applied", () => {
     const row = daily("1803-05-17", 80_000, "TRASPASO DE CUENTA PROPIA");
     const category = (db.prepare(`SELECT id FROM cc_expense_categories ORDER BY id LIMIT 1`).get() as { id: number }).id;
     db.prepare(`INSERT INTO flow_refunds (flow_id, category_id) VALUES (?, ?)`).run(flowOfRow(row), category);
-    const leg = insertMovement({ fromAccountId: other, toAccountId: checking, amount: 80_000, currency: "clp", occurredOn: "1803-05-17" });
+    const leg = insertMovement({ fromAccountId: other, toAccountId: checking, amount: 80_000, currency: "clp", occurredOn: "1803-05-17", evidence: APP_EVIDENCE });
     const legFlow = flowOfRow(leg);
     const c = cartola([mv("1803-05-17", 80_000, "Traspaso De Cuenta Propia")]);
     rolledBack(() => {
@@ -239,7 +240,7 @@ describe("cartola plan applied", () => {
     db.prepare(`INSERT INTO flow_refunds (flow_id, category_id) VALUES (?, ?)`).run(flowOfRow(row), category);
     const arrival = flowArrival(flowOfRow(row));
     // The row a transfer mail wrote for the same money, seen after the daily row.
-    const mail = insertMovement({ accountId: checking, amount: 60_000, currency: "clp", occurredOn: "1803-05-18", note: "vitest mail row" });
+    const mail = insertMovement({ accountId: checking, amount: 60_000, currency: "clp", occurredOn: "1803-05-18", note: "vitest mail row", evidence: APP_EVIDENCE });
     const mailFlow = flowOfRow(mail);
     rolledBack(() => {
       expect(foldListedRowIntoConfirmed(row, mail, checking)).toEqual({ row_id: row, kept_row_id: mail, status: "folded", reason: null, records_dropped: [] });
@@ -257,7 +258,7 @@ describe("cartola plan applied", () => {
 
   it("a daily row's payslip advance and booked withdrawal move to the row kept for its money", () => {
     const row = daily("1803-05-20", 90_000, "TRANSF DE VITEST EMPLEADOR");
-    const mail = insertMovement({ accountId: checking, amount: 90_000, currency: "clp", occurredOn: "1803-05-20", note: "vitest mail row" });
+    const mail = insertMovement({ accountId: checking, amount: 90_000, currency: "clp", occurredOn: "1803-05-20", note: "vitest mail row", evidence: APP_EVIDENCE });
     rolledBack(() => {
       const payslip = Number(
         db
@@ -280,7 +281,7 @@ describe("cartola plan applied", () => {
 
   it("a daily row a tax settlement names goes like any other: the settlement moves to the transfer leg that records its money", () => {
     const row = daily("1803-05-19", -150_000, "PAGO IMPUESTO VITEST");
-    const leg = insertMovement({ fromAccountId: checking, toAccountId: other, amount: 150_000, currency: "clp", occurredOn: "1803-05-19" });
+    const leg = insertMovement({ fromAccountId: checking, toAccountId: other, amount: 150_000, currency: "clp", occurredOn: "1803-05-19", evidence: APP_EVIDENCE });
     const c = cartola([mv("1803-05-19", -150_000, "Pago Impuesto Vitest")]);
     rolledBack(() => {
       db.prepare(

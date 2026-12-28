@@ -40,6 +40,7 @@ import {
   type StatementPart,
   type UnemploymentFundStatementFact,
 } from "./unemploymentFundStatementPlan.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 type Statement = UnemploymentFundDocumentsPayload["statements"][number];
 
@@ -168,7 +169,8 @@ export function storeStatement(accountId: number, statement: Statement): "stored
 // The movements written from them
 // ---------------------------------------------------------------------------------------------
 
-export type StatementMovement = { id: number; part: StatementPart; day: string; amount: number; units: number | null };
+/** `true_up`: the commission or the gain that lands a unit ledger on a printed balance (`afcCertImport.ts`). */
+export type StatementMovement = { id: number; part: StatementPart | "true_up"; day: string; amount: number; units: number | null };
 export type StatementRowCounts = { inserted: number; updated: number; deleted: number };
 
 export function statementMovements(accountId: number): StatementMovement[] {
@@ -179,6 +181,10 @@ export function statementMovements(accountId: number): StatementMovement[] {
         WHERE m.account_id = ? ORDER BY m.occurred_on, m.id`
     )
     .all(accountId) as StatementMovement[];
+}
+
+export function recordStatementMovement(movementId: number, part: StatementMovement["part"]): void {
+  db.prepare(`INSERT INTO unemployment_fund_statement_movements (movement_id, part) VALUES (?, ?)`).run(movementId, part);
 }
 
 const NOTE: Record<StatementPart, string> = {
@@ -192,7 +198,7 @@ export type WantedStatementMovement = StatedMovement & { units: number | null };
 /** Makes the rows of `parts` (of one day, when given) the wanted ones, one per part and day; a row already right keeps its id. */
 export function syncStatementMovements(accountId: number, parts: readonly StatementPart[], wanted: readonly WantedStatementMovement[], onDay?: string): StatementRowCounts {
   const out: StatementRowCounts = { inserted: 0, updated: 0, deleted: 0 };
-  const left = new Map(statementMovements(accountId).filter((m) => parts.includes(m.part) && (onDay === undefined || m.day === onDay)).map((m) => [`${m.part}|${m.day}`, m]));
+  const left = new Map(statementMovements(accountId).filter((m) => parts.some((p) => p === m.part) && (onDay === undefined || m.day === onDay)).map((m) => [`${m.part}|${m.day}`, m]));
   for (const w of wanted) {
     if (w.amount === 0) continue;
     const key = `${w.part}|${w.day}`;
@@ -205,8 +211,8 @@ export function syncStatementMovements(accountId: number, parts: readonly Statem
       out.updated += 1;
       continue;
     }
-    const id = insertMovement({ accountId, amount: w.amount, currency: HOME_CURRENCY, occurredOn: w.day, note, unitsDelta: w.units });
-    db.prepare(`INSERT INTO unemployment_fund_statement_movements (movement_id, part) VALUES (?, ?)`).run(id, w.part);
+    const id = insertMovement({ accountId, amount: w.amount, currency: HOME_CURRENCY, occurredOn: w.day, note, unitsDelta: w.units, evidence: APP_EVIDENCE });
+    recordStatementMovement(id, w.part);
     out.inserted += 1;
   }
   out.deleted = deleteMovements([...left.values()].map((m) => m.id));

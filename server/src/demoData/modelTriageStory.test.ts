@@ -16,6 +16,7 @@ import { resolveText } from "../conditionTriage/investigate/mapBack.js";
 import { cutSlice } from "../conditionTriage/families/index.js";
 import type { BankBalanceStory } from "./bankBalanceStory.js";
 import { loadS3Fixture, loadS3ShadowOutcome, rebindAnswer, s3FindingDraft, S3_FIXTURE_DIR, storyRoleRefs } from "./modelTriageStory.js";
+import { APP_EVIDENCE } from "../flows/movementEvidence.js";
 
 const PREFIX = "vitest demo s3";
 let account = 0;
@@ -43,9 +44,9 @@ beforeAll(() => {
   );
   key = `bank-balance:${account}:${HOME_CURRENCY}`;
   const note = `${PREFIX} movement`;
-  insertMovement({ accountId: account, amount: 900_000, currency: HOME_CURRENCY, occurredOn: "2024-01-20", flowKind: "deposit", note });
-  dropped = insertMovement({ accountId: account, amount: -12_345, currency: HOME_CURRENCY, occurredOn: "2024-02-01", note });
-  insertMovement({ accountId: account, amount: -50_000, currency: HOME_CURRENCY, occurredOn: "2024-02-05", note });
+  insertMovement({ accountId: account, amount: 900_000, currency: HOME_CURRENCY, occurredOn: "2024-01-20", flowKind: "deposit", note, evidence: APP_EVIDENCE });
+  dropped = insertMovement({ accountId: account, amount: -12_345, currency: HOME_CURRENCY, occurredOn: "2024-02-01", note, evidence: APP_EVIDENCE });
+  insertMovement({ accountId: account, amount: -50_000, currency: HOME_CURRENCY, occurredOn: "2024-02-05", note, evidence: APP_EVIDENCE });
   // The bank agrees every night, then from the story's night states the balance without the dropped debit.
   for (let d = 25; d <= 31; d++) insertSnapshot(`2024-01-${d}`, 900_000);
   for (let d = 1; d <= 11; d++) insertSnapshot(`2024-02-${String(d).padStart(2, "0")}`, d < 5 ? 887_655 : 837_655);

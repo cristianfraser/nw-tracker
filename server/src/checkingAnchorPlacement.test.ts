@@ -11,6 +11,7 @@ import { insertMovement, restateMovementDay } from "./movementWrites.js";
 import { checkCheckingAnchors } from "./ledgerIntegrity.js";
 import { rolledBack } from "./ingestReceiver.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 /**
  * The ledger anchor stays the ledger's first movement when a mail or a receipt dates a row the bank
@@ -91,7 +92,7 @@ describe("checking ledger anchor placement", () => {
   );
 
   it("an anchor derived when the row is already dated by its mail starts before it", inRollback((account) => {
-    const id = insertMovement({ accountId: account, amount: -50, currency: "clp", occurredOn: "1808-01-02", note: `${TAG} mail` });
+    const id = insertMovement({ accountId: account, amount: -50, currency: "clp", occurredOn: "1808-01-02", note: `${TAG} mail`, evidence: APP_EVIDENCE });
     redateMovementKeepingBankDay({ movementId: id, accountId: account, occurredOn: "1807-12-30", bankPostedOn: "1808-01-02" });
     importJanuary(account);
     expect(anchor(account)).toEqual({ occurred_on: "1807-12-29", amount: 1_050 });
@@ -110,8 +111,8 @@ describe("checking ledger anchor placement", () => {
 
   it("a row from before the anchor with no later bank day moves nothing: the check reports it, amounts that cancel included", inRollback((account) => {
     importJanuary(account);
-    insertMovement({ accountId: account, amount: -50, currency: "clp", occurredOn: "1807-12-15", note: `${TAG} stray` });
-    insertMovement({ accountId: account, amount: 50, currency: "clp", occurredOn: "1807-12-15", note: `${TAG} stray back` });
+    insertMovement({ accountId: account, amount: -50, currency: "clp", occurredOn: "1807-12-15", note: `${TAG} stray`, evidence: APP_EVIDENCE });
+    insertMovement({ accountId: account, amount: 50, currency: "clp", occurredOn: "1807-12-15", note: `${TAG} stray back`, evidence: APP_EVIDENCE });
     expect(anchor(account)).toEqual({ occurred_on: "1807-12-31", amount: 1_000 });
     expect(findings(account)).toHaveLength(1);
     expect(importMonth(account, "1808-02", "1808-01-31", "1808-02-29", 1_350, [mv("1808-02-10", -50, "compra")])).toEqual(["refused"]);

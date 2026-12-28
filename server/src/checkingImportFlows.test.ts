@@ -50,6 +50,7 @@ describe("checking import flow lists (inserted_flows / skipped_flows)", () => {
       `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, units_delta)
        VALUES (?, ?, 'clp', ?, ?, NULL)`
     ).run(accountId, existing.amount_clp, existing.occurred_on, notes[0]);
+    stateListingFactsOfFixtures();
 
     const result = importCheckingPartialMovements(accountId, [existing, fresh], READ_AFTER_ROWS);
     expect(result.inserted).toBe(1);

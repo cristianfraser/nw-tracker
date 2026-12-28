@@ -350,6 +350,9 @@ function shipmentNamedBy(
   return s;
 }
 
+/** Whether a mail names a shipment's products more fully than the label on file: the longer text, whichever mail came first. */
+const saysMore = (label: string, onFile: string): boolean => label.length > onFile.length || (label.length === onFile.length && label < onFile);
+
 /** One mail about an order's shipments (`purchase.shipments`). Runs inside the receiver's transaction. */
 export function applyPurchaseShipments(
   p: PurchaseShipmentsPayload,
@@ -408,6 +411,9 @@ export function applyPurchaseShipments(
       );
       s = loadShipment(id)!;
       created = true;
+    } else if (ps.label != null && (ps.shipment_ref != null || existing.length === 1) && saysMore(ps.label, s.label)) {
+      // Not where the label is what tells the order's shipments apart.
+      db.prepare(`UPDATE shipments SET label = ? WHERE id = ?`).run(ps.label, s.id);
     }
     if (ps.tracking_ref != null && s.tracking_ref == null) {
       db.prepare(`UPDATE shipments SET tracking_ref = ?, carrier = ?, carrier_printed = ? WHERE id = ?`).run(
@@ -692,7 +698,7 @@ export function listOpenShipments(today: string): OpenShipment[] {
   }
   // Dated by their first day; one with no date yet stands on today.
   const day = (s: OpenShipment) => s.date_from ?? today;
-  return out.sort((a, b) => day(a).localeCompare(day(b)) || a.id - b.id);
+  return out.sort((a, b) => day(a).localeCompare(day(b)) || a.store.localeCompare(b.store) || a.label.localeCompare(b.label) || a.id - b.id);
 }
 
 export type DeliveredShipment = {
@@ -719,7 +725,7 @@ export function listDeliveredShipments(from: string, to: string): DeliveredShipm
               (SELECT r.date_to FROM shipment_date_readings r WHERE r.shipment_id = s.id ORDER BY r.read_at DESC, r.id DESC LIMIT 1) AS shown_to
          FROM shipments s JOIN purchase_orders o ON o.id = s.order_id JOIN purchase_stores st ON st.slug = o.store
         WHERE s.state = 'delivered' AND s.delivered_on BETWEEN ? AND ?
-        ORDER BY s.delivered_on, s.id`
+        ORDER BY s.delivered_on, o.store, s.label, o.order_key, s.id`
     )
     .all(from, to) as {
     id: number;

@@ -139,7 +139,7 @@ export function applyCheckingCartolaPlan(
       }
       const confirm = plan.confirm.find((c) => c.movement === index);
       if (confirm?.why === "transfer_leg") {
-        claimTransferLegForBankRow(confirm.row_id, accountId, mv.occurred_on, dbHandle);
+        claimTransferLegForBankRow(confirm.row_id, accountId, mv.occurred_on, { documentKey: note, listed }, dbHandle);
         confirmSyntheticRetiroForTransferLeg(confirm.row_id, mv.occurred_on, "cartola", dbHandle);
         confirmSyntheticCcPaymentForTransferLeg(confirm.row_id, mv.occurred_on, "cartola", dbHandle);
         confirmTransferNoticeMovementForTransferLeg(confirm.row_id, mv.occurred_on, "cartola", mv.description, dbHandle);
@@ -149,6 +149,7 @@ export function applyCheckingCartolaPlan(
       }
       if (confirm?.why === "mail_notice") {
         confirmTransferNoticeMovement(confirm.row_id, accountId, mv.occurred_on, "cartola", mv.description, dbHandle);
+        restateMovementFromCartola({ movementId: confirm.row_id, accountId, note, amount: mv.amount_clp, flowKind, listed, cartolaIndex: index }, dbHandle);
         out.confirmed.push(confirm.row_id);
         wrote += 1;
         return;

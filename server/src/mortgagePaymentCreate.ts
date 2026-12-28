@@ -32,6 +32,7 @@ import { markBalanceDerived, markBalanceStatedBy } from "./loanPaymentBalanceSou
 import { syncLoanPaymentFlowParts } from "./flows/loanPaymentParts.js";
 import { mortgagePaymentBodySchema } from "nw-tracker-contracts/requests/mortgage";
 import { parseRequestBody } from "nw-tracker-contracts/requests/issues";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 export type { MortgagePaymentCreateSchema, MortgagePaymentPreviewResponse };
 
@@ -188,6 +189,7 @@ export function commitMortgagePayment(
       occurredOn: occurred_on,
       note: deptoPaymentHumanNote("loan", cuota, manual),
       flowKind: mortgageFlowKind,
+      evidence: APP_EVIDENCE,
     });
     const propertyMovementId = insertMovement({
       accountId: propertyId,
@@ -196,6 +198,7 @@ export function commitMortgagePayment(
       occurredOn: occurred_on,
       note: deptoPaymentHumanNote("property", cuota, manual),
       ...(propertyLegFlowKind(sheet.payment_currency) ? { flowKind: propertyLegFlowKind(sheet.payment_currency) } : {}),
+      evidence: APP_EVIDENCE,
     });
     insertLoanPaymentRow({
       movement_id: mortgageMovementId,

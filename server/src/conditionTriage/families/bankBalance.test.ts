@@ -14,6 +14,7 @@ import { verdictSignature } from "../investigate/signature.js";
 import { explainSlice } from "../investigate/explain.js";
 import { verifyReproduction } from "../investigate/synthesize.js";
 import { cutSlice, familyRules, synthesizeSlice } from "./index.js";
+import { APP_EVIDENCE } from "../../flows/movementEvidence.js";
 
 const PREFIX = "vitest triage bank balance";
 let account = 0;
@@ -42,17 +43,17 @@ beforeAll(() => {
   account = insertChecking(`${PREFIX} checking`, "vitest:triage-bank-balance|checking");
   key = `bank-balance:${account}:${HOME_CURRENCY}`;
   const note = `${PREFIX} movement`;
-  insertMovement({ accountId: account, amount: 500_000, currency: HOME_CURRENCY, occurredOn: "2024-02-01", flowKind: "deposit", note });
-  insertMovement({ accountId: account, amount: -12_345, currency: HOME_CURRENCY, occurredOn: "2024-03-05", note });
+  insertMovement({ accountId: account, amount: 500_000, currency: HOME_CURRENCY, occurredOn: "2024-02-01", flowKind: "deposit", note, evidence: APP_EVIDENCE });
+  insertMovement({ accountId: account, amount: -12_345, currency: HOME_CURRENCY, occurredOn: "2024-03-05", note, evidence: APP_EVIDENCE });
   insertSnapshot("2024-03-06T13:00:00.000Z", 487_655);
   // Paid the day of the next login, after it: the bank's balance does not have it yet.
-  insertMovement({ accountId: account, amount: -4_500, currency: HOME_CURRENCY, occurredOn: "2024-03-11", note });
+  insertMovement({ accountId: account, amount: -4_500, currency: HOME_CURRENCY, occurredOn: "2024-03-11", note, evidence: APP_EVIDENCE });
   insertSnapshot("2024-03-11T12:00:00.000Z", 487_655);
 
   // A gap that stands: from one night the bank leaves out a debit of days before, the same on every later read.
   standing = insertChecking(`${PREFIX} standing`, "vitest:triage-bank-balance|standing");
-  insertMovement({ accountId: standing, amount: 800_000, currency: HOME_CURRENCY, occurredOn: "2024-02-01", flowKind: "deposit", note });
-  insertMovement({ accountId: standing, amount: -21_900, currency: HOME_CURRENCY, occurredOn: "2024-03-02", note });
+  insertMovement({ accountId: standing, amount: 800_000, currency: HOME_CURRENCY, occurredOn: "2024-02-01", flowKind: "deposit", note, evidence: APP_EVIDENCE });
+  insertMovement({ accountId: standing, amount: -21_900, currency: HOME_CURRENCY, occurredOn: "2024-03-02", note, evidence: APP_EVIDENCE });
   insertSnapshot("2024-03-06T01:30:00.000Z", 778_100, standing);
   insertSnapshot("2024-03-08T01:30:00.000Z", 800_000, standing);
   insertSnapshot("2024-03-10T01:30:00.000Z", 800_000, standing);

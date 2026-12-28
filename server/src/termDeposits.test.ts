@@ -12,6 +12,7 @@ import { insertMovement } from "./movementWrites.js";
 import { stateListingFactsOfFixtures } from "./test/dailyListingFacts.js";
 import { termDepositPeriods } from "./termDepositPeriods.js";
 import { applyTermDepositCertificate, applyTermDepositReceipt, settleTermDeposits, termDepositSchedule, termDepositValueOn } from "./termDeposits.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 /** Synthetic deposits: no real number or amount. 2024-03-04 is a Monday; 2024-04-06 a Saturday. */
 const NUMBER = "099900000001";
@@ -233,7 +234,7 @@ describe("term deposit documents", () => {
     const id = applied(opened({ renewable: true }), "2024-04-20");
     expect(rows(id)).toHaveLength(1);
     extraMovements.push(
-      insertMovement({ accountId: checkingAccountId(), amount: 1_003_100, currency: "clp", occurredOn: "2024-04-05", note: `import:cartola|2024-04|DAP ${NUMBER} ABONADO|doc:0000001` })
+      insertMovement({ accountId: checkingAccountId(), amount: 1_003_100, currency: "clp", occurredOn: "2024-04-05", note: `import:cartola|2024-04|DAP ${NUMBER} ABONADO|doc:0000001`, evidence: { kind: "cartola", documentKey: null } })
     );
     const s = settleTermDeposits("2024-04-20");
     expect(s.awaiting_payout).toEqual([]);
@@ -244,8 +245,8 @@ describe("term deposit documents", () => {
     const id = applied(opened(), "2024-05-01");
     db.prepare(`DELETE FROM movements WHERE account_id = ?`).run(id);
     db.prepare(`DELETE FROM valuations WHERE account_id = ?`).run(id);
-    extraMovements.push(insertMovement({ accountId: id, amount: 1_000_000, currency: "clp", occurredOn: "2024-03-04", note: "by hand" }));
-    extraMovements.push(insertMovement({ accountId: id, amount: -1_000_000, currency: "clp", occurredOn: "2024-04-03", note: "by hand" }));
+    extraMovements.push(insertMovement({ accountId: id, amount: 1_000_000, currency: "clp", occurredOn: "2024-03-04", note: "by hand", evidence: APP_EVIDENCE }));
+    extraMovements.push(insertMovement({ accountId: id, amount: -1_000_000, currency: "clp", occurredOn: "2024-04-03", note: "by hand", evidence: APP_EVIDENCE }));
     expect(settleTermDeposits("2024-05-01")).toMatchObject({ rows_changed: 0, covered: [NUMBER] });
     expect(rows(id)).toHaveLength(2);
     // A later deposit is booked beside them.
@@ -284,7 +285,7 @@ describe("term deposit documents", () => {
     db.prepare(`DELETE FROM term_deposit_receipts WHERE deposit_number LIKE '0999%'`).run();
     db.prepare(`DELETE FROM movements WHERE account_id = ?`).run(id);
     db.prepare(`DELETE FROM valuations WHERE account_id = ?`).run(id);
-    const typed = (occurredOn: string, amount: number, flowKind: string | null = null) => extraMovements.push(insertMovement({ accountId: id, amount, currency: "clp", occurredOn, note: "by hand", flowKind }));
+    const typed = (occurredOn: string, amount: number, flowKind: string | null = null) => extraMovements.push(insertMovement({ accountId: id, amount, currency: "clp", occurredOn, note: "by hand", flowKind, evidence: APP_EVIDENCE }));
     typed("2024-04-08", 1_003_000);
     typed("2024-05-13", 3_000, "savings_earnings");
     typed("2024-05-13", -1_006_000);
@@ -293,7 +294,7 @@ describe("term deposit documents", () => {
   /** The capital-markets desk's charge that opened the deposit, on a checking account. */
   const charge = (occurredOn: string) => {
     const documentNo = NUMBER.slice(-7);
-    extraMovements.push(insertMovement({ accountId: checkingAccountId(), amount: -1_000_000, currency: "clp", occurredOn, note: `import:cartola|2024-03|Principal|Cargo Mercado Capitales|on:${occurredOn}|amt:-1000000|doc:${documentNo}|idx:7` }));
+    extraMovements.push(insertMovement({ accountId: checkingAccountId(), amount: -1_000_000, currency: "clp", occurredOn, note: `import:cartola|2024-03|Principal|Cargo Mercado Capitales|on:${occurredOn}|amt:-1000000|doc:${documentNo}|idx:7`, evidence: { kind: "cartola", documentKey: null } }));
     stateListingFactsOfFixtures();
   };
   const balance = (id: number, day: string) =>
@@ -325,7 +326,7 @@ describe("term deposit documents", () => {
   it("adds nothing when the account's rows already renew into that day", withoutAccount(() => {
     const id = applied(opened(), "2024-12-31");
     typedFrom(id);
-    extraMovements.push(insertMovement({ accountId: id, amount: -1_003_000, currency: "clp", occurredOn: "2024-04-08", note: "by hand" }));
+    extraMovements.push(insertMovement({ accountId: id, amount: -1_003_000, currency: "clp", occurredOn: "2024-04-08", note: "by hand", evidence: APP_EVIDENCE }));
     expect(applyTermDepositCertificate(certificate([period(), renewal()]), "2024-12-31")).toMatchObject({ rows_changed: 0, covered: [NUMBER], added_before: [] });
   }));
 

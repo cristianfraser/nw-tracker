@@ -6,6 +6,7 @@ import {
   findUsPayrollAutoLinkMovement,
   type PayrollLinkCandidate,
 } from "./payrollWorkEarningsLinking.js";
+import { stateFixtureDocuments } from "./test/dailyListingFacts.js";
 
 function insertRemuneracionCredit(
   occurredOn: string,
@@ -22,6 +23,7 @@ function insertRemuneracionCredit(
        VALUES (?, ?, 'clp', ?, ?, NULL)`
     )
     .run(accountId, amountClp, occurredOn, note);
+  stateFixtureDocuments();
   return Number(ins.lastInsertRowid);
 }
 

@@ -56,13 +56,17 @@ export function findTransferNoticeMovementForBankRow(
   );
 }
 
-/** The account's mail-written movements as the bank-row matcher reads them (of one amount, when given). */
+/**
+ * The account's mail-written movements as the bank-row matcher reads them (of one amount, when given). One a bank
+ * document lists by itself is that bank's row by now, and is found as such.
+ */
 export function listTransferNoticeCandidates(accountId: number, dbHandle: Database = db, amount?: number): TransferNoticeCandidate[] {
   return dbHandle
     .prepare(
       `SELECT c.movement_id, c.amount, c.confirmed_on, m.occurred_on
        FROM transfer_notice_movements c JOIN movements m ON m.id = c.movement_id
-       WHERE c.account_id = ? ${amount != null ? "AND c.amount = ?" : ""}`
+       JOIN flow_evidence e ON e.source_table = 'movements' AND e.source_row_id = m.id
+       WHERE c.account_id = ? AND NOT (m.account_id IS NOT NULL AND e.source_kind IN ('cartola', 'daily_listing')) ${amount != null ? "AND c.amount = ?" : ""}`
     )
     .all(...(amount != null ? [accountId, amount] : [accountId])) as TransferNoticeCandidate[];
 }
