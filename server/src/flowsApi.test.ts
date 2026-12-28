@@ -329,6 +329,8 @@ describe("what a bank movement's flows row shows", () => {
     const plainId = insert(-50_000, `import:cartola-partial|${day}|-50000|Traspaso a Cuenta de Otro Banco VITESTDN`);
     const paidId = insert(28_401, `import:cartola-partial|${day}|28401|0099999999 TRANSF. VITESTDN PAYER`);
     const humanId = insert(1_000, "Fintual · VITESTDN human note");
+    const keyedId = insert(1_001, "Fintual · VITESTDN words — import:vitest|1");
+    db.prepare(`UPDATE flow_evidence SET stated_description = 'Fintual · VITESTDN words' WHERE source_table = 'movements' AND source_row_id = ?`).run(keyedId);
     const messageId = "vitest-display-note@example.test";
     db.prepare(
       `INSERT INTO bank_transfer_notices (message_id, issuer, sent_at_chile, subject, kind, notice_date, amount, scheduled,
@@ -349,12 +351,15 @@ describe("what a bank movement's flows row shows", () => {
       // A note the user typed is the name as typed, with nothing behind it.
       expect(byId.get(humanId)!.name).toEqual({ kind: "text", text: "Fintual · VITESTDN human note" });
       expect(byId.get(humanId)!.name_detail).toBeUndefined();
+      // So is one whose note has an importer's key behind the words.
+      expect(byId.get(keyedId)!.name).toEqual({ kind: "text", text: "Fintual · VITESTDN words" });
+      expect(byId.get(keyedId)!.name_detail).toBeUndefined();
       // The shown name is searchable too.
       expect(buildAccountFlows(accountId, { q: "Juana Perez" }, 1, 50)!.rows.map((r) => r.id)).toContain(paidId);
     } finally {
       db.prepare(`DELETE FROM movement_transfer_notices WHERE message_id = ?`).run(messageId);
       db.prepare(`DELETE FROM bank_transfer_notices WHERE message_id = ?`).run(messageId);
-      db.prepare(`DELETE FROM movements WHERE id IN (?, ?, ?)`).run(plainId, paidId, humanId);
+      db.prepare(`DELETE FROM movements WHERE id IN (?, ?, ?, ?)`).run(plainId, paidId, humanId, keyedId);
     }
   });
 });
