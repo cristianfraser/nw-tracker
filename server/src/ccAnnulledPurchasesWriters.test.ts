@@ -12,6 +12,10 @@ import { importStatementOnFile } from "./test/statementOnFile.js";
 import { resolveCcExpensePurchaseKey } from "./ccExpenseCategories.js";
 import { webPasteLineDedupeKey, type CcListingLine } from "./ccWebPasteParse.js";
 import { snapshotCardDerivedTables } from "./test/snapshotTables.js";
+import { openAppMessageKeys, resolveAppMessages } from "./appMessages.js";
+import { recheckCardPaymentTies } from "./cards/cardPaymentTies.js";
+import { cardRelistTieKey } from "./cards/renamedRelistings.js";
+import { listPlansForLineMatching } from "./cards/purchases.js";
 import { applyLinePlan } from "./cards/lineWrites.js";
 import { settleRelistedAnnulments } from "./ccAnnulmentWriters.js";
 import { getFlowCategory } from "./flows/flowCategories.js";
@@ -167,6 +171,7 @@ describe("annulled purchases: the writers", () => {
   });
 
   afterEach(() => {
+    resolveAppMessages(cardRelistTieKey(accountId));
     vi.useRealTimers();
     db.prepare(`DELETE FROM cc_annulled_purchases WHERE account_id = ?`).run(accountId);
     db.prepare(`DELETE FROM cc_bank_cupo_captures WHERE source_file LIKE 'card-movements-vitest-annul-%'`).run();
@@ -599,6 +604,97 @@ describe("annulled purchases: the writers", () => {
     const planKey = planExpenseKey(accountId, plan)!;
     expect(getFlowNote(accountId, planKey)).toBe("vitest: bought in cuotas");
     expect(flowArrival(flowIdForKey(planKey)!)).toEqual(arrival);
+  });
+
+  // ── a dropped purchase listed again under another name ────────────────────────────────────────
+
+  const kept = () => listingLine("2026-09-03", "VITEST TIENDA", 10_000);
+  /** A purchase of 10 Sep the listing of 19 Sep drops; `beside`: rows that listing shows for the first time. */
+  function dropped(beside: ReturnType<typeof listingLine>[] = [], sept = bucket()) {
+    const line = insertLine(sept, "2026-09-10", "VITEST VOIDED STORE", 71_300);
+    recordCardLineFlowFirstSeen(line, "2026-09-10");
+    setFlowNote(accountId, resolveCcExpensePurchaseKey(line), "vitest: the first name");
+    const flow = flowOfLine(line);
+    return { flow, arrival: flowArrival(flow), result: feed({ lines: [kept(), ...beside] }) };
+  }
+  const relistKey = () => cardRelistTieKey(accountId);
+  const later = (lines: ReturnType<typeof listingLine>[], day = "2026-09-22") => {
+    vi.setSystemTime(new Date(`${day}T15:00:00Z`));
+    return feed({ lines: [kept(), ...lines], observedAt: `${day}T12:00:00.000Z` });
+  };
+  const lineNamed = (merchant: string) =>
+    db.prepare(`SELECT l.id FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id WHERE s.account_id = ? AND l.merchant = ?`).get(accountId, merchant) as { id: number };
+
+  it("a purchase re-listed days later under another name, dated the day it was dropped, is that purchase", () => {
+    const { arrival } = dropped();
+    expect(annulments()).toHaveLength(1);
+    const again = later([listingLine("2026-09-19", "OTRO NOMBRE SPA", 71_300)]);
+    const line = lineNamed("OTRO NOMBRE SPA").id;
+    expect(again.relisted_annulments.map((r) => [r.outcome, r.row_id])).toEqual([["line", line]]);
+    expect(annulledOwedAtYmd(accountId, "2026-09-12").size).toBe(0);
+    expect(annulments()).toEqual([]);
+    expect(flowArrival(flowOfLine(line))).toEqual(arrival);
+    expect(getFlowNote(accountId, resolveCcExpensePurchaseKey(line))).toBe("vitest: the first name");
+    // The same listing again changes nothing.
+    expect(later([listingLine("2026-09-19", "OTRO NOMBRE SPA", 71_300)], "2026-09-23").relisted_annulments).toEqual([]);
+  });
+
+  it("so is one the listing that dropped it already shows", () => {
+    const { result } = dropped([listingLine("2026-09-19", "OTRO NOMBRE SPA", 71_300)]);
+    expect(annulments()).toEqual([]);
+    expect(lineNamed("OTRO NOMBRE SPA").id).toBeGreaterThan(0);
+    expect(result.relisted_annulments.map((r) => r.outcome)).toEqual(["line"]);
+  });
+
+  it("a charge of another day or amount, or one on file before the drop, is another purchase", () => {
+    const sept = bucket();
+    const beside = insertLine(sept, "2026-09-19", "OTRO NOMBRE SPA", 71_300);
+    recordCardLineFlowFirstSeen(beside, "2026-09-19");
+    dropped([listingLine("2026-09-19", "OTRO NOMBRE SPA", 71_300)], sept);
+    later([listingLine("2026-09-19", "OTRO NOMBRE SPA", 71_300), listingLine("2026-09-21", "TERCER NOMBRE", 71_300), listingLine("2026-09-19", "CUARTO NOMBRE", 71_301)]);
+    expect(annulments()).toHaveLength(1);
+    expect(openAppMessageKeys(relistKey())).toEqual([]);
+  });
+
+  it("asks while two new charges may be it, and settles once one is left", () => {
+    dropped();
+    const two = [listingLine("2026-09-19", "OTRO NOMBRE SPA", 71_300), listingLine("2026-09-19", "TERCER NOMBRE", 71_300)];
+    expect(later(two).relisted_annulments).toEqual([]);
+    expect(annulments()).toHaveLength(1);
+    expect(openAppMessageKeys(relistKey())).toEqual([relistKey()]);
+    recheckCardPaymentTies();
+    expect(openAppMessageKeys(relistKey())).toEqual([relistKey()]);
+    later([two[0]!], "2026-09-23");
+    expect(annulments().filter((a) => a.merchant === "VITEST VOIDED STORE")).toEqual([]);
+    expect(openAppMessageKeys(relistKey())).toEqual([]);
+  });
+
+  it("a plan whose total is the dropped amount is it", () => {
+    dropped();
+    const planId = Number(
+      db
+        .prepare(
+          `INSERT INTO cc_installment_purchases (account_id, card_group, canonical_row_id, purchase_date, total_amount_minor, currency, cuotas_totales, merchant, source)
+           VALUES (?, ?, 'vitest-relist-plan', '2026-09-19', 71300, 'clp', 3, 'OTRO NOMBRE SPA', 'manual')`
+        )
+        .run(accountId, CARD_GROUP).lastInsertRowid
+    );
+    recordPlanFlowFirstSeen(planId);
+    expect(later([]).relisted_annulments.map((r) => [r.outcome, r.row_id])).toEqual([["plan", planId]]);
+    expect(annulments()).toEqual([]);
+    const plan = listPlansForLineMatching(accountId).find((p) => p.id === planId)!;
+    expect(getFlowNote(accountId, planExpenseKey(accountId, plan)!)).toBe("vitest: the first name");
+  });
+
+  it("a statement that bills it under the other name settles it too", () => {
+    dropped();
+    vi.setSystemTime(new Date("2026-09-26T15:00:00Z"));
+    const stmt = septemberStatement();
+    insertLine(stmt, "2026-09-03", "VITEST TIENDA", 10_000);
+    const billed = insertLine(stmt, "2026-09-19", "OTRO NOMBRE SPA", 71_300);
+    const { lineId } = importStatementOnFile(accountId, [stmt]);
+    expect(annulments()).toEqual([]);
+    expect(getFlowNote(accountId, resolveCcExpensePurchaseKey(lineId(billed)))).toBe("vitest: the first name");
   });
 
   it("identical re-listed twins settle identical annulments in order: interchangeable, not ambiguous", () => {

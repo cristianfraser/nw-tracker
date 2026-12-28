@@ -13,6 +13,7 @@
  * throws and nothing is written. Every column that names an account is moved, read from the schema.
  */
 import { cardPaymentTieKey } from "./cardPaymentTies.js";
+import { cardRelistTieKey } from "./renamedRelistings.js";
 import Database from "better-sqlite3";
 import { INGEST_NOTICE_KEY_PREFIX, ingestNoticeConditionKey, ingestNoticeSubjectOfKey, parseDdMmYyToIso } from "nw-tracker-contracts";
 import { openAppMessageKeys, resolveAppMessages } from "../appMessages.js";
@@ -116,6 +117,7 @@ function dropDerived(accountId: number): void {
     for (const key of [...openAppMessageKeys(prefix), ...acknowledgedConditionKeys(prefix)]) resolveAppMessages(key);
   }
   resolveAppMessages(cardPaymentTieKey(accountId));
+  resolveAppMessages(cardRelistTieKey(accountId));
   resolveAppMessages(historyGapsConditionKey(accountId));
   db.prepare(`DELETE FROM card_statement_gaps WHERE account_id = ?`).run(accountId);
   db.prepare(`DELETE FROM account_early_history WHERE account_id = ?`).run(accountId);

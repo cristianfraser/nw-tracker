@@ -104,6 +104,7 @@ import {
 } from "./lineWriteSession.js";
 import { cardLineStatesRow, storedDocumentLine } from "./lineRowWrites.js";
 import { reportCardPaymentTies } from "./cardPaymentTies.js";
+import { settleRenamedRelistings } from "./renamedRelistings.js";
 import { plantReceiptsNotBilled, receiptsWithStatementMissing } from "./plantCardPayment.js";
 import { settleReceiptDebits } from "./receiptDebitPayments.js";
 import { loadCardStatementLinePlanInput } from "./statementLinePlanLoad.js";
@@ -662,6 +663,7 @@ export function importStatementDocuments(
     const closes = jsonStatementsSupersededByPdf(accountId, statements).json_closes_superseded_by_pdf;
     const waiting = receiptsWithStatementMissing(accountId);
     const applied = applyInSession(accountId, statements, plan, opts);
+    settleRenamedRelistings(accountId);
     plantReceiptsNotBilled(accountId, waiting);
     settleReceiptDebits(accountId);
     reportCardPaymentTies(accountId);

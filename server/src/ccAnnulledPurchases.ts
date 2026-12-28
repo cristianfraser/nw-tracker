@@ -100,8 +100,8 @@ const selLineOverride = db.prepare<[number]>(`SELECT category_id FROM cc_expense
 const insAnnulled = db.prepare(
   `INSERT INTO cc_annulled_purchases
      (account_id, currency, amount_minor, merchant, purchase_date, annulled_on, basis, parser_row_id, flow_id, dedupe_key,
-      origin_card_last4, evidence)
-   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      origin_card_last4, evidence, dropped_after_seq)
+   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 );
 
 /**
@@ -114,7 +114,8 @@ const insAnnulled = db.prepare(
 export function annulOpenBucketLines(
   accountId: number,
   lineIds: readonly number[],
-  opts: { annulledOn: string; basis: CcAnnulmentBasis; evidence: string | null }
+  /** `droppedAfterSeq`: the last write order before the listing that drops them (`cards/renamedRelistings.ts`). */
+  opts: { annulledOn: string; basis: CcAnnulmentBasis; evidence: string | null; droppedAfterSeq?: number }
 ): { plan: CardLinePlan; annulled: CcAnnulledPurchase[] } {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(opts.annulledOn)) throw new Error(`annulOpenBucketLines: annulledOn «${opts.annulledOn}» is not an ISO day`);
   const annulled: CcAnnulledPurchase[] = [];
@@ -169,7 +170,8 @@ export function annulOpenBucketLines(
       line.flow_id,
       line.dedupe_key,
       line.origin_card_last4,
-      opts.evidence
+      opts.evidence,
+      opts.droppedAfterSeq ?? null
     );
     annulled.push(annulledPurchaseById(Number(res.lastInsertRowid))!);
   }
