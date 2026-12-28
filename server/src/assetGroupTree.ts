@@ -164,8 +164,8 @@ function placeForNewChild(parentId: number, slug: string): number {
     sort_order: number;
   }[];
   const last = siblings.at(-1)?.sort_order ?? 0;
-  const runStart = siblings.findLastIndex((g, i) => (siblings[i - 1]?.slug ?? "") > g.slug);
-  const next = siblings.slice(Math.max(runStart, 0)).find((g) => g.slug > slug);
+  const runStart = siblings.reduce((start, g, i) => ((siblings[i - 1]?.slug ?? "") > g.slug ? i : start), 0);
+  const next = siblings.slice(runStart).find((g) => g.slug > slug);
   if (next == null) return last + 1;
   db.prepare(`UPDATE asset_groups SET sort_order = sort_order + 1 WHERE parent_id = ? AND sort_order >= ?`).run(parentId, next.sort_order);
   return next.sort_order;
