@@ -11,7 +11,7 @@
  * to a person, through the overdue check.
  */
 import { chileCalendarTodayYmd } from "./chileDate.js";
-import { transferDayOfLine } from "./brokerMailTransfers.js";
+import { transferDayOfLine } from "./bankLineDay.js";
 import { listedRowFoldConflict } from "./checkingCartolaRestate.js";
 import { db } from "./db.js";
 import { listUnconfirmedSyntheticRetiros, type OverdueSyntheticRetiro } from "./fintualSyntheticRetiros.js";

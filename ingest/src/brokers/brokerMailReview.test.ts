@@ -58,6 +58,7 @@ describe("reviewBrokerImport", () => {
           expired: [],
           late_notified: [],
           requires_manual: [{ message_id: "<a@test>", subject: "Solicitaste un retiro", reason: "no account" }],
+          ambiguous_payments: [{ id: 7, from_label: "Vitest goal", expected_on: "2037-03-12", amount: 1000, currency: "clp", paid_on: ["2037-03-13", "2037-03-14"] }],
           unmatched_cancellations: [{ message_id: "<b@test>", subject: "Cancelaste tu retiro", reason: "no request" }],
         },
       } as Partial<BrokerNotificationsApplyDetails>)
@@ -65,6 +66,7 @@ describe("reviewBrokerImport", () => {
     expect(review.person.map((e) => e.label)).toEqual([
       "dividend: the mail states no amount",
       "retiro request: names an account not on file",
+      "retiro request: which payment answers it cannot be told",
       "retiro cancellation: names no one request",
     ]);
     expect(brokerImportExitCode(review, false)).toBe(0);

@@ -14,6 +14,7 @@ import { movementSourceKindInSql } from "./flows/flowEvidence.js";
 import { MOVEMENT_AMOUNT_COLUMNS_SQL } from "./movementAmounts.js";
 import { BANK_POSTED_ON_SQL, BANK_POSTING_JOIN_SQL } from "./movementBankPostings.js";
 import { deleteMovements, repointMovementReferences } from "./movementWrites.js";
+import { statedMovementOrder } from "./sameDayOrder.js";
 import { signedNativeDeltaForAccountMovement, type MovementTransferRow } from "./movementTransfer.js";
 import { bankLineOf } from "./movementListingFacts.js";
 
@@ -56,7 +57,8 @@ export function findForeignAccountRow(accountId: number, currency: string, bankD
       (r.bank_day_known ? r.bank_day === bankDay : bankDateMatchesTransferDate(bankDay, r.bank_day))
   );
   // The nearest day, as a transfer leg is chosen; a row the bank already stated before one it did not.
-  fits.sort((a, b) => b.bank_day_known - a.bank_day_known || b.bank_day.localeCompare(a.bank_day) || a.id - b.id);
+  const order = statedMovementOrder();
+  fits.sort((a, b) => b.bank_day_known - a.bank_day_known || b.bank_day.localeCompare(a.bank_day) || order(a.id, b.id));
   return fits[0]?.id ?? null;
 }
 

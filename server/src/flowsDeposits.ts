@@ -152,7 +152,7 @@ export function listDepositFlowAccounts(includeExcludedFromGroupTotals = false):
        JOIN asset_groups g ON g.id = a.asset_group_id
        ${excludedClause}
 
-       ORDER BY g.sort_order, a.name`
+       ORDER BY g.sort_order, a.name, a.import_key`
     )
     .all() as
  { account_id: number; name: string; bucket_slug: string }[];

@@ -5,7 +5,7 @@ import { movementExplained } from "./brokerMoneyLines.js";
 import { releaseContestedLines } from "./brokerLineRelease.js";
 import { retiroLineDays } from "./brokerMailTransfers.js";
 import { HOME_CURRENCY, currencyMinorDigits } from "./displayUnits.js";
-import { bankPostedOn, recordBankPosting } from "./movementBankPostings.js";
+import { BANK_POSTED_ON_SQL, BANK_POSTING_JOIN_SQL, bankPostedOn, recordBankPosting } from "./movementBankPostings.js";
 import { db } from "./db.js";
 import { movementNotHistoryGapSql } from "./bankHistoryGaps.js";
 import { fintualGoalAccountsNamed } from "./fintualNamedGoals.js";
@@ -89,11 +89,11 @@ const pesoCoins = (amount: number): number => Math.round(amount * 10 ** currency
  * The plain credits of an account a retiro may be: never a refund, a salary, one a person filed as income or linked
  * to another withdrawal, or a history gap's entry. What a line prints explains the rest (`brokerMoneyLines.ts`).
  */
-function unpairedCredits(accountId: number): { id: number; day: string; signed_coins: number }[] {
+function unpairedCredits(accountId: number): { id: number; day: string; occurred_on: string; signed_coins: number }[] {
   const refunds = new Set(db.prepare(`SELECT m.id FROM flow_refunds r JOIN movements m ON m.flow_id = r.flow_id`).pluck().all() as number[]);
   return mirrorEligibleInflowsOf(accountId)
     .filter((c) => c.currency === HOME_CURRENCY && !refunds.has(c.id))
-    .map((c) => ({ id: c.id, day: c.occurred_on, signed_coins: pesoCoins(c.amount) }));
+    .map((c) => ({ id: c.id, day: c.line_day, occurred_on: c.occurred_on, signed_coins: pesoCoins(c.amount) }));
 }
 
 /** Takes back the matches the retiros of a send would not make together (`brokerLineRelease.ts`); returns how many. */
@@ -126,9 +126,9 @@ export function matchRetiroCredits(queries: readonly (RetiroCreditQuery | null)[
       ? null
       : (creditsOf.get(q.account_id) ?? [])
           .filter((c) => c.signed_coins === pesoCoins(q.amount) && c.day >= q.paid_on && c.day <= retiroLineDays(q.paid_on).last_day && !explained(c.id))
-          .map(({ id, day }) => ({ row: { id, occurred_on: day }, printed: brokerPrintedOn(id) }))
+          .map(({ id, day, occurred_on }) => ({ row: { id, day, occurred_on }, printed: brokerPrintedOn(id) }))
           .filter(({ printed }) => lineMayBeOf(printed, "fintual"))
-          .map(({ row, printed }) => ({ ...row, day: row.occurred_on, named: printed != null, distance: Math.abs(daysBetweenIso(q.paid_on, row.occurred_on)) }))
+          .map(({ row, printed }) => ({ ...row, named: printed != null, distance: Math.abs(daysBetweenIso(q.paid_on, row.day)) }))
   );
   const seekers = queries.map((q, i) => (q == null ? null : { candidates: candidates[i] ?? [], kind: q.from, mail_day: q.paid_on, message_id: q.message_id }));
   return brokerLineVerdicts(seekers).map((verdict, i) => {
@@ -143,26 +143,27 @@ export function matchRetiroCredits(queries: readonly (RetiroCreditQuery | null)[
 export type SplitCredit = CheckingCreditMatch & { amount: number };
 
 /**
- * The credits of one day on `accountId` that add up to a retiro the bank received in parts, within the
+ * The credits of one bank day on `accountId` that add up to a retiro the bank received in parts, within the
  * same window as a single credit. With `fromAccountId`, the transfers from that goal already on file
  * instead of unpaired credits. Two groups that add up are ambiguous.
  */
 export function findSplitBankCredits(accountId: number, amountClp: number, paidOn: string, fromAccountId?: number): SplitCredit[] | "ambiguous" | null {
   const legs =
     fromAccountId == null
-      ? `account_id = ? AND from_account_id IS NULL AND to_account_id IS NULL AND amount_minor > 0`
-      : `to_account_id = ? AND from_account_id = ?`;
+      ? `m.account_id = ? AND m.from_account_id IS NULL AND m.to_account_id IS NULL AND m.amount_minor > 0`
+      : `m.to_account_id = ? AND m.from_account_id = ?`;
   const rows = db
     .prepare(
-      `SELECT id, occurred_on, ${minorAmountSql("amount_minor", "currency")} AS amount FROM movements
-       WHERE ${legs} AND ${movementNotHistoryGapSql("movements")} AND currency = 'clp' AND occurred_on BETWEEN ? AND ?
-       ORDER BY occurred_on, id`
+      `SELECT m.id, m.occurred_on, ${BANK_POSTED_ON_SQL} AS bank_day, ${minorAmountSql("m.amount_minor", "m.currency")} AS amount
+       FROM movements m ${BANK_POSTING_JOIN_SQL}
+       WHERE ${legs} AND ${movementNotHistoryGapSql("m")} AND m.currency = 'clp' AND ${BANK_POSTED_ON_SQL} BETWEEN ? AND ?
+       ORDER BY bank_day, m.id`
     )
-    .all(accountId, ...(fromAccountId == null ? [] : [fromAccountId]), paidOn, chileCalendarAddDays(paidOn, WITHDRAWAL_PAIR_WINDOW_DAYS)) as SplitCredit[];
+    .all(accountId, accountId, ...(fromAccountId == null ? [] : [fromAccountId]), paidOn, chileCalendarAddDays(paidOn, WITHDRAWAL_PAIR_WINDOW_DAYS)) as (SplitCredit & { bank_day: string })[];
   const wanted = Math.round(amountClp);
   const groups: SplitCredit[][] = [];
-  for (const day of new Set(rows.map((r) => r.occurred_on))) {
-    const credits = rows.filter((r) => r.occurred_on === day && Math.round(r.amount) < wanted);
+  for (const day of new Set(rows.map((r) => r.bank_day))) {
+    const credits = rows.filter((r) => r.bank_day === day && Math.round(r.amount) < wanted);
     groups.push(...groupsThatFit(credits, (group) => group.reduce((sum, c) => sum + Math.round(c.amount), 0) === wanted));
   }
   if (groups.length === 0) return null;

@@ -24,7 +24,7 @@ import { db } from "./db.js";
 import { toMinorIn } from "./displayUnits.js";
 import { requestExpenseLinkSync, withExpenseLinkSyncDeferred } from "./expenseLinkSync.js";
 import { adoptRetiredMovementFlow, type RetiredMovementAdoption } from "./flows/flowAdoption.js";
-import { movementKindSql } from "./flows/flowTriggerSpecs.js";
+import { refreshMovementFlowSql } from "./flows/movementFlowRefresh.js";
 import { recordMovementFlowFirstSeen } from "./flows/flowFirstSeen.js";
 import { APP_EVIDENCE, stateMovementEvidence, type MovementEvidence } from "./flows/movementEvidence.js";
 import { bankListingEvidence, recordBankListingFacts, type BankListingFacts } from "./movementListingFacts.js";
@@ -291,6 +291,7 @@ export function repointMovementAccount(fromId: number, toId: number, dbHandle: D
   for (const column of ["account_id", "from_account_id", "to_account_id"]) {
     dbHandle.prepare(`UPDATE movements SET ${column} = ? WHERE ${column} = ?`).run(toId, fromId);
   }
+  dbHandle.prepare(refreshMovementFlowSql("? IN (m.account_id, m.from_account_id, m.to_account_id)")).run(toId);
 }
 
 /**
@@ -419,6 +420,7 @@ export function restateMovementAmount(
       .prepare(`UPDATE movements SET amount_minor = ?, currency = ?, occurred_on = ?, note = ? WHERE id = ?`)
       .run(toMinorIn(row.amount, row.currency), row.currency, row.occurredOn, row.note, movementId);
   });
+  restateFlow(movementId, dbHandle);
 }
 
 /** Restates a derived units row's amount, units, kind and note in place (a statement true-up re-measured). */
@@ -434,10 +436,10 @@ export function restateMovementUnits(
       .prepare(`UPDATE movements SET amount_minor = ?, units_delta = ?, flow_kind = ?, note = ? WHERE id = ?`)
       .run(toMinorIn(row.amount, current.currency), row.unitsDelta, row.flowKind, row.note, movementId);
   });
-  settleFlowKind(movementId, dbHandle);
+  restateFlow(movementId, dbHandle);
 }
 
-/** States what a row on file is; its amount keeps its sign. The flow's kind follows, as the insert trigger would have set it. */
+/** States what a row on file is; its amount keeps its sign. Its flow follows. */
 export function restateMovementKind(movementId: number, flowKind: string, dbHandle: Database = db): void {
   const changes = withSplitRowsSettled(
     touchedBy([movementId], dbHandle),
@@ -445,14 +447,12 @@ export function restateMovementKind(movementId: number, flowKind: string, dbHand
     () => dbHandle.prepare(`UPDATE movements SET flow_kind = ? WHERE id = ?`).run(flowKind, movementId).changes
   );
   if (changes !== 1) throw new Error(`movement ${movementId}: no row to restate`);
-  settleFlowKind(movementId, dbHandle);
+  restateFlow(movementId, dbHandle);
 }
 
-/** The row's flow takes the kind the insert trigger would give the row as it is now. */
-function settleFlowKind(movementId: number, dbHandle: Database): void {
-  dbHandle
-    .prepare(`UPDATE flows SET kind = (SELECT ${movementKindSql("m")} FROM movements m WHERE m.id = @id) WHERE id = (SELECT flow_id FROM movements WHERE id = @id)`)
-    .run({ id: movementId });
+/** The row's flow takes what the insert trigger would give the row as it is now: every in-place change of a row ends here. */
+function restateFlow(movementId: number, dbHandle: Database): void {
+  dbHandle.prepare(refreshMovementFlowSql("m.id = ?")).run(movementId);
 }
 
 /**
@@ -467,7 +467,7 @@ export function restateBankRowDocument(movementId: number, row: { note: string; 
     () => dbHandle.prepare(`UPDATE movements SET note = ?, flow_kind = ? WHERE id = ?`).run(row.note, row.flowKind, movementId).changes
   );
   if (changes !== 1) throw new Error(`movement ${movementId}: no row to restate`);
-  settleFlowKind(movementId, dbHandle);
+  restateFlow(movementId, dbHandle);
 }
 
 /**
@@ -512,7 +512,7 @@ export function promoteSingleLegToTransfer(
   if (changes !== 1) return false;
   if (row.evidence !== "kept") stateMovementEvidence(movementId, row.evidence, dbHandle);
   else if (own != null) signListedAmount(movementId, own === row.fromAccountId ? "from" : "to", dbHandle);
-  settleFlowKind(movementId, dbHandle);
+  restateFlow(movementId, dbHandle);
   return true;
 }
 
@@ -538,7 +538,7 @@ export function demoteTransferToSingleLeg(
       .run({ id: movementId, account: row.accountId, units: row.unitsDelta, day: row.occurredOn, home: HOME_CURRENCY }).changes
   );
   if (changes !== 1) throw new Error(`movement ${movementId} is no peso transfer of account ${row.accountId} — not turned back into its row`);
-  settleFlowKind(movementId, dbHandle);
+  restateFlow(movementId, dbHandle);
 }
 
 /** Moves a movement to another day. A bank row keeps the bank's day: `redateMovementKeepingBankDay`. */
@@ -546,6 +546,7 @@ export function restateMovementDay(movementId: number, occurredOn: string, dbHan
   withSplitRowsSettled(touchedBy([movementId], dbHandle, occurredOn), dbHandle, () => {
     dbHandle.prepare(`UPDATE movements SET occurred_on = ? WHERE id = ?`).run(occurredOn, movementId);
   });
+  restateFlow(movementId, dbHandle);
 }
 
 /**
@@ -561,7 +562,8 @@ export const LEDGER_ANCHOR_SQL = `(currency = '${HOME_CURRENCY}' AND ${movementS
  * hold, so it moves nothing and the ledger's checks report it.
  */
 export function moveLedgerAnchorBefore(accountId: number, row: { occurredOn: string; bankPostedOn: string }, dbHandle: Database = db): void {
-  dbHandle
-    .prepare(`UPDATE movements SET occurred_on = ? WHERE account_id = ? AND ${LEDGER_ANCHOR_SQL} AND occurred_on >= ? AND occurred_on < ?`)
-    .run(addDaysIso(row.occurredOn, -1), accountId, row.occurredOn, row.bankPostedOn);
+  const moved = dbHandle
+    .prepare(`UPDATE movements SET occurred_on = ? WHERE account_id = ? AND ${LEDGER_ANCHOR_SQL} AND occurred_on >= ? AND occurred_on < ? RETURNING id`)
+    .all(addDaysIso(row.occurredOn, -1), accountId, row.occurredOn, row.bankPostedOn) as { id: number }[];
+  for (const { id } of moved) restateFlow(id, dbHandle);
 }

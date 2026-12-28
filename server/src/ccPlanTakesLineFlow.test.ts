@@ -428,3 +428,54 @@ describe("a genuine twin purchase beside a plan's", () => {
     ]);
   });
 });
+
+describe("a plan whose cuotas arrive after something was filed on it", () => {
+  const merchant = `${PREFIX} CUOTAS`;
+  const cuotaStatement = (cuota: 1 | 2) => {
+    const close = cuota === 1 ? "22/05/2026" : "22/06/2026";
+    const row: ParsedRecord = {
+      card_group: "santander",
+      source_pdf: `vitest-plan-flow-cuota-${cuota}.pdf`,
+      statement_date: close,
+      period_from: cuota === 1 ? "23/04/2026" : "23/05/2026",
+      period_to: close,
+      card_last4: "6161",
+      parser_layout: "compact",
+      row_id: `vitest-plan-flow-cuota-${cuota}`,
+      canonical_row_id: `vitest-plan-flow-cuota-${cuota}`,
+      dedupe_key: `vitest-plan-flow-cuota-${cuota}`,
+      transaction_date: "05/05/26",
+      merchant,
+      amount_clp: "60000",
+      raw_line: `05/05/26 ${merchant} 0${cuota}/06`,
+      installment_flag: "true",
+      nro_cuota_current: String(cuota),
+      nro_cuota_total: "6",
+      valor_cuota_mensual_clp: "10000",
+      monto_total_a_pagar_clp: "60000",
+    };
+    const statements = parsedStatements([row]);
+    replaceStatementLines(accountId, statements, { replaceStatementKeys: statementKeysOf(statements) });
+    clearAggregationCache();
+  };
+  const file = () => putFlowCategory(accountId, planRows(planId(merchant))[0]!.purchase_key, categories[0]!.id, "replace", "person");
+
+  it.each([
+    ["both before it", [() => cuotaStatement(1), () => cuotaStatement(2), file]],
+    ["the second after it", [() => cuotaStatement(1), file, () => cuotaStatement(2)]],
+    ["the first after it", [() => cuotaStatement(2), file, () => cuotaStatement(1)]],
+  ])("is one flow with all its cuota lines: %s", (_name, steps) => {
+    for (const step of steps) step();
+    const flows = db
+      .prepare(
+        `SELECT p.flow_id AS plan, l.flow_id AS line FROM cc_installment_purchases p
+         JOIN cc_statement_lines l ON l.merchant = p.merchant JOIN cc_statements s ON s.id = l.statement_id AND s.account_id = p.account_id
+         WHERE p.id = ?`
+      )
+      .all(planId(merchant)) as { plan: number; line: number }[];
+    expect(flows).toHaveLength(2);
+    for (const f of flows) expect(f.line).toBe(f.plan);
+    expect(db.prepare(`SELECT COUNT(*) AS n FROM flows WHERE from_account_id = ?`).get(accountId)).toEqual({ n: 1 });
+    for (const row of planRows(planId(merchant))) expect(row.category_slug).toBe(categories[0]!.slug);
+  });
+});

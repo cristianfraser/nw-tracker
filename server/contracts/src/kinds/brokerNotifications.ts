@@ -255,7 +255,7 @@ export type BrokerNotificationPlanRow = {
   /**
    * Why a `manual` row cannot be placed, when it is one of the typed refusals: the mail is fine,
    * stays staged and books by itself once the install has what it lacks.
-   * `position_history_missing`: a split of shares no account holds (bought before the first
+   * `position_history_missing`: a split of shares no account holds, or of more than the ledger holds yet (bought before the first
    * document on file; a dividend or a sale of such shares is booked and its position created). `undeclared_account`: it names an account the install
    * does not have and no mail can create (the bank account a deposit left). `goal_name_ambiguous`: it names a Fintual
    * goal by a name two accounts carry. `goal_name_unconfirmed`: by one that may be another name of a tracked goal, until the

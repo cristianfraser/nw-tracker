@@ -40,13 +40,13 @@ export type OpenMailTransfer = {
 };
 
 /** A mail's transfer that has its line, while another may still fit it (`broker_transfer_lines`). */
-export type MatchedMailTransfer = OpenMailTransfer & { line: { bank_day: string; stored_day: string; printed: BrokerSlug | null } };
+export type MatchedMailTransfer = OpenMailTransfer & { line: { bank_day: string; line_day: string; printed: BrokerSlug | null } };
 
 export type AssignableBankLine = {
   key: number;
   description: string;
   document_no: string;
-  /** The bank's day. */
+  /** The bank's day: which transfer a line is goes by it, as every document of the line states the same one. */
   bank_day: string;
   /** The day the line would be stored on: a listing read before the bank's day stores the read's. */
   stored_day: string;
@@ -106,21 +106,21 @@ export function assignTransferLegs(
 
   claimBrokerFirst(lines, (line) => legs.filter((l) => (l.posted_on ?? (l.stated_day ? null : l.occurred_on)) === line.bank_day));
 
-  const free = lines.filter((l) => !settled.has(l.key) && l.no_mail_transfer !== true);
-  type Fitting = Pick<AssignableBankLine, "key" | "signed_coins" | "stored_day" | "printed">;
+  const free = lines.filter((l) => !settled.has(l.key) && l.no_mail_transfer !== true).map((l) => ({ ...l, day: l.bank_day }));
+  type Fitting = Pick<AssignableBankLine, "key" | "signed_coins" | "printed"> & { day: string };
   const fits = (l: Fitting, t: OpenMailTransfer) =>
-    l.signed_coins === t.signed_coins && l.stored_day >= t.first_day && l.stored_day <= t.last_day && lineMayBeOf(l.printed, t.broker);
+    l.signed_coins === t.signed_coins && l.day >= t.first_day && l.day <= t.last_day && lineMayBeOf(l.printed, t.broker);
   // The matched transfers count only when a new line may be one's: with none, nothing about them changed.
   const judged = matched.some((t) => free.some((l) => fits(l, t))) ? matched : [];
   /** Their lines, under keys no line of the document has; the document's own reading of one goes first. */
   const listedLineOf = (id: number) => lines.find((l) => out.leg_of.get(l.key) === id);
-  const own = judged.map((t, i): Fitting => ({ key: -1 - i, signed_coins: t.signed_coins, stored_day: t.line.stored_day, printed: (listedLineOf(t.id) ?? t.line).printed }));
+  const own = judged.map((t, i): Fitting => ({ key: -1 - i, signed_coins: t.signed_coins, day: t.line.line_day, printed: (listedLineOf(t.id) ?? t.line).printed }));
   const transfers = [...open, ...judged];
   const verdicts = brokerLineVerdicts(
     transfers.map((t) => ({
       candidates: [...free, ...own]
         .filter((l) => (l.key < 0 && transfers[open.length - 1 - l.key] === t) || fits(l, t))
-        .map((l) => ({ id: l.key, day: l.stored_day, distance: Math.abs(daysBetweenIso(t.mail_day, l.stored_day)), named: l.printed != null })),
+        .map((l) => ({ id: l.key, day: l.day, distance: Math.abs(daysBetweenIso(t.mail_day, l.day)), named: l.printed != null })),
       kind: t.other_account_id,
       mail_day: t.mail_day,
       message_id: t.message_id,

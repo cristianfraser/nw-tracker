@@ -339,6 +339,24 @@
           "type": "number"
         }
       ]
+    },
+    "waiting": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "document": {
+            "type": "string"
+          },
+          "since": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "document",
+          "since"
+        ]
+      }
     }
   },
   "additionalProperties": {}

@@ -176,12 +176,11 @@ export function foreignFxTaxGainsForYear(
     throw new Error(`foreign fx ${incomeYear}: window ${window.fromYmd}→${window.throughYmd} is outside the year`);
   }
   const inYear = (d: ForeignFxDisposal) => inDateWindow(d.date, window);
-  const byDate = <T extends { date: string; movementId: number }>(a: T, b: T) =>
-    a.date.localeCompare(b.date) || a.movementId - b.movementId;
 
   const disposals: ForeignFxRealizedDisposal[] = [];
   const fees: ForeignFxFeeDisposal[] = [];
   const deferred: ForeignFxDeferredDisposal[] = [];
+  // The walk gives them oldest first, a day in the order the money left.
   for (const d of load({ posture, purchaseCost }).disposals) {
     if (!inYear(d)) continue;
     if (d.costUnknownUnits != null) {
@@ -211,10 +210,6 @@ export function foreignFxTaxGainsForYear(
       gainDecemberClp: d.gain * (1 + decemberPct / 100),
     });
   }
-  disposals.sort(byDate);
-  fees.sort(byDate);
-  deferred.sort(byDate);
-
   const currencies = [...new Set([...disposals, ...fees, ...deferred].map((x) => x.currency))].sort();
   const byCurrency: ForeignFxCurrencyResult[] = currencies.map((currency) => {
     const realized = disposals.filter((x) => x.currency === currency);

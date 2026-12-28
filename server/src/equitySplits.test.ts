@@ -174,9 +174,8 @@ describe("ledger readers", () => {
     const { disposals, openLots } = realizeTaxLots(loadEquityTaxLotEvents(stock).events, "fifo");
     expect(disposals).toHaveLength(1);
     expect(disposals[0]!.slices.map((s) => [s.units, s.cost, s.acquiredOn])).toEqual([
-      [12, 1200, "2025-03-03"],
-      [3, 300, "2025-03-03"],
+      [15, 1500, "2025-03-03"],
     ]);
-    expect(openLots.map((l) => [l.units, l.cost])).toEqual([[15, 1500]]);
+    expect(openLots.map((l) => [l.units, l.cost])).toEqual([[3, 300], [12, 1200]]);
   });
 });

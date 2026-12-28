@@ -12,6 +12,11 @@ export type PendingArrivalsApplyReport = {
   expired: { id: number; source_ref: string; expected_on: string }[];
   /** Requests that name an account the app cannot resolve: nothing written, for a person. */
   requires_manual: { message_id: string; subject: string; reason: string }[];
+  /**
+   * Recent requests several payments may answer, or that share one (`paid_on`, the days of those payments), when it matters
+   * which: none was landed, for a person.
+   */
+  ambiguous_payments: { id: number; from_label: string; expected_on: string; amount: number; currency: string; paid_on: string[] }[];
   /** Cancellations that name no arrival on file, or several, or one already landed: nothing changed. */
   unmatched_cancellations: { message_id: string; subject: string; reason: string }[];
   /** Arrivals two Chile bank days past their expected day that raised their notification now. */

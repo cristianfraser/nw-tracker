@@ -8,6 +8,7 @@ import { chileWallClockNow } from "../chileDate.js";
 import { buildPayslipChecks, payrollWithholdingMonths, payrollWithholdingYear } from "../payslipChecks.js";
 import { f22Settlement } from "../f22Settlements.js";
 import { db } from "../db.js";
+import { byDayAsStated } from "../sameDayOrder.js";
 import { missingDividends } from "../taxFacts/missingDividends.js";
 import { portfolioStartYmd } from "../portfolioStart.js";
 import { ART107_INR_FROM } from "./art107.js";
@@ -461,7 +462,7 @@ export function buildF22Payload(taxYear: number) {
       inr_from: ART107_INR_FROM,
       default_option: d.art107.gains.defaultOption,
       sales: [...d.art107.gains.disposals, ...d.art107.gains.inrDisposals]
-        .sort((a, b) => a.date.localeCompare(b.date) || a.movementId - b.movementId)
+        .sort(byDayAsStated())
         .map((s) => ({
           date: s.date,
           account_name: s.accountName,

@@ -15,6 +15,12 @@ const CARTOLA_LATE_DAY = 25;
 /** Only what went late this recently notifies: old holes in the history stay quiet. */
 export const LATE_DOCUMENT_RECENT_DAYS = 60;
 
+/**
+ * How long anything may wait for the document that settles it before the wait itself is a failure: a pending mail, a
+ * cartola waiting for evidence, a payslip's copy, a split notice. Past it, the step that carries it fails on every run.
+ */
+export const PENDING_LIMIT_DAYS = 45;
+
 /** The day the card statement that closes in `month` is late from (in the following month). */
 export function cardStatementLateOn(month: string): string {
   return `${addCalendarMonths(month, 1)}-${String(CARD_STATEMENT_LATE_DAY).padStart(2, "0")}`;

@@ -31,12 +31,14 @@ import {
   MOVEMENT_CLP_LEG_SQL,
 } from "./movementAmounts.js";
 import { bucketSlugForAccountId } from "./accountBucket.js";
+import { recordBankCounterpart } from "./bankCounterpart.js";
 import type { BrokerSlug } from "./brokerSlug.js";
 import { brokerByAccount, lineMayBeOf, linesLeftFor } from "./brokerBankLines.js";
-import { isMovementBalanceCashCategory } from "./movementBalanceCashAccounts.js";
+import { isMovementBalanceCashCategory, listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts.js";
 
 
 import { BANK_POSTED_ON_SQL, BANK_POSTING_JOIN_SQL, recordBankPosting } from "./movementBankPostings.js";
+import { inStatedOrder } from "./sameDayOrder.js";
 import { signedNativeDeltaForAccountMovement, type MovementTransferRow } from "./movementTransfer.js";
 
 type TransferLegRow = MovementTransferRow & { id: number };
@@ -100,7 +102,7 @@ export function findMatchingTransferLegId(
          )`
     )
     .all(accountId, bankDateYmd, statedDayWindowStart, bankDateYmd) as (TransferLegRow & { posted_on: string | null; stated_day: number })[];
-  const legs = rows.map((r) => ({
+  const legs = inStatedOrder(rows).map((r) => ({
     id: r.id,
     posted_on: r.posted_on,
     occurred_on: r.occurred_on,
@@ -148,7 +150,7 @@ export function loadTransferLegs(accountId: number, dbHandle: Database = db): Tr
     .all(accountId) as (TransferLegRow & { posted_on: string | null; stated_day: number })[];
   const brokers = brokerByAccount();
   const coins = 10 ** currencyMinorDigits(HOME_CURRENCY);
-  return rows.map((r) => ({
+  return inStatedOrder(rows).map((r) => ({
     id: r.id,
     posted_on: r.posted_on,
     occurred_on: r.occurred_on,
@@ -170,7 +172,7 @@ export const STATED_DAY_SQL = `(NOT (${bankListedSql("m")}))`;
  * matches only that day, one with none the window `[windowStart, bankDate]`, or the one from
  * `statedDayWindowStart` when a mail states its day; the same signed coin;
  * not consumed; never another broker's leg than the one the row prints; legs with a known posting
- * first, then the latest day, then the higher id.
+ * first, then the latest day, then the first given (the loaders give each day `inStatedOrder`).
  */
 export function pickTransferLegForBankRow(
   legs: readonly TransferLegCandidate[],
@@ -190,8 +192,7 @@ export function pickTransferLegForBankRow(
     .sort(
       (a, b) =>
         Number(b.posted_on != null) - Number(a.posted_on != null) ||
-        (a.occurred_on === b.occurred_on ? 0 : a.occurred_on < b.occurred_on ? 1 : -1) ||
-        b.id - a.id
+        (a.occurred_on === b.occurred_on ? 0 : a.occurred_on < b.occurred_on ? 1 : -1)
     );
   for (const r of candidates) {
     if (consumed.has(r.id) || !lineMayBeOf(printed, r.broker)) continue;
@@ -210,6 +211,17 @@ export function claimTransferLegForBankRow(
 ): void {
   recordBankPosting(transferMovementId, accountId, bankDateYmd, dbHandle);
   if (line != null) stateBankLineOnTransfer(transferMovementId, accountId, line, dbHandle);
+}
+
+/**
+ * States who the bank line that lists a transfer prints (`bank_row_counterparts`), as a row of its own would have it:
+ * whether the transfer or its line was written first may leave nothing different. Between two accounts whose lines
+ * are both listed the paying side's speaks.
+ */
+export function recordTransferLegCounterpart(transferId: number, accountId: number, description: string, dbHandle: Database = db): void {
+  const legs = dbHandle.prepare(`SELECT from_account_id AS payer, to_account_id AS payee FROM movements WHERE id = ?`).get(transferId) as { payer: number | null; payee: number | null };
+  if (accountId === legs.payee && legs.payer != null && listMovementBalanceCashAccountIds().includes(legs.payer)) return;
+  recordBankCounterpart(transferId, description, dbHandle);
 }
 
 /** True when a bank movement dated `bankDate` could be a transfer effective on `transferDate`

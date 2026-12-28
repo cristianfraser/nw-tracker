@@ -29,10 +29,11 @@ import { addDaysIso, daysBetweenIso, type BrokerNotification, type GoalAllocatio
 import { accountOrNull, BROKER_SETTLEMENT_WINDOW_DAYS, fintualClpBalanceAccountId } from "./brokerAdapter.js";
 import type { BrokerPlanRefusalCode } from "./brokerAccountsFromMail.js";
 import { claimedMovementId, goalRowWaitsForLine } from "./brokerDepositCheckingLines.js";
-import { brokerNotificationIsBookable, notificationEventYmd } from "./brokerNotifications.js";
+import { brokerNotificationIsBookable, byMailTime, notificationEventYmd } from "./brokerNotifications.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { db } from "./db.js";
 import { DEPOSIT_FLOW_KIND_STATE } from "./depositFlowKind.js";
+import { eventTimeMessageId } from "./movementEventTimes.js";
 import type { FintualPlannedMovement } from "./fintualPlannedMovement.js";
 import { fintualGoalAccountIds, fintualGoalAccountsNamed, fintualGoalNameCommand, fintualGoalNameKey, fintualGoalsNameMayMean, isFintualGoalKnownByNameOnly } from "./fintualNamedGoals.js";
 import { claimLedgerRows, type LedgerCandidate } from "./matching/ledgerClaims.js";
@@ -235,7 +236,7 @@ export type FintualGoalMailsPlan = {
  * of the batch stands for.
  */
 export function planFintualGoalMails(events: readonly BrokerNotification[], taken: ReadonlySet<number>): FintualGoalMailsPlan {
-  const bookable = events.filter(brokerNotificationIsBookable).sort((a, b) => a.occurred_at.localeCompare(b.occurred_at));
+  const bookable = events.filter(brokerNotificationIsBookable).sort(byMailTime);
   const investments = withoutRepeats(
     bookable.filter((n) => n.kind === "goal_investment").map((n) => ({ n, day: notificationEventYmd(n), allocations: n.allocations! }))
   );
@@ -378,9 +379,21 @@ export function planFintualGoalMails(events: readonly BrokerNotification[], take
   const writes = new Set(whole.filter((r) => r.duplicate_of == null && r.requires_manual == null).map((r) => r.source.message_id));
   // Its parts on the goals alone wait for its line; one a person has settled waits for nothing.
   const waits = (messageId: string): boolean => (byMail.get(messageId) ?? []).every((r) => r.duplicate_of != null && r.duplicate_is_single_leg === true && goalRowWaitsForLine(r.duplicate_of));
+  // The mail sent again stands for the deposit its first copy booked too, or only the parts would take the earlier copy's time.
+  const bookedByCopy = (messageId: string): number | null => {
+    const mails = new Set((byMail.get(messageId) ?? []).map((r) => (r.duplicate_of == null ? null : eventTimeMessageId(r.duplicate_of))));
+    const [copy] = mails;
+    return mails.size !== 1 || copy == null || copy === messageId ? null : claimedMovementId(copy);
+  };
   const rows = [
     // A split deposit's own row is written with its goals' parts, never on its own.
-    ...funding.filter((f) => f.source.kind !== "goal_investment" || writes.has(f.source.message_id) || waits(f.source.message_id)),
+    ...funding.flatMap((f): FintualPlannedMovement[] => {
+      if (f.source.kind !== "goal_investment" || writes.has(f.source.message_id) || waits(f.source.message_id)) return [f];
+      const onFile = bookedByCopy(f.source.message_id);
+      if (onFile == null) return [];
+      const { checking_line: _line, ...row } = f;
+      return [{ ...row, duplicate_of: onFile }];
+    }),
     ...whole,
     ...announcedAlone.map(({ row }, i): FintualPlannedMovement => {
       const onFile = inflows[legs.length + i];

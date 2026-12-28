@@ -12,6 +12,7 @@
 import path from "node:path";
 import { employmentPayslipsKind, type EmploymentPayslipsApplyDetails } from "nw-tracker-contracts";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
+import { reportStepResult } from "../stepResult.js";
 import { payrollParseIndexPath, payslipsPayload, readPayrollParseIndex } from "./payslips.js";
 
 const dryRun = process.argv.includes("--dry-run");
@@ -20,6 +21,11 @@ const strict = !process.argv.includes("--no-strict");
 async function main(): Promise<number> {
   const file = payrollParseIndexPath();
   const index = readPayrollParseIndex(file);
+  if (index == null) {
+    console.log("Only copies whose payslip has not arrived — nothing to import yet.");
+    reportStepResult({ nothing_to_do: "waits for the payslip of a copy" });
+    return 0;
+  }
   let d: EmploymentPayslipsApplyDetails;
   try {
     const result = await ingestClient().send(employmentPayslipsKind, payslipsPayload(index), {

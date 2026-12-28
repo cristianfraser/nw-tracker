@@ -48,6 +48,7 @@ import type { MirrorPairBlockedReason } from "nw-tracker-contracts/dto/mirrors";
 import { cartolaRowPurchaseKey } from "./bankRowFacts.js";
 import { checkingMovementPurchaseKey } from "./expenseKeys.js";
 import { EXPENSE_KEY_PREFIXES } from "./expenseKeys.js";
+import { bankLineDays } from "./bankLineDay.js";
 import { bankDateMatchesTransferDate } from "./checkingTransferLegReconcile.js";
 import { db } from "./db.js";
 import { FLOW_PARTS_BY_LINE_SQL } from "./flows/flowParts.js";
@@ -510,7 +511,22 @@ export function mirrorPairDaysAllowed(outDay: string, inDay: string): boolean {
 }
 
 /** A leg the mirror rule may make one side of a transfer, for a matcher that holds the other side as a document. */
-export type MirrorPairLeg = { id: number; occurred_on: string; amount: number; currency: string };
+export type MirrorPairLeg = {
+  id: number;
+  occurred_on: string;
+  /** The day its documents state, whichever was read first (`bankLineDay.ts`). */
+  line_day: string;
+  amount: number;
+  currency: string;
+};
+
+function mirrorPairLegs(legs: readonly EligibleLegRow[], accountId: number): MirrorPairLeg[] {
+  const posted = new Map(db.prepare(`SELECT movement_id, posted_on FROM movement_bank_postings WHERE account_id = ?`).raw().all(accountId) as [number, string][]);
+  const lineDay = bankLineDays(accountId);
+  return legs
+    .filter((l) => l.account_id === accountId)
+    .map((l) => ({ id: l.id, occurred_on: l.occurred_on, line_day: lineDay(l.id, posted.get(l.id) ?? l.occurred_on), amount: l.amount, currency: l.currency }));
+}
 
 /**
  * The single-leg outflows of `accountId` that may be one leg of a transfer between own accounts,
@@ -519,16 +535,12 @@ export type MirrorPairLeg = { id: number; occurred_on: string; amount: number; c
  * arrival (a broker's deposit mail, `brokerDepositCheckingLines.ts`).
  */
 export function mirrorEligibleOutflowsOf(accountId: number): MirrorPairLeg[] {
-  return loadPairingContext()
-    .outs.filter((o) => o.account_id === accountId)
-    .map((o) => ({ id: o.id, occurred_on: o.occurred_on, amount: o.amount, currency: o.currency }));
+  return mirrorPairLegs(loadPairingContext().outs, accountId);
 }
 
 /** {@link mirrorEligibleOutflowsOf} for the inflows of `accountId`: a document states where the pesos left from (a retiro mail). */
 export function mirrorEligibleInflowsOf(accountId: number): MirrorPairLeg[] {
-  return loadPairingContext()
-    .ins.filter((i) => i.account_id === accountId)
-    .map((i) => ({ id: i.id, occurred_on: i.occurred_on, amount: i.amount, currency: i.currency }));
+  return mirrorPairLegs(loadPairingContext().ins, accountId);
 }
 
 /** A leg as its bank line and its mail are read. */

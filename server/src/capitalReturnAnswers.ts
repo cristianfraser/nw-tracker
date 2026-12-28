@@ -15,6 +15,7 @@ import { handReturnLinks } from "./handReturnLinks.js";
 import { InputError } from "./inputError.js";
 import { minorAmountSql } from "./moneySql.js";
 import { MOVEMENT_CLP_LEG_SQL } from "./movementAmounts.js";
+import { statedMovementOrder } from "./sameDayOrder.js";
 import { movementWrite } from "./movementWrites.js";
 import { forgetWithdrawalAnswer, recordWithdrawalAnswer } from "./withdrawalAnswers.js";
 
@@ -55,7 +56,8 @@ export function confirmCapitalReturn(withdrawalId: number, creditIds: readonly n
  */
 function shareCash(withdrawn: number, deposits: readonly { id: number; occurred_on: string; pesos: number }[]): Map<number, number> {
   const excess = Math.max(0, deposits.reduce((s, d) => s + d.pesos, 0) - withdrawn);
-  const [largest] = [...deposits].sort((a, b) => b.pesos - a.pesos || b.occurred_on.localeCompare(a.occurred_on) || b.id - a.id);
+  const order = statedMovementOrder();
+  const [largest] = [...deposits].sort((a, b) => b.pesos - a.pesos || b.occurred_on.localeCompare(a.occurred_on) || order(a.id, b.id));
   return new Map(deposits.map((d) => [d.id, d === largest ? d.pesos - excess : d.pesos]));
 }
 

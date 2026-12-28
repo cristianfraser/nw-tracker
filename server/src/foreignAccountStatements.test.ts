@@ -281,6 +281,43 @@ describe("a statement credit that is a broker's wire", () => {
     expect(rowsOf(accountId)).toHaveLength(1);
   });
 
+  it("a notice that comes after the statement joins its booking, and leaves what the other order leaves", () => {
+    const sent = (date: string): IncomingWireNotice => ({
+      ...notice({ date, amount: 742.16 }),
+      message_id: `<vitest-fs-sec-${date}@test>`,
+      bank: "security",
+      reported_by: "sending_bank",
+      ordering: { name: "FINTUAL ADM. GENERAL DE FONDOS S. A.", account: "100000001", bank: "security" },
+      reference: "OPS0000001",
+    });
+    const mails = [sent("2035-10-07"), notice({ date: "2035-10-08", amount: 742.16 })];
+    const steps = [
+      () => void request({ at: "2035-10-05T22:22:33Z", net: 742.16, gross: 752.16, due: "2035-10-08" }),
+      () => void apply(s()),
+      () => void applyIncomingWires({ notices: [mails[0]!] }),
+      () => void applyIncomingWires({ notices: [mails[1]!] }),
+    ];
+    const orders = [[0, 1, 2, 3], [0, 1, 3, 2], [2, 3, 0, 1], [3, 1, 0, 2], [1, 2, 0, 3]];
+    const ends = orders.map((order) => {
+      db.exec("SAVEPOINT vitest_fs_order");
+      for (const i of order) steps[i]!();
+      const end = {
+        rows: rowsOf(accountId).map((r) => [r.occurred_on, r.amount_minor, r.from_account_id != null]),
+        fee: db.prepare(`SELECT m.occurred_on FROM incoming_wire_bookings b JOIN movements m ON m.id = b.fee_movement_id WHERE b.request_message_id = '<vitest-fs-request@test>'`).all(),
+        posted: db.prepare(`SELECT p.posted_on FROM movement_bank_postings p WHERE p.account_id = ?`).all(accountId),
+        links: db.prepare(`SELECT notice_message_id FROM incoming_wire_booking_notices WHERE notice_message_id LIKE '<vitest-fs-%' ORDER BY 1`).all(),
+        booking: db.prepare(`SELECT value_date FROM incoming_wire_bookings WHERE request_message_id = '<vitest-fs-request@test>'`).all(),
+      };
+      // Neither is left for a later request of the same money.
+      expect(applyIncomingWires({ notices: mails }).bookings.unmatched).toEqual([]);
+      db.exec("ROLLBACK TO vitest_fs_order; RELEASE vitest_fs_order");
+      return end;
+    });
+    expect(ends[0]!.booking).toEqual([{ value_date: "2035-10-07" }]);
+    expect(ends[0]!.links).toHaveLength(2);
+    for (const end of ends) expect(end).toEqual(ends[0]);
+  });
+
   it("another order of the same amount is another wire: which one the broker sent is a person's to say", () => {
     applyIncomingWires({ notices: [notice({ date: "2035-10-08", amount: 742.16 })] });
     apply(statement({ from: "2035-10-01", to: "2035-10-31", days: [["2035-10-08", [{ amount: 742.16, wire: "200000000078" }]]] }));

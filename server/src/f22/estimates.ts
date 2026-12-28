@@ -55,7 +55,7 @@ export function fundGoalsNotEstimated(incomeYear: number, window: DateWindow = w
          JOIN accounts a ON a.id = g.account_id AND a.import_key LIKE '${FINTUAL_NAMED_GOAL_IMPORT_KEY_PREFIX}%'
          JOIN movements m ON a.id IN (m.account_id, m.from_account_id, m.to_account_id)
          WHERE substr(m.occurred_on, 1, 10) BETWEEN ? AND ?
-         GROUP BY a.id ORDER BY a.id`
+         GROUP BY a.id ORDER BY a.name, a.import_key`
       )
       .all(inYear.fromYmd, inYear.throughYmd) as FundGoalNotEstimated[]
   );

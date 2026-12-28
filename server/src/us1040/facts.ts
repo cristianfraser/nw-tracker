@@ -20,6 +20,7 @@
 import { accountKindSlugForAccountId } from "../accountBucket.js";
 import { accountValueAt } from "../accountValue.js";
 import { db } from "../db.js";
+import { statedMovementOrder } from "../sameDayOrder.js";
 import type { DateWindow } from "../dateWindow.js";
 import { equityBrokerHoldings } from "../equityBrokerHoldings.js";
 import { equityMarketKind } from "../equityQuote.js";
@@ -177,7 +178,8 @@ export function usDisposalLots(window: DateWindow): Form8949Lot[] {
       source: "crypto",
     });
   }
-  return lots.sort((a, b) => a.sold.localeCompare(b.sold) || a.movementId - b.movementId);
+  const order = statedMovementOrder();
+  return lots.sort((a, b) => a.sold.localeCompare(b.sold) || order(a.movementId, b.movementId));
 }
 
 /* --------------------------- foreign accounts --------------------------- */
@@ -236,7 +238,7 @@ export function foreignAccountsReport(window: DateWindow, lastDay: string): Fore
     const slug = accountKindSlugForAccountId(id);
     return slug != null && CASH_LEDGER_KIND_SLUGS.includes(slug);
   };
-  const all = (db.prepare(`SELECT id, name, equity_ticker FROM accounts ORDER BY id`).all() as { id: number; name: string; equity_ticker: string | null }[]);
+  const all = (db.prepare(`SELECT id, name, equity_ticker FROM accounts ORDER BY name, import_key`).all() as { id: number; name: string; equity_ticker: string | null }[]);
   const direct = all.filter((a) => {
     if (isUsRetirementAccount(a.id)) return false;
     const slug = accountKindSlugForAccountId(a.id);

@@ -117,7 +117,7 @@ export function listDashboardSourceAccounts(): {
              g.slug AS bucket_slug, g.label AS bucket_label
       FROM accounts a
       INNER JOIN asset_groups g ON g.id = a.asset_group_id
-      ORDER BY g.sort_order, a.id, a.name
+      ORDER BY g.sort_order, a.name, a.import_key, a.id
     `
     )
     .all() as {

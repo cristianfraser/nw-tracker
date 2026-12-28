@@ -335,11 +335,14 @@ paths:
   - A card payment is never written from here: payment receipts do that.
   - A paired row moves to the mail's day only inside the bank's posting window, and never over a day another document set: that is a
     conflict. The fetch day a listing row was stored on is no such evidence, so an earlier mail day replaces it.
+    A broker's deposit is the exception: the bank's mail of its line always dates it. Of equal lines the broker's mail picks
+    first and the bank's mail follows it, or two deposits of consecutive days end on one day.
   - Account numbers and counterparties (`bank_account_numbers`, `transfer_counterparty_accounts`) are personal data: live
     database only.
 - **`bank_account.incoming_wires`: a broker's dollar withdrawal, booked from mail** (`incomingWires.ts`). The broker's own
   confirmation books nothing, because it can still be cancelled; only a bank's notice, or its statement's line, proves the money moved. Each request
-  is booked once, even if its movements are deleted later.
+  is booked once, even if its movements are deleted later. A notice read after the booking joins it, else a later request
+  of the same money could take it.
 
 **Cards** (the write rules are in cards.md)
 
@@ -396,8 +399,10 @@ paths:
 **Arrivals, deliveries and calendars**
 
 - **Pending arrivals** (`pendingArrivals.ts`): money requested that has not landed is a promise, never a movement, so it
-  is in no balance, flow, valuation or P/L. It lands on the movement that pays it, never by text, and a resolved one
-  never reopens. A cancellation that fits none or several requests changes nothing and is reported.
+  is in no balance, flow, valuation or P/L. It lands on the movement that pays it, never by text, and one a person or a mail closed
+  never reopens. Requests and payments are paired again whole on every import, the ones filed as history too, so a late
+  mail corrects an earlier pairing: never land one on what a single send happens to carry. When it matters which of several pays which, none lands: a
+  recent one is named in the broker's mail notice, for a person to cancel the one that was not paid. A cancellation that fits none or several requests changes nothing and is reported.
 - **Deliveries** (`shipments.ts`, docs/deliveries-plan.md): a record of goods, never money. Cancelling one touches
   neither the order's charge nor anything else.
   - Every stated date is kept as a reading and the latest one shows, so a date set by hand stands until the carrier

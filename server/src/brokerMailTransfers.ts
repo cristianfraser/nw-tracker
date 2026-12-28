@@ -27,7 +27,6 @@ import { linesRefusedFor, moveRefusedLines, movementExplained } from "./brokerMo
 import type { BrokerSlug } from "./brokerSlug.js";
 import { settleCashOpeningsOfBroker } from "./cashOpeningBalances.js";
 import { chileCalendarAddDays } from "./chileDate.js";
-import { bankDateMatchesTransferDate } from "./checkingTransferLegReconcile.js";
 import { db } from "./db.js";
 import { flowHoldsAssignments } from "./flows/mirrorLegFlows.js";
 import { MATCH_WINDOWS } from "./matching/windows.js";
@@ -35,6 +34,7 @@ import { appFiledCategorySql } from "./ccExpenseCategories.js";
 import { checkingMovementFlowKind } from "./checkingBankCharges.js";
 import { HOME_CURRENCY, currencyMinorDigits } from "./displayUnits.js";
 import { listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts.js";
+import { bankLineDays, transferDayOfLine } from "./bankLineDay.js";
 import { bankPostedOn, recordBankPosting } from "./movementBankPostings.js";
 import { fintualGoalAccountIds } from "./fintualNamedGoals.js";
 import { bankLineOf } from "./movementListingFacts.js";
@@ -64,14 +64,6 @@ export function restateUnlistedDeposit(d: { message_id: string; occurred_on: str
   ).run(d.occurred_on, d.window_end, d.message_id, d.occurred_on, d.window_end);
 }
 
-/**
- * The day a transfer takes when its line and its mail state two: the mail's when the bank dated the line
- * after it and that date is the wire's posting (`bankDateMatchesTransferDate`), else the line's own.
- */
-export function transferDayOfLine(lineDay: string, mailDay: string): string {
-  return mailDay < lineDay && bankDateMatchesTransferDate(lineDay, mailDay) ? mailDay : lineDay;
-}
-
 /** The days a deposit's debit may be dated, from its mail's day to the adapter's `debitWindowEnd`. */
 export const depositLineDays = (mailDay: string, windowEnd: string) => ({ first_day: chileCalendarAddDays(mailDay, -MATCH_WINDOWS.mirror_pair.daysAfter), last_day: windowEnd });
 /** The days a retiro's credit may be dated: a wire never posts before it is paid. */
@@ -99,15 +91,16 @@ export function recordPromotedLine(movementId: number, p: Pick<TransferLine, "ac
 export function recordedTransferLines(accountId: number, dbHandle: Database = db): (MatchedMailTransfer & { description: string })[] {
   const rows = dbHandle
     .prepare(
-      `SELECT m.id, l.broker, COALESCE(c.message_id, t.message_id, '') AS message_id, l.mail_day, l.first_day, l.last_day, l.bank_day, l.stored_day, l.description,
+      `SELECT m.id, l.broker, COALESCE(c.message_id, t.message_id, '') AS message_id, l.mail_day, l.first_day, l.last_day, l.bank_day, l.description,
               CASE WHEN m.to_account_id = l.account_id THEN m.amount_minor ELSE -m.amount_minor END AS signed_coins,
               CASE WHEN m.to_account_id = l.account_id THEN m.from_account_id ELSE m.to_account_id END AS other_account_id
        FROM broker_transfer_lines l JOIN movements m ON m.id = l.movement_id
        LEFT JOIN broker_deposit_mail_claims c ON c.movement_id = m.id LEFT JOIN movement_event_times t ON t.movement_id = m.id
        WHERE l.account_id = ? ORDER BY l.mail_day, m.id`
     )
-    .all(accountId) as (OpenMailTransfer & { bank_day: string; stored_day: string; description: string })[];
-  return rows.map(({ bank_day, stored_day, description, ...t }) => ({ ...t, description, line: { bank_day, stored_day, printed: brokerPrintedIn(description) } }));
+    .all(accountId) as (OpenMailTransfer & { bank_day: string; description: string })[];
+  const lineDay = bankLineDays(accountId, dbHandle);
+  return rows.map(({ bank_day, description, ...t }) => ({ ...t, description, line: { bank_day, line_day: lineDay(t.id, bank_day), printed: brokerPrintedIn(description) } }));
 }
 
 /**
@@ -202,7 +195,7 @@ export function goalRowsWithTheirLines(dbHandle: Database = db): { t: OpenMailTr
     const refused = linesRefusedFor(r.id);
     const lines = plain.filter(
       (l) =>
-        l.currency === HOME_CURRENCY && Math.round(l.amount * coins) === t.signed_coins && l.occurred_on >= t.first_day && l.occurred_on <= t.last_day &&
+        l.currency === HOME_CURRENCY && Math.round(l.amount * coins) === t.signed_coins && l.line_day >= t.first_day && l.line_day <= t.last_day &&
         !refused.has(l.id) && lineMayBeOf(brokerPrintedOn(l.id), t.broker) && !explained(l.id)
     );
     return { t, lines };

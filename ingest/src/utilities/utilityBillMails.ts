@@ -180,7 +180,7 @@ export function withAnnouncedPeriods(bills: readonly DecodedUtilityBill[]): Deco
   return out;
 }
 
-/** The payload's bills: copies of one bill (several mails) collapsed, periods filled, `next_period` kept. */
+/** The payload's bills: copies of one bill (several mails) collapsed into the lower message id's, the one the server keeps too; periods filled, `next_period` kept. */
 export function utilityBillsFromDecoded(decoded: readonly DecodedUtilityBill[]): UtilityBill[] {
   const unique = new Map<string, DecodedUtilityBill>();
   const content = (b: DecodedUtilityBill) => JSON.stringify({ ...b, message_id: "" });
@@ -188,7 +188,7 @@ export function utilityBillsFromDecoded(decoded: readonly DecodedUtilityBill[]):
     const key = `${d.provider}|${d.bill_number}`;
     const prev = unique.get(key);
     if (prev && content(prev) !== content(d)) throw new Error(`${key}: two mails state different bills`);
-    if (!prev) unique.set(key, d);
+    if (!prev || d.message_id < prev.message_id) unique.set(key, d);
   }
   return withAnnouncedPeriods([...unique.values()]);
 }

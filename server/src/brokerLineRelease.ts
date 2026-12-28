@@ -6,7 +6,7 @@
  * nothing new undoes none. A match is judged by what the send says of its mail now, not by what was known when
  * it was made: an announcement read later dates the deposit earlier, and a goal's deposit may have left any
  * checking account, so a line of another one contests it too, and so does one the bank's mail
- * has dated into its days since.
+ * has dated into its days since. A line's day is the one its documents state (`bankLineDay.ts`).
  *
  * Kept as they are: a transfer a person filed something on or paired, and one whose mail is not in the send, since
  * nothing would book it again. Two brokers' mails are never judged together: each broker sends its own.
@@ -61,7 +61,7 @@ export function releaseContestedLines(p: {
   messageIds: ReadonlySet<string>;
   /** By Message-ID, where a later mail or another account can change it. */
   stated?: ReadonlyMap<string, StatedSearch>;
-  /** The plain lines of an account that may be a mail's. */
+  /** The plain lines of an account that may be a mail's, by the day its documents state. */
   plain: (accountId: number) => { id: number; day: string; signed_coins: number }[];
 }): number {
   const { broker } = p;
@@ -106,7 +106,7 @@ export function releaseContestedLines(p: {
   for (let reached = true; reached; ) {
     reached = false;
     for (const m of left) {
-      const own: Line = { id: m.t.id, day: m.t.line.stored_day, signed_coins: m.t.signed_coins, account_id: m.account_id, printed: m.t.line.printed };
+      const own: Line = { id: m.t.id, day: m.t.line.line_day, signed_coins: m.t.signed_coins, account_id: m.account_id, printed: m.t.line.printed };
       const asked = asSeeker(m.t, m.account_id);
       // The document that lists a line judges it for its own account's matches, but by its day then: the bank's mail may
       // have dated it since, and no document judges it again.

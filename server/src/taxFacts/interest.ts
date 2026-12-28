@@ -6,6 +6,7 @@
  */
 import { minorAmountSql } from "../moneySql.js";
 import { db } from "../db.js";
+import { inStatedOrder } from "../sameDayOrder.js";
 import type { DateWindow } from "../dateWindow.js";
 import type { InterestPart } from "../savingsRows.js";
 import { loadAccountPayers, type AccountPayer } from "./payers.js";
@@ -23,18 +24,17 @@ export type InterestFact = {
   part: InterestPart | null;
 };
 
-/** The window's interest, by date then movement id. */
+/** The window's interest, by date, a day in its stated order. */
 export function interestFacts(window: DateWindow): InterestFact[] {
   const payers = loadAccountPayers();
   const rows = db
     .prepare(
       `SELECT id, account_id, occurred_on, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, p.part
          FROM movements LEFT JOIN movement_interest_parts p ON p.movement_id = movements.id
-        WHERE flow_kind = 'savings_earnings' AND account_id IS NOT NULL AND occurred_on >= ? AND occurred_on <= ?
-        ORDER BY occurred_on, id`
+        WHERE flow_kind = 'savings_earnings' AND account_id IS NOT NULL AND occurred_on >= ? AND occurred_on <= ?`
     )
     .all(window.fromYmd, window.throughYmd) as { id: number; account_id: number; occurred_on: string; amount: number; currency: string; part: InterestPart | null }[];
-  return rows.map((r) => ({
+  return inStatedOrder(rows).map((r) => ({
     movementId: r.id,
     date: r.occurred_on,
     accountId: r.account_id,

@@ -20,6 +20,7 @@ import { loadCryptoCoinAccountIdsFundedByBuda } from "../budaWallet.js";
 import { loadCryptoTaxLotEvents, type CryptoFeePolicy } from "../cryptoTaxLotEvents.js";
 import { equityMarketKind, type EquityMarketKind } from "../equityQuote.js";
 import { loadEquityTaxLotEvents } from "../equityTaxLotEvents.js";
+import { inStatedOrder } from "../sameDayOrder.js";
 import { optionAssignmentAdjustments } from "../optionTaxLotEvents.js";
 import { realizeTaxLots, requireDisposalCostsKnown, type TaxLotDisposal, type TaxLotEvent, type TaxLotMethod } from "../taxLots.js";
 import { isAroundTheClockMarket } from "../marketSession.js";
@@ -46,10 +47,10 @@ export type EquityLotAccountRef = Pick<EquityLotAccount, "accountId" | "accountN
 /** One equity account's lots: the currency it trades in (null: no trades) and its disposals in the window. */
 export type EquityAccountDisposals = { account: EquityLotAccountRef; currency: string | null; disposals: DisposalFact[] };
 
-/** Every account with an equity ticker whose market is not crypto, by id. */
+/** Every account with an equity ticker whose market is not crypto, by name (an id is the order the accounts were opened in). */
 export function equityLotAccounts(): EquityLotAccount[] {
   const rows = db
-    .prepare(`SELECT id, name, equity_ticker FROM accounts WHERE COALESCE(equity_ticker, '') <> '' ORDER BY id`)
+    .prepare(`SELECT id, name, equity_ticker FROM accounts WHERE COALESCE(equity_ticker, '') <> '' ORDER BY name, import_key`)
     .all() as { id: number; name: string; equity_ticker: string }[];
   return rows
     .map((a) => ({ accountId: a.id, accountName: a.name, ticker: a.equity_ticker, market: equityMarketKind(a.equity_ticker) }))
@@ -142,7 +143,7 @@ export function fundTaxLotEvents(accountId: number): { currency: string | null; 
   }[];
   const currencies = [...new Set(rows.map((r) => r.currency))];
   if (currencies.length > 1) throw new Error(`Fund lots: account ${accountId} moves cuotas in ${currencies.join(" and ")}`);
-  const events: TaxLotEvent[] = rows.map((r) => {
+  const events: TaxLotEvent[] = inStatedOrder(rows).map((r) => {
     if (r.units_delta == null || r.units_delta === 0) {
       throw new Error(`Fund lots: account ${accountId} movement ${r.id} has no cuotas`);
     }
@@ -155,17 +156,17 @@ export function fundTaxLotEvents(accountId: number): { currency: string | null; 
   const rank = (e: TaxLotEvent) => (e.kind === "acquire" ? 0 : 1);
   return {
     currency: currencies[0] ?? null,
-    events: events.sort((a, b) => a.date.localeCompare(b.date) || rank(a) - rank(b) || a.movementId - b.movementId),
+    events: events.sort((a, b) => a.date.localeCompare(b.date) || rank(a) - rank(b)),
   };
 }
 
 /** An account priced by a fund series (`accounts.fund_series_key`). */
 export type FundLotAccount = { accountId: number; accountName: string; seriesKey: string };
 
-/** Every account with a fund series, by id. */
+/** Every account with a fund series, by name. */
 export function fundLotAccounts(): FundLotAccount[] {
   return (
-    db.prepare(`SELECT id, name, fund_series_key FROM accounts WHERE fund_series_key IS NOT NULL ORDER BY id`).all() as {
+    db.prepare(`SELECT id, name, fund_series_key FROM accounts WHERE fund_series_key IS NOT NULL ORDER BY name, import_key`).all() as {
       id: number;
       name: string;
       fund_series_key: string;

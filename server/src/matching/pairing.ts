@@ -23,12 +23,15 @@
  *    tie at the top distance is paired in the declared order and counted in `tied`, so the caller
  *    can report how often the order decided. This is today's rule of the matchers that use it,
  *    declared rather than hidden — a candidate change for the flow model (F9 step 3).
+ *  - `only_answer`: no claiming order and no nearness. The records that reach one another through acceptable pairs are
+ *    judged together, and pair (in input order) only when it does not matter which takes which: the lefts are twins and
+ *    none of the rights is left over, or the rights are twins and none of the lefts is. Any other group is REPORTED as ambiguous.
  *
  * Pure: no database, no clock. Records are compared by identity (the same object), so a list may
  * hold equal-looking records.
  */
 
-export type PairStrategy = "first" | "unique" | "mutual_unique" | "nearest" | "nearest_global";
+export type PairStrategy = "first" | "unique" | "mutual_unique" | "nearest" | "nearest_global" | "only_answer";
 
 export type PairRule<L, R> = {
   strategy: PairStrategy;
@@ -36,8 +39,10 @@ export type PairRule<L, R> = {
   accepts: (left: L, right: R) => boolean;
   /** How far apart an acceptable pair is; smaller is nearer. Defaults to 0 (no preference). */
   distance?: (left: L, right: R) => number;
-  /** `nearest`: whether two equally near rights are identical twins that pair in order. */
+  /** `nearest`, `only_answer`: whether two rights are identical twins that pair in order. */
   twins?: (a: R, b: R) => boolean;
+  /** `only_answer`: the same of two lefts. */
+  twinLefts?: (a: L, b: L) => boolean;
   /** `nearest_global`: order among pairs at the same distance (negative: `a` first). */
   tieBreak?: (a: { left: L; right: R }, b: { left: L; right: R }) => number;
 };
@@ -102,6 +107,37 @@ export function pairOneToOne<L, R>(lefts: readonly L[], rights: readonly R[], ru
       paired.add(left);
       pairs.push({ left, right: fits[0]!, distance: distance(left, fits[0]!) });
     });
+  } else if (rule.strategy === "only_answer") {
+    const fitsOf = new Map(lefts.map((l) => [l, rights.filter((r) => rule.accepts(l, r))]));
+    const judged = new Set<L>();
+    for (const first of lefts) {
+      if (judged.has(first) || fitsOf.get(first)!.length === 0) continue;
+      const [groupLefts, groupRights] = [new Set([first]), new Set(fitsOf.get(first))];
+      for (let size = 0; size !== groupLefts.size + groupRights.size; ) {
+        size = groupLefts.size + groupRights.size;
+        for (const l of lefts) {
+          const fits = fitsOf.get(l)!;
+          if (!fits.some((r) => groupRights.has(r))) continue;
+          groupLefts.add(l);
+          for (const r of fits) groupRights.add(r);
+        }
+      }
+      const ls = lefts.filter((l) => groupLefts.has(l));
+      const rs = rights.filter((r) => groupRights.has(r));
+      for (const l of ls) judged.add(l);
+      const leftsAreTwins = ls.every((l) => l === first || rule.twinLefts?.(first, l) === true);
+      const rightsAreTwins = rs.every((r) => r === rs[0]! || rule.twins?.(rs[0]!, r) === true);
+      if (!(leftsAreTwins && (rs.length <= ls.length || rightsAreTwins)) && !(rightsAreTwins && ls.length <= rs.length)) {
+        for (const l of ls) ambiguous.push({ left: l, rights: fitsOf.get(l)! });
+        continue;
+      }
+      for (const [i, left] of ls.slice(0, rs.length).entries()) {
+        const right = rs[i]!;
+        claimed.add(right);
+        paired.add(left);
+        pairs.push({ left, right, distance: distance(left, right) });
+      }
+    }
   } else {
     for (const left of lefts) {
       const fits = rights.filter((r) => !claimed.has(r) && rule.accepts(left, r));

@@ -109,7 +109,7 @@ function usdValueToday(accountId: number): number {
 
 /** The rows: every account holding a stock, an option or dollar cash today (`accountIds` narrows, for tests). */
 function exposureRows(today: string, accountIds?: readonly number[]): UsEstateExposureRow[] {
-  const accounts = db.prepare(`SELECT id, name FROM accounts ORDER BY id`).all() as { id: number; name: string }[];
+  const accounts = db.prepare(`SELECT id, name FROM accounts ORDER BY name, import_key`).all() as { id: number; name: string }[];
   const only = accountIds ? new Set(accountIds) : null;
   const payers = loadAccountPayers();
   const rows: UsEstateExposureRow[] = [];
@@ -163,7 +163,7 @@ function exposureRows(today: string, accountIds?: readonly number[]): UsEstateEx
   }
   if (missing.size > 0) throw new UsEstateIsinMissingError([...missing].sort());
   if (noSecFacts.size > 0) throw new UsEstateSecFactsMissingError([...noSecFacts].sort());
-  return rows.sort((x, y) => CLASS_ORDER[x.class] - CLASS_ORDER[y.class] || y.value - x.value || x.account_id - y.account_id);
+  return rows.sort((x, y) => CLASS_ORDER[x.class] - CLASS_ORDER[y.class] || y.value - x.value);
 }
 
 export function buildUsEstateExposure(opts?: { accountIds?: readonly number[] }): UsEstateExposureResponse {

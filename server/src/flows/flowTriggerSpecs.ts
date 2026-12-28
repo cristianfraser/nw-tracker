@@ -225,7 +225,7 @@ const ID_KEY_PREFIX: Partial<Record<SourceSpec["table"], string>> = {
  * a card refund link (a refund linked to a purchase that a re-import rewrites must find it again) and
  * an annulled card purchase (a purchase the bank voided keeps its flow while its annulment stands).
  */
-function holdsSomethingSql(flow: string): string {
+export function holdsSomethingSql(flow: string): string {
   return [
     ...FLOW_HOLDING_TABLES.map((t) => `EXISTS (SELECT 1 FROM ${t} h WHERE h.flow_id = ${flow})`),
     `EXISTS (SELECT 1 FROM flow_links h WHERE h.flow_id = ${flow})`,

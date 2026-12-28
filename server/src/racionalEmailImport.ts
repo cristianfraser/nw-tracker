@@ -50,7 +50,7 @@ import {
 } from "./brokerAdapter.js";
 import type { BrokerNotification } from "nw-tracker-contracts";
 import type { BrokerPlanRefusalCode } from "./brokerAccountsFromMail.js";
-import { notificationChileYmd } from "./brokerNotifications.js";
+import { byMailTime, notificationChileYmd } from "./brokerNotifications.js";
 import { ensureRacionalPosition, portfolioCajaClpAccountId, racionalNewPositionBucket } from "./racionalPortfolio.js";
 import { portfolioPurchaseOnFile, portfolioSharesNeverProven, provenPurchaseShares } from "./racionalPortfolioPurchase.js";
 import { matchConversionsOnFile, matchDepositsOnFile, matchPartsOnFile, onFileAmbiguousReason, type OnFileVerdict } from "./brokerMoneyOnFile.js";
@@ -481,7 +481,7 @@ function planRacionalMails(events: readonly BrokerNotification[]): { planned: Ra
   const rows: RacionalEmailPlannedMovement[] = [];
   const candidates: LedgerCandidate[][] = [];
   const portfolioRowsOnFile = new Set<number>();
-  const sorted = [...events].sort((a, b) => a.occurred_at.localeCompare(b.occurred_at));
+  const sorted = [...events].sort(byMailTime);
   for (const e of sorted) {
     if (e.kind === "deposit") {
       const { row, candidates: onFile } = planDeposit(e);

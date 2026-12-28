@@ -48,11 +48,12 @@ import { MATCH_WINDOWS } from "./matching/windows.js";
 import { storeOnce } from "./ingestReceiver.js";
 import { listOverdueTransferNoticeMovements } from "./transferNoticeMovements.js";
 import { bankDateMatchesTransferDate } from "./checkingTransferLegReconcile.js";
-import { deleteMovements, insertMovement } from "./movementWrites.js";
+import { deleteMovements, insertMovement, restateMovementDay } from "./movementWrites.js";
+import { transferDayOfLine } from "./bankLineDay.js";
 import { bankLineOf, stateMovementDescription } from "./movementListingFacts.js";
 import { BANK_POSTED_ON_SQL, BANK_POSTING_JOIN_SQL, bankPostedOn, recordBankPosting, redateMovementKeepingBankDay, type OccurredOnBasis } from "./movementBankPostings.js";
 import { foldListedRowIntoConfirmed } from "./checkingCartolaRestate.js";
-import { claimTransferLegForBankRow } from "./checkingTransferLegReconcile.js";
+import { claimTransferLegForBankRow, recordTransferLegCounterpart } from "./checkingTransferLegReconcile.js";
 import { confirmTransferNoticeMovementForTransferLeg } from "./transferNoticeMovements.js";
 
 const WINDOW_DAYS = MATCH_WINDOWS.transfer_notice.daysAfter;
@@ -168,7 +169,9 @@ export function matchTransferNotices(
   printsOwnTraspaso: (l: TransferCandidateLeg) => boolean = () => false,
   statedAs: (l: TransferCandidateLeg) => StatedAsTransfer = () => null,
   /** Whether one day lists the two rows with nothing to tell them apart ({@link rowsListedAlike}). */
-  listedAlike: (a: TransferCandidateLeg, b: TransferCandidateLeg) => boolean = () => false
+  listedAlike: (a: TransferCandidateLeg, b: TransferCandidateLeg) => boolean = () => false,
+  /** The day the broker's mail states of the transfer the leg is; null when none does. */
+  brokerMailDay: (l: TransferCandidateLeg) => string | null = () => null
 ): TransferNoticeMatch {
   const tracked = new Set(trackedAccounts.values());
   const claimed = new Set<string>();
@@ -212,12 +215,19 @@ export function matchTransferNotices(
     const candidates = ownMoves.length > 0 ? ownMoves : knownTransfer ? inWindow.filter((l) => statedAs(l) !== "other") : inWindow;
     const sameDay = candidates.filter((l) => l.day === candidates[0]!.day);
     const best = Math.max(...sameDay.map(rank));
-    const tied = sameDay.filter((l) => rank(l) === best);
+    let tied = sameDay.filter((l) => rank(l) === best);
     const twins = tied.every((l) => l.other_account_id === tied[0]!.other_account_id);
     if (!twins) {
       ambiguous.push(`${n.sent_at_chile} ${n.kind} ${amount} on account ${account}: movements ${tied.map((l) => l.movement_id).join(", ")}`);
       return "ambiguous";
     }
+    // Of two equal wires, the line its broker's mail took is that mail's, so the bank's mail of the same day goes with it.
+    const byMailDay = (l: TransferCandidateLeg): number => {
+      const mailed = brokerMailDay(l);
+      return mailed == null ? 1 : mailed === day ? 0 : 2;
+    };
+    const nearest = Math.min(...tied.map(byMailDay));
+    tied = tied.filter((l) => byMailDay(l) === nearest);
     return tied.filter((l) => l === tied[0] || listedAlike(l, tied[0]!)).sort(inListedOrder)[0]!;
   }
 
@@ -501,6 +511,7 @@ function foldListedRowIntoMailTransfer(transferId: number, accountId: number, si
   if (rows.length !== 1) return null;
   const row = rows[0]!;
   claimTransferLegForBankRow(transferId, accountId, row.bank_day, bankLineOf(row.id, db));
+  if (row.description != null) recordTransferLegCounterpart(transferId, accountId, row.description);
   confirmTransferNoticeMovementForTransferLeg(transferId, row.bank_day, "ultimos_xlsx", row.description ?? "");
   foldListedRowIntoConfirmed(row.id, transferId, accountId);
   deleteMovements([row.id]);
@@ -591,7 +602,9 @@ type RedateDetails = Pick<BankAccountTransferNoticesApplyDetails, "redated"> & {
  * another document set (a posting on file means `occurred_on` was already moved by evidence — a
  * receipt, a broker mail, the mail itself): that is a conflict when it disagrees with the mail. But a plain row dated by
  * a mail that turned out to be another row's (`formerMailDay`) gives that day up, or the order they came in would stay.
- * A transfer has one date for both sides, so it moves only when its unpaired side has no evidence
+ * A broker's deposit is dated by the bank's mail of its line whatever dated it before, or by its broker's mail when the
+ * line has none: which of the two mails, and which of two equal lines, came first may not stay in its day.
+ * Any other transfer has one date for both sides, so it moves only when its unpaired side has no evidence
  * of its own on that date (a numbered bank account or a card, with no posting of its own).
  */
 function redatePairedRowsToMailDay(
@@ -615,7 +628,12 @@ function redatePairedRowsToMailDay(
   const paired = new Set(pairs.map((p) => p.movement_id));
   for (const [movementId, day] of formerMailDay) {
     const mv = movementRow.get(movementId) as { occurred_on: string; account_id: number | null } | undefined;
-    if (mv?.account_id == null || mv.occurred_on !== day || paired.has(movementId)) continue;
+    if (mv == null || mv.occurred_on !== day || paired.has(movementId)) continue;
+    if (mv.account_id == null) {
+      const line = depositLine(movementId);
+      if (line != null) restateMovementDay(movementId, transferDayOfLine(line.bank_day, line.mail_day));
+      continue;
+    }
     const posted = bankPostedOn(movementId, mv.account_id);
     redateMovementKeepingBankDay({ movementId, accountId: mv.account_id, occurredOn: posted, bankPostedOn: posted });
   }
@@ -656,8 +674,10 @@ function redatePairedRowsToMailDay(
     // it; any other disagreement is a conflict.
     const replacesFetchDay =
       day < mv.occurred_on && accounts.every((a) => !postings.has(a) || basisOf.get(a) === "fetch");
+    const line = depositLine(movement_id);
+    const isDepositLine = line != null && accounts.includes(line.account_id);
     const replacesFormerMail = mv.account_id != null && formerMailDay.get(movement_id) === mv.occurred_on;
-    if (accounts.some((a) => postings.has(a)) && !replacesFetchDay && !replacesFormerMail) {
+    if (accounts.some((a) => postings.has(a)) && !replacesFetchDay && !replacesFormerMail && !isDepositLine) {
       // A transfer's `occurred_on` may rest on its OTHER side's document (a broker's credit day, a
       // receipt): the paired side's bank day is already its posting, and the date is not the bank
       // row's to give up for the mail, so it stays and nothing is in conflict.
@@ -702,6 +722,17 @@ function redatePairedRowsToMailDay(
     out.redated.push({ message_id, movement_id, from: mv.occurred_on, to: day, postings: [first!, ...rest] });
   }
   return out;
+}
+
+/** The bank line of a broker's deposit (`broker_transfer_lines`); null for any other movement, a retiro's credit included. */
+function depositLine(movementId: number): { account_id: number; mail_day: string; bank_day: string } | null {
+  const row = db
+    .prepare(
+      `SELECT l.account_id, l.mail_day, l.bank_day FROM broker_transfer_lines l JOIN movements m ON m.id = l.movement_id AND m.from_account_id = l.account_id
+       WHERE l.movement_id = ?`
+    )
+    .get(movementId) as { account_id: number; mail_day: string; bank_day: string } | undefined;
+  return row ?? null;
 }
 
 /** What settling the stored notices did: a send's details without what the send itself stored. */
@@ -794,7 +825,10 @@ export function settleBankTransferNotices(todayYmd: string = chileCalendarTodayY
     let legs: TransferCandidateLeg[] = [];
     const matchAll = () => {
       legs = loadTransferCandidateLegs([...new Set(tracked.values())]);
-      return matchTransferNotices(notices, tracked, legs, matchedBy, (l) => bankPrintsOwnTraspaso(l.movement_id, l.amount), statedAsTransfer, rowsListedAlike);
+      return matchTransferNotices(notices, tracked, legs, matchedBy, (l) => bankPrintsOwnTraspaso(l.movement_id, l.amount), statedAsTransfer, rowsListedAlike, (l) => {
+        const line = l.other_account_id == null ? null : depositLine(l.movement_id);
+        return line?.account_id === l.account_id ? line.mail_day : null;
+      });
     };
     let match = matchAll();
     const synthesized = writeMovementsFromMails(stored, match, tracked, counterparties, todayYmd);

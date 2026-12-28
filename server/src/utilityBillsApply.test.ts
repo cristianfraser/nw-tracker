@@ -203,6 +203,17 @@ describe("applyUtilityBills", () => {
     expect(outcomeOf(again, b)).toBeUndefined();
   });
 
+  it("keeps the same copy of a bill mailed twice, whichever is read first", () => {
+    map("enel", "123456-7", placeId);
+    const kept = (order: readonly string[]) => {
+      const b = bill({ amount: 33333, issued_on: "2036-06-05", due_on: "2036-06-20" });
+      for (const message_id of order) applyUtilityBills({ bills: [{ ...b, message_id }] }, { todayYmd: "2036-06-06" });
+      return db.prepare(`SELECT message_id FROM utility_bills WHERE provider = 'enel' AND bill_number = ?`).get(b.bill_number);
+    };
+    expect(kept(["<copy-b@example.test>", "<copy-a@example.test>"])).toEqual({ message_id: "<copy-a@example.test>" });
+    expect(kept(["<copy-a@example.test>", "<copy-b@example.test>"])).toEqual({ message_id: "<copy-a@example.test>" });
+  });
+
   it("refuses a resend that states other content", () => {
     map("enel", "123456-7", placeId);
     const b = bill({ amount: 22222, issued_on: "2036-05-05", due_on: "2036-05-20", period_from: "2036-04-02", period_to: "2036-05-02" });

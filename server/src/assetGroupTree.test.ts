@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   assetGroupBySlug,
+  ensureChildAssetGroupId,
   dashboardBucketForAssetGroupSlug,
   leafAssetGroupIdForKindSlug,
   leafAssetGroupIdsUnder,
@@ -8,6 +9,39 @@ import {
   listAccountsForBucketSlug,
 } from "./assetGroupTree.js";
 import { accountKindSlugForAccountId } from "./accountBucket.js";
+import { db } from "./db.js";
+import { rolledBack } from "./ingestReceiver.js";
+
+describe("a bucket created for a document's account", () => {
+  const PARENT = "vitest_order_parent";
+  const created = (children: readonly string[], arranged: readonly string[] = []) =>
+    rolledBack(() => {
+      const parent = Number(db.prepare(`INSERT INTO asset_groups (slug, label, sort_order) VALUES (?, ?, 999)`).run(PARENT, PARENT).lastInsertRowid);
+      arranged.forEach((c, i) => db.prepare(`INSERT INTO asset_groups (slug, label, sort_order, parent_id) VALUES (?, ?, ?, ?)`).run(`${PARENT}__${c}`, c, i + 1, parent));
+      for (const c of children) ensureChildAssetGroupId(PARENT, c, c.toUpperCase());
+      return db.prepare(`SELECT label FROM asset_groups WHERE parent_id = ? ORDER BY sort_order, id`).pluck().all(parent);
+    });
+
+  it("stands by its ticker among its siblings, whichever document came first", () => {
+    for (const order of [["b", "a", "c"], ["c", "b", "a"], ["a", "c", "b"]]) expect(created(order)).toEqual(["A", "B", "C"]);
+  });
+
+  it("goes before the first ticker after it although the one before has the same place", () => {
+    const order = rolledBack(() => {
+      const parent = Number(db.prepare(`INSERT INTO asset_groups (slug, label, sort_order) VALUES (?, ?, 999)`).run(PARENT, PARENT).lastInsertRowid);
+      for (const c of ["a", "c"]) db.prepare(`INSERT INTO asset_groups (slug, label, sort_order, parent_id) VALUES (?, ?, 1, ?)`).run(`${PARENT}__${c}`, c.toUpperCase(), parent);
+      ensureChildAssetGroupId(PARENT, "b", "B");
+      return db.prepare(`SELECT label FROM asset_groups WHERE parent_id = ? ORDER BY sort_order, slug`).pluck().all(parent);
+    });
+    expect(order).toEqual(["A", "B", "C"]);
+  });
+
+  it("leaves one order after seeded buckets that stand in another, whose places stay", () => {
+    for (const order of [["d", "a", "z", "n"], ["z", "n", "d", "a"], ["n", "a", "d", "z"]]) {
+      expect(created(order, ["s", "v", "m", "c"])).toEqual(["s", "v", "m", "A", "c", "D", "N", "Z"]);
+    }
+  });
+});
 
 describe("assetGroupTree", () => {
   it("has nested brokerage leaves after migration", () => {

@@ -8,7 +8,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { BrokerNotification, TransferNotice } from "nw-tracker-contracts";
 import { settleAutomaticMirrorPairs } from "./automaticMirrorSettle.js";
 import { applyBankTransferNotices, settleBankTransferNotices } from "./bankTransferNotices.js";
-import { transferDayOfLine } from "./brokerMailTransfers.js";
+import { transferDayOfLine } from "./bankLineDay.js";
 import { confirmCashWithdrawal } from "./capitalReturnAnswers.js";
 import { applyBrokerNotifications } from "./brokerNotificationsApply.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
@@ -54,11 +54,13 @@ type Retiro = { what: "retiro"; goal: 0 | 1; day: number; double: boolean };
 type Cartola = { what: "cartola"; lines?: readonly Line[] };
 /** The bank's mails of two of the lines' transfers: one names the broker, the other somebody else. */
 type Notices = { what: "notices"; broker_day: number; other_day: number };
+/** The bank's mail of one wire to the broker. */
+type Wire = { what: "wire"; day: number };
 /** The bank's mail of the term deposit that a line printed as one opened. */
 type TermDeposit = { what: "term_deposit"; day: number };
 /** One of the two receipts of a term deposit renewed with `AMOUNT` added or taken out: the line of it is the `term_deposit` one. */
 type Renewal = { what: "renewal"; receipt: "ended" | "began"; money: "added" | "taken out"; day: number };
-type Doc = Announcement | Deposit | Retiro | Line | Cartola | Notices | TermDeposit | Renewal;
+type Doc = Announcement | Deposit | Retiro | Line | Cartola | Notices | Wire | TermDeposit | Renewal;
 
 const ymd = (day: number) => `2097-03-${String(10 + day).padStart(2, "0")}`;
 const pesos = (d: { double: boolean }) => (d.double ? 2 : 1) * AMOUNT;
@@ -109,13 +111,17 @@ function sendCartola(lines: readonly Line[]): void {
   });
 }
 
-function sendNotices(d: Notices): void {
+function sendNotices(d: Notices | Wire): void {
   const broker = db.prepare(`SELECT value FROM broker_bank_identities WHERE broker = 'fintual' AND kind = 'rut'`).pluck().get() as string;
   const party = (rut: string | null, number: string) => ({ name: "Ana Rojas", rut, bank: null, account_type: null, account_number: number, email: null });
   const notice = (day: number, rut: string, number: string): TransferNotice => ({
     message_id: `<vitest-order-notice-${number}@test>`, sent_at_chile: `${ymd(day)} 11:02`, subject: "Transferencia", kind: "outgoing", date: ymd(day),
     amount: AMOUNT, from: party(null, NUMBER), to: party(rut, number), comment: null, scheduled: false,
   });
+  if (d.what === "wire") {
+    applyBankTransferNotices({ issuer: "santander", notices: [{ ...notice(d.day, broker, "555001"), message_id: `<vitest-order-wire-${d.day}@test>` }] });
+    return;
+  }
   applyBankTransferNotices({ issuer: "santander", notices: [notice(d.broker_day, broker, "555001"), notice(d.other_day, "222222230", "555002")] });
 }
 
@@ -142,17 +148,28 @@ const joined = () => ({
 
 /** Every movement of the month on checking and on the broker's accounts, with the document its evidence states, without its id. Of two lines
  * that print the same, which became the transfer says nothing: a key is read without its place among them. */
-const ledger = () =>
-  db
+const ledger = () => [
+  // A flow says what its movement is now, whatever the movement was first written as.
+  ...db
+    .prepare(
+      `SELECT 'stale flow' AS flow, m.occurred_on, m.amount_minor FROM movements m JOIN flows f ON f.id = m.flow_id
+       WHERE m.occurred_on LIKE '2097-03-%' AND (f.occurred_on <> m.occurred_on OR f.amount_minor <> abs(m.amount_minor)
+         OR (m.account_id IS NULL AND (f.from_account_id, f.to_account_id) IS NOT (m.from_account_id, m.to_account_id))
+         OR (m.account_id IS NOT NULL AND COALESCE(f.from_account_id, f.to_account_id) IS NOT m.account_id))`
+    )
+    .all(),
+  ...db
     .prepare(
       `SELECT occurred_on AS day, amount_minor AS pesos, account_id AS alone, from_account_id AS f, to_account_id AS t, units_delta AS units, flow_kind AS kind,
               (SELECT f.kind FROM flows f WHERE f.id = movements.flow_id) AS flow,
+              (SELECT COALESCE(c.rut, c.name) FROM bank_row_counterparts c WHERE c.movement_id = movements.id) AS counterpart,
               e.source_kind AS document, rtrim(e.document_key, '0123456789') AS document_key, e.authority, e.stated_on, e.stated_amount_minor AS stated_pesos, e.stated_period, e.stated_document_no,
               IIF(e.source_kind = 'manual', NULL, e.stated_description) AS stated_text
        FROM movements JOIN flow_evidence e ON e.source_table = 'movements' AND e.source_row_id = movements.id WHERE occurred_on LIKE '2097-03-%' AND COALESCE(note, '') NOT LIKE 'import:cartola|anchor|%' AND COALESCE(flow_kind, '') NOT IN ('opening_balance', 'history_gap')
        ORDER BY 1, 2, 3, 4, 5, 6, 7, document, document_key`
     )
-    .all();
+    .all(),
+];
 
 /** What waits for a person: how many conditions of each family are open. */
 const waiting = () =>
@@ -192,7 +209,7 @@ function after(docs: readonly { doc: Doc; n: number }[], then?: (poll: () => voi
     const arrives = (doc: Doc, n: number) => {
       if (doc.what === "deposit" || doc.what === "retiro" || doc.what === "announcement") mails[doc.what === "deposit" && doc.shape === "racional" ? "racional" : "fintual"].push(mailOf(doc, n));
       else if (doc.what === "line") lines.push(doc);
-      else if (doc.what === "notices") sendNotices(doc);
+      else if (doc.what === "notices" || doc.what === "wire") sendNotices(doc);
       else if (doc.what === "term_deposit") sendTermDeposit(doc);
       else if (doc.what === "renewal") sendRenewal(doc);
       else sendCartola(doc.lines ?? docs.flatMap(({ doc: d }) => (d.what === "line" && !d.other ? [d] : [])));
@@ -278,9 +295,7 @@ describe("deposits to a broker and the bank's lines", () => {
     const left = expectOneLedger([
       { what: "deposit", shape: "goal", day: 4, double: false }, { what: "line", day: 1, double: false, named: false }, { what: "line", day: 2, double: false, named: false },
       { what: "cartola" }, { what: "notices", broker_day: 2, other_day: 1 },
-      // Left out: a mail read with only the later line on file dates that line, and the day stays when the mail is
-      // paired with the other (`bankTransferNotices.ts`). The links are the same, one day is not.
-    ], (order) => order.indexOf(1) < order.indexOf(2));
+    ]);
     expect(left.ledger).toHaveLength(2);
     expect(left.waiting).not.toContainEqual(expect.objectContaining({ family: "deposit-line-tie:" }));
   }, 240_000);
@@ -293,6 +308,18 @@ describe("deposits to a broker and the bank's lines", () => {
     expect(left.ledger).toHaveLength(3);
     expect(left.waiting).toContainEqual(expect.objectContaining({ family: "deposit-line-tie:" }));
   }, 240_000);
+
+  it.each<{ shape: DepositShape; listed: "cartola" | "daily listing" }>([
+    { shape: "balance", listed: "cartola" }, { shape: "goal", listed: "cartola" }, { shape: "split", listed: "cartola" }, { shape: "balance", listed: "daily listing" },
+  ])("two equal wires of two days that the bank posts together keep a day each ($shape, $listed)", ({ shape, listed }) => {
+    const lines: Line[] = [{ what: "line", day: 2, double: false, named: true }, { what: "line", day: 2, double: false, named: true }];
+    const left = expectOneLedger([
+      { what: "deposit", shape, day: 1, double: false }, { what: "deposit", shape, day: 2, double: false }, { what: "wire", day: 1 }, { what: "wire", day: 2 },
+      ...(listed === "cartola" ? [{ what: "cartola" as const, lines }] : lines),
+    ]);
+    const paid = (left.ledger as { day: string; f: number | null }[]).filter((m) => m.f === checkingAccountId()).map((m) => m.day);
+    expect(paid).toEqual([ymd(1), ymd(2)]);
+  }, 600_000);
 
   it("the expenses guess no line of a tied deposit, whatever category one of them has", () => {
     const deposit = { doc: { what: "deposit" as const, shape: "goal" as const, day: 1, double: false }, n: 0 };
@@ -592,6 +619,37 @@ describe("what a person answered stays, whatever arrives later", () => {
       expect(classifyDepositsReconciliation().rows.find((r) => r.movement_id === outside)).toMatchObject({ status: "resolved_outside_deposit", lines: [] });
       expect(db.prepare(`SELECT COUNT(*) FROM flow_links k JOIN movements m ON m.flow_id = k.counterpart_flow_id WHERE m.id = ?`).pluck().get(outside)).toBe(0);
     });
+  });
+
+  it.each(["a line", "no line"])("two deposits alike but for their mails hold one mail and one time each, whichever was read first (%s)", (listed) => {
+    const early = mailOf({ what: "deposit", shape: "goal", day: 1, double: false }, 1);
+    const late = { ...early, occurred_at: `${ymd(1)}T16:09:00.000Z`, message_id: "<vitest-order-again@test>" };
+    for (const reads of [[[early], [early, late]], [[late], [late, early]], [[late, early]]]) {
+      after([], (poll) => {
+        if (listed === "a line") sendLines([plainLine]);
+        poll();
+        for (const mails of reads) applyBrokerNotifications({ broker: "fintual", notifications: mails });
+        const held = db
+          .prepare(
+            `SELECT c.message_id AS claim, t.message_id AS time FROM broker_deposit_mail_claims c JOIN movements m ON m.id = c.movement_id LEFT JOIN movement_event_times t ON t.movement_id = m.id
+             WHERE m.occurred_on LIKE '2097-03-%' ORDER BY 1`
+          )
+          .all();
+        expect(held).toEqual([early, late].map((mail) => ({ claim: mail.message_id, time: mail.message_id })));
+      });
+    }
+  });
+
+  it("two investments of the balance alike but for their mails keep a time each, whichever was read first", () => {
+    const early: BrokerNotification = { ...mailOf({ what: "deposit", shape: "goal", day: 1, double: false }, 1), funded_from: "broker_balance" };
+    const late = { ...early, occurred_at: `${ymd(1)}T16:09:00.000Z`, message_id: "<vitest-order-again@test>" };
+    for (const reads of [[[early], [early, late]], [[late], [late, early]], [[late, early]]]) {
+      after([], () => {
+        for (const mails of [...reads, [early, late]]) applyBrokerNotifications({ broker: "fintual", notifications: mails });
+        const times = db.prepare(`SELECT t.message_id FROM movements m JOIN movement_event_times t ON t.movement_id = m.id WHERE m.occurred_on LIKE '2097-03-%' ORDER BY t.occurred_at`);
+        expect(times.pluck().all()).toEqual([early.message_id, late.message_id]);
+      });
+    }
   });
 
   const savingsWithdrawal = () => {

@@ -228,6 +228,106 @@ describe("pending arrivals: landed by the paid retiro", () => {
   });
 });
 
+describe("pending arrivals: whatever order the mails come in", () => {
+  /** What a person sees of each request, by its mail: its state and the day it was paid. */
+  const ends = (mails: BrokerNotification[]) =>
+    mails.map((n) => {
+      const a = arrival(n.message_id)!;
+      const paid = a.landed_movement_id == null ? null : (db.prepare(`SELECT occurred_on AS d FROM movements WHERE id = ?`).get(a.landed_movement_id) as { d: string }).d;
+      return [a.state, a.resolved_by, paid];
+    });
+
+  it("a payment read after its request was filed as history lands it", () => {
+    const n = request({ at: "2026-03-02T10:00:00-03:00", amount: 80000, due: "2026-03-03" });
+    applyFintualPendingArrivals([n], [], "2026-12-01");
+    expect(arrival(n.message_id)!.state).toBe("expired");
+    applyFintualPendingArrivals([n], [transfer(bank, 80000, "2026-03-03")], "2026-12-01");
+    expect(ends([n])).toEqual([["landed", "movement", "2026-03-03"]]);
+  });
+
+  it("a request is not answered by a payment more than a week past its day", () => {
+    const n = request({ at: "2025-03-02T10:00:00-03:00", amount: 80000, due: "2025-03-03" });
+    applyFintualPendingArrivals([n], [transfer(bank, 80000, "2025-03-11")], "2026-12-01");
+    expect(arrival(n.message_id)!.state).toBe("expired");
+    applyFintualPendingArrivals([n], [transfer(bank, 80000, "2025-03-10")], "2026-12-01");
+    expect(ends([n])).toEqual([["landed", "movement", "2025-03-10"]]);
+  });
+
+  it("requests and payments of the same money end alike in every order, one to one", () => {
+    const mails = [
+      request({ at: "2026-03-02T10:00:00-03:00", amount: 80000, due: "2026-03-04" }),
+      request({ at: "2026-03-03T10:00:00-03:00", amount: 80000, due: "2026-03-05" }),
+      request({ at: "2026-03-05T10:00:00-03:00", amount: 80000, due: "2026-03-09" }),
+    ];
+    const cancel = cancellation({ at: "2026-03-03T10:00:00-03:00", amount: 80000 });
+    const days = ["2026-03-04", "2026-03-09"];
+    const orders = [["r0", "r1", "r2", "c", "p0", "p1"], ["p1", "r0", "r1", "p0", "c", "r2"], ["r1", "p0", "p1", "r2", "r0", "c"], ["p0", "p1", "r2", "r1", "r0", "c"]];
+    const seen = orders.map((order) => {
+      const read: BrokerNotification[] = [];
+      const paid: number[] = [];
+      for (const step of order) {
+        if (step === "c") read.push(cancel);
+        else if (step.startsWith("r")) read.push(mails[Number(step[1])]!);
+        else paid.push(transfer(bank, 80000, days[Number(step[1])]!));
+        applyFintualPendingArrivals(read, paid, "2026-12-01");
+      }
+      const end = ends(mails);
+      cleanup();
+      return end;
+    });
+    for (const end of seen) expect(end).toEqual([["landed", "movement", "2026-03-04"], ["cancelled", "cancel_mail", null], ["landed", "movement", "2026-03-09"]]);
+  });
+
+  it("lands neither of two requests one payment may answer, names both, and lands the one left when a person closes the other", () => {
+    const [a, b] = [
+      request({ at: "2026-11-16T10:00:00-03:00", amount: 60000, due: "2026-11-17" }),
+      request({ at: "2026-11-17T10:00:00-03:00", amount: 60000, due: "2026-11-18" }),
+    ];
+    const paid = transfer(bank, 60000, "2026-11-20");
+    const report = applyFintualPendingArrivals([a, b], [paid], "2026-11-24");
+    expect(ends([a, b])).toEqual([["pending", null, null], ["pending", null, null]]);
+    expect(report.ambiguous_payments.map((x) => [x.id, x.paid_on])).toEqual([a, b].map((n) => [arrival(n.message_id)!.id, ["2026-11-20"]]));
+    cancelPendingArrivalByHand(arrival(a.message_id)!.id, null);
+    expect(applyFintualPendingArrivals([a, b], [paid], "2026-11-24").ambiguous_payments).toEqual([]);
+    expect(arrival(b.message_id)!.landed_movement_id).toBe(paid);
+  });
+
+  it("gives no request a payment made before it was asked", () => {
+    const mails = ["2026-11-16", "2026-11-18"].map((day) => request({ at: `${day}T10:00:00-03:00`, amount: 60000, due: "2026-11-20" }));
+    applyFintualPendingArrivals(mails, [transfer(bank, 60000, "2026-11-17"), transfer(bank, 60000, "2026-11-19")], "2026-11-20");
+    expect(ends(mails).map(([state]) => state)).toEqual(["pending", "pending"]);
+  });
+
+  it("names no request of long ago whose payment cannot be told", () => {
+    const mails = ["2026-03-03", "2026-03-04"].map((due) => request({ at: "2026-03-02T10:00:00-03:00", amount: 60000, due }));
+    const report = applyFintualPendingArrivals(mails, [transfer(bank, 60000, "2026-03-06")], "2026-12-01");
+    expect(report.ambiguous_payments).toEqual([]);
+    expect(ends(mails).map(([state]) => state)).toEqual(["expired", "expired"]);
+  });
+
+  it("a second run of the same mails changes no row", () => {
+    const n = request({ at: "2026-03-02T10:00:00-03:00", amount: 80000, due: "2026-03-03" });
+    const lost = request({ at: "2026-04-02T10:00:00-03:00", amount: 70000, due: "2026-04-03" });
+    const paid = transfer(bank, 80000, "2026-03-03");
+    applyFintualPendingArrivals([n, lost], [paid], "2026-12-01");
+    const writes = () => (db.prepare(`SELECT COUNT(*) AS n FROM mark_input_changes WHERE source = 'pending_arrivals'`).get() as { n: number }).n;
+    const before = writes();
+    expect(applyFintualPendingArrivals([n, lost], [paid], "2026-12-01").landed).toEqual([]);
+    expect(writes()).toBe(before);
+  });
+
+  it("a recent request that loses its payment to a nearer one waits again and is told late", () => {
+    const first = request({ at: "2026-11-16T10:00:00-03:00", amount: 60000, due: "2026-11-17" });
+    const second = request({ at: "2026-11-17T10:00:00-03:00", amount: 60000, due: "2026-11-19" });
+    const paid = transfer(bank, 60000, "2026-11-19");
+    applyFintualPendingArrivals([first], [paid], "2026-11-24");
+    expect(arrival(first.message_id)!.state).toBe("landed");
+    applyFintualPendingArrivals([first, second], [paid], "2026-11-24");
+    expect(ends([first, second])).toEqual([["pending", null, null], ["landed", "movement", "2026-11-19"]]);
+    expect(notifyLatePendingArrivals("2026-11-24").late_notified.map((l) => l.id)).toContain(arrival(first.message_id)!.id);
+  });
+});
+
 describe("pending arrivals: cancelled", () => {
   it("cancels the one arrival of that goal, amount and request minute, once", () => {
     const n = request({ at: "2097-06-02T11:20:00-04:00", amount: 321000, due: "2097-06-04" });

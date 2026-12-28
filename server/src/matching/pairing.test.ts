@@ -121,3 +121,26 @@ describe("rankByDistance", () => {
     expect(rankByDistance(["a"], () => 0).tiedAtTop).toBe(false);
   });
 });
+
+describe("pairOneToOne — only_answer", () => {
+  const same = (a: Rec, b: Rec) => a.day === b.day && a.amount === b.amount;
+  const pair = (lefts: Rec[], rights: Rec[]) => {
+    const out = pairOneToOne(lefts, rights, { ...base, strategy: "only_answer", twins: same, twinLefts: same });
+    return { pairs: out.pairs.map((p) => [p.left.id, p.right.id]), ambiguous: out.ambiguous.map((a) => a.left.id) };
+  };
+
+  it("pairs the only answer, and twins in input order", () => {
+    expect(pair([rec("a", 10)], [rec("x", 12)])).toEqual({ pairs: [["a", "x"]], ambiguous: [] });
+    expect(pair([rec("a", 10), rec("b", 10)], [rec("x", 11), rec("y", 12)])).toEqual({ pairs: [["a", "x"], ["b", "y"]], ambiguous: [] });
+  });
+
+  it("reports every record of a group in which it matters which takes which", () => {
+    expect(pair([rec("a", 10)], [rec("x", 10), rec("y", 12)])).toEqual({ pairs: [], ambiguous: ["a"] });
+    expect(pair([rec("a", 10), rec("b", 11)], [rec("x", 12)])).toEqual({ pairs: [], ambiguous: ["a", "b"] });
+    expect(pair([rec("a", 10), rec("b", 14)], [rec("x", 11), rec("y", 13)])).toEqual({ pairs: [], ambiguous: ["a", "b"] });
+  });
+
+  it("does not hold one group's doubt against another", () => {
+    expect(pair([rec("a", 10), rec("b", 11), rec("c", 30)], [rec("x", 12), rec("y", 30)])).toEqual({ pairs: [["c", "y"]], ambiguous: ["a", "b"] });
+  });
+});

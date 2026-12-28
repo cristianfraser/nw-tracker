@@ -157,7 +157,7 @@ export type F1040OptionLot = OptionLotResult & { contractAccountId: number; cont
 
 /** The option lots closed in the window and their Form 8949 rows (assigned / exercised lots have none: their premium is in the share trade). */
 export function optionRowsForWindow(window: DateWindow, taxYear: number): { lots: F1040OptionLot[]; rows: Form8949Row[] } {
-  const contracts = (db.prepare(`SELECT account_id FROM option_contracts ORDER BY account_id`).all() as { account_id: number }[]).map((r) => r.account_id);
+  const contracts = (db.prepare(`SELECT o.account_id FROM option_contracts o JOIN accounts a ON a.id = o.account_id ORDER BY a.name, a.import_key`).all() as { account_id: number }[]).map((r) => r.account_id);
   const payers = loadAccountPayers();
   const names = db.prepare(`SELECT name FROM accounts WHERE id = ?`);
   const lots: F1040OptionLot[] = [];

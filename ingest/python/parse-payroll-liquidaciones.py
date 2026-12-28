@@ -29,6 +29,7 @@ import os
 import re
 import subprocess
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -627,6 +628,12 @@ def orphan_copy_paths() -> List[Path]:
     return orphans
 
 
+def filed_at(copy: Path) -> str:
+    """When a copy was put in its folder (ISO instant). Its payslip may arrive after it: how long it may wait is the
+    importer's to judge (`readPayrollParseIndex`), by the limit every waiting document has."""
+    return datetime.fromtimestamp(copy.stat().st_ctime, timezone.utc).isoformat()
+
+
 def reading_differences(payslip: Dict[str, Any], copy: Dict[str, Any]) -> List[str]:
     """Every field (and printed line) where a copy's reading differs from the payslip's; [] = same."""
     diffs: List[str] = []
@@ -681,6 +688,7 @@ def main() -> int:
     parsed_rows: List[Dict[str, Any]] = []
     failures: List[str] = []
     skipped: List[str] = []
+    waiting: List[Dict[str, str]] = []
 
     for path in pdfs:
         rel = rel_source_pdf(path)
@@ -698,8 +706,8 @@ def main() -> int:
             print(f"  FAIL {rel}: {e}", file=sys.stderr)
 
     for orphan in orphan_copy_paths():
-        failures.append(f"{rel_source_pdf(orphan)}: a copy whose payslip is not on file")
-        print(f"  FAIL {rel_source_pdf(orphan)}: a copy whose payslip is not on file", file=sys.stderr)
+        waiting.append({"document": rel_source_pdf(orphan), "since": filed_at(orphan)})
+        print(f"  waits {rel_source_pdf(orphan)}: a copy whose payslip is not on file")
 
     index_path = PARSE_CACHE_DIR / "all.json"
     write_json_whole(
@@ -709,6 +717,7 @@ def main() -> int:
             "count": len(parsed_rows),
             "skipped": skipped,
             "failures": failures,
+            "waiting": waiting,
             "rows": parsed_rows,
         },
     )

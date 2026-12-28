@@ -54,10 +54,13 @@ function index(body: unknown): string {
   return file;
 }
 
+/** A copy filed before its payslip. */
+const WAITS = { document: "2030-02.mail.pdf", since: "2030-03-01T00:00:00.000Z" };
+
 describe("payroll parse index → employment.payslips", () => {
   it("maps each parsed payslip onto the contract", () => {
     const payload = employmentPayslipsKind.payload.parse(
-      payslipsPayload(readPayrollParseIndex(index({ parser_version: "abc", rows: [ROW], failures: [] })))
+      payslipsPayload(readPayrollParseIndex(index({ parser_version: "abc", rows: [ROW], failures: [], waiting: [WAITS] }), new Date("2030-03-20T00:00:00Z"))!)
     );
     expect(payload).toMatchObject({ parser_version: "abc" });
     expect(payload.payslips[0]).toMatchObject({
@@ -88,6 +91,9 @@ describe("payroll parse index → employment.payslips", () => {
   it("refuses an index with failures or without payslips", () => {
     expect(() => readPayrollParseIndex(index({ rows: [ROW], failures: ["x.pdf"] }))).toThrow(/1 failure/);
     expect(() => readPayrollParseIndex(index({ rows: [] }))).toThrow(/no parsed payslips/);
+    const waits = index({ rows: [], failures: [], waiting: [WAITS] });
+    expect(readPayrollParseIndex(waits, new Date("2030-04-14T00:00:00Z"))).toBeNull();
+    expect(() => readPayrollParseIndex(waits, new Date("2030-04-16T00:00:00Z"))).toThrow(/2030-02.mail.pdf: a copy whose payslip is not on file/);
     expect(() => readPayrollParseIndex("/nonexistent/all.json")).toThrow(/run npm run parse:payroll-liquidaciones/);
   });
 });

@@ -58,7 +58,8 @@ paths:
 - **A `stock_split` row is derived from the ledger, never stated:** `movementWrites.ts` settles it on every write to the
   position, so purchases go in as the shares bought that day, in any order. What a broker's notice states is kept apart
   (`equity_split_notices`), and a ledger that stops agreeing is the condition `split-notice:`, not a rewritten count nor
-  a failed mail step (a notice that never agreed is still a conflict: nothing else holds it). A
+  a failed mail step (a notice that never agreed is still a conflict: nothing else holds it; one that states more shares than the ledger
+  holds waits `PENDING_LIMIT_DAYS` first, since the mails of earlier purchases may come after it). A
   reader that sizes `opening_units` takes the ratio from `equity_splits`, never the row, whose size includes them.
 - **A split-like price move with no split recorded is refused**, not valued against the old share count: a broker can
   announce a split before Yahoo lists it. By hand (report first): `npm run equity:record-split -w nw-tracker-server`.
@@ -130,6 +131,8 @@ paths:
   pence, dollars and euros.
 - **Still peso/dollar-only, throwing on others:** a broker split's cash account, the proxy basket (USD), art. 107
   (CLP), option tax lots (USD).
+- **No lot walk or tax builder breaks a tie of one day by movement id** (the order documents arrived in):
+  `sameDayOrder.ts` orders them by stated time, then by what the rows say. Lists built per account go by its name.
 - **Shares held before the first document are a tax lot of unknown cost** (`opening_units`, `costUnknown`): FIFO
   consumes them like any lot, and a return that would report a sale of them throws `TaxLotCostUnknownError` (409
   `cost_basis_unknown`). Never give them a cost of zero or a market price: only a person's entry with its purchase day
