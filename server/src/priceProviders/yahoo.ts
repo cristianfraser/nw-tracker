@@ -11,6 +11,7 @@ import {
   fetchYahooDailyCloses,
   fetchYahooLiveQuote,
   fetchYahooRecentDailyCloses,
+  YahooUnknownSymbolError,
   type YahooChartMeta,
 } from "../equityYahooEod.js";
 import { BROWSER_USER_AGENT, fetchOutboundText } from "../outboundFetch.js";
@@ -20,7 +21,7 @@ import {
   type MarketQuoteCurrency,
 } from "../marketSymbols.js";
 import { isCurrencyCode } from "../rates.js";
-import type { PriceProvider, ProviderSymbolSearchResult } from "./types.js";
+import { ProviderNotAskedError, type PriceProvider, type ProviderSymbolSearchResult } from "./types.js";
 import { yahooDisplaySymbol } from "./yahooSymbol.js";
 import { aroundTheClockMarketId, listMarketIds, marketForYahooTimeZone, type MarketId } from "../marketSession.js";
 
@@ -109,7 +110,9 @@ export async function describeYahooSymbol(symbol: string): Promise<InstrumentFac
   try {
     meta = await fetchYahooChartMeta(symbol);
   } catch (e) {
-    throw new Error(`Yahoo does not know ${symbol} (${e instanceof Error ? e.message : String(e)})`);
+    const why = e instanceof Error ? e.message : String(e);
+    if (e instanceof YahooUnknownSymbolError) throw new Error(`Yahoo does not know ${symbol} (${why})`, { cause: e });
+    throw new ProviderNotAskedError(`could not ask Yahoo about ${symbol} (${why})`, { cause: e });
   }
   return classifyYahooSymbol(symbol, meta);
 }

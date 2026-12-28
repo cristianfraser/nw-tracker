@@ -15,7 +15,7 @@ import { coingeckoPriceProvider } from "./coingecko.js";
 import type { PriceProvider } from "./types.js";
 import { yahooPriceProvider } from "./yahoo.js";
 
-export type { PriceProvider, ProviderSymbolSearchResult } from "./types.js";
+export { ProviderNotAskedError, type PriceProvider, type ProviderSymbolSearchResult } from "./types.js";
 
 const PROVIDERS: Readonly<Record<Exclude<InstrumentSource, "declared">, PriceProvider>> = {
   yahoo: yahooPriceProvider,

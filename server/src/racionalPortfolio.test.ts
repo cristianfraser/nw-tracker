@@ -116,6 +116,8 @@ describe("a Racional list that names what no account holds", () => {
       expect(first).toMatchObject({ problems: [], clean: false, movements_blocked: false, inserted: 3 });
       expect(first.held?.map((h) => h.kind).sort()).toEqual(["portfolio_cash_withdrawal", "sell"]);
       expect(first.held?.find((h) => h.kind === "sell")?.reason).toMatch(/no instrument of that symbol quoted in CLP.*no such symbol/);
+      const unasked = list(LIST, { registered: [], unregistered: [{ symbol: FUND, currency: "clp", error: "could not ask Yahoo", not_asked: true }] });
+      expect(unasked.held?.find((h) => h.kind === "sell")?.reason).toMatch(/not looked up yet: could not ask Yahoo/);
       registerFund();
       expect(list()).toMatchObject({ clean: true, inserted: 2, duplicates: 3 });
       expect(list()).toMatchObject({ clean: true, inserted: 0 });

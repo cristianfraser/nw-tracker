@@ -14,8 +14,8 @@
  */
 import type { BrokerPositionsApplyDetails, BrokerPositionsPayload } from "nw-tracker-contracts";
 import { db } from "./db.js";
-import { marketSymbol } from "./marketSymbols.js";
-import { ensureRegisteredInstrument } from "./priceProviders/index.js";
+import { marketSymbol, registerInstrument } from "./marketSymbols.js";
+import { describeForImport } from "./priceProviders/importLookups.js";
 import { requireAt } from "./requireAt.js";
 
 export type BrokerSlugWithPositions = BrokerPositionsPayload["broker"];
@@ -48,7 +48,7 @@ export async function registerBrokerPositionSymbols(
       continue;
     }
     try {
-      await ensureRegisteredInstrument(p.symbol, "yahoo");
+      registerInstrument(p.symbol, await describeForImport(p.symbol), "yahoo");
       out.registered.push(p.symbol);
     } catch (err) {
       out.unregistered.push({ symbol: p.symbol, error: err instanceof Error ? err.message : String(err) });

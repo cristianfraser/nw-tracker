@@ -17,7 +17,8 @@ import { createPanelAccount } from "./createPanelAccount.js";
 import { db } from "./db.js";
 import { isHomeCurrency } from "./displayUnits.js";
 import { registerInstrument } from "./marketSymbols.js";
-import { describeSymbol } from "./priceProviders/index.js";
+import { describeForImport, type ImportLookup } from "./priceProviders/importLookups.js";
+import { ProviderNotAskedError } from "./priceProviders/index.js";
 import { yahooSantiagoSymbol } from "./priceProviders/yahooSymbol.js";
 
 const CAJA_CATEGORY = "caja_portafolio_racional";
@@ -125,7 +126,7 @@ function registeredAs(symbol: string, currency: string): string[] {
   ).map((r) => r.ticker);
 }
 
-export type ListedInstrumentRegistration = { registered: string[]; unregistered: { symbol: string; currency: string; error: string }[] };
+export type ListedInstrumentRegistration = { registered: string[]; unregistered: { symbol: string; currency: string; error: string; not_asked?: true }[] };
 
 /**
  * Before a Racional read is applied (it asks the network): registers the instrument of each listed movement
@@ -136,7 +137,7 @@ export type ListedInstrumentRegistration = { registered: string[]; unregistered:
  */
 export async function registerListedInstruments(
   payload: BrokerMovementsPayload,
-  opts: { dryRun: boolean; describe?: typeof describeSymbol }
+  opts: { dryRun: boolean; describe?: ImportLookup }
 ): Promise<ListedInstrumentRegistration> {
   const out: ListedInstrumentRegistration = { registered: [], unregistered: [] };
   if (payload.broker !== "racional") return out;
@@ -153,14 +154,19 @@ export async function registerListedInstruments(
       continue;
     }
     try {
-      const facts = await (opts.describe ?? describeSymbol)(ticker, "yahoo");
+      const facts = await (opts.describe ?? describeForImport)(ticker, "yahoo");
       if (facts.quote_currency !== currency || (facts.display_symbol !== symbol && ticker !== symbol)) {
         throw new Error(`Yahoo's ${ticker} is ${facts.display_symbol} quoted in ${facts.quote_currency ?? "no currency"}, and Racional's ${symbol} was paid in ${currency}: another listing`);
       }
       registerInstrument(ticker, facts, "yahoo");
       out.registered.push(ticker);
     } catch (err) {
-      out.unregistered.push({ symbol, currency, error: err instanceof Error ? err.message : String(err) });
+      out.unregistered.push({
+        symbol,
+        currency,
+        error: err instanceof Error ? err.message : String(err),
+        ...(err instanceof ProviderNotAskedError ? { not_asked: true as const } : {}),
+      });
     }
   }
   return out;
@@ -185,12 +191,14 @@ export function ensureListedAccounts(
     if (symbol == null || m.incomplete != null || !noAccountHolds(symbol)) continue;
     const tickers = registeredAs(symbol, m.currency);
     if (tickers.length !== 1) {
-      const error = registration?.unregistered.find((u) => u.symbol === symbol && u.currency === m.currency)?.error;
+      const lookup = registration?.unregistered.find((u) => u.symbol === symbol && u.currency === m.currency);
       unresolved.set(
         symbol,
         tickers.length > 1
           ? `no account holds ${symbol}, and ${tickers.length} registered instruments show that symbol (${tickers.join(", ")})`
-          : `no account holds ${symbol}, and no instrument of that symbol quoted in ${m.currency.toUpperCase()} could be found${error ? ` (${error})` : ""}`
+          : lookup?.not_asked
+            ? `no account holds ${symbol}, and its instrument was not looked up yet: ${lookup.error}; it is asked again by itself`
+            : `no account holds ${symbol}, and no instrument of that symbol quoted in ${m.currency.toUpperCase()} could be found${lookup ? ` (${lookup.error})` : ""}`
       );
       continue;
     }

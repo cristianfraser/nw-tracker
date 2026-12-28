@@ -19,9 +19,12 @@ export type ProviderSymbolSearchResult = {
   type: string | null;
 };
 
+/** The provider could not be asked (no network, its error page): it said nothing about the symbol, which may exist. */
+export class ProviderNotAskedError extends Error {}
+
 export type PriceProvider = {
   id: InstrumentSource;
-  /** What the provider states about `symbol`; throws when it cannot be valued by the app. */
+  /** What the provider states about `symbol`; throws when it cannot be valued by the app, a {@link ProviderNotAskedError} when nobody answered. */
   describeSymbol(symbol: string): Promise<InstrumentFacts>;
   /** Symbols matching what a person typed. */
   search?(query: string): Promise<ProviderSymbolSearchResult[]>;

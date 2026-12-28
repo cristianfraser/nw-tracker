@@ -14,7 +14,7 @@ import { brokerNotificationIsBookable } from "./brokerNotifications.js";
 import { db } from "./db.js";
 import { tickerFromFundName } from "./fintualEmailImport.js";
 import { marketSymbol, registerInstrument } from "./marketSymbols.js";
-import { describeSymbol } from "./priceProviders/index.js";
+import { describeForImport, type ImportLookup } from "./priceProviders/importLookups.js";
 
 type CatalogRow = { symbol: string; name: string };
 
@@ -69,7 +69,7 @@ export function applyBrokerCatalog(payload: BrokerCatalogPayload): BrokerCatalog
  */
 export async function registerNotifiedFundSymbols(
   payload: BrokerNotificationsPayload,
-  opts: { dryRun: boolean; describe?: typeof describeSymbol }
+  opts: { dryRun: boolean; describe?: ImportLookup }
 ): Promise<{ registered: string[]; unregistered: { symbol: string; error: string }[] }> {
   const out: { registered: string[]; unregistered: { symbol: string; error: string }[] } = { registered: [], unregistered: [] };
   /** Symbol → the currency its buy was paid in. */
@@ -92,7 +92,7 @@ export async function registerNotifiedFundSymbols(
       continue;
     }
     try {
-      const facts = await (opts.describe ?? describeSymbol)(symbol, "yahoo");
+      const facts = await (opts.describe ?? describeForImport)(symbol, "yahoo");
       if (facts.quote_currency !== paidIn) {
         throw new Error(`Yahoo's ${symbol} is quoted in ${facts.quote_currency ?? "no currency"} and the mail paid in ${paidIn}: another listing`);
       }
