@@ -101,14 +101,14 @@ describe("the stated order of a day's movements", () => {
   it("puts the same purchases in the same year when the ones tied are spent across a year end", () => {
     // Two purchases of one day with no time and other prices; one spent in December, the other in January.
     const lots = inEveryOrder([buyUsd("2097-12-01", 100, 90_000), buyUsd("2097-12-01", 100, 70_000), spendUsd("2097-12-30", 100), spendUsd("2098-01-02", 100)]);
-    expect(lots.map((l) => [l[0], l[3]])).toEqual([["2097-12-30", 70_000], ["2098-01-02", 90_000]]);
+    expect(lots.map((l) => [l[0], l[3]])).toEqual([["2097-12-30", 90_000], ["2098-01-02", 70_000]]);
   });
 
   it("charges a fee tied with a sale the same lost cost", () => {
     const lots = inEveryOrder([buyUsd("2097-01-04", 100, 80_000), buyUsd("2097-01-05", 100, 95_000), fee("2097-02-01", 10), spendUsd("2097-02-01", 95)]);
     expect(lots).toEqual([
-      ["2097-02-01", "fee", 10, 8_000, -8_000, ["2097-01-04"]],
-      ["2097-02-01", "realized", 95, 76_750, 18_250, ["2097-01-04", "2097-01-05"]],
+      ["2097-02-01", "realized", 95, 76_000, 19_000, ["2097-01-04"]],
+      ["2097-02-01", "fee", 10, 8_750, -8_750, ["2097-01-04", "2097-01-05"]],
     ]);
   });
 
@@ -127,6 +127,29 @@ describe("the stated order of a day's movements", () => {
       deleteMovements(written.splice(0));
       return realizeTaxLots(equityTaxLotEventsFromRows(stock, rows).events, "fifo").disposals.map((d) => d.cost);
     });
-    expect(new Set(costs.map((c) => c.join()))).toEqual(new Set(["300"]));
+    expect(new Set(costs.map((c) => c.join()))).toEqual(new Set(["330"]));
+  });
+
+  it("spends the shares held before the first document first, although a purchase of that day has a time", () => {
+    const docs = [
+      () => insertMovement({ accountId: stock, amount: 0, currency: "usd", occurredOn: "2097-03-01", unitsDelta: 2, flowKind: "opening_units" }),
+      () => {
+        const id = insertMovement({ fromAccountId: usd, toAccountId: stock, amount: 300, currency: "usd", occurredOn: "2097-03-01", unitsDelta: 3, flowKind: "stock_buy" });
+        recordMovementEventTime(id, "2097-03-01T12:00:00Z", "broker_mail", "<vitest-stated-opening@test>");
+        return id;
+      },
+      () => insertMovement({ fromAccountId: stock, toAccountId: usd, amount: 500, currency: "usd", occurredOn: "2097-04-01", unitsDelta: 2, flowKind: "stock_sell" }),
+    ];
+    for (const p of permutations(docs)) {
+      for (const d of p) written.push(d());
+      const rows = inStatedOrder(
+        db
+          .prepare(`SELECT id, occurred_on, account_id, from_account_id, to_account_id, flow_kind, amount_minor / 100.0 AS amount, currency, units_delta FROM movements WHERE ? IN (account_id, from_account_id, to_account_id)`)
+          .all(stock) as EquityTaxLotRow[]
+      );
+      deleteMovements(written.splice(0));
+      const [sale] = realizeTaxLots(equityTaxLotEventsFromRows(stock, rows, undefined, () => false).events, "fifo").disposals;
+      expect(sale?.costUnknownUnits).toBe(2);
+    }
   });
 });

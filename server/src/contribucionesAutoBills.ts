@@ -108,11 +108,11 @@ export function planContribucionesBills(input: ContribucionesAutoBillInputs): Co
     .sort((a, b) => (purchaseMonthDay(a) < purchaseMonthDay(b) ? -1 : purchaseMonthDay(a) > purchaseMonthDay(b) ? 1 : a.purchase_key < b.purchase_key ? -1 : 1));
 
   /** Each place's cuotas on record (due months only), as this run files more. */
-  const cuotas = new Map<number, { month: string; spent_on: string; id: number; amount: number }[]>();
+  const cuotas = new Map<number, { month: string; spent_on: string; amount: number }[]>();
   for (const b of input.bills) {
     const month = billMonthFromSpentOn(b.spent_on);
     if (!isDueMonth(month)) continue;
-    cuotas.set(b.expense_account_id, [...(cuotas.get(b.expense_account_id) ?? []), { month, spent_on: b.spent_on, id: b.id, amount: b.amount_clp }]);
+    cuotas.set(b.expense_account_id, [...(cuotas.get(b.expense_account_id) ?? []), { month, spent_on: b.spent_on, amount: b.amount_clp }]);
   }
 
   return candidates.map((ln) => {
@@ -150,7 +150,7 @@ export function planContribucionesBills(input: ContribucionesAutoBillInputs): Co
       if (target == null) return [{ place, target: null, base: null, ratio: null, inReach: dueMonths.length > 0 }];
       const base = own
         .filter((c) => c.month < target)
-        .sort((a, b) => (a.spent_on < b.spent_on ? 1 : a.spent_on > b.spent_on ? -1 : b.id - a.id))[0];
+        .sort((a, b) => (a.spent_on < b.spent_on ? 1 : a.spent_on > b.spent_on ? -1 : b.month.localeCompare(a.month) || b.amount - a.amount))[0];
       if (!base) return [{ place, target, base: null, ratio: null, inReach: true }];
       return [{ place, target, base, ratio: pesos / base.amount, inReach: true }];
     });
@@ -158,7 +158,7 @@ export function planContribucionesBills(input: ContribucionesAutoBillInputs): Co
     const fits = readings.filter((r) => r.ratio != null && Math.abs(r.ratio - 1) <= CONTRIBUCIONES_AUTO_BILL_BAND);
     if (fits.length === 1) {
       const fit = fits[0]!;
-      cuotas.get(fit.place.id)!.push({ month: fit.target!, spent_on: `${fit.target}-31`, id: Number.MAX_SAFE_INTEGER, amount: pesos });
+      cuotas.get(fit.place.id)!.push({ month: fit.target!, spent_on: `${fit.target}-31`, amount: pesos });
       return out(fit.place, fit.target!, null);
     }
     if (fits.length > 1) {

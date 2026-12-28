@@ -22,6 +22,7 @@ import { recordBankCounterpart } from "./bankCounterpart.js";
 import { bankDocumentsCover } from "./bankDataCoverage.js";
 import { db } from "./db.js";
 import { nextChileBankDayYmd } from "./marketHolidays.js";
+import { inStatedOrder } from "./movementStatedOrder.js";
 import { postingWindowStartOf } from "./checkingTransferLegReconcile.js";
 import { recordBankPosting } from "./movementBankPostings.js";
 
@@ -59,13 +60,14 @@ export function findTransferNoticeMovementForBankRow(
 
 /** The account's mail-written movements as the bank-row matcher reads them (of one amount, when given). */
 export function listTransferNoticeCandidates(accountId: number, dbHandle: Database = db, amount?: number): TransferNoticeCandidate[] {
-  return dbHandle
+  const rows = dbHandle
     .prepare(
-      `SELECT c.movement_id, c.amount, c.confirmed_on, m.occurred_on
+      `SELECT c.movement_id AS id, c.movement_id, c.amount, c.confirmed_on, m.occurred_on
        FROM transfer_notice_movements c JOIN movements m ON m.id = c.movement_id
        WHERE c.account_id = ? ${amount != null ? "AND c.amount = ?" : ""}`
     )
-    .all(...(amount != null ? [accountId, amount] : [accountId])) as TransferNoticeCandidate[];
+    .all(...(amount != null ? [accountId, amount] : [accountId])) as (TransferNoticeCandidate & { id: number })[];
+  return inStatedOrder(rows);
 }
 
 /** A mail-written movement on the account, as {@link pickTransferNoticeMovementForBankRow} reads it. */
@@ -74,7 +76,7 @@ export type TransferNoticeCandidate = { movement_id: number; amount: number; con
 /**
  * {@link findTransferNoticeMovementForBankRow}'s rule over given rows (pure): the same amount; the
  * bank's day when already confirmed, else dated inside `[windowStart, bankDate]`; unconfirmed ones
- * last; then by day and id; not consumed.
+ * last; then by day, then the first given (the loader gives each day `inStatedOrder`); not consumed.
  */
 export function pickTransferNoticeMovementForBankRow(
   rows: readonly TransferNoticeCandidate[],
@@ -94,8 +96,7 @@ export function pickTransferNoticeMovementForBankRow(
     .sort(
       (a, b) =>
         Number(a.confirmed_on == null) - Number(b.confirmed_on == null) ||
-        (a.occurred_on === b.occurred_on ? 0 : a.occurred_on < b.occurred_on ? -1 : 1) ||
-        a.movement_id - b.movement_id
+        (a.occurred_on === b.occurred_on ? 0 : a.occurred_on < b.occurred_on ? -1 : 1)
     )
     .find((r) => !consumed.has(r.movement_id));
   return hit?.movement_id ?? null;

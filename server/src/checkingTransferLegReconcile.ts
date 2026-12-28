@@ -36,6 +36,7 @@ import { isMovementBalanceCashCategory, listMovementBalanceCashAccountIds } from
 
 
 import { BANK_POSTED_ON_SQL, BANK_POSTING_JOIN_SQL, recordBankPosting } from "./movementBankPostings.js";
+import { inStatedOrder } from "./movementStatedOrder.js";
 import { signedNativeDeltaForAccountMovement, type MovementTransferRow } from "./movementTransfer.js";
 
 type TransferLegRow = MovementTransferRow & { id: number };
@@ -99,7 +100,7 @@ export function findMatchingTransferLegId(
          )`
     )
     .all(accountId, bankDateYmd, statedDayWindowStart, bankDateYmd) as (TransferLegRow & { posted_on: string | null; stated_day: number })[];
-  const legs = rows.map((r) => ({
+  const legs = inStatedOrder(rows).map((r) => ({
     id: r.id,
     posted_on: r.posted_on,
     occurred_on: r.occurred_on,
@@ -147,7 +148,7 @@ export function loadTransferLegs(accountId: number, dbHandle: Database = db): Tr
     .all(accountId) as (TransferLegRow & { posted_on: string | null; stated_day: number })[];
   const brokers = brokerByAccount();
   const coins = 10 ** currencyMinorDigits(HOME_CURRENCY);
-  return rows.map((r) => ({
+  return inStatedOrder(rows).map((r) => ({
     id: r.id,
     posted_on: r.posted_on,
     occurred_on: r.occurred_on,
@@ -169,7 +170,7 @@ export const STATED_DAY_SQL = `(NOT (${bankListedSql("m")}))`;
  * matches only that day, one with none the window `[windowStart, bankDate]`, or the one from
  * `statedDayWindowStart` when a mail states its day; the same signed coin;
  * not consumed; never another broker's leg than the one the row prints; legs with a known posting
- * first, then the latest day, then the higher id.
+ * first, then the latest day, then the first given (the loaders give each day `inStatedOrder`).
  */
 export function pickTransferLegForBankRow(
   legs: readonly TransferLegCandidate[],
@@ -189,8 +190,7 @@ export function pickTransferLegForBankRow(
     .sort(
       (a, b) =>
         Number(b.posted_on != null) - Number(a.posted_on != null) ||
-        (a.occurred_on === b.occurred_on ? 0 : a.occurred_on < b.occurred_on ? 1 : -1) ||
-        b.id - a.id
+        (a.occurred_on === b.occurred_on ? 0 : a.occurred_on < b.occurred_on ? 1 : -1)
     );
   for (const r of candidates) {
     if (consumed.has(r.id) || !lineMayBeOf(printed, r.broker)) continue;
