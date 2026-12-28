@@ -559,8 +559,11 @@ paths:
 - **`exchange.account_history`: Buda's history** (`exchangeHistoryApply.ts`, `ingest/src/buda/`), from files put by hand in
   `cfraser/buda/` and sent whole every night.
   - **A trade needs its detail panel**: the list alone states no commission, and none is estimated, so the import fails.
-  - The events with no id of their own (pesos, sends, receipts) are found by day and amount, one to one. A send first
-    looks for the row a person corrected: more units (the fee inside), or a fee alone (its coins came back).
+  - **An event with no id of its own (pesos, sends, receipts) is on file only when its row can be no other's**
+    (`exchangeHistoryRecognition.ts`). One a person's row may be, or not, is not written and is named in the notice: never
+    widen a match to clear one. A send whose only row is a fee needs the return that proves its coins came back.
+  - **A send or a swap waits for the dollar and the coin's close of its day** (409): an older rate would store a value that
+    another order of arrival would not.
   - **What the history does not say is one standing notice** (`exchange-history-gap`): a send's network fee, a receipt's
     cost. An API feeder can state the fee (`network_fee`), but its trade ids may not be the panel's: match them to the trades on file first, or every trade is written twice.
 - **`fund_account.transactions`: the Fintual certificado**; see «The certificado only adds».

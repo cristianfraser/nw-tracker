@@ -23,6 +23,9 @@ describe("migration 606", () => {
       db.exec(fs.readFileSync(new URL("../../migrations/606_crypto_coins_received.sql", import.meta.url), "utf8"));
       runCryptoCoinsReceived606(db);
       expect(state()).toEqual(before);
+      const received = insertMovement({ accountId: checkingAccountId(), amount: 1_000, currency: "clp", occurredOn: "2097-03-02", note: "vitest 606", evidence: APP_EVIDENCE });
+      recordCryptoMovementKind(received, "coin_in");
+      expect(state().rows).toContainEqual({ movement_id: received, kind: "coin_in" });
     });
   });
 });

@@ -126,5 +126,7 @@ export type ExchangeAccountHistoryApplyDetails = {
     sends_without_fee: { day: string; coin: ExchangeCoin; units: string }[];
     /** Coins that arrived with no cost: a purchase elsewhere, or coins sent before that came back. */
     receives_without_cost: { day: string; coin: ExchangeCoin; units: string }[];
+    /** Events a row on file may be, or not: nothing was written for them until a person settles which. */
+    unclear: { day: string; type: Exclude<ExchangeEvent["type"], "trade">; asset: "clp" | ExchangeCoin; amount: string }[]; // convention-ok: the wallet of the one exchange read is in pesos
   };
 };

@@ -102,7 +102,7 @@ describe("exchange.account_history", () => {
       expect(db.prepare(`SELECT units, price, price_currency, fee_amount, fee_currency, created_at FROM crypto_trade_details WHERE exchange_trade_id = 'vt-swap'`).get()).toEqual({
         units: 0.1, price: 0.1, price_currency: "btc", fee_amount: 0.0008, fee_currency: "eth", created_at: `${D(8)}T10:20:30`,
       });
-      expect(d.gaps).toEqual({ sends_without_fee: [{ day: D(9), coin: "eth", units: "0.2" }], receives_without_cost: [{ day: D(12), coin: "eth", units: "0.19" }] });
+      expect(d.gaps).toEqual({ sends_without_fee: [{ day: D(9), coin: "eth", units: "0.2" }], receives_without_cost: [{ day: D(12), coin: "eth", units: "0.19" }], unclear: [] });
     });
   });
 
@@ -130,38 +130,83 @@ describe("exchange.account_history", () => {
     emptyInstall(() => expect(apply([buyBtc]).accounts_created).toEqual(["Buda CLP", "Bitcoin"]));
   });
 
+  /** A coin or wallet row as a person types it. */
+  const byHand = (key: string, day: string, units: number, kind: "coin_out" | "send_fee" | "round_trip_return") =>
+    recordCryptoMovementKind(insertMovement({ accountId: idOf(key), amount: 0, currency: "clp", occurredOn: day, note: "vitest", unitsDelta: units, evidence: APP_EVIDENCE }), kind);
+  const send = (day: number, units: string, network_fee: string | null = null): ExchangeEvent => ({ type: "coin_send", day: D(day), coin: "eth", units, network_fee });
+  const receive = (day: number, units: string): ExchangeEvent => ({ type: "coin_receive", day: D(day), coin: "eth", units });
+  const DEPOSIT: ExchangeEvent = { type: "cash_deposit", day: D(9), amount: 7_000, currency: "clp" };
+
   it("leaves a person's rows as they are: a send with its fee inside, and one whose coins came back", () => {
     emptyInstall(() => {
       apply([buy("vt-buy", 4)]);
-      const eth = idOf(ETH);
-      const byHand = (day: string, kind: "coin_out" | "send_fee" | "round_trip_return", units: number) => {
-        recordCryptoMovementKind(insertMovement({ accountId: eth, amount: 0, currency: "clp", occurredOn: day, note: "vitest", unitsDelta: units, evidence: APP_EVIDENCE }), kind);
-      };
-      byHand(D(9), "coin_out", -0.101);
-      byHand(D(10), "send_fee", -0.002);
-      byHand(D(12), "round_trip_return", 0.001);
-      const d = apply([
-        buy("vt-buy", 4, { fee: "0.005", received: { asset: "eth", amount: "0.495" } }),
-        { type: "coin_send", day: D(9), coin: "eth", units: "0.1", network_fee: null },
-        { type: "coin_send", day: D(10), coin: "eth", units: "0.2", network_fee: null },
-        { type: "coin_receive", day: D(12), coin: "eth", units: "0.199" },
-      ]);
-      expect(d).toMatchObject({ written: {}, on_file: 4, gaps: { sends_without_fee: [], receives_without_cost: [] } });
+      byHand(ETH, D(9), -0.101, "coin_out");
+      byHand(ETH, D(10), -0.002, "send_fee");
+      byHand(ETH, D(12), 0.05, "round_trip_return");
+      const d = apply([buy("vt-buy", 4, { fee: "0.005", received: { asset: "eth", amount: "0.495" } }), send(9, "0.1"), send(10, "0.2"), receive(12, "0.25")]);
+      expect(d).toMatchObject({ written: {}, on_file: 4, gaps: { sends_without_fee: [], receives_without_cost: [], unclear: [] } });
       // A trade on file is reported, never restated.
       expect(d.differing).toEqual([{ trade_id: "vt-buy", day: D(4), coin: "eth", on_file: "0.496 eth for 300000 pesos", stated: "0.495 eth for 300000 pesos" }]);
     });
   });
 
+  it("writes nothing for a send whose only row is a fee no return proves, and names it", () => {
+    emptyInstall(() => {
+      apply([buy("vt-buy", 4)]);
+      byHand(ETH, D(10), -0.002, "send_fee");
+      expect(apply([buy("vt-buy", 4), send(10, "0.2")])).toMatchObject({ written: {}, on_file: 1, gaps: { unclear: [{ day: D(10), type: "coin_send", asset: "eth", amount: "0.2" }] } });
+    });
+  });
+
+  it("knows the pesos a person entered in the wallet, by a row or a transfer, and gives them their kind", () => {
+    emptyInstall(() => {
+      apply([buyBtc]);
+      const wallet = idOf("import:buda|key=buda_clp");
+      const base = { currency: "clp", note: "vitest", evidence: APP_EVIDENCE } as const;
+      const typed = insertMovement({ ...base, accountId: wallet, amount: 7_000, occurredOn: D(9), flowKind: "deposit" });
+      insertMovement({ ...base, fromAccountId: wallet, toAccountId: checkingAccountId(), amount: 3_000, occurredOn: D(10) });
+      const events: ExchangeEvent[] = [buyBtc, DEPOSIT, { type: "cash_withdrawal", day: D(10), amount: 3_000, currency: "clp" }];
+      expect(apply(events)).toMatchObject({ written: {}, on_file: 3 });
+      expect(db.prepare(`SELECT kind FROM buda_wallet_movement_kinds WHERE movement_id = ?`).pluck().get(typed)).toBe("abono");
+      // Its twin of the same day is another deposit.
+      expect(apply([...events, DEPOSIT]).written).toEqual({ "Buda CLP": { abono: 1 } });
+      expect(apply([...events, DEPOSIT]).written).toEqual({});
+    });
+  });
+
+  it("leaves a deposit a person dated another day to them", () => {
+    emptyInstall(() => {
+      apply([buyBtc]);
+      insertMovement({ accountId: idOf("import:buda|key=buda_clp"), amount: 7_000, currency: "clp", occurredOn: D(8), note: "vitest", flowKind: "deposit", evidence: APP_EVIDENCE });
+      expect(apply([buyBtc, DEPOSIT])).toMatchObject({ written: {}, gaps: { unclear: [{ day: D(9), type: "cash_deposit", asset: "clp", amount: "7000" }] } });
+    });
+  });
+
+  it("waits for the dollar of a send's day, and writes the same value once it is in", () => {
+    const sent = () => apply([buy("vt-buy", 4), send(9, "0.2")]);
+    const whole = emptyInstall(() => (sent(), coinRows(ETH)));
+    emptyInstall(() => {
+      const events = payload([buy("vt-buy", 4), send(9, "0.2")]);
+      const rates = db.prepare(`SELECT date, clp_per_usd FROM fx_daily`).all();
+      expect(rates.length).toBeGreaterThan(0);
+      db.prepare(`DELETE FROM fx_daily`).run();
+      expect(() => applyExchangeAccountHistory(events, PREPARED)).toThrow(SeriesSourceDownError);
+      db.prepare(`INSERT INTO fx_daily (date, clp_per_usd) VALUES (?, 400)`).run(D(7));
+      expect(() => applyExchangeAccountHistory(events, PREPARED)).toThrow(/dollar of 2012-03-09/);
+      sent();
+      expect(coinRows(ETH)).toEqual(whole);
+    });
+  });
+
   it("writes a network fee that is stated, and asks for one entered beside the send no more", () => {
     emptyInstall(() => {
-      const send = (network_fee: string | null): ExchangeEvent => ({ type: "coin_send", day: D(9), coin: "eth", units: "0.1", network_fee });
-      const events = [buy("vt-buy", 4), send("0.002")];
+      const events = [buy("vt-buy", 4), send(9, "0.1", "0.002")];
       const d = apply(events);
       expect(d.written.Ether).toEqual({ buy: 1, coin_out: 1, send_fee: 1 });
       expect(d.gaps.sends_without_fee).toEqual([]);
       expect(coinRows(ETH)).toContainEqual({ day: D(9), kind: "send_fee", pesos: 0, units: -0.002 });
       expect(apply(events).written).toEqual({});
-      expect(apply([buy("vt-buy", 4), send(null)])).toMatchObject({ written: {}, gaps: { sends_without_fee: [] } });
+      expect(apply([buy("vt-buy", 4), send(9, "0.1")])).toMatchObject({ written: {}, gaps: { sends_without_fee: [] } });
     });
   });
 
@@ -196,6 +241,22 @@ describe("exchange.account_history", () => {
 
 describe("prepareExchangeCoins", () => {
   const events = payload([buy("vt-buy", 4)]);
+  it("reads them again for a day that values a send and has none, though older ones are on file", async () => {
+    const asked: string[] = [];
+    // What each call finds on file is read before it first waits, so inside the install that is rolled back.
+    const calls = emptyInstall(() => {
+      for (const n of [3, 4]) db.prepare(`INSERT INTO equity_daily (ticker, trade_date, close, currency) VALUES ('ETH-USD', ?, 1000, 'usd')`).run(D(n));
+      const prepare = (as: string, history: ExchangeEvent[]) =>
+        prepareExchangeCoins(payload(history), (ticker) => {
+          asked.push(`${as} ${ticker}`);
+          return Promise.resolve({ dates: [], closes: [] });
+        });
+      return [prepare("bought", [buy("vt-buy", 4)]), prepare("sent", [buy("vt-buy", 4), { type: "coin_send", day: D(9), coin: "eth", units: "0.1", network_fee: null }])];
+    });
+    await Promise.all(calls);
+    expect(asked).toEqual(["sent ETH-USD"]);
+  });
+
   it("reads the closes since the first event of a coin that has none so old, and waits when their source is down", async () => {
     const day = db.prepare(`SELECT MIN(trade_date) FROM equity_daily WHERE ticker = 'ETH-USD'`).pluck().get() as string | null;
     expect(day == null || day > D(4)).toBe(true);

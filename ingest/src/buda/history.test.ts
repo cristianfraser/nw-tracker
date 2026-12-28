@@ -72,6 +72,14 @@ describe("Buda history", () => {
     expect(() => payload(csv, rows)).toThrow(message);
   });
 
+  it("gives each of two equal orders of one day the panel of its own pesos, whatever the list's order", () => {
+    const rows = [...ROWS, "Compra mercado ETH/CLP|0,5 ETH|$310.000|0,004 ETH|$620.000|5/4/2031, 6:00:00 PM|eth2"];
+    const line = CSV[7]!.replace("300000", "310000");
+    const pesosOf = (csv: string[]) => Object.fromEntries(payload(csv, rows).events.flatMap((e) => (e.type === "trade" && e.trade_id.startsWith("eth") ? [[e.trade_id, e.paid.amount]] : [])));
+    expect(pesosOf([...CSV.slice(0, 7), line, ...CSV.slice(7)])).toEqual({ eth1: "300000", eth2: "310000" });
+    expect(pesosOf([...CSV.slice(0, 8), line, ...CSV.slice(8)])).toEqual({ eth1: "300000", eth2: "310000" });
+  });
+
   it("adds the files of details up, and refuses two readings of one trade", () => {
     const read = (second: string) => readTradeDetails([{ name: "a.json", text: details() }, { name: "b.json", text: details([second]) }]);
     expect(read(ROWS[0]!)).toHaveLength(4);
@@ -83,7 +91,7 @@ describe("import:buda-history", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "buda-"));
   afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
   const answer = (d: Partial<ExchangeAccountHistoryApplyDetails>) =>
-    ({ details: { accounts_created: [], written: {}, on_file: 0, differing: [], gaps: { sends_without_fee: [], receives_without_cost: [] }, ...d } }) as unknown as IngestResult;
+    ({ details: { accounts_created: [], written: {}, on_file: 0, differing: [], gaps: { sends_without_fee: [], receives_without_cost: [], unclear: [] }, ...d } }) as unknown as IngestResult;
   const run = (send: (p: ExchangeAccountHistoryPayload, dry: boolean) => Promise<IngestResult>, apply = true) => importBudaHistory({ apply, dir, send, print: () => {} });
   const never = () => Promise.reject(new Error("sent"));
 
@@ -96,7 +104,7 @@ describe("import:buda-history", () => {
   it("sends the whole history, counts what was written and says what it leaves open", async () => {
     fs.writeFileSync(path.join(dir, BUDA_HISTORY_FILE), CSV.join("\n"));
     const sent: [number, boolean][] = [];
-    const gaps = { sends_without_fee: [{ day: "2031-05-09", coin: "eth" as const, units: "0.2" }], receives_without_cost: [] };
+    const gaps = { sends_without_fee: [{ day: "2031-05-09", coin: "eth" as const, units: "0.2" }], receives_without_cost: [], unclear: [] };
     const out = await run(async (p, dry) => {
       sent.push([p.events.length, dry]);
       return answer({ written: { Ether: { buy: 1, sell: 1 } }, gaps });
@@ -104,7 +112,14 @@ describe("import:buda-history", () => {
     expect(sent).toEqual([[8, false]]);
     expect(out).toMatchObject({ exitCode: 0, result: { inserted: 2 } });
     expect(out.notices).toHaveLength(1);
-    expect(gapNotices({ sends_without_fee: [], receives_without_cost: [] })).toEqual([]);
+    expect(gapNotices({ sends_without_fee: [], receives_without_cost: [], unclear: [] })).toEqual([]);
+  });
+
+  it("names a move that was not written, and counts two equal ones of a day", () => {
+    const send = { day: "2031-05-09", coin: "eth" as const, units: "0.2" };
+    const [notice] = gapNotices({ sends_without_fee: [send, send], receives_without_cost: [], unclear: [{ day: "2031-05-12", type: "cash_deposit", asset: "clp", amount: "1000" }] });
+    expect(notice?.text).toContain("leaves 3 move(s) open");
+    expect(notice?.facts).toEqual(["2031-05-09 sent 0.2 ETH (2 times)", "not written, a row on file may be it: 2031-05-12 deposited 1000 CLP"]);
   });
 
   it("sends nothing when a file does not read whole", async () => {

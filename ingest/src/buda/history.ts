@@ -226,7 +226,10 @@ export function budaHistoryPayload(rows: readonly HistoryRow[], details: readonl
       case "buy":
       case "sell":
       case "coin_swap": {
-        const panel = panels.get(keyOf(SIDE_OF_KIND[r.kind], r.coin, r.units, r.day))?.shift();
+        // Of equal orders of one day, the panel of the row's pesos; one of other pesos is reported by `tradeOf`.
+        const alike = panels.get(keyOf(SIDE_OF_KIND[r.kind], r.coin, r.units, r.day)) ?? [];
+        const same = alike.findIndex((d) => d.pesos === r.pesos);
+        const [panel] = alike.splice(same >= 0 ? same : Math.max(0, alike.findIndex((d) => d.pesos == null)), 1);
         if (panel === undefined) throw new Error(`Buda history, line ${r.line}: no trade detail states this ${r.kind} of ${r.units} ${r.coin} on ${r.day}, so its commission is unknown`);
         return tradeOf(r, panel);
       }

@@ -9,6 +9,11 @@ export function recordBudaWalletMovementKind(movementId: number, kind: "abono" |
   db.prepare(`INSERT INTO buda_wallet_movement_kinds (movement_id, kind) VALUES (?, ?)`).run(movementId, kind);
 }
 
+/** {@link recordBudaWalletMovementKind} for a row on file that a person typed, which has none. */
+export function recordBudaWalletMovementKindIfNone(movementId: number, kind: "abono" | "retiro"): void {
+  if (db.prepare(`SELECT 1 FROM buda_wallet_movement_kinds WHERE movement_id = ?`).get(movementId) === undefined) recordBudaWalletMovementKind(movementId, kind);
+}
+
 /**
  * Checking inflow that is a Buda buffer withdrawal (retiro) returning to checking. Buda pays out
  * under its commercial names — "BUDA COM SPA" today, "SURBTC SPA" historically (Buda's old brand).

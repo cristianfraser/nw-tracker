@@ -81,16 +81,26 @@ export async function importBudaHistory(o: { apply: boolean; dir?: string; send?
   };
 }
 
+const UNCLEAR_WORDS = { cash_deposit: "deposited", cash_withdrawal: "withdrew", coin_send: "sent", coin_receive: "received" } as const;
+
 /** One notice of everything the history leaves open, or none. */
 export function gapNotices(gaps: ExchangeAccountHistoryApplyDetails["gaps"]): KeyedNotice[] {
+  const unclear = gaps.unclear.map((g) => `not written, a row on file may be it: ${g.day} ${UNCLEAR_WORDS[g.type]} ${g.amount} ${g.asset.toUpperCase()}`);
+  const items = [
+    ...gaps.sends_without_fee.map((g) => `${g.day} sent ${g.units} ${g.coin.toUpperCase()}`),
+    ...gaps.receives_without_cost.map((g) => `${g.day} received ${g.units} ${g.coin.toUpperCase()}`),
+    ...unclear,
+  ];
+  // Two equal ones of a day are two.
+  const times = new Map<string, number>();
+  for (const item of items) times.set(item, (times.get(item) ?? 0) + 1);
   return gapNotice(
     SUBJECT,
-    `Buda's history leaves ${gaps.sends_without_fee.length + gaps.receives_without_cost.length} coin move(s) open. A send does not state its network fee, so the balance is over ` +
-      `by it: enter the fee on the coin's account. A coin received does not state what it cost or whether it is one sent before, so it is left out of every gain:`,
-    [
-      ...gaps.sends_without_fee.map((g) => `${g.day} sent ${g.units} ${g.coin.toUpperCase()}`),
-      ...gaps.receives_without_cost.map((g) => `${g.day} received ${g.units} ${g.coin.toUpperCase()}`),
-    ]
+    `Buda's history leaves ${items.length} move(s) open. A send does not state its network fee, so the balance is over ` +
+      `by it: enter the fee on the coin's account, on the day of the send. A coin received does not state what it cost or whether it is one sent before, so it is left out of every gain.` +
+      (unclear.length > 0 ? ` A move that a row entered by hand may already be is not written: give that row the day and amount below, or delete it.` : "") +
+      " Open:",
+    [...times].map(([item, n]) => (n > 1 ? `${item} (${n} times)` : item))
   );
 }
 

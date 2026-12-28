@@ -4,9 +4,9 @@
  * exchange's own record (`crypto_trade_details`).
  *
  * A send of the whole history is applied every time, so each event first looks for its movements on file: a trade by
- * the exchange's id, the rest by day and amount, one to one. What is on file is never restated: a person may have
- * answered what the history leaves open (a send whose coins came back is only its fee, a coin received the units that
- * returned), and a trade on file that differs is reported. Which bank line paid a deposit is not decided here: the
+ * the exchange's id, the rest by what they say (`exchangeHistoryRecognition.ts`). What is on file is never restated: a
+ * person may have answered what the history leaves open, and a trade on file that differs is reported. An event that a
+ * row on file may be, or not, is not written: a person settles it. Which bank line paid a deposit is not decided here: the
  * deposit pairing reads the wallet's rows (`depositDebitPairs.ts`), whichever of the two documents came first.
  *
  * - A trade moves exactly what the exchange says was paid and received; its commission is inside those legs.
@@ -16,6 +16,7 @@
  * - A swap is valued on both legs at the market value of the coin bought.
  */
 import {
+  addDaysIso,
   compareDecimals,
   type ExchangeAccountHistoryApplyDetails,
   type ExchangeAccountHistoryPayload,
@@ -25,7 +26,7 @@ import {
 } from "nw-tracker-contracts";
 import { BUDA_ACCOUNT_IMPORT_KEY, COIN_ACCOUNT_IMPORT_KEYS } from "./accountIdentityKeys.js";
 import { upsertEquityDailySeries } from "./brokerageEquityMtm.js";
-import { loadBudaBufferAccountId, loadCryptoCoinAccountIdsFundedByBuda, recordBudaWalletMovementKind } from "./budaWallet.js";
+import { loadBudaBufferAccountId, loadCryptoCoinAccountIdsFundedByBuda, recordBudaWalletMovementKind, recordBudaWalletMovementKindIfNone } from "./budaWallet.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { recordCryptoMovementKind, type CryptoMovementKind } from "./cryptoMovementKinds.js";
 import { recordCryptoTradeDetail } from "./cryptoTradeDetails.js";
@@ -34,11 +35,13 @@ import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
 import { capCryptoEodSeriesToCompletedUtcDay } from "./equityEodSync.js";
 import { equityCloseOnDate } from "./equityQuote.js";
 import { fetchYahooDailyClosesOfMarket, YahooUnknownSymbolError, type EodCloseSeries } from "./equityYahooEod.js";
+import { recogniseEvents, sameUnits, type CoinRow, type WalletRow } from "./exchangeHistoryRecognition.js";
 import { createImportedAccount } from "./importedAccounts.js";
 import { marketSymbol, registerInstrument, type InstrumentFacts } from "./marketSymbols.js";
 import { minorAmountSql } from "./moneySql.js";
 import { insertMovement, movementWrite } from "./movementWrites.js";
 import { describeSymbol } from "./priceProviders/index.js";
+import { isWeekendYmd } from "./marketHolidays.js";
 import { convertFlow } from "./rates.js";
 import { SeriesSourceDownError } from "./seriesNotSynced.js";
 
@@ -60,9 +63,16 @@ function coinsOf(e: ExchangeEvent): ExchangeCoin[] {
   return [e.paid.asset, e.received.asset].flatMap((a) => (a === "btc" || a === "eth" ? [a] : []));
 }
 
+/** The coin whose market value of the day states the pesos of an event: a coin sent, or the one a swap bought. */
+function valuedCoinOf(e: ExchangeEvent): ExchangeCoin | null {
+  if (e.type === "coin_send") return e.coin;
+  return e.type === "trade" && coinsOf(e).length === 2 ? e.coin : null;
+}
+
 /**
  * What the coins of the history need before the transaction: the instrument, when nobody registered it, and its daily
- * closes, when none on file is as old as its first event (the end-of-day source reads 30 days, and its provider a year).
+ * closes, when none on file is as old as its first event (the end-of-day source reads 30 days, and its provider a year)
+ * or a day whose moves are valued at the market has none.
  */
 export async function prepareExchangeCoins(
   payload: ExchangeAccountHistoryPayload,
@@ -84,7 +94,8 @@ export async function prepareExchangeCoins(
     const market = (registered ?? facts)?.market_kind;
     if (market == null) throw new Error(`${ticker}: no provider describes it`);
     let closes: EodCloseSeries | null = null;
-    if (db.prepare(`SELECT 1 FROM equity_daily WHERE ticker = ? AND trade_date <= ? LIMIT 1`).get(ticker, first) === undefined) {
+    const reaches = db.prepare(`SELECT 1 FROM equity_daily WHERE ticker = ? AND trade_date <= ? LIMIT 1`).get(ticker, first) !== undefined;
+    if (!reaches || payload.events.some((e) => valuedCoinOf(e) === coin && equityCloseOnDate(ticker, dayOf(e)) == null)) {
       const days = Math.ceil((now.getTime() - Date.parse(`${first}T00:00:00Z`)) / 86_400_000) + HISTORY_MARGIN_DAYS;
       try {
         closes = capCryptoEodSeriesToCompletedUtcDay(await fetchCloses(ticker, market, days), now);
@@ -118,10 +129,16 @@ function marketValue(coin: ExchangeCoin, units: string, day: string): number {
     if (day >= yesterday()) throw new SeriesSourceDownError(`${message}: it is not published yet`);
     throw new Error(message);
   }
+  // The day's dollar: a weekend's is Friday's. An older one would write a value that a later send would not.
+  const weekday = [0, 1, 2].map((back) => addDaysIso(day, -back)).find((d) => !isWeekendYmd(d));
+  const rates = db.prepare(`SELECT MIN(date) AS first, MAX(date) AS last FROM fx_daily`).get() as { first: string | null; last: string | null };
+  if (weekday === undefined || rates.first == null || rates.last == null || rates.first > day || rates.last < weekday) {
+    throw new SeriesSourceDownError(`the dollar of ${day}, which values the coins that moved that day, is not stored yet`);
+  }
   return Math.round(convertFlow(Number(units) * close, "usd", HOME_CURRENCY, day));
 }
 
-const yesterday = (): string => new Date(Date.parse(`${chileCalendarTodayYmd()}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+const yesterday = (): string => addDaysIso(chileCalendarTodayYmd(), -1);
 
 /** The accounts of the history, found or created when its first event needs them. */
 class ExchangeAccounts {
@@ -165,75 +182,39 @@ class ExchangeAccounts {
   }
 }
 
-type CoinRow = { id: number; day: string; units: number; kind: CryptoMovementKind };
-
-/** The rows on file that no trade states, each to be claimed by one event. */
-class UnclaimedRows {
-  private readonly cash = new Map<string, number>();
-  private readonly coins = new Map<string, CoinRow[]>();
-
-  constructor(private readonly accounts: ExchangeAccounts) {
-    const wallet = loadBudaBufferAccountId();
-    if (wallet == null) return;
-    const rows = db
-      .prepare(
-        `SELECT substr(m.occurred_on, 1, 10) AS day, k.kind, ABS(${minorAmountSql("m.amount_minor", "m.currency")}) AS amount, COUNT(*) AS n
-         FROM movements m JOIN buda_wallet_movement_kinds k ON k.movement_id = m.id
-         WHERE ? IN (m.account_id, m.from_account_id, m.to_account_id) AND k.kind IN ('abono', 'retiro') GROUP BY 1, 2, 3`
-      )
-      .all(wallet) as { day: string; kind: string; amount: number; n: number }[];
-    for (const r of rows) this.cash.set(`${r.day}|${r.kind}|${r.amount}`, r.n);
-  }
-
-  takeCash(day: string, kind: "abono" | "retiro", amount: number): boolean {
-    const key = `${day}|${kind}|${amount}`;
-    const left = this.cash.get(key) ?? 0;
-    if (left > 0) this.cash.set(key, left - 1);
-    return left > 0;
-  }
-
-  /** The row that is this send or receipt: the first the preferences find on its day. */
-  takeCoin(coin: ExchangeCoin, day: string, preferences: readonly ((r: CoinRow) => boolean)[]): CoinRow | null {
-    const rows = this.rowsOf(coin);
-    for (const fits of preferences) {
-      const at = rows.findIndex((r) => r.day === day && fits(r));
-      if (at >= 0) return rows.splice(at, 1)[0] ?? null;
-    }
-    return null;
-  }
-
-  private rowsOf(coin: ExchangeCoin): CoinRow[] {
-    let rows = this.coins.get(coin);
-    if (rows === undefined) {
-      rows = db
-        .prepare(
-          `SELECT m.id, substr(m.occurred_on, 1, 10) AS day, ABS(m.units_delta) AS units, k.kind
-           FROM movements m JOIN crypto_movement_kinds k ON k.movement_id = m.id
-           WHERE m.account_id = ? AND k.kind IN ('coin_out', 'send_fee', 'coin_in', 'round_trip_return') ORDER BY units, m.id`
-        )
-        .all(this.accounts.coin(coin)) as CoinRow[];
-      this.coins.set(coin, rows);
-    }
-    return rows;
-  }
+/** The rows of the exchange's accounts that no trade wrote. */
+function rowsOnFile(accounts: ExchangeAccounts, coins: ReadonlySet<ExchangeCoin>): { wallet: WalletRow[]; coins: CoinRow[] } {
+  const id = loadBudaBufferAccountId();
+  if (id == null) return { wallet: [], coins: [] };
+  // One that a person typed has no kind, and a transfer of theirs names both accounts.
+  const wallet = db
+    .prepare(
+      `SELECT m.id, substr(m.occurred_on, 1, 10) AS day, k.kind, ABS(${minorAmountSql("m.amount_minor", "m.currency")}) AS amount,
+              IIF(m.to_account_id = @id OR (m.account_id = @id AND m.amount_minor > 0), 'in', 'out') AS side
+       FROM movements m LEFT JOIN buda_wallet_movement_kinds k ON k.movement_id = m.id
+       WHERE @id IN (m.account_id, m.from_account_id, m.to_account_id) AND m.currency = @currency AND COALESCE(k.kind, 'abono') IN ('abono', 'retiro')`
+    )
+    .all({ id, currency: HOME_CURRENCY }) as WalletRow[];
+  const ofCoin = db.prepare(
+    `SELECT m.id, substr(m.occurred_on, 1, 10) AS day, ABS(m.units_delta) AS units, k.kind
+     FROM movements m JOIN crypto_movement_kinds k ON k.movement_id = m.id
+     WHERE m.account_id = ? AND k.kind IN ('coin_out', 'send_fee', 'coin_in', 'round_trip_return') ORDER BY m.id`
+  );
+  return { wallet, coins: [...coins].flatMap((coin) => (ofCoin.all(accounts.coin(coin)) as Omit<CoinRow, "coin">[]).map((r) => ({ ...r, coin }))) };
 }
-
-/** Half of the ninth decimal: the exchange counts coins to that. */
-const UNITS_EPS = 5e-10;
-const sameUnits = (a: number, b: number): boolean => Math.abs(a - b) < UNITS_EPS;
 
 /** Runs in the receiver's transaction; `prepared` is what {@link prepareExchangeCoins} returned. */
 export function applyExchangeAccountHistory(payload: ExchangeAccountHistoryPayload, prepared: readonly ExchangeCoinFacts[]): ExchangeAccountHistoryApplyDetails {
   return movementWrite(() => {
     storeCoinFacts(prepared);
     const accounts = new ExchangeAccounts();
-    const unclaimed = new UnclaimedRows(accounts);
+    const recognised = recogniseEvents(payload.events, rowsOnFile(accounts, new Set(payload.events.flatMap((e) => (e.type === "coin_send" || e.type === "coin_receive" ? [e.coin] : [])))));
     const details: ExchangeAccountHistoryApplyDetails = {
       accounts_created: accounts.created,
       written: {},
       on_file: 0,
       differing: [],
-      gaps: { sends_without_fee: [], receives_without_cost: [] },
+      gaps: { sends_without_fee: [], receives_without_cost: [], unclear: [] },
     };
     const count = (accountId: number, kind: string) => {
       const ofAccount = (details.written[accounts.name(accountId)] ??= {});
@@ -303,60 +284,36 @@ export function applyExchangeAccountHistory(payload: ExchangeAccountHistoryPaylo
       return n === 1 ? base : `${base} #${n}`;
     };
 
-    const onFileSends = claimSends(payload.events.filter((e) => e.type === "coin_send"), unclaimed);
-
     for (const e of payload.events) {
       if (e.type === "trade") {
         applyTrade(e);
-      } else if (e.type === "cash_deposit" || e.type === "cash_withdrawal") {
+        continue;
+      }
+      const isCash = e.type === "cash_deposit" || e.type === "cash_withdrawal";
+      const key = isCash ? eventKey(e.type, e.day, e.amount) : eventKey(e.type, e.day, e.coin, e.units);
+      const found = recognised.get(e);
+      if (found === undefined) throw new Error(`${key}: not judged against the rows on file`);
+      if (found.as === "unclear") {
+        details.gaps.unclear.push({ day: e.day, type: e.type, ...(isCash ? { asset: e.currency, amount: String(e.amount) } : { asset: e.coin, amount: e.units }) });
+        continue;
+      }
+      if (found.as === "on_file") details.on_file += 1;
+      if (isCash) {
         const kind = e.type === "cash_deposit" ? "abono" : "retiro";
-        const key = eventKey(e.type, e.day, e.amount);
-        if (unclaimed.takeCash(e.day, kind, e.amount)) details.on_file += 1;
+        if (found.as === "on_file") recordBudaWalletMovementKindIfNone(found.movementId, kind);
         else recordBudaWalletMovementKind(write(accounts.wallet(), e.day, kind, e.type === "cash_deposit" ? e.amount : -e.amount, key), kind);
       } else if (e.type === "coin_receive") {
-        const key = eventKey(e.type, e.day, e.coin, e.units);
-        const row = unclaimed.takeCoin(e.coin, e.day, [(r) => r.kind === "coin_in" && sameUnits(r.units, Number(e.units)), (r) => r.kind === "round_trip_return"]);
-        if (row != null) details.on_file += 1;
-        else writeCoin(e.coin, e.day, "coin_in", 0, e.units, key);
-        if (row?.kind !== "round_trip_return") details.gaps.receives_without_cost.push({ day: e.day, coin: e.coin, units: e.units });
+        if (found.as === "new") writeCoin(e.coin, e.day, "coin_in", 0, e.units, key);
+        if (found.as === "new" || !found.answered) details.gaps.receives_without_cost.push({ day: e.day, coin: e.coin, units: e.units });
       } else {
-        const key = eventKey(e.type, e.day, e.coin, e.units);
-        const row = onFileSends.get(e) ?? null;
-        if (row != null) details.on_file += 1;
-        else writeCoin(e.coin, e.day, "coin_out", -marketValue(e.coin, e.units, e.day), `-${e.units}`, key);
-        // A person's row that is the fee alone, or more than what was sent, holds the fee.
-        if (row != null && !(row.kind === "coin_out" && sameUnits(row.units, Number(e.units)))) continue;
-        // One entered beside the send, by hand or by a history that stated it.
-        if (unclaimed.takeCoin(e.coin, e.day, [(r) => r.kind === "send_fee"]) != null) continue;
+        if (found.as === "new") writeCoin(e.coin, e.day, "coin_out", -marketValue(e.coin, e.units, e.day), `-${e.units}`, key);
+        else if (found.answered) continue;
         if (e.network_fee == null) details.gaps.sends_without_fee.push({ day: e.day, coin: e.coin, units: e.units });
         else if (compareDecimals(e.network_fee, "0") > 0) writeCoin(e.coin, e.day, "send_fee", 0, `-${e.network_fee}`, key, "cash_fee");
       }
     }
     return details;
   });
-}
-
-/**
- * The row on file of each send: first the ones of exactly its units, then the ones a person wrote with the fee inside
- * (the largest sends first: a row holds at least what was sent), then a fee alone, whose coins came back. Every send
- * claims by one rule before the next is tried, or one would take the row that is exactly another's.
- */
-function claimSends(sends: readonly Extract<ExchangeEvent, { type: "coin_send" }>[], unclaimed: UnclaimedRows): Map<ExchangeEvent, CoinRow> {
-  const claimed = new Map<ExchangeEvent, CoinRow>();
-  const largestFirst = [...sends].sort((a, b) => compareDecimals(b.units, a.units));
-  const rules: ((r: CoinRow, units: number) => boolean)[] = [
-    (r, units) => r.kind === "coin_out" && sameUnits(r.units, units),
-    (r, units) => r.kind === "coin_out" && r.units > units,
-    (r) => r.kind === "send_fee",
-  ];
-  for (const rule of rules) {
-    for (const s of largestFirst) {
-      if (claimed.has(s)) continue;
-      const row = unclaimed.takeCoin(s.coin, s.day, [(r) => rule(r, Number(s.units))]);
-      if (row != null) claimed.set(s, row);
-    }
-  }
-  return claimed;
 }
 
 type TradeRow = { units: number; amount: number };
