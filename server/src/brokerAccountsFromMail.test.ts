@@ -151,7 +151,7 @@ describe("a broker's mail on an install with no broker account", () => {
     });
   });
 
-  it("a Fintual dividend document with no wallet account is a typed refusal, and writes nothing", () => {
+  it("a Fintual dividend document with no wallet account waits while recent, and writes nothing", () => {
     onInstallWithoutBrokerAccounts(() => {
       const dividend = { date: "2098-05-12", symbol: NEVER_BOUGHT, gross: 2, withholding: 0.3, net: 1.7, per_share: null, position_qty: null, record_date: null, withholding_rate_pct: null, withholding_jurisdiction: null, tax_country: null };
       const payload = brokerDividendStatementKind.payload.parse({
@@ -160,18 +160,12 @@ describe("a broker's mail on an install with no broker account", () => {
         dividends: [dividend],
         interest: [],
       });
-      let thrown: unknown;
-      try {
-        applyBrokerDividendStatement(payload);
-      } catch (e) {
-        thrown = e;
-      }
-      expect(thrown).toBeInstanceOf(IngestRefusal);
-      expect((thrown as IngestRefusal).code).toBe("undeclared_account");
-      // Once old, the dividend is a gap; beside a recent one the whole document still waits.
+      const waits = { history_gap: false, conflict: null, movement_id: null, outcome: null, waiting: expect.stringMatching(/no Fintual dollar wallet account/) };
+      expect(applyBrokerDividendStatement(payload, "2098-06-01").dividends).toMatchObject([waits]);
+      // Once old, the dividend is a gap; a recent one beside it still waits.
       const later = "2098-09-01";
       expect(applyBrokerDividendStatement(payload, later).dividends).toMatchObject([{ history_gap: true, conflict: null, movement_id: null, outcome: null }]);
-      expect(() => applyBrokerDividendStatement({ ...payload, dividends: [dividend, { ...dividend, date: "2098-08-12" }] }, later)).toThrow(IngestRefusal);
+      expect(applyBrokerDividendStatement({ ...payload, dividends: [dividend, { ...dividend, date: "2098-08-12" }] }, later).dividends).toMatchObject([{ history_gap: true }, waits]);
       // A document that prints no dividend has nothing to place.
       expect(applyBrokerDividendStatement({ ...payload, dividends: [] })).toEqual({ dividends: [] });
     });

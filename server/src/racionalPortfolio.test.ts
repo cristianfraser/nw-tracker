@@ -172,7 +172,7 @@ describe("a Racional list that names what no account holds", () => {
     onFreshInstall(() => {
       registerFund();
       expect(list([fee("2098-05-22")]).held).toHaveLength(1);
-      const blocked = list([sale, cajaOut, brokerMovement({ kind: "corporate_action", title: "Evento", occurred_on: "2098-02-01", amount: 1, currency: "usd" })]);
+      const blocked = list([sale, cajaOut, brokerMovement({ kind: "interest", title: "Interés", occurred_on: "2098-02-01", amount: 1, currency: "usd", incomplete: "vitest: its detail was not read" })]);
       expect(blocked).toMatchObject({ movements_blocked: true, inserted: 0 });
       expect(blocked.accounts_created).toBeUndefined();
       expect(() => racionalEquityAccountId(FUND)).toThrow(/found 0/);

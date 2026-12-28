@@ -182,7 +182,7 @@ export type BrokerMovementsApplyDetails = {
     currency: "clp" | "usd"; // convention-ok: Racional and Fintual hold broker cash in pesos and dollars only
     legs: string;
     units: string | null;
-    /** new | duplicate | manual | conflict | blocked | held */
+    /** new | duplicate | manual | conflict | blocked | held | waiting */
     state: string;
     detail: string | null;
   }[];
@@ -197,11 +197,16 @@ export type BrokerMovementsApplyDetails = {
    * others were written; the read is not `clean`, and books these when it is sent again with the account on file.
    */
   held?: { occurred_on: string; kind: BrokerMovement["kind"]; ticker: string | null; reason: string }[];
+  /**
+   * Racional only: rows that name no instrument and wait for the document that says what they were (absent when none).
+   * The others were written, as with `held`.
+   */
+  waiting?: { occurred_on: string; kind: BrokerMovement["kind"]; reason: string }[];
   /** Racional only: the accounts this read created from what it lists (absent when none). */
   accounts_created?: { name: string; account_id: number }[];
   /** Data errors that fail the step: blocked rows, ledger disagreements, an unmapped movement. */
   problems: string[];
-  /** The read applied with nothing to fix (no problem, nothing held, and the list was read). */
+  /** The read applied with nothing to fix (no problem, nothing held or waiting, and the list was read). */
   clean: boolean;
   /** Notifications sent before this instant are answered by a read (the server's coverage after this one). */
   clean_through: string | null;

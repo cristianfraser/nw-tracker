@@ -14,9 +14,9 @@
  * cent, within ±5 days of the printed date — the same window the e-mail and certificado
  * imports use, because a reinvested dividend is dated on its DRIP day up to five days after
  * the payment (paid 07-31, booked 08-05). A ledger row that disagrees, or several that match, is a
- * CONFLICT that fails the step. So is a printed dividend with no ledger row at all while it is
- * recent ({@link LATE_DOCUMENT_RECENT_DAYS}): a dividend the broker just paid and the ledger lacks
- * is exactly what must not pass as an ok log line. An older one is a `history_gap`: the mail or
+ * CONFLICT that fails the step. A printed dividend with no ledger row at all while it is recent
+ * ({@link LATE_DOCUMENT_RECENT_DAYS}) is `waiting`: the statement may come before the mail that books it. Ingest
+ * sends the document again on every run and fails the step once one has waited past the limit. An older one is a `history_gap`: the mail or
  * certificate that books it may be gone for good, so nothing is booked and the step passes, with
  * the gap in the answer for ingest's standing notice and in `broker_dividend_gaps` for the tax
  * pages. The same net booked near that day under another account is no gap but a row that disagrees
@@ -25,7 +25,6 @@
 import { addDaysIso, daysBetweenIso, LATE_DOCUMENT_RECENT_DAYS, type BrokerDividendStatementApplyDetails, type BrokerDividendStatementPayload } from "nw-tracker-contracts";
 import { accountsWithEquityTicker } from "./accountEquityTicker.js";
 import { accountOrNull, brokerAdapter, dividendPayoutsElsewhere, fintualUsdAccountId, pairDividendPayout } from "./brokerAdapter.js";
-import { IngestRefusal } from "./ingestReceiver.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { db } from "./db.js";
 import { toMinorIn } from "./displayUnits.js";
@@ -64,6 +63,8 @@ export type FintualDividendDetailPlan = {
   movement_id: number | null;
   already_recorded: boolean;
   conflict: string | null;
+  /** What a recent dividend with no ledger row waits for. */
+  waiting: string | null;
   /** No ledger row, and too old to expect one: not booked, and no conflict. */
   history_gap: boolean;
 };
@@ -112,19 +113,20 @@ export function planFintualDividendDetails(
       movement_id: null,
       already_recorded: false,
       conflict: null,
+      waiting: null,
       history_gap: false,
     };
     const holders = holderFor(p.symbol);
-    const unbooked = (conflict: string): FintualDividendDetailPlan => {
+    const unbooked = (why: string): FintualDividendDetailPlan => {
       // Another ticker's dividend of the same net and days, printed here too, explains its own account's row.
       const twins = printed.filter((o) => o.symbol !== p.symbol && Math.abs(o.net - p.net) <= AMOUNT_TOLERANCE && Math.abs(daysBetweenIso(p.date, o.date)) <= adapter.dividendPairingWindowDays);
       const explained = new Set(twins.flatMap((o) => holderFor(o.symbol)).filter((id) => !holders.includes(id)));
       const elsewhere = dividendPayoutsElsewhere(adapter, { ymd: p.date, net: p.net, holderIds: holders, brokerUsdId: fintualUsd, amountTolerance: AMOUNT_TOLERANCE, explained });
       if (elsewhere.length > 0) {
         const rows = elsewhere.map((r) => `movement ${r.id}, ${r.occurred_on}`).join("; ");
-        return { ...base, conflict: `${conflict}, but the ledger holds a dividend of ${p.net} under another account (${rows}) — reconcile the ticker or the account` };
+        return { ...base, conflict: `${why}, but the ledger holds a dividend of ${p.net} under another account (${rows}) — reconcile the ticker or the account` };
       }
-      return isOldDividend(p, today) ? { ...base, history_gap: true } : { ...base, conflict };
+      return isOldDividend(p, today) ? { ...base, history_gap: true } : { ...base, waiting: why };
     };
     if (fintualUsd == null) return unbooked("there is no Fintual dollar wallet account");
     if (holders.length === 0) return unbooked(`no account holds ${p.symbol} — create the position before importing its dividend`);
@@ -179,16 +181,8 @@ export function applyBrokerDividendStatement(
   today: string = chileCalendarTodayYmd()
 ): BrokerDividendStatementApplyDetails {
   const source = payload.document.kind === "monthly_statement" ? "fintual_cartola" : "fintual_certificado";
-  // The document only adds a breakdown to dividends the wallet's mails booked: with no wallet
-  // account there is nothing to pair with, and a document with a recent dividend waits staged for
-  // the mail import. Old ones are gaps, as with any other missing row.
+  // With no wallet account yet (its first mail creates it) there is nothing to pair with: every recent dividend waits.
   const fintualUsd = accountOrNull(() => fintualUsdAccountId());
-  if (fintualUsd == null && payload.dividends.some((d) => !isOldDividend(d, today))) {
-    throw new IngestRefusal(
-      "undeclared_account",
-      `broker.dividend_statement: «${payload.document.name}» prints ${payload.dividends.length} dividend(s) and there is no Fintual dollar wallet account yet — it is created by the first Fintual mail that names it (import:fintual-emails), then this document is taken`
-    );
-  }
   const plans = planFintualDividendDetails(payload.dividends, source, payload.document.name, { holderFor: accountsWithEquityTicker, fintualUsd }, today);
   settleDividendGaps(payload.broker, plans);
   const outcomes = new Map<number, string>();
@@ -199,6 +193,7 @@ export function applyBrokerDividendStatement(
       movement_id: plan.movement_id,
       already_recorded: plan.already_recorded,
       conflict: plan.conflict,
+      waiting: plan.waiting,
       history_gap: plan.history_gap,
       outcome: plan.movement_id != null && plan.conflict == null ? (outcomes.get(plan.movement_id) ?? null) : null,
     })),

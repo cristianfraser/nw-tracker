@@ -530,11 +530,11 @@ paths:
 **Brokers' documents**
 
 - **`broker.dividend_statement`: Fintual's «Acciones» documents** (`brokerDividendStatementApply.ts`) add the gross and
-  the withholding to dividends already in the ledger, and never create a movement. With no Fintual dollar wallet account
-  a recent dividend is a 422 (`undeclared_account`) and stays staged: the mail import creates the wallet. A ledger row that
+  the withholding to dividends already in the ledger, and never create a movement. A ledger row that
   disagrees with a printed dividend, several that match, or the same net booked under another account (a ticker spelled
-  otherwise) is a conflict at any age. **No ledger row at all** is a conflict only while the dividend
-  is recent (`LATE_DOCUMENT_RECENT_DAYS`); older, it is a history gap: nothing is booked, the step passes, and the broker's
+  otherwise) is a conflict at any age. **No ledger row at all** (no wallet account
+  included) waits for its mail while the dividend is recent (`LATE_DOCUMENT_RECENT_DAYS`): the document is sent again on
+  every run, and one that has waited past `PENDING_LIMIT_DAYS` fails the step (`waitingSince.ts`). Older, it is a history gap: nothing is booked, the step passes, and the broker's
   one notice (`ingest-notice:broker-dividend-gap:<broker>`) lists it until a run finds its row, and the tax pages name it
   (`broker_dividend_gaps`), also once the notice is closed by hand. A document with a gap is never recorded as done, or
   the late mail would not be seen. An unknown line in a parsed section throws.
@@ -1060,7 +1060,8 @@ paths:
   agrees on. Gross and withholding go in `movement_dividend_details`, only as printed, never computed.
 - **Trap: Racional's «Recibiste USD $X en dividendos» mail states the GROSS.** It only asks for a crawl; never book it.
 - **One Racional read never blocks another.** A row without units or instrument blocks only its own read, and the crawl
-  cursor does not move past it (`crawlCursor.ts`).
+  cursor does not move past it (`crawlCursor.ts`). A corporate event with no split on the ledger yet waits by itself, as
+  above.
 
 **Copies that leave the machine** (`ingest/src/backup/`; restore: `docs/restore.md`)
 

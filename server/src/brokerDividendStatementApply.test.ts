@@ -92,12 +92,12 @@ describe("broker.dividend_statement pairing", () => {
     expect(applyFintualDividendDetails([again!])).toEqual([{ movement_id: id, outcome: "unchanged" }]);
   });
 
-  it("prefers the same-day row, and reports a missing or ambiguous ledger row as a conflict", () => {
+  it("prefers the same-day row, and waits for a missing ledger row, and reports an ambiguous one as a conflict", () => {
     const { holder, cash } = twoAccounts();
     const accounts = { holderFor: () => [holder], fintualUsd: cash };
 
     const [missing] = planFintualDividendDetails([printed()], "fintual_certificado", "certificado.pdf", accounts, RECENT);
-    expect(missing!.conflict).toMatch(/no dividend_payout of VTAAA/);
+    expect(missing!.waiting).toMatch(/no dividend_payout of VTAAA/);
 
     seed(holder, cash, 2.72, "2026-08-04");
     const exact = seed(holder, cash, 2.72, "2026-07-31");
@@ -118,10 +118,10 @@ describe("broker.dividend_statement pairing", () => {
     expect(plan!.conflict).toMatch(/read 3\.2 .* but the document prints net 2\.72/);
   });
 
-  it("refuses a ticker held nowhere or in several accounts", () => {
+  it("waits for a ticker held nowhere yet, and refuses one in several accounts", () => {
     const { holder, cash } = twoAccounts();
     const [none] = planFintualDividendDetails([printed()], "fintual_cartola", "x.pdf", { holderFor: () => [], fintualUsd: cash }, RECENT);
-    expect(none!.conflict).toMatch(/no account holds VTAAA/);
+    expect(none!.waiting).toMatch(/no account holds VTAAA/);
     const [many] = planFintualDividendDetails([printed()], "fintual_cartola", "x.pdf", {
       holderFor: () => [holder, cash],
       fintualUsd: cash,
@@ -135,8 +135,8 @@ describe("broker.dividend_statement pairing", () => {
     const plan = (today: string, over = accounts) => planFintualDividendDetails([printed()], "fintual_cartola", "x.pdf", over, today)[0]!;
 
     // The boundary: 60 days after the printed day it is still recent, the next day it is not.
-    expect(plan("2026-09-29")).toMatchObject({ history_gap: false, conflict: expect.stringMatching(/no dividend_payout/) });
-    expect(plan("2026-09-30")).toMatchObject({ history_gap: true, conflict: null, movement_id: null });
+    expect(plan("2026-09-29")).toMatchObject({ history_gap: false, conflict: null, waiting: expect.stringMatching(/no dividend_payout/) });
+    expect(plan("2026-09-30")).toMatchObject({ history_gap: true, conflict: null, waiting: null, movement_id: null });
     expect(plan(OLD, { holderFor: () => [], fintualUsd: cash })).toMatchObject({ history_gap: true, conflict: null });
     expect(applyFintualDividendDetails([plan(OLD)])).toEqual([]);
 

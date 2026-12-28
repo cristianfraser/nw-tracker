@@ -34,6 +34,7 @@ const row = (conflict: string | null): BrokerDividendStatementApplyDetails["divi
   movement_id: conflict ? null : 1,
   already_recorded: false,
   conflict,
+  waiting: null,
   history_gap: false,
   outcome: conflict ? null : "inserted",
 });

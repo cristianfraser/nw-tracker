@@ -20,6 +20,7 @@
  * **A row that lacks its account holds back only itself** (`held`): the position or caja the list states is
  * created first (`racionalPortfolio.ts`), and a row whose instrument nothing resolves waits, with the rest of
  * its own «Retiro», while the others are written. The read is not clean until it books, so it stays staged and is sent again.
+ * So does a corporate event, which names no instrument, until its split is on the ledger (`waiting`).
  */
 import { minorAmountSql } from "./moneySql.js";
 import type {
@@ -90,6 +91,8 @@ export type RacionalPlannedMovement = {
   blocked: string | null;
   /** The row's account is not on file and could not be created: nothing is written for it, the other rows are. */
   held?: string;
+  /** What the row waits for: a document that says what it was. Nothing is written for it, the other rows are. */
+  waiting?: string;
 };
 
 /**
@@ -261,14 +264,15 @@ export function planRacionalMovement(movement: RacionalMovement): RacionalPlanne
       // (`equitySplits.ts`): the row is that split when exactly one is on the ledger near its day.
       const splits = stmtSplitRowsNear.all(movement.occurred_on) as { id: number }[];
       if (splits.length === 1) return { ...base, duplicate_of: splits[0]!.id };
-      return {
-        ...base,
-        blocked:
-          splits.length === 0
-            ? "a corporate event with no split recorded near its day — record the split " +
-              "(npm run equity:record-split -w nw-tracker-server) or check what Racional did"
-            : `${splits.length} split rows near its day (movements ${splits.map((s) => s.id).join(", ")}) — which one is it?`,
-      };
+      if (splits.length === 0) {
+        return {
+          ...base,
+          waiting:
+            "a corporate event with no split recorded near its day: its mail or the price provider records it; else " +
+            "record it (npm run equity:record-split -w nw-tracker-server) or check what Racional did",
+        };
+      }
+      return { ...base, blocked: `${splits.length} split rows near its day (movements ${splits.map((s) => s.id).join(", ")}) — which one is it?` };
     }
   }
 }
@@ -519,7 +523,7 @@ export function applyRacionalMovements(result: RacionalImportResult, sourceRef: 
     throw new Error(`${sourceRef} has ${blocked.length} movement(s) that cannot be written — it must not be applied`);
   }
   const toWrite = result.planned.filter(
-    (p) => p.duplicate_of == null && p.requires_manual == null && p.conflict == null && p.held == null
+    (p) => p.duplicate_of == null && p.requires_manual == null && p.conflict == null && p.held == null && p.waiting == null
   );
   const chronological = [...toWrite].reverse();
   const details: RacionalImportResult["details"] = [];
@@ -617,6 +621,7 @@ function plannedLegs(p: RacionalPlannedMovement): string {
 function movementState(p: RacionalPlannedMovement): { state: string; detail: string | null } {
   if (p.blocked) return { state: "blocked", detail: p.blocked };
   if (p.held) return { state: "held", detail: p.held };
+  if (p.waiting) return { state: "waiting", detail: p.waiting };
   if (p.conflict) return { state: "conflict", detail: p.conflict };
   if (p.duplicate_of != null) return { state: "duplicate", detail: `already in the ledger as movement ${p.duplicate_of}` };
   if (p.requires_manual) return { state: "manual", detail: p.requires_manual };
@@ -655,7 +660,7 @@ function createAccountsAndPlan(movements: readonly RacionalMovement[], registrat
  * Plan and write one read (a dry run is the ingest receiver's rollback): the accounts it states and no
  * document created before, then its movements (one that must be written and cannot be blocks the list; one
  * whose account is not on file is held alone), each dividend row's gross / withholding breakdown with it. A
- * read applied with nothing to fix and nothing held moves the coverage forward to its `read_at`.
+ * read applied with nothing to fix and nothing held or waiting moves the coverage forward to its `read_at`.
  */
 export function applyRacionalRead(
   payload: BrokerMovementsPayload,
@@ -687,6 +692,8 @@ export function applyRacionalRead(
     if (held.length > 0) {
       out.held = held.map((p) => ({ occurred_on: p.source.occurred_on, kind: p.source.kind, ticker: p.source.ticker, reason: p.held! }));
     }
+    const waiting = planned.planned.filter((p) => p.waiting != null);
+    if (waiting.length > 0) out.waiting = waiting.map((p) => ({ occurred_on: p.source.occurred_on, kind: p.source.kind, reason: p.waiting! }));
     for (const p of planned.planned) {
       const { state, detail } = movementState(p);
       out.movements.push({
@@ -712,7 +719,7 @@ export function applyRacionalRead(
     }
   }
 
-  out.clean = problems.length === 0 && out.held === undefined;
+  out.clean = problems.length === 0 && out.held === undefined && out.waiting === undefined;
   if (out.clean) recordBrokerCleanRead("racional", payload.read_at);
   out.clean_through = brokerCleanThrough("racional");
   return out;
