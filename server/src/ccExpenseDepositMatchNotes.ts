@@ -43,7 +43,7 @@ export function formatAutoDepositMatchNote(segments: readonly ParsedDepositMatch
 }
 
 export function isAutoDepositMatchedPurchaseNote(note: string): boolean {
-  return String(note ?? "").trimStart().startsWith(AUTO_DEPOSIT_MATCH_NOTE_PREFIX);
+  return String(note ?? "").trimStart().startsWith(AUTO_DEPOSIT_MATCH_NOTE_PREFIX); // convention-ok: only strips a line the app put before a person's note
 }
 
 export type ParsedDepositMatchSegment = {
