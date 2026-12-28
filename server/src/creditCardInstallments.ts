@@ -1,5 +1,5 @@
 import type { StatementGapSpanDto } from "nw-tracker-contracts/dto/creditCard";
-import { cardDebtKnownThrough, statementsStopped } from "./cards/cardDebtKnown.js";
+import { cardDebtKnownThrough, cardMonthsEndBefore, cardOwesNothingFrom } from "./cards/cardDebtKnown.js";
 import { cardStatementGapSpans } from "./cards/cardStatementGaps.js";
 import { cardBillingCurrency } from "./cards/cardCurrencies.js";
 import { markJsonResponseCacheable } from "./jsonResponse.js";
@@ -106,6 +106,7 @@ function ccCupoSnapshotForAccount(
   openBillingMonth: string | null
 ): CcCupoSnapshot {
   const cupo = getCreditCardAccountConfig(accountId).cupo.find((c) => c.currency === frame)?.value ?? null;
+  if (cardOwesNothingFrom(accountId) != null) return { ...ccCupoSnapshot(cupo, [], null), used: 0, available: cupo };
   // What the card uses of its line is not known while its debt is not.
   return cardDebtKnownThrough(accountId) == null ? ccCupoSnapshot(cupo, rows, openBillingMonth) : ccCupoSnapshot(cupo, [], null);
 }
@@ -247,6 +248,17 @@ export function creditCardInstallmentsResponse(
   );
 }
 
+/** The plans of a card that owes nothing: none active, and nothing left of any. */
+function settledPlans(ledger: Pick<NonNullable<ReturnType<typeof billingDetailCacheForAccount>["payload"]>, "purchases" | "purchases_completed" | "totals">) {
+  const paid = ledger.purchases.map((p) => ({ ...p, remaining_principal: 0, remaining_installments: 0 }));
+  return {
+    purchases: [],
+    active_purchases_max_installments: 0,
+    purchases_completed: [...paid, ...ledger.purchases_completed],
+    totals: { ...ledger.totals, total_remaining_principal: 0, next_calendar_month: null, next_calendar_month_total: null },
+  };
+}
+
 function buildCreditCardInstallmentsResponse(
   accountId: number,
   proxyTickers?: string[]
@@ -266,12 +278,15 @@ function buildCreditCardInstallmentsResponse(
 
   const statement_gaps = cardStatementGapSpans([accountId]);
   // The months from where its statements stopped are the plans' schedule and an open month carried on, on no document.
-  const stopped = statementsStopped(accountId);
-  const known = (month: string): boolean => stopped == null || month < stopped.first_missing_month;
+  const end = cardMonthsEndBefore(accountId);
+  const known = (month: string): boolean => end == null || month < end;
+  const owesNothing = cardOwesNothingFrom(accountId) != null;
   if (bundle.payload != null) {
     // The cuota payload (months, totals, debt after, active purchases) is plan amounts: frame
     // amounts by definition, each plan row stating the frame.
-    const db = { ...bundle.payload, months: bundle.payload.months.filter((m) => known(m.month)) };
+    const ledger = { ...bundle.payload, months: bundle.payload.months.filter((m) => known(m.month)) };
+    // Every plan of a card that owes nothing was paid, whatever its cuotas' schedule says.
+    const db = owesNothing ? { ...ledger, ...settledPlans(ledger) } : ledger;
     const billingDetail = bundle.detail.filter((d) => known(d.billing_month));
     const facturaciones = bundle.facturaciones.filter((f) => known(f.billing_month));
     const served = servedFacturaciones(accountId, facturaciones);
@@ -356,7 +371,7 @@ function buildCreditCardInstallmentsResponse(
       months: [],
       by_currency: [],
       totals: {
-        total_remaining_principal: cardDebtKnownThrough(accountId) == null ? latestCupo : null,
+        total_remaining_principal: owesNothing ? 0 : cardDebtKnownThrough(accountId) == null ? latestCupo : null,
         next_calendar_month_total: null,
         next_calendar_month: null,
       },

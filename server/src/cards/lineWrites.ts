@@ -23,6 +23,7 @@ import { db } from "../db.js";
 import { cardBillingCurrency } from "./cardCurrencies.js";
 import { resettleCardBankCupo } from "../ccBankCupoConditions.js";
 import { settleCardHistoryGaps } from "../historyGapCondition.js";
+import { settleCardClosings } from "./cardClosedByHand.js";
 import { dropPlantedPaymentsBilled, reportCardPaymentTies } from "./cardPaymentTies.js";
 import { billingMonthForPlantedPayment, billingMonthForPlantedPurchase } from "./facturacion.js";
 import { recomputeCcBillingMonthBalances } from "../ccBillingMonthBalancesRecompute.js";
@@ -89,6 +90,8 @@ export const CARD_LINE_WRITE_FRAME: CardLineWriteFrame = {
     // A card-to-card facturado payment is one transfer per part: keep them in step with the
     // records (a match just made, a charge or plan just changed or gone).
     syncCardToCardPaymentTransfers();
+    // Judged from the points and the transfers just written.
+    settleCardClosings();
     if (followUps.depositLinks) requestExpenseLinkSync();
     // A statement or a listing just landed may cover a receipt, or name the store another one waits for.
     settleWaitingReceiptCardLines(accountId, insertLines);

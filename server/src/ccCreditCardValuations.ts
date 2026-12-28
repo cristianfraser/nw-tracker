@@ -4,6 +4,7 @@ import { ccOwedOnFileAtYmd } from "./ccOwedOnFile.js";
 import { ccOwedByCurrencyAtYmd, ccOwedRateClp, ccOwedValueClpOrThrowWith } from "./ccOwedWalk.js";
 import { addToCcOwed, ccOwedIn, emptyCcOwed, postCloseNativeAdjustment, type CcOwedNative } from "./ccBillingBalances.js";
 import { assertCardFrameIsHome, cardBillingCurrency } from "./cards/cardCurrencies.js";
+import { cardOwesNothingFrom } from "./cards/cardDebtKnown.js";
 import { cardStatementGaps } from "./cards/cardStatementGaps.js";
 import { fromMinorIn, roundToCurrency, roundToMinorIn } from "./displayUnits.js";
 import { db } from "./db.js";
@@ -416,7 +417,8 @@ export function upsertCreditCardValuationsFromLedger(
   // value is then read live (`latestCreditCardDisplayedBalance`), never written as an anchor
   // every later walk would start from.
   const today = chileCalendarTodayYmd();
-  const walkedToday = ccOwedByCurrencyAtYmd(accountId, today, { strictlyBefore: true });
+  // Nor for a card known to owe nothing: its zero is the payment's or the person's word, which no anchor may outlive.
+  const walkedToday = cardOwesNothingFrom(accountId) == null ? ccOwedByCurrencyAtYmd(accountId, today, { strictlyBefore: true }) : null;
   if (walkedToday) {
     writeCcOwedAnchor(accountId, today, walkedToday.owed);
     upsertValuationMonth.run({

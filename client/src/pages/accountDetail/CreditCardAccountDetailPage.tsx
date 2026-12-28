@@ -12,7 +12,7 @@ import { memoWithDisplayPreferences } from "../../components/ui/memoWithDisplayP
 import { AccountDetailSharedLayout } from "./AccountDetailSharedLayout";
 import { PageGridTile } from "../../components/layout/PageGridTile";
 import { AccountActions } from "../../components/account/AccountActions";
-import { CardOwedUnknownNotice, EarlyHistoryNotice } from "../../components/account/AccountHistoryNotice";
+import { CardClosingNotice, CardOwedUnknownNotice, EarlyHistoryNotice } from "../../components/account/AccountHistoryNotice";
 import { CreditCardConfigSection as PlainCreditCardConfigSection } from "../../components/account/CreditCardConfigSection";
 import { CreditCardDetailSections as PlainCreditCardDetailSections } from "./CreditCardSections";
 import type { AccountDetailPageData } from "./useAccountDetailPageData";
@@ -53,6 +53,11 @@ export function CreditCardAccountDetailPage({ data }: Props) {
       {data.owedUnknown != null ? (
         <PageGridTile id="cc-owed-unknown">
           <CardOwedUnknownNotice unknown={data.owedUnknown} />
+        </PageGridTile>
+      ) : null}
+      {data.cardClosing != null ? (
+        <PageGridTile id="cc-closing">
+          <CardClosingNotice accountId={summary.account_id} closing={data.cardClosing} />
         </PageGridTile>
       ) : null}
       {data.historyMarks?.history_missing_before != null ? (

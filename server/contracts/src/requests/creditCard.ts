@@ -44,6 +44,10 @@ const cardLast4 = z.string().regex(/^\d{4}$/, "a card is named by its last four 
 export const cardAccountsJoinSchema = z.object({ older_last4: cardLast4, newer_last4: cardLast4 }).strict();
 export type CardAccountsJoin = z.input<typeof cardAccountsJoinSchema>;
 
+/** `PUT /api/accounts/:id/card-closed`: the day the card was closed, or null to take that back. Which cards and days, the server says. */
+export const cardClosedPutSchema = z.object({ closed_on: z.iso.date({ error: "closed_on must be a day (YYYY-MM-DD)" }).nullable() }).strict();
+export type CardClosedPut = z.input<typeof cardClosedPutSchema>;
+
 /**
  * `PUT /api/accounts/:id/cc-statements/:statementId/acceptance`: the owner takes an unverified statement
  * as it stands. `basis` is the one the statement was shown with (`CardUnverifiedStatementDto`).

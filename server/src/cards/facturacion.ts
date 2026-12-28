@@ -21,7 +21,7 @@ import { minorAmountSql } from "../moneySql.js";
 import { ccIssuerSlugForMasterAccount } from "../ccIssuerForAccount.js";
 import { ccIssuerBySlug } from "../ccIssuers.js";
 import { db } from "../db.js";
-import { isStatementSourceKind } from "../ccStatementSourceKind.js";
+import { isListingSourceKind, isStatementSourceKind } from "../ccStatementSourceKind.js";
 import { DEFAULT_BILLING_CYCLE_END_DAY, loadCreditCardBillingConfig, type CreditCardBillingConfig } from "./config.js";
 import { billingMonthForStatementDate } from "./statementMonth.js";
 import { ymCompare } from "../calendarMonth.js";
@@ -643,7 +643,8 @@ export function billingMonthForPurchaseFromOpen(
  * rule), except that one made inside a provisionally closed cycle goes to that cycle, as it would
  * have on its day: it paid the facturación before, and filed under the open month, as a purchase
  * entered late is, it would count as a payment of the provisional one (`ccOwedByCurrency` nets
- * every line filed after the last close), which «Upcoming» reckons by date.
+ * every line filed after the last close), which «Upcoming» reckons by date. So does one of a past cycle that neither it nor
+ * a later one has a statement for: entered months late on a card whose statements stopped, it still paid on its day.
  */
 export function billingMonthForPlantedPayment(
   accountId: number,
@@ -652,7 +653,10 @@ export function billingMonthForPlantedPayment(
 ): string {
   const own = billingMonthContainingPurchase(accountId, paidIso, statements);
   if (isProvisionallyClosedBillingMonth(accountId, own)) return own;
-  return billingMonthForPurchaseFromOpen(accountId, paidIso, targetBillingMonthForManualImports(accountId), statements);
+  const open = targetBillingMonthForManualImports(accountId);
+  const billed = statements.some((st) => st.billing_month != null && !isListingSourceKind(st.source_kind) && ymCompare(st.billing_month, own) >= 0);
+  if (!billed && ymCompare(own, open) < 0) return own;
+  return billingMonthForPurchaseFromOpen(accountId, paidIso, open, statements);
 }
 
 /**

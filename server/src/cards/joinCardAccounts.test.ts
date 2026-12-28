@@ -128,6 +128,17 @@ describe("joinCardAccounts", () => {
     expect(() => joinCardAccounts(older, newer)).toThrow(/both billed at once/);
   });
 
+  it("keeps the newer account's «closed on», not the older one's: the card went on", () => {
+    const [older, newer] = twoAccounts();
+    const mark = db.prepare(`INSERT INTO card_closed_marks (account_id, closed_on) VALUES (?, ?)`);
+    mark.run(older, "2025-03-01");
+    mark.run(newer, "2025-07-01");
+    db.prepare(`INSERT INTO card_paid_in_full (account_id, currency, paid_on) VALUES (?, 'clp', '2025-03-01'), (?, 'clp', '2025-06-01')`).run(older, newer);
+    expect(joinCardAccounts(older, newer)).toBe(older);
+    expect(db.prepare(`SELECT account_id, closed_on FROM card_closed_marks WHERE account_id IN (?, ?)`).all(older, newer)).toEqual([{ account_id: older, closed_on: "2025-07-01" }]);
+    expect(db.prepare(`SELECT 1 FROM card_paid_in_full WHERE account_id IN (?, ?)`).get(older, newer)).toBeUndefined();
+  });
+
   it("leaves nothing that names the account that goes, and ends its open conditions", () => {
     const [older, newer] = twoAccounts();
     const keys = [`late-document:${newer}:cc_statement:clp:2025-06`, `bank-cupo:${newer}:clp`];

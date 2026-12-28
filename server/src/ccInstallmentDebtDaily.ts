@@ -14,7 +14,7 @@
  * purchase is its principal in the frame, and «saldo total» is the card's owed sub-balances valued in
  * the frame on the day ({@link cardOwedInFrameAtYmd}) — never its value in pesos.
  */
-import { cardDebtKnownThrough, cardOwedUnknownOn } from "./cards/cardDebtKnown.js";
+import { cardDebtKnownThrough, cardOwedUnknownOn, cardOwesNothingFrom, owedLessSettled } from "./cards/cardDebtKnown.js";
 import { cardCurrencyUnknownOn } from "./cards/cardStatementGaps.js";
 import { accountMarkClpAtYmd } from "./accountMarkClpAtYmd.js";
 import { billingDetailCacheForAccount } from "./ccBillingDetailCache.js";
@@ -245,6 +245,9 @@ function streamBalanceEventsInFrame(
   return out;
 }
 
+/** What is left of a stream's plan debt on `day`: nothing once what the card owed in its currency is settled. */
+const settledTo = (accountId: number, day: string, currency: string, debt: number): number => owedLessSettled(accountId, day, { [currency]: debt })[currency]!;
+
 /**
  * Per-day plan debt in the card's billing frame, aligned with `datesAsc`; null when the account has
  * no schedule. The frame stream's walk plus every other plan stream's sub-balance at each date's
@@ -258,7 +261,10 @@ export function ccInstallmentDebtDailyFrame(
 ): (number | null)[] | null {
   const loaded = ccInstallmentDebtEvents(accountId);
   if (loaded == null) return null;
-  const own = buildCcInstallmentDebtDailySeries(datesAsc, loaded.events, loaded.frame).map((v, i) => (cardOwedUnknownOn(accountId, datesAsc[i]!) ? null : v));
+  const own = buildCcInstallmentDebtDailySeries(datesAsc, loaded.events, loaded.frame).map((v, i) => {
+    const day = datesAsc[i]!;
+    return v == null || cardOwedUnknownOn(accountId, day) ? null : settledTo(accountId, day, loaded.frame, v);
+  });
   if (loaded.others.length === 0) return own;
   const others = loaded.others.map((o) => ({ currency: o.currency, series: buildCcInstallmentDebtDailySeries(datesAsc, o.events, o.currency) }));
   return datesAsc.map((d, i) => {
@@ -268,7 +274,7 @@ export function ccInstallmentDebtDailyFrame(
       if (cardCurrencyUnknownOn(accountId, o.currency, d)) continue;
       const q = o.series[i];
       if (q == null) continue;
-      v = (v ?? 0) + planDebtInFrameAt(q, o.currency, loaded.frame, d, accountId);
+      v = (v ?? 0) + planDebtInFrameAt(settledTo(accountId, d, o.currency, q), o.currency, loaded.frame, d, accountId);
     }
     return v == null ? null : roundToCurrency(v, loaded.frame);
   });
@@ -351,8 +357,8 @@ type CcPlanTailEvents = {
 };
 
 function ccPlanTailEvents(accountId: number): CcPlanTailEvents | null {
-  // Nothing to come is known of a card whose debt is not.
-  if (cardDebtKnownThrough(accountId) != null) return null;
+  // Nothing to come is known of a card whose debt is not, and one that owes nothing has nothing to come.
+  if (cardDebtKnownThrough(accountId) != null || cardOwesNothingFrom(accountId) != null) return null;
   const loaded = ccInstallmentDebtEvents(accountId);
   if (loaded == null) return null;
   // The future has no rate: every other plan stream counts in the frame at today's (the tail's first

@@ -1,12 +1,13 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button, Field, Input } from "@crfrsr/ui";
-import type { CardOwedUnknownDto } from "nw-tracker-contracts/dto/creditCard";
+import type { CardClosingDto, CardOwedUnknownDto } from "nw-tracker-contracts/dto/creditCard";
 import type { CashOpeningBalanceDto, PositionOpeningHoldingDto } from "nw-tracker-contracts/dto/accounts";
 import { api } from "../../api";
 import { cn } from "../../cn";
 import { formatInstrumentUnits, formatMoney, formatNumberInput, parseNumberInputOrThrow } from "../../format";
 import { useTranslation } from "../../i18n";
+import { DEMO_BUILD } from "../../dashboardPath";
 import { invalidateResources, resources } from "../../queries/resources";
 import { Tooltip } from "../ui/Tooltip";
 import styles from "./AccountHistoryNotice.module.css";
@@ -73,6 +74,76 @@ export function EarlyHistoryNotice({ before }: { before: string }) {
       <h2>{t("accountDetail.historyMissing.before", { day: before })}</h2>
       <p className="muted">{t("accountDetail.historyMissing.earlyHint", { day: before })}</p>
     </section>
+  );
+}
+
+/**
+ * A card page's notice that it was marked as closed, with the day of a later document that says otherwise; and, while its
+ * debt is unknown because its statements stopped, the form that marks it (`PUT /api/accounts/:id/card-closed`).
+ * One block for every width. The demo refuses the write, so it shows no control.
+ */
+export function CardClosingNotice({ accountId, closing }: { accountId: number; closing: CardClosingDto }) {
+  const { t } = useTranslation();
+  const { closed_on: closedOn, contradicted_on: later } = closing;
+  if (closedOn == null && DEMO_BUILD) return null;
+  return (
+    <section className={styles.notice}>
+      {closedOn == null ? (
+        <p>{t("accountDetail.cardClosing.question")}</p>
+      ) : (
+        <>
+          <h2>{t("accountDetail.cardClosing.markedOn", { day: closedOn })}</h2>
+          <p className="muted">
+            {later == null ? t("accountDetail.cardClosing.markedHint", { day: closedOn }) : t("accountDetail.cardClosing.contradictedHint", { day: closedOn, later })}
+          </p>
+        </>
+      )}
+      {DEMO_BUILD ? null : <CardClosingForm key={closedOn} accountId={accountId} closedOn={closedOn} />}
+    </section>
+  );
+}
+
+function CardClosingForm({ accountId, closedOn }: { accountId: number; closedOn: string | null }) {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const [day, setDay] = useState(closedOn ?? "");
+  const [error, setError] = useState<string | null>(null);
+  const put = useMutation({
+    mutationFn: (closed_on: string | null) => {
+      if (closed_on === "") throw new Error(t("accountDetail.cardClosing.dayRequired"));
+      return api.putCardClosed(accountId, { closed_on });
+    },
+    onSuccess: () => {
+      setError(null);
+      void invalidateResources(queryClient, resources.accountPage(accountId), resources.dashboardAndNav());
+    },
+    onError: (e: Error) => setError(e.message),
+  });
+  return (
+    <form
+      className={styles.form}
+      onSubmit={(e) => {
+        e.preventDefault();
+        put.mutate(day);
+      }}
+    >
+      <div className={styles.fields}>
+        <Field label={t("accountDetail.cardClosing.day")}>
+          <Input type="date" value={day} onChange={(e) => setDay(e.target.value)} />
+        </Field>
+      </div>
+      {error ? <p className={cn("error", styles.error)}>{error}</p> : null}
+      <div className={styles.actions}>
+        <Button type="submit" disabled={put.isPending}>
+          {t("accountDetail.cardClosing.mark")}
+        </Button>
+        {closedOn != null ? (
+          <Button type="button" variant="link" disabled={put.isPending} onClick={() => put.mutate(null)}>
+            {t("accountDetail.cardClosing.undo")}
+          </Button>
+        ) : null}
+      </div>
+    </form>
   );
 }
 

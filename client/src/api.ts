@@ -13,6 +13,7 @@ import type { SetShipmentDateInput, SetShipmentTrackingInput } from "nw-tracker-
 import type * as MovementsReq from "nw-tracker-contracts/requests/movements";
 import type { SavingsRowsResponse } from "nw-tracker-contracts/dto/savingsRows";
 import type * as MortgageReq from "nw-tracker-contracts/requests/mortgage";
+import type * as CreditCardReq from "nw-tracker-contracts/requests/creditCard";
 import type * as SyncReq from "nw-tracker-contracts/requests/sync";
 import type * as ConditionReq from "nw-tracker-contracts/requests/conditionFindings";
 import type { BrokerFundNameAnswerInput } from "nw-tracker-contracts/requests/brokerFundNames";
@@ -34,6 +35,7 @@ import { playUiSound, uiSoundWriting, uiSoundWritten } from "./uiSounds";
 import i18n from "./i18n";
 import { formatInstrumentUnits, formatMoney } from "./format";
 import type { CashOpeningBalanceDto, PositionOpeningHoldingDto } from "nw-tracker-contracts/dto/accounts";
+import type { CardClosingDto } from "nw-tracker-contracts/dto/creditCard";
 import type { DisplayUnit } from "./queries/keys";
 import { attachLiveInputs, LIVE_INPUTS_HEADER, parseLiveInputs, type LiveQuoteMoves } from "./liveInputs";
 
@@ -506,6 +508,9 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ cuotas_totales }),
     }),
+  /** The day a card whose statements stopped was closed, by hand; null takes it back (server `cards/cardClosedByHand.ts`). */
+  putCardClosed: (id: number, body: CreditCardReq.CardClosedPut) =>
+    j<{ card_closing: CardClosingDto | null }>(`/api/accounts/${id}/card-closed`, { method: "PUT", body: JSON.stringify(body) }),
   /** The card's statements no check verified, and the owner's acceptance of one (server `cards/statementAcceptance.ts`). */
   cardUnverifiedStatements: (id: number) => j<import("./types").CardUnverifiedStatementsResponse>(`/api/accounts/${id}/cc-unverified-statements`),
   acceptStatement: (id: number, statementId: number, body: StatementAcceptance) =>

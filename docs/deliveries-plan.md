@@ -206,7 +206,7 @@ CREATE TABLE shipment_date_readings (
   a carrier question; nor is it asked about while 17TRACK is off. A new mapping is a migration row.
 - **Tracking window (migration 506).** A shipment with no news (mail, carrier event, carrier or
   number set by hand) for 90 days (`TRACKING_WINDOW_DAYS`: DHL purges most tracking numbers
-  about then) is marked `tracking_window_passed_on`: not read, not asked about, still open and listed.
+  about then) is marked `tracking_window_passed_on`: not read, not asked about.
   The marking runs with `shipments_to_track`, rolled back on `dry_run`. The delivery's actions say why
   a number is not read (`unread`).
 - **What leaves the app:** only the tracking number, to that carrier's own endpoint (or, later, to
@@ -222,8 +222,8 @@ CREATE TABLE shipment_date_readings (
   notification; it stays on the calendar until it is closed (a mail, the carrier, or by hand from the
   event's ⋯: «Arrived today» / «Won't come»). A shipment nobody dated yet is listed apart, under «No date yet» above the months (the payloads' `undated`; 2026-12-08), on no day and in no total. Deliveries never
   raise «late» notifications: they are not money.
-- **Unknown outcome:** a shipment whose latest news and promised day both ended a tracking window before the
-  day it was filed (a first import's mails of years ago) is on file and never listed.
+- **Unknown outcome:** a shipment whose latest news and promised day both ended a tracking window before today
+  is on file and not listed, whenever its mails were imported; newer news lists it again.
 
 ### 2.5 On the calendar
 

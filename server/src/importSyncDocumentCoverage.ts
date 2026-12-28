@@ -9,6 +9,7 @@ import {
 import { importSyncCartolaSinMovimientosForMonth } from "./importSyncCartolaSinMovimientos.js";
 import { listImportSyncDocumentAccounts } from "./importSyncDocumentAccounts.js";
 import { importSyncDocumentPathsByMonth, importSyncDocumentRef } from "./importSyncDocumentFile.js";
+import { cardOwesNothingFrom } from "./cards/cardDebtKnown.js";
 import { cardNavRetired, cardStoppedBilling } from "./cards/lifecycle.js";
 import { documentLateIsRecent } from "./documentLateDays.js";
 import { addCalendarMonths } from "nw-tracker-contracts";
@@ -192,7 +193,7 @@ export function importSyncColumnEnds(accounts: readonly ImportSyncDocumentAccoun
   return accounts.map((acc) => {
     if (acc.document_kind !== "cc_statement") return null;
     if (cardNavRetired(acc.account_id)) return (last) => last;
-    if (!cardStoppedBilling(acc.account_id)) return null;
+    if (!cardStoppedBilling(acc.account_id) && cardOwesNothingFrom(acc.account_id) == null) return null;
     return (last) => {
       const next = addCalendarMonths(last, 1);
       return documentLateIsRecent(acc.document_kind, next, todayYmd) ? next : last;

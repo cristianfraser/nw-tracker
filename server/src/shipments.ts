@@ -4,9 +4,9 @@
  * Stores and carriers are rows (`purchase_stores`, `shipment_carriers`), which name them; an order's
  * day is null until a mail states it.
  * Never money — nothing here reaches a flow, balance or valuation; the calendar lists every open one
- * until it is closed, dated or not (`listOpenShipments`, its one reader): age never hides one the app
- * saw on its way. One already past its window the day it was filed (a first import's old mails) has an
- * **unknown outcome**: nobody will ever say it arrived, so it is kept and never listed (`outcomeUnknown`).
+ * until it is closed, dated or not (`listOpenShipments`, its one reader). One whose last stated day is a
+ * tracking window behind today has an **unknown outcome**: nobody will say it arrived, so it is kept and not
+ * listed (`outcomeUnknown`), whether the app followed it or a first import filed it years later.
  *
  * - **Store and courier mails** (`purchase.shipments`, `applyPurchaseShipments`): a store mail
  *   creates its order and shipments; a courier mail speaks of an order already on file (`retry`
@@ -31,7 +31,7 @@
  *   A printed name with a 17TRACK code on file is a known carrier and is never asked about, with
  *   17TRACK on or off.
  * - **Tracking window** (`TRACKING_WINDOW_DAYS`): an open shipment with no news for longer than that
- *   is marked with the day the window ended (`tracking_window_passed_on`): not read and not asked about, but still open and listed.
+ *   is marked with the day the window ended (`tracking_window_passed_on`): not read and not asked about.
  *   News is a mail about it, a carrier event, or a carrier or number set by hand; newer news unmarks
  *   it. A row with no dated news is in the window.
  *
@@ -257,13 +257,15 @@ function trackingWindowPassedOn(s: Pick<ShipmentRow, "last_news_on" | "last_even
 }
 
 /**
- * Whether an open shipment was already history when the app first filed it: its latest news and the last day anyone
- * promised it for both ended a tracking window before that day. Read from stated days, so a newer mail, whenever it
- * comes, puts it back on its way, and one that grew old while the app followed it is never one of these.
+ * Whether nobody will say any more what became of an open shipment: its latest news and the last day anyone promised it
+ * for both ended a tracking window before `today`. Read from stated days alone, never from when the app filed it, so the
+ * same mails read the same whenever the app was installed, and newer news, whenever it comes, lists it again. One nobody
+ * dated is not judged. The window is {@link TRACKING_WINDOW_DAYS}, not the shorter `LATE_DOCUMENT_RECENT_DAYS`: a carrier
+ * can still answer about it until then.
  */
-function outcomeUnknown(s: Pick<ShipmentRow, "last_news_on" | "last_event_at" | "created_at">, promisedTo: string | null): boolean {
+function outcomeUnknown(s: Pick<ShipmentRow, "last_news_on" | "last_event_at">, promisedTo: string | null, today: string): boolean {
   const last = [latestNewsDay(s), promisedTo].filter((d): d is string => d != null).sort().at(-1);
-  return last != null && addDaysIso(last, TRACKING_WINDOW_DAYS) < s.created_at.slice(0, 10);
+  return last != null && addDaysIso(last, TRACKING_WINDOW_DAYS) < today;
 }
 
 /** Why nothing reads an open shipment's number although it is to be tracked; null when something does, or there is nothing to read. */
@@ -675,21 +677,20 @@ export type OpenShipment = {
 
 /**
  * Every shipment not delivered nor cancelled nor of unknown outcome, as the calendar shows it on `today`: `unconfirmed` two
- * days past the shown reading's last day; a shipment with no date yet has null days. Listed until
- * it is closed (a mail, the carrier or by hand), however long that takes.
+ * days past the shown reading's last day; a shipment with no date yet has null days.
  */
 export function listOpenShipments(today: string): OpenShipment[] {
   const rows = db
     .prepare(
       `SELECT s.id, s.label, s.state, s.carrier_stage, s.last_event_at, s.last_event_place,
-              s.carrier, s.carrier_printed, s.tracking_ref, s.tracking_enabled, s.last_news_on, s.created_at,
+              s.carrier, s.carrier_printed, s.tracking_ref, s.tracking_enabled, s.last_news_on,
               o.order_key || '|' || s.shipment_ref AS ref, o.store, st.name AS store_name
          FROM shipments s JOIN purchase_orders o ON o.id = s.order_id JOIN purchase_stores st ON st.slug = o.store
         WHERE s.state IN ('expected', 'in_transit') ORDER BY s.id`
     )
     .all() as (Pick<
       ShipmentRow,
-      "id" | "label" | "state" | "carrier_stage" | "last_event_at" | "last_event_place" | "carrier" | "carrier_printed" | "tracking_ref" | "tracking_enabled" | "last_news_on" | "created_at"
+      "id" | "label" | "state" | "carrier_stage" | "last_event_at" | "last_event_place" | "carrier" | "carrier_printed" | "tracking_ref" | "tracking_enabled" | "last_news_on"
     > & {
     ref: string;
     store: PurchaseStore;
@@ -704,7 +705,7 @@ export function listOpenShipments(today: string): OpenShipment[] {
   for (const r of rows) {
     const readings = readingsOf.all(r.id) as ReadingRow[];
     const shown = readings[0];
-    if (outcomeUnknown(r, readings.map((x) => x.date_to).sort().at(-1) ?? null)) continue;
+    if (outcomeUnknown(r, readings.map((x) => x.date_to).sort().at(-1) ?? null, today)) continue;
     const previous = shown ? readings.find((x) => x.date_from !== shown.date_from) : undefined;
     out.push({
       id: r.id,

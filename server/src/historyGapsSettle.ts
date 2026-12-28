@@ -2,6 +2,7 @@
 import { settleAccountEarlyHistory } from "./accountEarlyHistorySettle.js";
 import { resolveAppMessages } from "./appMessages.js";
 import { cardAnchorsMissing } from "./cards/billingLedger.js";
+import { settleCardClosings } from "./cards/cardClosedByHand.js";
 import { settleCardStatementGaps } from "./cards/cardStatementGapsSettle.js";
 import { upsertCreditCardValuationsFromLedger } from "./ccCreditCardValuations.js";
 import { listCreditCardMasterAccountIds } from "./creditCardTree.js";
@@ -14,6 +15,7 @@ export function settleHistoryGaps(): number {
     const cards = listCreditCardMasterAccountIds();
     // A gap found here (a database from before there were any) has its points still to write, and so may a card with no plan.
     for (const id of cards) if (settleCardStatementGaps(id) || cardAnchorsMissing(id)) upsertCreditCardValuationsFromLedger(id);
+    settleCardClosings();
     settleAccountEarlyHistory();
     const accounts = db
       .prepare(
