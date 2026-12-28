@@ -26,8 +26,10 @@ describe("a bucket created for a document's account", () => {
     for (const order of [["b", "a", "c"], ["c", "b", "a"], ["a", "c", "b"]]) expect(created(order)).toEqual(["A", "B", "C"]);
   });
 
-  it("goes last where the siblings are in another order, which stays", () => {
-    expect(created(["a"], ["c", "b"])).toEqual(["c", "b", "A"]);
+  it("leaves one order after seeded buckets that stand in another, whose places stay", () => {
+    for (const order of [["d", "a", "z", "n"], ["z", "n", "d", "a"], ["n", "a", "d", "z"]]) {
+      expect(created(order, ["s", "v", "m", "c"])).toEqual(["s", "v", "m", "A", "c", "D", "N", "Z"]);
+    }
   });
 });
 

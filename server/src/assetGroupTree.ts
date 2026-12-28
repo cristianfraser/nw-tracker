@@ -153,9 +153,9 @@ const LIST_BY_BUCKET_IDS = `
 `;
 
 /**
- * Where a new bucket goes among its siblings: by slug (its ticker), making room, so that the documents that create the
- * accounts leave one order whichever came first. Siblings in any other order are as somebody or an older version left
- * them: they stay, and the new one goes last.
+ * Where a new bucket goes among its siblings: by slug (its ticker) in the run at the end that stands in slug order,
+ * making room, so that the documents that create the accounts leave one order whichever came first. What stands before
+ * that run (the seeded buckets, or an order somebody chose) keeps its place, and no two existing buckets trade places.
  */
 function placeForNewChild(parentId: number, slug: string): number {
   const siblings = db.prepare(`SELECT id, slug, sort_order FROM asset_groups WHERE parent_id = ? ORDER BY sort_order, id`).all(parentId) as {
@@ -164,8 +164,8 @@ function placeForNewChild(parentId: number, slug: string): number {
     sort_order: number;
   }[];
   const last = siblings.at(-1)?.sort_order ?? 0;
-  const slugs = siblings.map((g) => g.slug);
-  const next = slugs.join() === [...slugs].sort().join() ? siblings.find((g) => g.slug > slug) : undefined;
+  const runStart = siblings.findLastIndex((g, i) => (siblings[i - 1]?.slug ?? "") > g.slug);
+  const next = siblings.slice(Math.max(runStart, 0)).find((g) => g.slug > slug);
   if (next == null) return last + 1;
   db.prepare(`UPDATE asset_groups SET sort_order = sort_order + 1 WHERE parent_id = ? AND sort_order >= ?`).run(parentId, next.sort_order);
   return next.sort_order;
