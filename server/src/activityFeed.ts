@@ -23,7 +23,9 @@ export function buildActivityFeed(now: Date, cap = ACTIVITY_FEED_LINES): Activit
   const queued = listJobsByStatus("queued");
   const decision = currentJobQueueDecision(now);
   const waiting = new Map(decision.waiting.map((w) => [w.job.id, w.reason]));
-  const condition = open[0];
+  // The one raised last: the feed tells what happened, to the second, where «Needs attention» orders by day.
+  const newest = open.reduce<string | null>((at, o) => (at == null || o.message.created_at > at ? o.message.created_at : at), null);
+  const condition = open.find((o) => o.message.created_at === newest);
   const jobRoom = cap - (condition ? 1 : 0);
   const live = [...running, ...queued];
   const jobs: JobRow[] = [...live, ...listRecentFinishedJobs(cap)]
