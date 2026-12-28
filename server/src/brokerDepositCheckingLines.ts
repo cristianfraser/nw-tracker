@@ -92,7 +92,7 @@ export function goalRowWaitsForLine(movementId: number): boolean {
 
 function lineFits(line: MirrorPairLeg, q: DepositMailQuery, coins: number): boolean {
   if (line.currency !== HOME_CURRENCY || Math.round(line.amount * coins) !== -Math.round(q.amount * coins)) return false;
-  return mirrorPairDaysAllowed(line.occurred_on, q.occurred_on) || (line.occurred_on > q.occurred_on && line.occurred_on <= q.window_end);
+  return mirrorPairDaysAllowed(line.line_day, q.occurred_on) || (line.line_day > q.occurred_on && line.line_day <= q.window_end);
 }
 
 /**
@@ -123,7 +123,7 @@ export function matchDepositCheckingLines(queries: readonly (DepositMailQuery | 
         .filter((line) => lineFits(line, q, coins) && refused?.has(line.id) !== true && !explained(line.id))
         .map((line) => ({ line, printed: brokerPrintedOn(line.id) }))
         .filter(({ printed }) => lineMayBeOf(printed, q.broker))
-        .map(({ line, printed }) => ({ named: printed != null, id: line.id, distance: Math.abs(daysBetweenIso(q.occurred_on, line.occurred_on)), day: line.occurred_on, account_id }))
+        .map(({ line, printed }) => ({ named: printed != null, id: line.id, distance: Math.abs(daysBetweenIso(q.occurred_on, line.line_day)), day: line.line_day, stored_on: line.occurred_on, account_id }))
     );
   });
   const lines = brokerLineVerdicts(
@@ -141,7 +141,7 @@ export function matchDepositCheckingLines(queries: readonly (DepositMailQuery | 
     }
     const mine = candidates[i]?.find((c) => c.id === verdict.line);
     if (mine == null) throw new Error(`deposit mail ${q.message_id}: matched to line ${verdict.line}, which was not offered`);
-    verdicts[i] = { promote_movement_id: mine.id, occurred_on: transferDayOfLine(mine.day, q.occurred_on), checking_account_id: mine.account_id };
+    verdicts[i] = { promote_movement_id: mine.id, occurred_on: transferDayOfLine(mine.stored_on, q.occurred_on), checking_account_id: mine.account_id };
   }
   return verdicts;
 }
@@ -174,7 +174,7 @@ export function releaseContestedDeposits(broker: BrokerSlug, queries: readonly D
   const plain = (accountId: number) =>
     mirrorEligibleOutflowsOf(accountId)
       .filter((l) => l.currency === HOME_CURRENCY)
-      .map((l) => ({ id: l.id, day: l.occurred_on, signed_coins: Math.round(l.amount * coins) }));
+      .map((l) => ({ id: l.id, day: l.line_day, signed_coins: Math.round(l.amount * coins) }));
   return releaseContestedLines({ broker, side: "out", looking, messageIds, stated: new Map(stated.map((s) => [s.message_id, { mail_day: s.occurred_on, ...depositLineDays(s.occurred_on, s.window_end), account_ids: s.checking_account_ids }])), plain });
 }
 
