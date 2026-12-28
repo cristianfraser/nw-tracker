@@ -395,7 +395,8 @@ paths:
 - **Pending arrivals** (`pendingArrivals.ts`): money requested that has not landed is a promise, never a movement, so it
   is in no balance, flow, valuation or P/L. It lands on the movement that pays it, never by text, and one a person or a mail closed
   never reopens. Requests and payments are paired again whole on every import, the ones filed as history too, so a late
-  mail corrects an earlier pairing: never land one on what a single send happens to carry. A cancellation that fits none or several requests changes nothing and is reported.
+  mail corrects an earlier pairing: never land one on what a single send happens to carry. When it matters which of several pays which, none lands: a
+  recent one is named in the broker's mail notice, for a person to cancel the one that was not paid. A cancellation that fits none or several requests changes nothing and is reported.
 - **Deliveries** (`shipments.ts`, docs/deliveries-plan.md): a record of goods, never money. Cancelling one touches
   neither the order's charge nor anything else.
   - Every stated date is kept as a reading and the latest one shows, so a date set by hand stands until the carrier

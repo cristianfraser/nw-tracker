@@ -18,8 +18,9 @@
  *   `withdrawal_paid` transfer the same apply wrote, promoted or matched: same goal, destination
  *   and currency, the same pesos (within ±2 % only when the mail said the amount may vary), paid from
  *   the request day to a week past the expected one (`MATCH_WINDOWS.withdrawal_request_payment`); one to one,
- *   the payment nearest the expected day first, and all of them again on every apply, so the documents'
- *   order decides nothing. A dollar request lands on its wire booking (`incoming_wire_bookings`).
+ *   the payments of the stated day and pesos first, and all of them again on every apply, so the documents'
+ *   order decides nothing. When several could be the answer and it matters which, none lands: the request waits, is
+ *   reported for a person (`ambiguous_payments`), and closing by hand the one that was not paid lets the other land. A dollar request lands on its wire booking (`incoming_wire_bookings`).
  * - **Cancelled by the broker's mail** (goal + amount + request minute: exactly one arrival, else
  *   reported and nothing changed) **or by hand** (`POST /api/pending-arrivals/:id/cancel`). Nothing
  *   cancels a live arrival by time.
@@ -34,7 +35,7 @@ import { chileDayOfSqliteUtc } from "./sqliteUtc.js";
 import { minorAmountSql } from "./moneySql.js";
 import type { BrokerNotification, PendingArrivalsApplyReport } from "nw-tracker-contracts";
 import type { Money, PendingArrivalDto, PendingArrivalSource } from "nw-tracker-contracts/dto";
-import { addDaysIso, daysBetweenIso } from "nw-tracker-contracts";
+import { addDaysIso } from "nw-tracker-contracts";
 import { accountOrNull, fintualClpBalanceAccountId } from "./brokerAdapter.js";
 import { brokerNotificationIsBookable, isHomeCurrencyWithdrawalRequest } from "./brokerNotifications.js";
 import { chileWallClockAt } from "./chileDate.js";
@@ -99,7 +100,7 @@ type NewArrival = {
 };
 
 export function emptyPendingArrivalsReport(): PendingArrivalsApplyReport {
-  return { written: [], landed: [], cancelled: [], expired: [], requires_manual: [], unmatched_cancellations: [], late_notified: [] };
+  return { written: [], landed: [], cancelled: [], expired: [], requires_manual: [], ambiguous_payments: [], unmatched_cancellations: [], late_notified: [] };
 }
 
 /** An instant as stored: ISO UTC, so a minute compares as a string prefix. */
@@ -194,10 +195,11 @@ type PaidRetiro = { id: number; from_account_id: number | null; to_account_id: n
 /**
  * Pairs every Fintual peso request with the paid retiro that answers it, from nothing on each apply: a payment or a
  * request read later may answer better than what an earlier apply had. `paidMovementIds` is what the apply wrote,
- * promoted or matched for each `withdrawal_paid`; the payments already landed on stay candidates. One to one, the
- * payment nearest the day the broker promised first. Returns the ids that lost their payment and have none now.
+ * promoted or matched for each `withdrawal_paid`; the payments already landed on stay candidates. Never a guess
+ * (`only_answer`). Returns the ids that lost their payment and have none now, and the requests several payments may
+ * answer, or that share one.
  */
-function landFintualRetiros(paidMovementIds: readonly number[], report: PendingArrivalsApplyReport): Set<number> {
+function landFintualRetiros(paidMovementIds: readonly number[], report: PendingArrivalsApplyReport): { unpaid: Set<number>; ambiguous: { left: ArrivalRow; rights: PaidRetiro[] }[] } {
   // One whose movement was deleted has nothing to be judged by: it stays landed until a payment fits it again.
   const arrivals = db
     .prepare(
@@ -213,21 +215,32 @@ function landFintualRetiros(paidMovementIds: readonly number[], report: PendingA
   const ids = new Set([...paidMovementIds, ...arrivals.flatMap((a) => a.landed_movement_id ?? [])]);
   const payments = inStatedOrder([...ids].filter((id) => !elsewhere.has(id)).flatMap((id) => (movement.get(id) as PaidRetiro | undefined) ?? []));
 
-  const daysOff = (a: ArrivalRow, m: PaidRetiro) => Math.abs(daysBetweenIso(a.expected_on, m.occurred_on));
-  const amountOff = (a: ArrivalRow, m: PaidRetiro) => Math.abs(m.amount - a.amount);
-  const { pairs } = pairOneToOne(arrivals, payments, {
-    strategy: "nearest_global",
-    accepts: (a, m) =>
-      m.from_account_id != null &&
-      m.from_account_id === a.from_account_id &&
-      m.to_account_id === a.to_account_id &&
-      m.currency === a.currency &&
-      m.occurred_on >= chileWallClockAt(new Date(a.requested_at)).ymd &&
-      m.occurred_on <= addDaysIso(a.expected_on, MATCH_WINDOWS.withdrawal_request_payment.daysAfter) &&
-      amountsMatch(a, m.amount),
-    distance: daysOff,
-    tieBreak: (x, y) => amountOff(x.left, x.right) - amountOff(y.left, y.right),
-  });
+  const dayAsked = (a: ArrivalRow) => chileWallClockAt(new Date(a.requested_at)).ymd;
+  const fits = (a: ArrivalRow, m: PaidRetiro) =>
+    m.from_account_id != null &&
+    m.from_account_id === a.from_account_id &&
+    m.to_account_id === a.to_account_id &&
+    m.currency === a.currency &&
+    m.occurred_on >= dayAsked(a) &&
+    m.occurred_on <= addDaysIso(a.expected_on, MATCH_WINDOWS.withdrawal_request_payment.daysAfter) &&
+    amountsMatch(a, m.amount);
+  const onItsDay = (a: ArrivalRow, m: PaidRetiro) => m.occurred_on === a.expected_on;
+  // What the request's own mail states goes before what may only be a late or an early payment.
+  const rounds = [(a: ArrivalRow, m: PaidRetiro) => onItsDay(a, m) && m.amount === a.amount, onItsDay, () => true];
+  const pairs: { left: ArrivalRow; right: PaidRetiro }[] = [];
+  let ambiguous: { left: ArrivalRow; rights: PaidRetiro[] }[] = [];
+  for (const round of rounds) {
+    const [asked, paid] = [new Set(pairs.map((p) => p.left)), new Set(pairs.map((p) => p.right))];
+    const r = pairOneToOne(arrivals.filter((a) => !asked.has(a)), payments.filter((m) => !paid.has(m)), {
+      strategy: "only_answer",
+      accepts: (a, m) => fits(a, m) && round(a, m),
+      // Of one day: a payment may answer the one asked that day and not the one asked after it.
+      twinLefts: (a, b) => dayAsked(a) === dayAsked(b) && a.from_account_id === b.from_account_id && a.to_account_id === b.to_account_id && a.expected_on === b.expected_on && a.amount === b.amount && a.amount_final === b.amount_final && a.currency === b.currency,
+      twins: (m, n) => m.occurred_on === n.occurred_on && m.amount === n.amount,
+    });
+    pairs.push(...r.pairs);
+    ambiguous = r.ambiguous;
+  }
   const paidBy = new Map(pairs.map((p) => [p.left.id, p.right.id]));
   const lost = arrivals.filter((a) => a.landed_movement_id != null && a.landed_movement_id !== paidBy.get(a.id));
   // All of them first: a movement lands one arrival, and two may trade theirs.
@@ -239,7 +252,16 @@ function landFintualRetiros(paidMovementIds: readonly number[], report: PendingA
     const paid = paidBy.get(a.id);
     if (paid != null && paid !== a.landed_movement_id) landArrival(a.id, paid, "movement", report);
   }
-  return new Set(lost.filter((a) => !paidBy.has(a.id)).map((a) => a.id));
+  return { unpaid: new Set(lost.filter((a) => !paidBy.has(a.id)).map((a) => a.id)), ambiguous };
+}
+
+/** A recent request whose payment cannot be told is a person's; one of long ago is history, listed as `expired`. */
+function reportAmbiguousPayments(ambiguous: readonly { left: ArrivalRow; rights: PaidRetiro[] }[], report: PendingArrivalsApplyReport): void {
+  const state = db.prepare(`SELECT state FROM pending_arrivals WHERE id = ?`).pluck();
+  for (const { left: a, rights } of ambiguous) {
+    if (state.get(a.id) !== "pending") continue;
+    report.ambiguous_payments.push({ id: a.id, from_label: a.from_label, expected_on: a.expected_on, amount: a.amount, currency: a.currency, paid_on: rights.map((m) => m.occurred_on) });
+  }
 }
 
 /**
@@ -345,8 +367,9 @@ export function applyFintualPendingArrivals(
 ): PendingArrivalsApplyReport {
   const writtenNow = writeFintualRetiroRequests(notifications, report);
   cancelFromMails(notifications, report);
-  const unpaid = landFintualRetiros(paidMovementIds, report);
+  const { unpaid, ambiguous } = landFintualRetiros(paidMovementIds, report);
   expireOldArrivals(new Set([...writtenNow, ...unpaid]), today, report);
+  reportAmbiguousPayments(ambiguous, report);
   recordWritten(writtenNow, report);
   return report;
 }

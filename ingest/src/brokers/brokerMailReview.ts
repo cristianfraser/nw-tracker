@@ -7,7 +7,7 @@
  * until a run finds none:
  *  - `person`: a mail the server could not book without someone deciding (a `manual` row: a
  *    company name still looked up or already asked about (`brokerFundNames.ts` in the server), two checking lines a deposit may be, …), a mail whose template is known and
- *    whose body states no amount, a retiro request or cancellation that names nothing on file;
+ *    whose body states no amount, a retiro request or cancellation that names nothing on file, a request whose payment cannot be told;
  *  - `waiting`: a mail that books on the first import after the installation has what it lacks
  *    (`BROKER_PLAN_WAITING_CODES`: no checking account on file, a position's earlier history);
  *  - `unrecognised`: mails no template reads, counted by subject pattern, so a new template is
@@ -70,6 +70,12 @@ export function reviewBrokerImport(details: BrokerNotificationsApplyDetails): Br
   }
   for (const r of details.pending_arrivals?.requires_manual ?? []) {
     review.person.push({ label: "retiro request: names an account not on file", line: `retiro request «${r.subject}»: ${r.reason}` });
+  }
+  for (const a of details.pending_arrivals?.ambiguous_payments ?? []) {
+    review.person.push({
+      label: "retiro request: which payment answers it cannot be told",
+      line: `retiro request of ${a.amount} ${a.currency.toUpperCase()} from «${a.from_label}», expected ${a.expected_on}: the retiro paid on ${a.paid_on.join(", ")} may be another request's — cancel by hand, under «Pending arrivals», the one that was not paid`,
+    });
   }
   for (const u of details.pending_arrivals?.unmatched_cancellations ?? []) {
     review.person.push({ label: "retiro cancellation: names no one request", line: `retiro cancellation «${u.subject}»: ${u.reason}` });
