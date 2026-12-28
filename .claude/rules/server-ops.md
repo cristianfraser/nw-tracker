@@ -31,13 +31,24 @@ paths:
 - **Never restart under an ingest run**: the deploy job holds `server-restart`. With the server down it deploys without
   the queue.
 - **Old code never serves a new schema**: a deploy that brings migrations stops the old server first, and takes a
-  second snapshot after the stop.
+  second snapshot after the stop. «Stopped» is proven: the agent unloaded, the port closed and no process, of any kind,
+  with the database open.
+- **launchd may not load the server while a deploy is under way or a failed one holds it stopped** (`launchctl
+  disable`, which outlives a reboot): after a power cut mid-deploy it would boot whatever half-installed checkout and
+  half-migrated database it found. `launchctl bootstrap` by hand answers an error until `launchctl enable`.
+- **A deploy cut off anywhere is finished by the agent's next run**, from `cfraser/.deploy-journal`: write the journal
+  before the step it names, never after. It goes back, except once the new server may have started: then forward, and
+  held stopped if that server does not answer.
+- **The script ignores a hang-up and answers a stop signal only after the command under way**: bash would otherwise run
+  its exit handler beside a migration still running.
 - **From the first migration until the new server answers, nothing may run that can fail for an outside reason** (a
-  price provider, npm): a failure there costs a database restore. The symbol lookup runs after the health check.
+  price provider, npm): a failure there costs a database restore. The symbol lookup runs after the health check, and a
+  ticker in use it could not register is asked again every hour by the deploy agent.
 - **A change to the deploy script protects only the deploys after its own**: the run that brings it is the old
   script. Push it alone, before the migrations that need it.
 - The client is built beside what is served (`client/builds/<sha>`) and switched only at the restart.
-- A commit whose deploy failed is not retried. The next push is.
+- A commit whose deploy failed or was cut off is not retried by itself. The next push is, or that commit by hand with
+  `--skip-tests` (its tests passed).
 - **A deploy must not undo machine settings:** poppler and qpdf from MacPorts, settings kept only in the installed
   plists (`scripts/agent-plist.sh` carries the named ones over), the Intel `ingest/python/.venv` built with
   `uv sync --frozen`, and npm skipping install scripts (hence the `better-sqlite3` load check).
@@ -71,8 +82,8 @@ paths:
   the server stopped, and the new server never started (a migration failed). Ingest writes only through the server.
 - **Once the new server ran, only a person restores**: requests may have written. The server stays stopped, the checkout
   stays at the new commit (a login must not start old code), and the push title names the way back.
-- **By hand, when the push says «Server stopped»**: `scripts/server-deploy.sh --undo` on the server restores the
-  snapshot, the code and the client, and starts it. What was written since is kept in
+- **By hand, when the push says «Server stopped»**: `scripts/server-deploy.sh --undo` on the server says what going back
+  loses; with `--discard-writes` too it restores the snapshot, the code and the client, and starts it. What was written since is kept in
   `server/data/nw-tracker.failed-deploy-<sha>-*.db` for 30 days. Or push a fix, deployed as usual. The same
   steps without the script are in `docs/restore.md`.
 
