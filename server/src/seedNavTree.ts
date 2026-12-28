@@ -45,14 +45,14 @@ type GroupUpsert = {
  */
 const insertGroup = db.prepare(`
   INSERT INTO portfolio_groups (
-    parent_id, slug, label, sort_order, color_rgb, route_path, active_prefix,
+    parent_id, slug, label, sort_order, color_rgb, default_color_rgb, route_path, active_prefix,
     nav_end, show_leaf_hyphen, label_i18n_key, api_group, api_subgroup, asset_group_slug, sidebar_section,
     group_kind, chart_host_slug, kind_slug, exclude_from_parent_total,
     dashboard_sort_order, dashboard_card_kind, dashboard_bucket_slug, dashboard_card_css,
     dashboard_card_label_i18n_key, nw_bucket, investment_root, property_overlay, investment_deposit_target
   )
   VALUES (
-    @parent_id, @slug, @label, @sort_order, @color_rgb, @route_path, @active_prefix,
+    @parent_id, @slug, @label, @sort_order, @color_rgb, @color_rgb, @route_path, @active_prefix,
     @nav_end, @show_leaf_hyphen, @label_i18n_key, @api_group, @api_subgroup, @asset_group_slug, @sidebar_section,
     @group_kind, @chart_host_slug, @kind_slug, @exclude_from_parent_total,
     @dashboard_sort_order, @dashboard_card_kind, @dashboard_bucket_slug, @dashboard_card_css,
@@ -102,7 +102,7 @@ function upsert(g: GroupUpsert): number {
     slug: g.slug,
     label: g.label,
     sort_order: g.sort_order,
-    // Its default colour (`defaultColors.ts`): stored now, a choice afterwards.
+    // Its default colour (`defaultColors.ts`).
     color_rgb: defaultPortfolioGroupColorRgb(db, g.slug, parent_id),
     route_path: g.route_path ?? null,
     active_prefix: g.active_prefix ?? null,

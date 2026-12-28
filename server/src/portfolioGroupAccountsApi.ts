@@ -1,3 +1,4 @@
+import { accountRowColorFields } from "./accountDrawnColors.js";
 import { db } from "./db.js";
 import { leafPortfolioGroupSlugByAccountIds } from "./portfolioGroupTree.js";
 import { listAccountsForGroupTab } from "./valuationTimeseries.js";
@@ -33,6 +34,7 @@ export async function listPortfolioGroupAccountsForApi(
 
   return rows.map((row) => ({
     ...row,
+    ...accountRowColorFields(row.id as number, row.color_rgb as string | null),
     group_slug: leafGroupSlugById.get(row.id as number) ?? row.bucket_slug,
     chart_inactive: inactiveById.get(row.id as number) ?? false,
   }));

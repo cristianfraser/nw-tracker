@@ -1144,6 +1144,13 @@
       "openLoan": "Open the loan"
     },
     "addAccountTitle": "New account",
+    "recolor": {
+      "open": "New default colors…",
+      "title": "New default colors",
+      "note": "Each account gets a tone of its group's color, and groups get colors that go well with their bucket's. Ticked rows change; the ones still on a default color always do. From then on, a ticked row counts as a default.",
+      "all": "All the others, also colors picked by hand",
+      "apply": "Change ({{count}})"
+    },
     "accountsTileTitle": "Accounts",
     "notInTree": "Not in the tree",
     "outOfTotalsTag": "out of totals",

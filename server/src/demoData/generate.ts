@@ -29,7 +29,8 @@ import { setExpenseCategoryRule } from "../expenseCategoryRules.js";
 import { readFileSync } from "node:fs";
 import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
 import { db } from "../db.js";
-import { assignDefaultAccountColor } from "../defaultColors.js";
+import { applyDefaultColors, assignDefaultAccountColor, defaultPortfolioGroupColorRgb } from "../defaultColors.js";
+import { updatePortfolioGroupColorRgb } from "../entityColors.js";
 import { insertMovement } from "../movementWrites.js";
 import { recordBankListingFacts } from "../movementListingFacts.js";
 import { createPanelAccount } from "../createPanelAccount.js";
@@ -801,20 +802,22 @@ function seedCategoryRules(ledger: Ledger, ids: Map<Acct, number>): void {
   );
 }
 
-const GROUP_COLORS: ReadonlyArray<[string, string]> = [
+/** The colours the person picked: the buckets'. Everything in them has the default one (`defaultColors.ts`). */
+const PICKED_GROUP_COLORS: ReadonlyArray<[string, string]> = [
   ["net_worth", "255,255,255"],
   ["inversiones", "245,158,11"],
   ["brokerage", "36,36,191"],
-  ["brokerage_acciones", "29,153,168"],
-  ["brokerage_crypto", "234,179,8"],
   ["cash_eqs", "160,218,232"],
-  ["cash_savings", "157,227,245"],
   ["liabilities", "143,24,24"],
   ["real_estate", "186,104,240"],
   ["retirement", "26,171,19"],
-  ["retirement_afp_afc", "32,201,58"],
-  ["retirement_apv", "38,181,126"],
 ];
+
+function applyPickedColors(): void {
+  for (const [slug, rgb] of PICKED_GROUP_COLORS) {
+    if (!updatePortfolioGroupColorRgb(slug, rgb)) throw new Error(`demo: no portfolio group ${slug} to colour`);
+  }
+}
 
 /**
  * Each themed group's bucket row, filed under its parent's (data, like a managed portfolio): a seeded
@@ -829,14 +832,17 @@ function writeBrokerageThemeBuckets(person: Person): void {
   const insert = db.prepare(
     `INSERT INTO portfolio_groups (
        parent_id, slug, label, label_i18n_key, sort_order, route_path, active_prefix, nav_end, show_leaf_hyphen,
-       api_group, api_subgroup, asset_group_slug, sidebar_section, group_kind, kind_slug, exclude_from_parent_total
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 1, 'brokerage', ?, ?, 'nested', 'bucket', ?, 0)`
+       api_group, api_subgroup, asset_group_slug, sidebar_section, group_kind, kind_slug, exclude_from_parent_total,
+       color_rgb, default_color_rgb
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 1, 'brokerage', ?, ?, 'nested', 'bucket', ?, 0, ?, ?)`
   );
   for (const theme of person.brokerageThemes) {
     const existing = db.prepare(`SELECT id FROM portfolio_groups WHERE slug = ?`).get(theme.slug) as { id: number } | undefined;
     if (existing) continue;
     const kind = theme.slug.replace(/^brokerage_/, "");
-    insert.run(groupId(theme.parent), theme.slug, theme.label, theme.label_i18n_key, theme.sortOrder, theme.route, theme.route, kind, theme.slug, kind);
+    const parentId = groupId(theme.parent);
+    const rgb = defaultPortfolioGroupColorRgb(db, theme.slug, parentId);
+    insert.run(parentId, theme.slug, theme.label, theme.label_i18n_key, theme.sortOrder, theme.route, theme.route, kind, theme.slug, kind, rgb, rgb);
   }
 }
 
@@ -862,38 +868,6 @@ function translateDemoGroupLabels(person: Person): void {
   const labels = [...DEMO_TRANSLATED_GROUP_LABELS, ...person.brokerageThemes.map((t) => ({ slug: t.slug, label_i18n_key: t.label_i18n_key }))];
   for (const { slug, label_i18n_key } of labels) {
     if (set.run(label_i18n_key, slug).changes !== 1) throw new Error(`demo: no portfolio group ${slug} to translate`);
-  }
-}
-
-function applyColors(person: Person, ids: Map<Acct, number>): void {
-  const g = db.prepare(`UPDATE portfolio_groups SET color_rgb = ? WHERE slug = ?`);
-  for (const [slug, rgb] of GROUP_COLORS) g.run(rgb, slug);
-  for (const theme of person.brokerageThemes) g.run(theme.color, theme.slug);
-  const a = db.prepare(`UPDATE accounts SET color_rgb = ? WHERE id = ?`);
-  const colors: [Acct, string][] = [
-    ["checking", "161,11,29"],
-    ["checkingUsd", "90,90,150"],
-    ["usChecking", "60,110,200"],
-    ["usSavings", "40,160,120"],
-    ["savingsClp", "120,190,160"],
-    ["k401", "59,130,246"],
-    ["hsa", "14,165,233"],
-    ["rothIra", "124,58,237"],
-    ["rothCash", "168,130,240"],
-    ["ibkrUsd", "200,40,40"],
-    ["dap", "120,160,200"],
-    ["btc", "234,179,8"],
-    ["eth", "98,126,234"],
-    ["stock:NVDA", "118,185,0"],
-    ["stock:SPY", "35,55,217"],
-    ["card:main", "75,153,189"],
-    ["card:second", "180,120,60"],
-    ["card:us", "190,30,45"],
-    ["card:eu", "30,90,170"],
-  ];
-  for (const [key, rgb] of colors) {
-    const id = ids.get(key);
-    if (id != null) a.run(rgb, id);
   }
 }
 
@@ -937,6 +911,9 @@ export function generateDemoDb(opts: GenerateDemoDbOptions): DemoDbReport {
   // The instruments first: the registry decides every holding's calendar and currency.
   declareDemoInstruments([...person.brokerTickers, ...(person.btc ? [BTC_TICKER] : []), ...(person.eth ? [ETH_TICKER] : [])]);
   declareDemoIssuers(person.brokerTickers);
+  // The tree and its picked colours before the accounts: an account's default colour comes from its bucket's.
+  seedNavTree();
+  applyPickedColors();
   const ids = createAccounts(person);
   // After the accounts: the payers are read off their roles and bank numbers.
   declareDemoInterestPayers();
@@ -944,13 +921,14 @@ export function generateDemoDb(opts: GenerateDemoDbOptions): DemoDbReport {
   db.prepare(`INSERT INTO owner_identity (kind, value) VALUES ('name_pattern', ?)`).run(DEMO_OWNER_NAME_PATTERN);
   // The tax residency he declares, before the April loop: the F22 of every year reads it.
   for (const d of person.taxResidency) declareTaxResidency({ jurisdiction: d.jurisdiction, fromDate: d.from, note: d.note });
+  // Again, now that there are cards and loans to list under Pasivos.
   seedNavTree();
   // After the tree: a place enters the menu when it is created.
   writePlaces(person, ids);
   writeBrokerageThemeBuckets(person);
   // With US retirement accounts the Retirement tree reads Chile / US (the personal instance never splits).
   if (ids.has("k401")) ensureRetirementCountrySplit();
-  // The accounts were written before the tree existed: each takes its place now.
+  // The accounts were written without a place in the tree: each takes its own now.
   placeAllAccounts();
   renameTreesCategoryToHobbies();
 
@@ -1038,7 +1016,7 @@ export function generateDemoDb(opts: GenerateDemoDbOptions): DemoDbReport {
   seedNavTree();
   writeDemoClocks(person);
   translateDemoGroupLabels(person);
-  applyColors(person, ids);
+  applyDefaultColors(db);
 
   const report = assertDemoInvariants(ledger, ids, market, today, { payslips: payslipResult });
   // Last: the history reads the finished ledger (the bank checks state what it holds).

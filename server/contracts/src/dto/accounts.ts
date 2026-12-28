@@ -1356,3 +1356,20 @@ export interface MortgageGroupGlanceDto {
     financing_cost: { total: number; years: { year: string; cost: number }[] };
   };
 }
+
+/** A group or an account of a new-default-colours preview, in tree order (`depth` 0 is a bucket). */
+export type RecolorPreviewItem = {
+  label: string;
+  depth: number;
+  /** Still on a default the app gave: it always takes the new one. Any other keeps its colour until ticked. */
+  on_default: boolean;
+  /** The colour it has; null for a bucket that follows its largest member (never offered). */
+  color_rgb: string | null;
+  /** The colour it would get; null when it keeps its own. */
+  next_color_rgb: string | null;
+} & ({ kind: "group"; slug: string; label_i18n_key: string | null } | { kind: "account"; account_id: number });
+
+/** `POST /api/colors/recolor-preview`. */
+export type RecolorPreviewResponse = { items: RecolorPreviewItem[] };
+/** `POST /api/colors/recolor`: how many colours changed. */
+export type RecolorResponse = { changed: number };

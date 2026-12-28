@@ -1144,6 +1144,13 @@
       "openLoan": "Abrir el crédito"
     },
     "addAccountTitle": "Nueva cuenta",
+    "recolor": {
+      "open": "Nuevos colores por defecto…",
+      "title": "Nuevos colores por defecto",
+      "note": "Cada cuenta recibe un tono del color de su grupo, y los grupos reciben colores que combinan con el de su categoría. Cambian las filas marcadas; las que siguen con un color por defecto cambian siempre. Desde entonces, una fila marcada cuenta como color por defecto.",
+      "all": "Todas las demás, también los colores elegidos a mano",
+      "apply": "Cambiar ({{count}})"
+    },
     "accountsTileTitle": "Cuentas",
     "notInTree": "Fuera del árbol",
     "outOfTotalsTag": "fuera de los totales",

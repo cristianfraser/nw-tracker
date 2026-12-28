@@ -31,6 +31,7 @@ import {
 import { POLL_NAMES, pollUnitTable, raiseIngestUnitFailures, resolveCoveredIngestUnits, resolveSwitchedOffIngestUnits, settleBankLogins, settleKeyedNotices } from "./ingestRunConditions.js";
 import { storeReportedSourceSwitches } from "./sourceSwitches.js";
 import { db } from "./db.js";
+import { applyDefaultColors } from "./defaultColors.js";
 import { completeJob, jobById } from "./jobQueue.js";
 
 /**
@@ -418,6 +419,8 @@ export function completeIngestRun(id: number, completion: IngestRunCompletion): 
       const poll = row.kind === "unit" ? row.poll : row.kind;
       if (completion.units && poll) resolveSwitchedOffIngestUnits(poll, completion.units);
     }
+    // Its accounts came one by one, in the order the documents arrived: their colours are dealt again over all of them.
+    if (!completion.dry_run) applyDefaultColors(db);
     // The run's queue job ends with it (a job already finished — a duplicate report — is left alone).
     if (row.job_id != null) {
       const job = jobById(row.job_id);

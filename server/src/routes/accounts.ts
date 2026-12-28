@@ -18,9 +18,12 @@ import {
   panelAccountUpdateSchema,
   portfolioGroupBasketPatchSchema,
   positionOpeningHoldingPutSchema,
+  recolorDefaultsSchema,
   cashOpeningBalancePutSchema,
 } from "nw-tracker-contracts/requests/accounts";
 import { InputError, writeHandler } from "../inputError.js";
+import { accountRowColorFields } from "../accountDrawnColors.js";
+import { applyRecolor, recolorPreview } from "../recolorDefaults.js";
 import { assignDefaultAccountColor } from "../defaultColors.js";
 import { updateAccountColorRgb, updateLiabilityGroupColorRgb, updatePortfolioGroupBasket, updatePortfolioGroupColorRgb } from "../entityColors.js";
 import { updateAccountExcludeFromGroupTotals } from "../accountExcludeFromGroupTotals.js";
@@ -85,13 +88,14 @@ app.get("/api/accounts", async (req, res) => {
        INNER JOIN asset_groups g ON g.id = a.asset_group_id
        ORDER BY g.sort_order, a.id, a.name`
     )
-    .all() as ({ id: number } & Record<string, unknown>)[];
+    .all() as ({ id: number; color_rgb: string | null } & Record<string, unknown>)[];
   // A cash ledger's currency (`cashCurrency.ts`), null for any other account: what a trade form
   // offers as settlement accounts and labels the amount with. `ledger_currency` also covers the
   // checking ledgers: what a cash form offers as the other account of a transfer or a conversion.
   res.json({
     accounts: rows.map((r) => ({
       ...r,
+      ...accountRowColorFields(r.id, r.color_rgb),
       cash_currency: accountCashCurrency(r.id),
       ledger_currency: accountLedgerCurrency(r.id),
     })),
@@ -199,6 +203,15 @@ app.patch("/api/accounts/:id/color", writeHandler((req, res) => {
     return;
   }
   res.json(updated);
+}));
+
+/** What new default colours would change, given the older rows ticked. Changes nothing. */
+app.post("/api/colors/recolor-preview", writeHandler((req, res) => {
+  res.json(recolorPreview(parseBody(recolorDefaultsSchema, req)));
+}));
+
+app.post("/api/colors/recolor", writeHandler((req, res) => {
+  res.json(applyRecolor(parseBody(recolorDefaultsSchema, req)));
 }));
 
 app.patch("/api/accounts/:id/exclude-from-group-totals", writeHandler((req, res) => {

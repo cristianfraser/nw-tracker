@@ -37,6 +37,7 @@ import { runOneOpenConditionRow591 } from "./migrationHooks/oneOpenConditionRow5
 import { runFlowCategorySetBy592 } from "./migrationHooks/flowCategorySetBy592.js";
 import { runCardReplacements594 } from "./migrationHooks/cardReplacements594.js";
 import { runAccountDefaultColor595 } from "./migrationHooks/accountDefaultColor595.js";
+import { runGroupDefaultColor601 } from "./migrationHooks/groupDefaultColor601.js";
 import { runStatementGaps597 } from "./migrationHooks/statementGaps597.js";
 import { runEquitySplitNotices580 } from "./migrationHooks/equitySplitNotices580.js";
 import { runPositionOpeningHoldings486 } from "./migrationHooks/positionOpeningHoldings486.js";
@@ -228,6 +229,7 @@ const POST_MIGRATION_HOOKS: Record<string, (dbi: DatabaseType) => void> = {
   "594_card_replacements.sql": runCardReplacements594,
   "595_account_default_color.sql": runAccountDefaultColor595,
   "597_statement_gaps.sql": runStatementGaps597,
+  "601_group_default_color.sql": runGroupDefaultColor601,
 };
 
 /**

@@ -71,12 +71,14 @@ found with `grep -rn` in `.claude/rules/`.
   found by its plastic (`resolveMasterAccountIdForImportCardLast4`), and an account by its role (`accountRoles.ts`), never
   by a private lookup.
 - **A group's or an account's colour is stored when it is created** (`defaultColors.ts`), from the one palette in
-  `server/contracts/src/defaultPalette.ts`: a new creator calls it, and no workspace keeps a colour list of its own. An
-  account's shade comes from its bucket's stored colour, not the palette's, and which one from its `import_key` alone,
-  never from the accounts there are: documents arrive in any order. So two may share a shade, and an import that changes
-  an account's `import_key` or asset group does it inside `keepingDefaultAccountColor`, which re-colours only an
-  account still on the default it was given (`default_color_rgb`; NULL on older ones, whose colour never changes). A
-  group's NULL colour is a choice («follow my largest member»), not a missing value.
+  `server/contracts/src/defaultPalette.ts`: a new creator calls it, and no workspace keeps a colour list of its own. At the
+  end of each ingest run the colours still on their default (`default_color_rgb`) are dealt again: they follow from the set
+  of accounts, never from which came first (documents arrive in any order) nor from a row id. NULL there is a picked colour
+  or an older one, and only a person's request changes it (`recolorDefaults.ts`). An import that changes an account's
+  `import_key` or asset group does it inside `keepingDefaultAccountColor`. A group's NULL colour is a choice («follow my
+  largest member»), not a missing value: its accounts take their tones from its parent's.
+- **An account is drawn in `getAccountColorRgb` (`accountDrawnColors.ts`), never in its `color_rgb` read off the row**: a
+  crowded bucket's small accounts are muted there, by one rank for every page. Only a picker shows the stored one.
 - **Payloads have no top-level `source`**: the client always reads the database. How a row entered is its `origin`
   (`dataOrigin.ts`).
 

@@ -13,11 +13,11 @@
 import { monthKeyFromYmd } from "./calendarMonth.js";
 import { pickMonthlyPerfRowsByMonth } from "./accountPeriodMetrics.js";
 import { withAccountValuationTsCache } from "./accountPerformanceContext.js";
+import { storedAccountColorRgb } from "./accountDrawnColors.js";
 import {
   averageRgbTriplets,
   colorRgbForSyntheticAccountLine,
   colorRgbForTimeseriesAccountLine,
-  getAccountColorRgb,
 } from "./chartColorRgb.js";
 import {
   type ChartBucketPlan,
@@ -99,7 +99,7 @@ function aggregatePerfByBuckets(
     const members = bar_accounts.filter((ba) => idToBucket(ba.account_id) === k);
     const color_rgb =
       m.color_rgb ??
-      averageRgbTriplets(members.map((ba) => getAccountColorRgb(ba.account_id))) ??
+      averageRgbTriplets(members.map((ba) => storedAccountColorRgb(ba.account_id))) ??
       undefined;
     return {
       account_id: m.accountId,

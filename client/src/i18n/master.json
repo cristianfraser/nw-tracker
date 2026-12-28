@@ -3178,6 +3178,16 @@
       "en": "New account",
       "es": "Nueva cuenta"
     },
+    "recolor": {
+      "open": { "en": "New default colors…", "es": "Nuevos colores por defecto…" },
+      "title": { "en": "New default colors", "es": "Nuevos colores por defecto" },
+      "note": {
+        "en": "Each account gets a tone of its group's color, and groups get colors that go well with their bucket's. Ticked rows change; the ones still on a default color always do. From then on, a ticked row counts as a default.",
+        "es": "Cada cuenta recibe un tono del color de su grupo, y los grupos reciben colores que combinan con el de su categoría. Cambian las filas marcadas; las que siguen con un color por defecto cambian siempre. Desde entonces, una fila marcada cuenta como color por defecto."
+      },
+      "all": { "en": "All the others, also colors picked by hand", "es": "Todas las demás, también los colores elegidos a mano" },
+      "apply": { "en": "Change ({{count}})", "es": "Cambiar ({{count}})" }
+    },
     "accountsTileTitle": {
       "en": "Accounts",
       "es": "Cuentas"
