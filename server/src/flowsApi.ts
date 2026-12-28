@@ -183,34 +183,33 @@ function assembleFlowRowsRaw(
       });
     }
   }
-  rows.sort((a, b) => compareFlowRowsForDisplay(a, b) || a.account_id - b.account_id);
+  rows.sort((a, b) => compareFlowRowsForDisplay(a, b) || a.account_name.localeCompare(b.account_name));
   return rows;
 }
 
 type RawFlowsApiRow = Omit<FlowsApiRow, "name" | "name_detail">;
 
 /**
- * Each row's shown name. A bank movement's note (an import key in front of the bank's text, or a
- * movement a transfer mail names) goes through the expense lines' name rule
+ * Each row's shown name, from what describes it (`movementDescription`), never from its note's keys. What a
+ * bank printed, or a movement a transfer mail names, goes through the expense lines' name rule
  * (`checkingMovementDisplayNames`: «Transf a <label>» / «Transf. de <label>», the catalog's name, the
- * bank's text without the key), with the stored note as its provenance; a note the user typed is
- * the name as typed — the catalog cleans bank text, not the user's words.
+ * bank's text), with that text beside it; a note the user typed is the name as typed — the catalog cleans
+ * bank text, not the user's words. A row nothing describes has none: its type and accounts name it.
  */
 function withShownNames(rows: RawFlowsApiRow[]): FlowsApiRow[] {
   const counterparties = transferCounterpartiesByMovementSide();
   let ctx: DisplayNameContext | null = null;
   return rows.map((r) => {
-    const note = r.note?.trim() || null;
-    if (note == null) return { ...r, name: null };
+    const description = movementDescription(r.id);
     const counterparty =
       counterparties.get(`${r.id}|${r.account_id}`) ??
       (r.counterpart_account_id != null ? counterparties.get(`${r.id}|${r.counterpart_account_id}`) : undefined);
-    const description = movementDescription(r.id);
-    if (!counterparty && description === note) return { ...r, name: textShownName(note) };
+    if (!counterparty && description === "") return { ...r, name: null };
+    if (!counterparty && description === r.note?.trim()) return { ...r, name: textShownName(description) };
     ctx ??= loadDisplayNameContext([]);
     const names = checkingMovementDisplayNames(description, r.account_id, counterparty, ctx);
-    const { name } = shownNameFields({ merchant: description, ...names }, `movement ${r.id}`);
-    return { ...r, name, name_detail: { bank_text: note } };
+    if (description === "" && names.display_merchant == null) return { ...r, name: null };
+    return { ...r, ...shownNameFields({ merchant: description, ...names }, `movement ${r.id}`) };
   });
 }
 

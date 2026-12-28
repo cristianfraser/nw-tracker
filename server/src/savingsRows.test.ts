@@ -62,7 +62,7 @@ describe("a movement entered by hand", () => {
       expect(stored(made.id), kind).toMatchObject({ amount, flow_kind, part: interest_part });
       expect(made.write.flow_kind).toBe(flow_kind);
     }
-    expect(savingsRowsResponse(account).classified.map((r) => r.kind)).toEqual([...SAVINGS_ROW_KINDS].reverse());
+    expect(savingsRowsResponse(account).classified.map((r) => r.kind).sort()).toEqual([...SAVINGS_ROW_KINDS].sort());
   });
 });
 

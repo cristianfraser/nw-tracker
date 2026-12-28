@@ -44,6 +44,8 @@ import { FLOW_KIND_PAGO_TARJETA } from "./movementFlowType.js";
 import { listCcFacturadoFinancingLinks } from "./ccFacturadoFinancingLinksDb.js";
 import { planPurchaseKey } from "./ccExpenseCategories.js";
 import { findLines, planRows, type CardPlanRow } from "./cards/purchases.js";
+import { GENERATED_EVIDENCE } from "./flows/movementEvidence.js";
+import { accountNameForId } from "./movementTransfer.js";
 
 /** The note prefix of these transfers (human provenance; nothing reads it). */
 export const CARD_TO_CARD_NOTE_PREFIX = "card-to-card:";
@@ -238,8 +240,8 @@ function recordSignature(p: { financing_link_id: number; from_account_id: number
 
 function noteFor(p: CardToCardPart): string {
   return (
-    `${CARD_TO_CARD_NOTE_PREFIX} facturado ${p.financed_billing_month} of account ${p.to_account_id} ` +
-    `paid by account ${p.from_account_id} (${p.part_kind === "charge" ? "one-shot charge" : "cuota plan"} ${p.part_ref})`
+    `${CARD_TO_CARD_NOTE_PREFIX} facturado ${p.financed_billing_month} of ${accountNameForId(p.to_account_id)} ` +
+    `paid by ${accountNameForId(p.from_account_id)} (${p.part_kind === "charge" ? "one-shot charge" : "cuota plan"})`
   );
 }
 
@@ -260,6 +262,7 @@ export function syncCardToCardPaymentTransfers(): CardToCardSyncResult {
         occurredOn: p.occurred_on,
         note: noteFor(p),
         flowKind: FLOW_KIND_PAGO_TARJETA,
+        evidence: GENERATED_EVIDENCE,
       });
     const write = (p: CardToCardPart): number => {
       const id = writeMovement(p);

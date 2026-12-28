@@ -46,7 +46,7 @@ import type { RefusedMirrorPair } from "nw-tracker-contracts/dto/mirrors";
 import { checkingMovementPurchaseKey } from "./expenseKeys.js";
 import { cartolaRowPurchaseKey } from "./bankRowFacts.js";
 import { movementFlowId } from "./flows/flowIdentity.js";
-import { movementEvidenceKind, movementEvidenceOf, type MovementEvidence } from "./flows/movementEvidence.js";
+import { GENERATED_EVIDENCE, movementEvidenceKind, movementEvidenceOf, type MovementEvidence } from "./flows/movementEvidence.js";
 import { brokerMailSide } from "./interchangeableRows.js";
 import { differenceRows, giveDifferenceBack, recordDifference, takeDifferenceOff } from "./termDepositDifferences.js";
 import { foldMirrorLegFlowsIntoTransfer, mirrorLegFlowsConflict, restoreMirrorLegFlows } from "./flows/mirrorLegFlows.js";
@@ -159,9 +159,9 @@ function convertPairs(pairs: MirrorPairRef[], offered: (ref: MirrorPairRef) => b
        in_movement_id, in_occurred_on, in_amount_minor, in_currency, in_units_delta, in_note, in_flow_kind,
        ${mirrorLegListingColumns("out")},
        ${mirrorLegListingColumns("in")},
-       out_source_kind, out_document_key, in_source_kind, in_document_key,
+       out_source_kind, out_document_key, in_source_kind, in_document_key, out_note_generated, in_note_generated,
        automatic
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   );
   // Income include/exclude overrides describe the single-leg row as an income candidate; once
   // converted to a transfer the row is internal by construction and the override is moot.
@@ -235,6 +235,7 @@ function convertPairs(pairs: MirrorPairRef[], offered: (ref: MirrorPairRef) => b
         occurredOn: transferDate,
         note,
         unitsDelta: transferUnits,
+        evidence: GENERATED_EVIDENCE,
       });
       stateBankLineOfRows(transferId, { from: bankLineOf(out.id, db), to: bankLineOf(inn.id, db) }, db);
       const [outEvidence, inEvidence] = [movementEvidenceOf(out.id, db), movementEvidenceOf(inn.id, db)];
@@ -261,6 +262,8 @@ function convertPairs(pairs: MirrorPairRef[], offered: (ref: MirrorPairRef) => b
         outEvidence.documentKey,
         inEvidence.kind,
         inEvidence.documentKey,
+        outEvidence.generatedNote ? 1 : 0,
+        inEvidence.generatedNote ? 1 : 0,
         opts.automatic != null ? 1 : 0
       );
       if (opts.automatic != null) insRule.run(transferId, opts.automatic);
@@ -363,7 +366,7 @@ function keptListing(merge: Record<string, unknown>, side: "out" | "in"): Mirror
 function keptEvidence(merge: Record<string, unknown>, side: "out" | "in"): MovementEvidence {
   const kind = merge[`${side}_source_kind`] as string | null;
   if (kind == null) throw new Error(`mirror merge of transfer ${String(merge["transfer_movement_id"])}: its ${side} leg was kept with no document kind`);
-  return { kind: movementEvidenceKind(kind), documentKey: merge[`${side}_document_key`] as string | null };
+  return { kind: movementEvidenceKind(kind), documentKey: merge[`${side}_document_key`] as string | null, ...(merge[`${side}_note_generated`] === 1 ? { generatedNote: true as const } : {}) };
 }
 
 /** The key a restored leg's line reads: its cartola identity, else its movement id. */

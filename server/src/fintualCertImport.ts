@@ -290,7 +290,7 @@ export function importFintualCertificado(
         note: p.note,
         unitsDelta: p.cuotasNet !== 0 ? p.cuotasNet : null,
         flowKind: p.flowKind,
-        evidence: { kind: "broker_document", documentKey: null },
+        evidence: { kind: "broker_document", documentKey: null, generatedNote: true },
       });
     }
 

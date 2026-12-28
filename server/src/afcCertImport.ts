@@ -60,6 +60,7 @@ import {
   unemploymentFundHoldsUnits,
   type WantedStatementMovement,
 } from "./unemploymentFundStatements.js";
+import { GENERATED_EVIDENCE } from "./flows/movementEvidence.js";
 
 // ---------------------------------------------------------------------------------------------
 // Certificado de cotizaciones
@@ -385,7 +386,7 @@ export function planAfcTrueUp(accountId: number, day: string, saldo: number): Af
 export function applyAfcTrueUp(accountId: number, t: AfcTrueUp): void {
   const note = `AFC ajuste cartola — saldo ${t.day_ymd} · saldo $${t.saldo_clp} ÷ ${t.px} = ${t.target_units} cuotas vs ledger ${t.ledger_units}`;
   if (t.status === "insert") {
-    const id = insertMovement({ accountId, amount: t.amount_clp, currency: HOME_CURRENCY, occurredOn: t.day_ymd, note, unitsDelta: t.units, flowKind: t.flow_kind });
+    const id = insertMovement({ accountId, amount: t.amount_clp, currency: HOME_CURRENCY, occurredOn: t.day_ymd, note, unitsDelta: t.units, flowKind: t.flow_kind, evidence: GENERATED_EVIDENCE });
     recordStatementMovement(id, "true_up");
   } else if (t.status === "update") {
     restateMovementUnits(t.existing_id!, { amount: t.amount_clp, unitsDelta: t.units, flowKind: t.flow_kind, note });

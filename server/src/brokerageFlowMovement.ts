@@ -35,6 +35,7 @@ export const BROKERAGE_UNITS_REQUIRED_FLOW_KINDS = ["stock_buy"] as const;
 export const OPTION_UNITS_REQUIRED_FLOW_KINDS = OPTION_UNITS_FLOW_KINDS;
 
 import { BROKERAGE_SHARE_UNITS_FLOW_KINDS } from "./shareUnitsFlowKinds.js";
+import { compareSameDay } from "./sameDayOrder.js";
 
 export { BROKERAGE_SHARE_UNITS_FLOW_KINDS };
 
@@ -88,16 +89,17 @@ export function intraDayFlowRank(flowKind: string | null | undefined): number {
   }
 }
 
-/** Newest-first comparator for flows lists: date, then intra-day causal rank, then id. */
+/** Newest-first comparator for flows lists: date, then intra-day causal rank, then the day's own order, in the ledger of `accountId` when the list is one account's. */
 export function compareFlowRowsForDisplay(
   a: { occurred_on: string; flow_kind: string | null; id: number },
-  b: { occurred_on: string; flow_kind: string | null; id: number }
+  b: { occurred_on: string; flow_kind: string | null; id: number },
+  accountId?: number
 ): number {
   const byDate = b.occurred_on.localeCompare(a.occurred_on);
   if (byDate !== 0) return byDate;
   const byRank = intraDayFlowRank(b.flow_kind) - intraDayFlowRank(a.flow_kind);
   if (byRank !== 0) return byRank;
-  return b.id - a.id;
+  return compareSameDay(b.id, a.id, accountId);
 }
 
 export { signedAmountClpForBrokerageFlow } from "./brokerageFlowSignedAmount.js";

@@ -186,6 +186,13 @@ paths:
 - **Runtime reads a bank row's text from its evidence, never its note.** The document a movement comes from is its
   writer's to state (`evidence`, `flows/movementEvidence.ts`): absent, the row is a hand entry whatever its note says. A
   test that writes a row by hand states it too (`stateFixtureDocuments`).
+- **A transfer's evidence is the bank line that lists it**, whichever document came first (`transferBankLine.ts`): a
+  cartola's before a daily listing's, then the paying account's. So `source_kind = 'cartola'` includes transfers: a reader
+  that wants an account's own rows filters `account_id`. A transfer a person entered keeps their words.
+- **A note the app words itself describes nothing**: its writer says so (`GENERATED_EVIDENCE`), and the row is named by
+  its type, never by the note, an id or an import key.
+- **Rows of one day are ordered by `compareSameDay`, never by id** (`sameDayOrder.ts`): an id says only which document was
+  read first. Not yet in the tax-lot walks, where the order decides figures.
 - **One source for a checking account's movements** (`listCheckingMovements`): callers never read a document, and
   nothing is counted twice.
 - **A row restated by a cartola keeps its flow**, with everything filed on it. Per-row evidence readers filter

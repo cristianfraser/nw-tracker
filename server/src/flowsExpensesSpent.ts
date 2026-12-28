@@ -47,6 +47,8 @@ import { toWireExpenseLines } from "./wireExpenseLine.js";
 import { REAL_ESTATE_AMORTIZATION_CC_EXPENSE_SLUG } from "./expenseDepositLinks.js";
 import { closeDateForBillingMonth } from "./cards/facturacion.js";
 import { movementOn } from "./expenseLineDay.js";
+import { compareSameDay } from "./sameDayOrder.js";
+import type { FlowCcExpenseLineRow } from "./expenseLineTypes.js";
 
 /** Months the page shows in its matrix, calendar and month stepper (through the current one). */
 export const SPENT_MONTHS = 6;
@@ -526,6 +528,12 @@ export function cachedExpensesSpentPayload(opts: SpentOptions, range: ExpensesSp
   );
 }
 
+/** The lines of one day: what each states, never which was read first. */
+function compareSpentLines(a: FlowCcExpenseLineRow, b: FlowCcExpenseLineRow): number {
+  if (a.source === "checking" && b.source === "checking") return compareSameDay(a.statement_line_id, b.statement_line_id) || (a.piece_seq ?? 0) - (b.piece_seq ?? 0);
+  return a.source.localeCompare(b.source) || (a.merchant ?? "").localeCompare(b.merchant ?? "") || a.amount_clp - b.amount_clp || (a.piece_seq ?? 0) - (b.piece_seq ?? 0) || a.statement_line_id - b.statement_line_id;
+}
+
 /** `GET /api/flows/expenses/spent/lines`, cached beside the expense lines. */
 export function cachedExpensesSpentLines(opts: SpentOptions, sel: SpentLinesSelection): FlowsExpensesSpentLinesResponse {
   syncFlowsInputsWithLiveUsdRates();
@@ -537,7 +545,7 @@ export function cachedExpensesSpentLines(opts: SpentOptions, sel: SpentLinesSele
     const days: ExpensesSpentLinesDay[] = picked.days.map((d) => ({
       day: d.day,
       total: d.total,
-      lines: toWireExpenseLines(d.lines, opts.unit),
+      lines: toWireExpenseLines([...d.lines].sort(compareSpentLines), opts.unit),
     }));
     return {
       unit: opts.unit,

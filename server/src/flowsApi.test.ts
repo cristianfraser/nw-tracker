@@ -344,7 +344,7 @@ describe("what a bank movement's flows row shows", () => {
       const rows = buildAccountFlows(accountId, { q: "VITESTDN" }, 1, 50)!.rows;
       const byId = new Map(rows.map((r) => [r.id, r]));
       expect(byId.get(plainId)!.name).toEqual({ kind: "text", text: "Transf. a Cuenta de Otro Banco VITESTDN" });
-      expect(byId.get(plainId)!.name_detail?.bank_text).toMatch(/^import:cartola-partial\|/);
+      expect(byId.get(plainId)!.name_detail?.bank_text).toBe("Traspaso a Cuenta de Otro Banco VITESTDN");
       expect(byId.get(paidId)!.name).toEqual({ kind: "text", text: "Transf. de Juana Perez" });
       // A note the user typed is the name as typed, with nothing behind it.
       expect(byId.get(humanId)!.name).toEqual({ kind: "text", text: "Fintual · VITESTDN human note" });

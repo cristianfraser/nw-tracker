@@ -8,8 +8,9 @@
  * A row's description (`movementDescription`):
  *  - a cartola or daily-listing row: the description its listing printed (`stated_description`);
  *  - a row written from a mail, a ledger anchor: the description its writer stated;
- *  - any other row (typed by hand, a broker's or a legacy import's): its note, which IS its only
- *    description (shown and matched as the text a person wrote; nothing reads a field out of it).
+ *  - any other row (typed by hand, a legacy import's): its note, which IS its only description (shown
+ *    and matched as the text a person wrote; nothing reads a field out of it), or none when the note
+ *    is the app's own words (`GENERATED_EVIDENCE`): its type names it.
  * A note rewritten later is such a row's description from then on, and changes nothing of the first two.
  */
 import { db } from "./db.js";
@@ -94,14 +95,14 @@ export function isBankListedRow(movementId: number): boolean {
   return kind === "cartola" || kind === "daily_listing";
 }
 
-/** Whether a movement no document or mail stands behind has no note: the note is optional there, so its type is its name. */
-export function isEnteredWithoutNote(movementId: number): boolean {
-  const { kind, description } = movementRowFacts(movementId);
-  return kind === "manual" && description === "";
-}
-
 /** The kinds a checking account's gastos lists: a bank listing's rows and rows written from a mail. */
 const GASTOS_KINDS = new Set(["cartola", "daily_listing", "mail_notice", "mail_rebuilt"]);
+
+/** Whether nothing describes a movement that no bank document or mail lists (entered with no note, or its note is the app's own words): its type is its name. */
+export function isUndescribed(movementId: number): boolean {
+  const { kind, description } = movementRowFacts(movementId);
+  return description === "" && !GASTOS_KINDS.has(kind);
+}
 
 /** Whether a checking movement is a bank row the gastos list reads (never a ledger anchor or a hand row). */
 export function isCheckingGastosBankRow(movementId: number): boolean {

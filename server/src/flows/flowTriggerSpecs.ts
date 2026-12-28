@@ -106,12 +106,12 @@ function movementEvidenceValues(a: string): string {
 
 /**
  * The update trigger: a row no bank document or mail describes states itself, so its evidence follows its
- * day, its amount and its note (a balance row's description is its writer's). A bank's or a mail's own
+ * day and its amount, and its description its note where the note is what describes it. A bank's or a mail's own
  * words stay as they were stated.
  */
 export const MOVEMENT_EVIDENCE_TRIGGER_SQL = `CREATE TRIGGER flow_movements_evidence_au AFTER UPDATE OF note, occurred_on, amount_minor, currency ON movements BEGIN
   UPDATE flow_evidence SET stated_on = NEW.occurred_on, stated_amount_minor = NEW.amount_minor, stated_currency = NEW.currency,
-    stated_description = CASE source_kind WHEN 'cartola_anchor' THEN stated_description ELSE NEW.note END
+    stated_description = IIF(stated_description IS OLD.note, NEW.note, stated_description)
   WHERE source_table = 'movements' AND source_row_id = NEW.id AND source_kind IN ('manual', 'broker_document', 'legacy_import', 'cartola_anchor');
 END`;
 

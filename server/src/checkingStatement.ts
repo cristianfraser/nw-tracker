@@ -54,7 +54,7 @@ import { kindSlugForAccount } from "./portfolioGroupTree.js";
 import { transferCounterpartiesByMovementSide } from "./bankTransferNotices.js";
 import { checkingMovementShownName, checkingTransferParty, loadDisplayNameContext } from "./expenseDisplayNames.js";
 import { shownNameSearchText } from "./expenseShownName.js";
-import { isEnteredWithoutNote, isLedgerAnchorRow, movementDescription } from "./bankRowFacts.js";
+import { isUndescribed, isLedgerAnchorRow, movementDescription } from "./bankRowFacts.js";
 import {
   listMovementRowsForAccount,
   signedClpDeltaForAccountMovement,
@@ -64,6 +64,7 @@ import {
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { openBankHistoryGaps, type BankHistoryGap } from "./bankHistoryGaps.js";
 import { db } from "./db.js";
+import { compareSameDay } from "./sameDayOrder.js";
 
 /**
  * How a checking page account's ledger is read: a cartola account (cuenta corriente / cuenta
@@ -208,7 +209,7 @@ function loadLedger(accountId: number, withNames = true): Ledger {
   const ordered = [...flows].sort((a, b) => {
     const da = a.occurred_on > today ? today : a.occurred_on;
     const dbb = b.occurred_on > today ? today : b.occurred_on;
-    return da < dbb ? -1 : da > dbb ? 1 : a.id - b.id;
+    return da < dbb ? -1 : da > dbb ? 1 : compareSameDay(a.id, b.id, accountId);
   });
 
   // Each row moves the account by its leg in the ledger's currency, signed for this account: the
@@ -251,9 +252,9 @@ function loadLedger(accountId: number, withNames = true): Ledger {
     let party: CheckingStatementRowDto["party"] = null;
     const gap = kind === "history_gap" ? gaps.get(r.id) : null;
     if (kind === "history_gap" && gap == null) throw new Error(`checking statement: movement ${r.id} is a history gap's entry and no open gap names it`);
-    // A history gap's entry, the balance held before the documents and a row entered with no note have no
+    // A history gap's entry, the balance held before the documents and a row nothing describes have no
     // text to name them: their type does (`type_name`).
-    if (!transfer && names != null && gap == null && r.flow_kind !== FLOW_KIND_OPENING_BALANCE && !isEnteredWithoutNote(r.id)) {
+    if (!transfer && names != null && gap == null && r.flow_kind !== FLOW_KIND_OPENING_BALANCE && !isUndescribed(r.id)) {
       const { counterparties, nameContext } = names;
       const merchant = movementDescription(r.id);
       const counterparty = counterparties.get(`${r.id}|${accountId}`);
