@@ -1,3 +1,4 @@
+import { cardGapOwedUnknownOn } from "./cards/cardStatementGaps.js";
 import { equityPriceHistoryMissingFrom } from "./equityPriceHistory.js";
 import { anyValuationIncomplete, returnExcludedValueShare } from "./valuationIncomplete.js";
 import { isHomeCurrency } from "./displayUnits.js";
@@ -664,7 +665,9 @@ export function getBucketDailySeries(
 
   // A member holding money without a value is a data error (`fundedUnvaluedRun`).
   included.forEach((a, ai) => {
-    const run = fundedUnvaluedRun(marksByAccount[ai]!, flowsByAccount.get(a.account_id));
+    // A card's debt is unknown on the days of a statement gap: the flow of those days is only the debt leaving the bucket's figures.
+    const accFlows = flowsByAccount.get(a.account_id)?.map((amt, i) => (amt !== 0 && cardGapOwedUnknownOn(a.account_id, grid[i + 1]!) != null ? 0 : amt));
+    const run = fundedUnvaluedRun(marksByAccount[ai]!, accFlows);
     // A stock whose price history does not reach its first movement yet is a state its row shows
     // (`equityPriceHistory.ts`): the next end-of-day sync loads it, and the days stay unvalued until then.
     if (run && equityPriceHistoryMissingFrom(a.account_id) == null) {

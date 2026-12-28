@@ -31,6 +31,8 @@ export type AccountMonthlyPerformanceRow = {
    * latest month's (= the year's YTD through its last month).
    */
   ytd_pct?: number | null;
+  /** As the contract's (`dto/accounts.ts`). */
+  card_debt?: "unknown" | "partial";
   /** Mortgage: remaining principal in UF from `depto-dividendos.csv` (crédito restante), aligned to month-end. */
   closing_balance_uf?: number | null;
   /** Mortgage: UF value in CLP from `uf_daily` on or before month-end (not from the dividendos sheet). */

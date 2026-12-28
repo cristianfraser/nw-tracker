@@ -1,29 +1,20 @@
 
 import { accountBucketKindSlug } from "./accountBucket.js";
-import { ccOwedByCurrencyAtYmd, ccOwedRateClp, ccOwedValueClpOrThrowWith } from "./ccOwedWalk.js";
-import { addToCcOwed, ccOwedIn, emptyCcOwed, type CcOwedNative } from "./ccBillingBalances.js";
+import { ccOwedByCurrencyAtYmd, ccOwedOnFileAtYmd, ccOwedRateClp, ccOwedValueClpOrThrowWith } from "./ccOwedWalk.js";
+import { addToCcOwed, ccOwedIn, emptyCcOwed, postCloseNativeAdjustment, type CcOwedNative } from "./ccBillingBalances.js";
 import { assertCardFrameIsHome, cardBillingCurrency } from "./cards/cardCurrencies.js";
-import { isHomeCurrency, roundToCurrency } from "./displayUnits.js";
+import { cardStatementGaps } from "./cards/cardStatementGaps.js";
+import { fromMinorIn, roundToCurrency, roundToMinorIn } from "./displayUnits.js";
 import { db } from "./db.js";
 import { monthKeyFromYmd } from "./calendarMonth.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { billingDetailBaseForAccount, billingDetailCacheForAccount, planScheduleMonthsOfAccount } from "./ccBillingDetailCache.js";
 import { buildBillingDetailByMonthWithOwed, ccCupoFrame, type CcCupoFrame } from "./ccBillingViews.js";
-import { planCount } from "./cards/purchases.js";
+import { cardHasBillingLedger } from "./cards/billingLedger.js";
 import { ccLedgerMonthEndIso } from "./ccInstallmentLedgerDb.js";
 import { addCalendarMonths } from "nw-tracker-contracts";
 
-/**
- * Whether month-end anchors can be written from the billing detail: the card has a plan ledger, or
- * its billing frame is not the home currency. A peso statements-only master (the retired CMR card)
- * keeps its script-written peso valuations; a card in another frame cannot (a peso valuation is no
- * anchor of its per-currency walk, `assertCardFrameIsHome`), so without this it would be missing
- * from net worth until its first plan.
- */
-function hasBillingLedger(accountId: number): boolean {
-  return planCount(accountId) > 0 || !isHomeCurrency(cardBillingCurrency(accountId));
-}
-
+const selectNativeAnchorDaysBetween = db.prepare(`SELECT DISTINCT as_of_date FROM cc_owed_anchors WHERE account_id = ? AND as_of_date > ? AND as_of_date < ?`).pluck();
 const deleteNativeAnchor = db.prepare(`DELETE FROM cc_owed_anchors WHERE account_id = ? AND as_of_date = ?`);
 const selectNativeAnchorsOnDate = db.prepare(
   `SELECT currency, amount FROM cc_owed_anchors WHERE account_id = ? AND as_of_date = ?`
@@ -134,7 +125,7 @@ function latestBillingDetailRow(
  * pesos throws (`assertCardFrameIsHome`).
  */
 export function latestCreditCardBillingBalanceTotalClp(accountId: number): number | null {
-  if (!hasBillingLedger(accountId)) return null;
+  if (!cardHasBillingLedger(accountId)) return null;
   const { detail } = billingDetailCacheForAccount(accountId);
   const row = latestBillingDetailRow(detail);
   if (!row || !Number.isFinite(row.balance_statement)) return null;
@@ -150,7 +141,7 @@ export function latestCreditCardBillingBalanceTotalClp(accountId: number): numbe
 export function latestCreditCardBillingBalanceTotalFrameAndAsOfDate(
   accountId: number
 ): { value: number; currency: string; as_of_date: string } | null {
-  if (!hasBillingLedger(accountId)) return null;
+  if (!cardHasBillingLedger(accountId)) return null;
   const { detail } = billingDetailCacheForAccount(accountId);
   const row = latestBillingDetailRow(detail);
   if (!row || !Number.isFinite(row.balance_statement)) return null;
@@ -171,7 +162,7 @@ export function creditCardBillingBalanceTotalClpAsOf(
   accountId: number,
   asOfYmd: string
 ): { value_clp: number; as_of_date: string } | null {
-  if (!hasBillingLedger(accountId)) return null;
+  if (!cardHasBillingLedger(accountId)) return null;
   const asOfMonth = monthKeyFromYmd(asOfYmd);
   if (!asOfMonth) return null;
   const { detail } = billingDetailCacheForAccount(accountId);
@@ -196,7 +187,7 @@ export function creditCardBillingBalanceTotalClpAsOf(
 export function ccLedgerStatementClosingPointsFrame(
   accountId: number
 ): { as_of_date: string; value: number }[] | null {
-  if (!hasBillingLedger(accountId)) return null;
+  if (!cardHasBillingLedger(accountId)) return null;
   const { payload, detail } = billingDetailCacheForAccount(accountId);
   const ledgerMonths = payload?.months ?? [];
   const balanceByMonth = new Map(detail.map((d) => [d.billing_month, d.balance_statement]));
@@ -228,7 +219,7 @@ export function ccLedgerStatementClosingPointsFrame(
 export function ccLedgerStatementClosingPointsNative(
   accountId: number
 ): { as_of_date: string; owed: CcOwedNative }[] | null {
-  if (!hasBillingLedger(accountId)) return null;
+  if (!cardHasBillingLedger(accountId)) return null;
   const { payload, detail } = billingDetailCacheForAccount(accountId);
   const scheduleMonths = payload ? planScheduleMonthsOfAccount(accountId) : [];
   const ledgerMonths = payload?.months ?? [];
@@ -259,7 +250,7 @@ export function ccLedgerStatementClosingPointsNative(
 export function ccLedgerStatementCloseDatesForAccounts(accountIds: readonly number[]): Map<number, string[]> {
   const out = new Map<number, string[]>();
   for (const id of accountIds) {
-    if (!hasBillingLedger(id)) continue;
+    if (!cardHasBillingLedger(id)) continue;
     const { payload, detail } = billingDetailBaseForAccount(id);
     const months = [
       ...new Set([...(payload?.months ?? []).map((h) => h.month), ...detail.map((d) => d.billing_month)]),
@@ -329,6 +320,40 @@ function purgePointsPastLedgerEnd(accountId: number, fromYmd: string, lastPointY
 }
 
 /**
+ * The first days after a statement gap (`cards/cardStatementGaps.ts`), from the day its next statement starts to the
+ * month end that statement is stated at, walked BACK from that month end in the gap's currency: every earlier point was
+ * walked from before the gap, or worked out with the missing bill. The first of those days gets a point of its own, so
+ * the walk forward starts there. Returns the points written.
+ */
+function restateAnchorsAfterGaps(accountId: number, pts: readonly { as_of_date: string; owed: CcOwedNative }[]): number {
+  const gaps = cardStatementGaps(accountId).filter((g) => g.known_from > g.from_day);
+  const starts = gaps.map((g) => g.known_from);
+  // Everything is read before the first write, which would have the card's lines read again for each day.
+  const owedOn = new Map<string, CcOwedNative>();
+  for (const gap of gaps) {
+    const end = pts.find((p) => p.as_of_date === ccLedgerMonthEndIso(gap.next_month));
+    if (!end) throw new Error(`card account ${accountId}: no month-end point for ${gap.next_month}, the bill after its missing statements`);
+    // The first known day of another currency's gap gets a point too, which must state this one's figure.
+    const days = new Set([...starts, ...(selectNativeAnchorDaysBetween.all(accountId, gap.known_from, end.as_of_date) as string[])]);
+    for (const day of days) {
+      if (day < gap.known_from || day >= end.as_of_date) continue;
+      const since = postCloseNativeAdjustment(accountId, day, end.as_of_date, { includeInstallmentPurchases: true });
+      const owed = owedOn.get(day) ?? { ...ccOwedOnFileAtYmd(accountId, day, { strictlyBefore: false })?.owed };
+      owed[gap.currency] = fromMinorIn(
+        roundToMinorIn(ccOwedIn(end.owed, gap.currency), gap.currency) - roundToMinorIn(ccOwedIn(since, gap.currency), gap.currency),
+        gap.currency
+      );
+      owedOn.set(day, owed);
+    }
+  }
+  for (const [day, owed] of owedOn) {
+    writeCcOwedAnchor(accountId, day, owed);
+    upsertValuationMonth.run({ account_id: accountId, as_of_date: day, value_clp: ccOwedValueClpOrThrow(accountId, day, owed) });
+  }
+  return owedOn.size;
+}
+
+/**
  * Persists month-end `valuations` aligned with credit-card **balance total** (not cupo-only).
  * Run after ledger + billing recompute so dashboard / charts match account detail.
  *
@@ -369,6 +394,7 @@ export function upsertCreditCardValuationsFromLedger(
     });
     n += 1;
   }
+  n += restateAnchorsAfterGaps(accountId, pts);
   // Today's stamp is the WALKED balance (anchor + evidence dated after it), the same frame the
   // series uses for every other day — see `ccOwedWalk.ts`. Stamping the live billing formula
   // here instead made tomorrow's anchor a different frame from the walk that leads into it, so

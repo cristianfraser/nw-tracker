@@ -1,14 +1,16 @@
 /** What a document replay counts of the owner's own money. Synthetic accounts in 1812 beside the generated person, each case rolled back. */
 import { expect, it } from "vitest";
+import { settleAccountEarlyHistory } from "./accountEarlyHistorySettle.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { db } from "./db.js";
-import { accountKinds } from "./documentReplaySummary.js";
+import { accountKinds } from "./accountKindNames.js";
 import { movementFlowId } from "./flows/flowIdentity.js";
 import { rolledBack } from "./ingestReceiver.js";
 import { insertMovement } from "./movementWrites.js";
 import { oneSidedOwnTransfers } from "./oneSidedOwnTransfers.js";
 import { ownMoneyPairing } from "./ownMoneyPairing.js";
 import { stateListingFactsOfFixtures } from "./test/dailyListingFacts.js";
+import { createTempCardMaster } from "./test/tempCardMaster.js";
 
 let seq = 0;
 const TO_VISTA = "Traspaso Internet a Cuenta Vista";
@@ -122,10 +124,19 @@ it("counts a line that names an own account exactly when the app lists it", () =
       line(bank, "1812-06-05", -700, TO_VISTA);
       prepare(vista);
     });
-  // No statement of the other account, or none of those days between two others.
-  expect(one(() => {})).toEqual({ "between_checking_accounts other_side_history_missing": 1 });
-  expect(one((vista) => void cartola(vista, "1812-07"))).toEqual({ "between_checking_accounts other_side_history_missing": 1 });
-  expect(one((vista) => ["1812-05", "1812-07"].forEach((m) => cartola(vista, m)))).toEqual({ "between_checking_accounts other_side_history_missing": 1 });
+  // No statement of the other account at all, or none of those days and no gap the app states.
+  expect(one(() => {})).toEqual({ "between_checking_accounts other_side_not_covered": 1 });
+  expect(one((vista) => ["1812-05", "1812-07"].forEach((m) => cartola(vista, m)))).toEqual({ "between_checking_accounts other_side_not_covered": 1 });
+  // Before the first one: explained once the app marks the account.
+  expect(one((vista) => void cartola(vista, "1812-07"))).toEqual({ "between_checking_accounts other_side_not_covered": 1 });
+  expect(
+    one((vista) => {
+      cartola(vista, "1812-07");
+      stateListingFactsOfFixtures();
+      clearAggregationCache();
+      settleAccountEarlyHistory();
+    })
+  ).toEqual({ "between_checking_accounts other_side_history_missing": 1 });
   expect(one((vista) => void cartola(vista, "1812-05"))).toEqual({ "between_checking_accounts other_side_not_stated_yet": 1 });
   expect(one((vista) => void cartola(vista, "1812-06"))).toEqual({ "between_checking_accounts both_sides_on_file": 1 });
 });
@@ -153,5 +164,20 @@ it("counts a card payment with no card line, and no payment of the overdraft lin
       line(bank, "1812-08-02", -61, "PAGO TARJETA DE CREDITO");
       line(bank, "1812-08-03", -62, "Traspaso Internet a Linea Credito");
     })
-  ).toEqual({ "card_payments other_side_history_missing": 1 });
+  ).toEqual({ "card_payments other_side_not_covered": 1 });
+});
+
+it("counts apart a card payment that the statements of one card on file do not list", () => {
+  expect(
+    adds(() => {
+      const { bank } = checkingPair();
+      const [covered, open] = ["7746", "7747"].map((last4) => createTempCardMaster({ issuer: "santander", last4, key: `own-money-${last4}` }));
+      const bill = db.prepare(
+        `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, period_from, period_to, currency) VALUES (?, 'A', 'vitest-own-money.pdf', ?, ?, ?, 'clp')`
+      );
+      bill.run(covered, "31/10/2013", "01/05/2013", "31/10/2013");
+      bill.run(open, "31/12/2013", "01/12/2013", "31/12/2013");
+      line(bank, "2013-08-02", -61, "PAGO TARJETA DE CREDITO");
+    })
+  ).toEqual({ "card_payments maybe_a_card_not_held": 1 });
 });

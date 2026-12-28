@@ -540,7 +540,7 @@ describe("a dollar card with a euro side (atlantic)", () => {
   });
 
   it("books the euro side's fx move as the card's P/L in dollars", () => {
-    // A card off a peso frame has a billing ledger (`hasBillingLedger`): the import wrote its
+    // A card off a peso frame has a billing ledger (`cardHasBillingLedger`): the import wrote its
     // first close's anchor, as the statement frame splits it.
     expect(ccOwedByCurrencyAtYmd(atlantic, addDaysIso(CLOSE_1, 3))!.owed).toEqual({ usd: 50, eur: 100 });
     const cost = ccRevaluationCostByDate(atlantic, "usd");

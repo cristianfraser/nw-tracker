@@ -6,6 +6,18 @@ import type { DataOrigin, DisplayUnitCode } from "./core.js";
 import type { HolidayDisplayCalendar } from "../holidayNames.js";
 import type { CcCuotaPurchaseKind, ExpenseLinkLabel, Money, PaymentReceipt, ShownName, ShownNameDetail } from "./flows.js";
 
+/**
+ * Days of a chart no card statement answers for (server `cards/cardStatementGaps.ts`): what the card owes is on no
+ * document from `from` through `to`, so the chart hatches them. Spans of one list never touch.
+ */
+export interface StatementGapSpanDto {
+  from: string;
+  to: string;
+}
+
+/** Why a card's debt after `after` is not known: the card that may have replaced it, or the months with no statement. */
+export type CardOwedUnknownDto = { after: string } & ({ newer_last4: string } | { first_missing_month: string; last_missing_month: string });
+
 export interface CcBillingDetailMonthDto {
   billing_month: string;
   as_of_date: string;
@@ -584,6 +596,8 @@ export interface AccountCcInstallmentsResponse {
   associated_card_last4s?: string[];
   /** Dense Historial chart series — interior month gaps filled with nulls. Built server-side. */
   historial_chart?: CcHistorialChartPoint[];
+  /** The days no statement of the card (or of one of the group's) answers for; absent when there is none. */
+  statement_gaps?: StatementGapSpanDto[];
   /** Tracked tickers for proxy earnings computation. */
   proxy_tickers?: string[];
   /** Per-facturación aggregated proxy earnings (installments + normal purchases). */
@@ -782,7 +796,7 @@ export type CcGroupLanesResponse = {
   cards: CcGroupLaneCardDto[];
   upcoming_months: CcGroupUpcomingMonthDto[];
   /** Cards whose debt is not known (`DashboardAccountRow.owed_unknown`), in no sum. Absent when there is none. */
-  owed_unknown?: { account_id: number; name: string; after: string; newer_last4: string }[];
+  owed_unknown?: ({ account_id: number; name: string } & CardOwedUnknownDto)[];
 };
 
 /** A card's cupo in one currency (`currency`: a `currencies` code); null when none is configured. */

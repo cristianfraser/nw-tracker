@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button, Field, Input } from "@crfrsr/ui";
+import type { CardOwedUnknownDto } from "nw-tracker-contracts/dto/creditCard";
 import type { CashOpeningBalanceDto, PositionOpeningHoldingDto } from "nw-tracker-contracts/dto/accounts";
 import { api } from "../../api";
 import { cn } from "../../cn";
@@ -10,13 +11,21 @@ import { invalidateResources, resources } from "../../queries/resources";
 import { Tooltip } from "../ui/Tooltip";
 import styles from "./AccountHistoryNotice.module.css";
 
-/** What the server states of an account whose history is not all on file (`positionOpeningView.ts`, `equityPriceHistory.ts`, `unemploymentFundStatements.ts`, `cards/cardReplacements.ts`). */
+/** What the server states of an account whose history is not all on file (`positionOpeningView.ts`, `equityPriceHistory.ts`, `unemploymentFundStatements.ts`, `cards/cardReplacements.ts`, `accountEarlyHistory.ts`). */
 export type AccountHistoryMarks = {
   history_missing_before?: string;
   price_history_missing_from?: string;
   valued_from_statements_on?: string;
-  owed_unknown?: { after: string; newer_last4: string };
+  owed_unknown?: CardOwedUnknownDto;
 };
+
+/** Why a card's debt is not known, in one sentence. */
+export function CardOwedUnknownReason({ unknown }: { unknown: CardOwedUnknownDto }) {
+  const { t } = useTranslation();
+  if ("newer_last4" in unknown) return t("accountDetail.owedUnknown.hint", { day: unknown.after, newer: unknown.newer_last4 });
+  const { first_missing_month: first, last_missing_month: last } = unknown;
+  return t(first === last ? "accountDetail.owedUnknown.statementHint" : "accountDetail.owedUnknown.statementsHint", { day: unknown.after, first, last });
+}
 
 /**
  * The mark beside an account's name in a table row: «history missing», «price history incomplete» or
@@ -26,7 +35,7 @@ export function AccountHistoryMark({ row }: { row: AccountHistoryMarks | null | 
   const { t } = useTranslation();
   if (row?.owed_unknown != null) {
     return (
-      <Tooltip content={t("accountDetail.owedUnknown.hint", { day: row.owed_unknown.after, newer: row.owed_unknown.newer_last4 })}>
+      <Tooltip content={<CardOwedUnknownReason unknown={row.owed_unknown} />}>
         <span className={styles.mark}>{t("accountDetail.owedUnknown.rowMark")}</span>
       </Tooltip>
     );
@@ -55,13 +64,26 @@ export function AccountHistoryMark({ row }: { row: AccountHistoryMarks | null | 
   return null;
 }
 
-/** A card page's notice that what it owes is not known, because another card may have replaced it. */
+/** The notice of a bank account or a card that moved money before its first document (server `accountEarlyHistory.ts`). */
+export function EarlyHistoryNotice({ before }: { before: string }) {
+  const { t } = useTranslation();
+  return (
+    <section className={styles.notice}>
+      <h2>{t("accountDetail.historyMissing.before", { day: before })}</h2>
+      <p className="muted">{t("accountDetail.historyMissing.earlyHint", { day: before })}</p>
+    </section>
+  );
+}
+
+/** A card page's notice that what it owes is not known. */
 export function CardOwedUnknownNotice({ unknown }: { unknown: NonNullable<AccountHistoryMarks["owed_unknown"]> }) {
   const { t } = useTranslation();
   return (
     <section className={styles.notice}>
       <h2>{t("accountDetail.owedUnknown.title", { day: unknown.after })}</h2>
-      <p className="muted">{t("accountDetail.owedUnknown.hint", { day: unknown.after, newer: unknown.newer_last4 })}</p>
+      <p className="muted">
+        <CardOwedUnknownReason unknown={unknown} />
+      </p>
     </section>
   );
 }

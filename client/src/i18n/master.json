@@ -1765,6 +1765,14 @@
       "en": "Liabilities coverage",
       "es": "Cobertura de los pasivos"
     },
+    "statementGap": {
+      "en": "no statements",
+      "es": "sin estados de cuenta"
+    },
+    "cardDebtGap": {
+      "en": "a card's debt is unknown",
+      "es": "deuda de una tarjeta desconocida"
+    },
     "liabilitiesCoverageOwed": {
       "en": "Total owed",
       "es": "Total adeudado"
@@ -4315,6 +4323,10 @@
         "en": "month in progress, not due yet",
         "es": "mes en curso, aún no corresponde"
       },
+      "cardHistoryGap": {
+        "en": "{{account}}: {{month}} statement missing. History gap from {{from}} to {{to}}: the statements of {{firstMonth}} to {{lastMonth}} would fill it",
+        "es": "{{account}}: falta el estado de cuenta de {{month}}. Historia faltante del {{from}} al {{to}}: la llenan los estados de cuenta de {{firstMonth}} a {{lastMonth}}"
+      },
       "historyGap": {
         "en": "{{account}}: {{month}} statement missing. History gap from {{from}} to {{to}} (net change {{net}}): the statements of {{firstMonth}} to {{lastMonth}} would fill it",
         "es": "{{account}}: falta la cartola de {{month}}. Historia faltante del {{from}} al {{to}} (variación neta {{net}}): la llenan las cartolas de {{firstMonth}} a {{lastMonth}}"
@@ -5654,6 +5666,16 @@
         "en": "Accum. P/L",
         "es": "P/L acum."
       },
+      "cardDebt": {
+        "unknown": {
+          "en": "What the card owed at the end of the year is not known: its statements of that time are missing",
+          "es": "No se sabe cuánto se debía en la tarjeta al cierre del año: faltan sus estados de cuenta de ese tiempo"
+        },
+        "partial": {
+          "en": "Leaves out the debt of a card that is not known on this date",
+          "es": "No incluye la deuda de una tarjeta que no se conoce en esta fecha"
+        }
+      },
       "inflowAfp": {
         "en": "Units (contributions)",
         "es": "Cuotas (aportes)"
@@ -6731,9 +6753,21 @@
       "hint": {
         "en": "Card ·{{newer}} may have replaced this one and taken its last bill and its cuotas with it, and each still has its own account. Until you say on the Activity page whether they are one card, what this card owes after {{day}} counts in no total.",
         "es": "La tarjeta ·{{newer}} puede haber reemplazado a esta y haberse llevado su última facturación y sus cuotas, y cada una tiene todavía su propia cuenta. Mientras no digas en la página Actividad si son una sola tarjeta, lo que esta tarjeta debe después del {{day}} no cuenta en ningún total."
+      },
+      "statementHint": {
+        "en": "This card's {{first}} statement is not on file, so what it owes after {{day}} is not known and counts in no total until a later statement states it. Importing the missing one fills it.",
+        "es": "El estado de cuenta de {{first}} de esta tarjeta no está registrado, así que no se sabe cuánto se debe después del {{day}} y no cuenta en ningún total hasta que uno posterior lo diga. Importar el que falta lo completa."
+      },
+      "statementsHint": {
+        "en": "This card's statements of {{first}} to {{last}} are not on file, so what it owes after {{day}} is not known and counts in no total until a later statement states it. Importing the missing ones fills it.",
+        "es": "Los estados de cuenta de {{first}} a {{last}} de esta tarjeta no están registrados, así que no se sabe cuánto se debe después del {{day}} y no cuenta en ningún total hasta que uno posterior lo diga. Importar los que faltan lo completa."
       }
     },
     "historyMissing": {
+      "earlyHint": {
+        "en": "The first document on file of this account starts on {{day}}, and documents of other accounts show it moved money before that. Its own movements of that time are not on file; importing its older statements adds them.",
+        "es": "El primer documento registrado de esta cuenta parte el {{day}}, y documentos de otras cuentas muestran que movía dinero antes. Sus propios movimientos de ese tiempo no están registrados; importar sus documentos más antiguos los agrega."
+      },
       "rowMark": { "en": "history missing", "es": "historia incompleta" },
       "before": { "en": "History before {{day}} is missing", "es": "Falta la historia anterior al {{day}}" },
       "beforeHint": {

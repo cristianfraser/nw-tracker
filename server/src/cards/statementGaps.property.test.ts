@@ -3,6 +3,7 @@
  * agrees with the full import on what a statement printed and on each cuota's month, and once the
  * missing ones arrive the ledger is the one a full import writes. Then who hears about a missing one.
  */
+import fc from "fast-check";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CardCanonicalStatement } from "nw-tracker-contracts";
 import { importCardStatements } from "../ccParsedStatementsApply.js";
@@ -13,6 +14,7 @@ import { db } from "../db.js";
 import { buildImportSyncDocumentYears, importSyncColumnEnds } from "../importSyncDocumentCoverage.js";
 import { hasImportSyncDocumentForMonth } from "../importSyncDocumentFilePath.js";
 import type { ImportSyncDocumentAccount } from "../importSyncDocumentTypes.js";
+import { historyGapsConditionKey } from "../historyGapCondition.js";
 import { lateDocuments } from "../lateDocuments.js";
 import { parsedStatements } from "../test/parsedStatementRecords.js";
 import { deleteTempCardMaster } from "../test/tempCardMaster.js";
@@ -24,7 +26,9 @@ const accountId = () => resolveMasterAccountIdForImportCardLast4(LAST4);
 function deleteCard(): void {
   for (const last4 of [LAST4, NEXT_LAST4]) {
     const id = resolveMasterAccountIdForImportCardLast4(last4);
-    if (id != null) deleteTempCardMaster(id);
+    if (id == null) continue;
+    for (const table of ["app_messages", "condition_facts"]) db.prepare(`DELETE FROM ${table} WHERE condition_key = ?`).run(historyGapsConditionKey(id));
+    deleteTempCardMaster(id);
   }
   db.prepare(`DELETE FROM app_messages WHERE title = 'Card accounts joined'`).run();
   clearAggregationCache();
@@ -110,6 +114,7 @@ function ledger() {
       )
       .all({ id }),
     valuations: db.prepare(`SELECT as_of_date, currency, value FROM valuations WHERE account_id = ? ORDER BY 1, 2`).all(id),
+    gaps: db.prepare(`SELECT currency, from_day, to_day, first_missing_month, last_missing_month, next_month, known_from FROM card_statement_gaps WHERE account_id = ? ORDER BY 1, 2`).all(id),
   };
 }
 
@@ -130,6 +135,26 @@ describe("a plan with any of its statements missing", () => {
       expect(ledger(), name).toEqual(full);
       deleteCard();
     }
+  });
+});
+
+describe("statements that arrive one by one", () => {
+  it("leave the same gaps, balances and notice in any order, with any of them missing", () => {
+    const notice = () =>
+      db.prepare(`SELECT body, read_at IS NOT NULL AS read FROM app_messages WHERE condition_key = ? AND resolved_at IS NULL`).get(historyGapsConditionKey(accountId()!)) ?? null;
+    const state = () => ({ ...ledger(), notice: notice() });
+    const order = fc.uniqueArray(fc.integer({ min: 0, max: ALL.length - 1 }), { minLength: 2, maxLength: ALL.length });
+    fc.assert(
+      fc.property(order, (arrived) => {
+        importAll([...arrived].sort((a, b) => a - b).map((i) => ALL[i]!));
+        const atOnce = state();
+        deleteCard();
+        for (const i of arrived) importAll([ALL[i]!]);
+        expect(state(), arrived.map((i) => MONTHS[i]).join(", ")).toEqual(atOnce);
+        deleteCard();
+      }),
+      { numRuns: 12 }
+    );
   });
 });
 

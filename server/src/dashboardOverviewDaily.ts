@@ -8,6 +8,8 @@ import {
 } from "./dashboardComposition.js";
 import { cacheKeyDailyOverview } from "./cacheFamilies.js";
 import { getAggregationCached } from "./cacheRegistry.js";
+import type { StatementGapSpanDto } from "nw-tracker-contracts/dto/creditCard";
+import { cardDebtGapsField, cardsCountedInGroup } from "./cards/cardDebtGaps.js";
 import { nodeMembersSum, nodeValueSeriesOnGrid } from "./nodeValue.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import {
@@ -67,6 +69,8 @@ export type OverviewDailyPayload = {
   allocation_proportional: ProportionalSeriesBlock;
   /** All-time high of the net-worth line in the request unit (full-history daily walk, see `netWorthAllTimeHigh.ts`). */
   ath: NetWorthAthDto | null;
+  /** The days net worth lacks a card's debt (`cards/cardDebtGaps.ts`). */
+  card_debt_gaps?: StatementGapSpanDto[];
 };
 
 /**
@@ -144,6 +148,7 @@ function buildOverviewDaily(unit: TsUnit, days: number): OverviewDailyPayload {
     points,
     allocation_proportional,
     ath: getNetWorthAllTimeHigh(unit),
+    ...cardDebtGapsField(cardsCountedInGroup("net_worth", listAccountsForGroupTab("liabilities").map((r) => r.account_id))),
   };
 }
 

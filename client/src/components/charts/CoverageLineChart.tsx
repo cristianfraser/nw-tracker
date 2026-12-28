@@ -17,8 +17,10 @@ import {
   type ChartDisplayUnit,
 } from "./chartLayout";
 import { ChartPanelTitleRow } from "./ChartPanelTitleRow";
+import { useStatementGapAreas } from "./StatementGapAreas";
 import { ChartEmptyState } from "./ChartEmptyState";
 import { loadableClass } from "../ui/Loadable";
+import type { StatementGapSpanDto } from "nw-tracker-contracts/dto/creditCard";
 import type { CoverageAmountsBlockDto, ProportionalSeriesBlockDto, ProportionalSeriesLineDto } from "../../types";
 import { CHART_TICK_LINE_STROKE, chartGridProps, chartLegendProps, useChartTheme } from "../../chartTheme";
 import { setDataColorFamilies } from "../../dataColors";
@@ -77,6 +79,8 @@ type CoverageChartProps = {
   timeRange?: TimeRange;
   /** The block is not in yet (or is held prior data): dim the panel, no «no data» copy. */
   loading?: boolean;
+  /** The days the total owed lacks a card's debt (server `reference_coverage_gaps`): hatched. */
+  gaps?: readonly StatementGapSpanDto[];
 };
 
 export function CoverageLineChart({
@@ -103,7 +107,9 @@ function CoverageAmountsView({
   xAxisGranularity,
   timeRange,
   loading,
+  gaps,
 }: CoverageChartProps & { block: CoverageAmountsBlockDto | null | undefined; unit: ChartDisplayUnit | undefined }) {
+  const gapMarks = useStatementGapAreas(gaps);
   useChartTheme(); // the axis gutter and tick sizes follow the theme
   const rows = useMemo(() => {
     if (!block) return [];
@@ -176,6 +182,7 @@ function CoverageAmountsView({
             tickFormatter={(d: string) => xAxis.formatTick(String(d))}
           />
           <YAxis domain={yAxis.domain} ticks={yAxis.ticks} {...moneyYAxisProps(unit, true, yAxis.ticks)} />
+          {gapMarks.areas(rows.map((r) => String(r.as_of_date)), xAxisGranularity, true)}
           <Legend
             itemSorter={null}
             {...chartLegendProps()}
@@ -235,7 +242,9 @@ function CoveragePercentView({
   xAxisGranularity,
   timeRange,
   loading,
+  gaps,
 }: CoverageChartProps & { block: ProportionalSeriesBlockDto | null | undefined }) {
+  const gapMarks = useStatementGapAreas(gaps);
   useChartTheme(); // the axis gutter and tick sizes follow the theme
   const series = block?.series ?? EMPTY_SERIES;
 
@@ -327,6 +336,7 @@ function CoveragePercentView({
             tickFormatter={(v: number) => `${Math.round(v)}%`}
           />
           <ReferenceLine y={100} stroke="var(--chart-ref-line, var(--muted, #94a3b8))" strokeDasharray="4 4" strokeWidth={1} />
+          {gapMarks.areas(rows.map((r) => String(r.as_of_date)), xAxisGranularity, true)}
           <Legend
             itemSorter={null}
             {...chartLegendProps()}

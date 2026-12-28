@@ -637,6 +637,8 @@
       "invested": "Invested"
     },
     "liabilitiesCoverage": "Liabilities coverage",
+    "statementGap": "no statements",
+    "cardDebtGap": "a card's debt is unknown",
     "liabilitiesCoverageOwed": "Total owed"
   },
   "dashboard": {
@@ -1474,6 +1476,7 @@
       "legendFileOnly": "file on disk, not imported",
       "legendMissing": "missing",
       "legendNotDue": "month in progress, not due yet",
+      "cardHistoryGap": "{{account}}: {{month}} statement missing. History gap from {{from}} to {{to}}: the statements of {{firstMonth}} to {{lastMonth}} would fill it",
       "historyGap": "{{account}}: {{month}} statement missing. History gap from {{from}} to {{to}} (net change {{net}}): the statements of {{firstMonth}} to {{lastMonth}} would fill it",
       "notDue": "{{account}}: {{month}} is in progress, its document is not due yet",
       "fileNotImported": "{{account}}: {{month}} file on disk, not imported"
@@ -1856,6 +1859,10 @@
       "ytdInvestmentMonthly": "P/L YTD",
       "cumMortgage": "Accum. P/L",
       "cumInvestment": "Accum. P/L",
+      "cardDebt": {
+        "unknown": "What the card owed at the end of the year is not known: its statements of that time are missing",
+        "partial": "Leaves out the debt of a card that is not known on this date"
+      },
       "inflowAfp": "Units (contributions)",
       "inflowDefault": "Stock inflows"
     },
@@ -2288,9 +2295,12 @@
     "owedUnknown": {
       "rowMark": "debt unknown",
       "title": "What this card owes after {{day}} is not known",
-      "hint": "Card ·{{newer}} may have replaced this one and taken its last bill and its cuotas with it, and each still has its own account. Until you say on the Activity page whether they are one card, what this card owes after {{day}} counts in no total."
+      "hint": "Card ·{{newer}} may have replaced this one and taken its last bill and its cuotas with it, and each still has its own account. Until you say on the Activity page whether they are one card, what this card owes after {{day}} counts in no total.",
+      "statementHint": "This card's {{first}} statement is not on file, so what it owes after {{day}} is not known and counts in no total until a later statement states it. Importing the missing one fills it.",
+      "statementsHint": "This card's statements of {{first}} to {{last}} are not on file, so what it owes after {{day}} is not known and counts in no total until a later statement states it. Importing the missing ones fills it."
     },
     "historyMissing": {
+      "earlyHint": "The first document on file of this account starts on {{day}}, and documents of other accounts show it moved money before that. Its own movements of that time are not on file; importing its older statements adds them.",
       "rowMark": "history missing",
       "before": "History before {{day}} is missing",
       "beforeHint": "The documents on file start on {{day}}: what this account held before is not on file, so its figures cover only what the documents state.",
