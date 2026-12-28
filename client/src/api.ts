@@ -97,6 +97,7 @@ function codedErrorMessage(body: Record<string, unknown>): string | null {
   }
   // A sale of shares whose purchase is not on file (server: `taxLots.ts`, `positionOpeningHoldings.ts`).
   if (body.code === "cost_basis_unknown" && typeof body.account === "string" && typeof body.date === "string" && typeof body.units === "number") {
+    if (body.coins === true) return i18n.t("common.coinCostUnknown", { account: body.account, date: body.date, units: formatInstrumentUnits(body.units, "coin") });
     return i18n.t("common.costBasisUnknown", { account: body.account, date: body.date, units: formatInstrumentUnits(body.units, "shares") });
   }
   const missing = missingDataOf(body);

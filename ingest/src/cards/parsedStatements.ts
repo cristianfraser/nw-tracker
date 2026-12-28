@@ -10,6 +10,7 @@ import {
   type CardParsedStatementRows,
   type CardStatementsApplyDetails,
 } from "nw-tracker-contracts";
+import { parseCsvWithQuotes } from "../formats/commaCsv.js";
 
 /**
  * The card statement parser's merged output (`cfraser/cc-statements-parsed-all.csv`, written by
@@ -25,48 +26,6 @@ function normHeader(s: string): string {
     .replace(/^﻿/, "")
     .toLowerCase()
     .replace(/\s+/g, "_");
-}
-
-export function parseCsvWithQuotes(text: string): string[][] {
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let field = "";
-  let inQuotes = false;
-  const pushField = () => {
-    row.push(field);
-    field = "";
-  };
-  const pushRow = () => {
-    if (row.length > 1 || row.some((x) => String(x).trim())) rows.push(row);
-    row = [];
-  };
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i]!;
-    if (inQuotes) {
-      if (c === '"') {
-        if (text[i + 1] === '"') {
-          field += '"';
-          i++;
-        } else {
-          inQuotes = false;
-        }
-      } else {
-        field += c;
-      }
-    } else if (c === '"') {
-      inQuotes = true;
-    } else if (c === ",") {
-      pushField();
-    } else if (c === "\n") {
-      pushField();
-      pushRow();
-    } else if (c !== "\r") {
-      field += c;
-    }
-  }
-  pushField();
-  if (row.length) pushRow();
-  return rows;
 }
 
 /** The parsed CSV as columns + rows; null when the file is missing or holds no line. */

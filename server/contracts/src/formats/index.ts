@@ -1,4 +1,5 @@
 export * from "./numbers.js";
+export * from "./decimal.js";
 export * from "./dates.js";
 export * from "./months.js";
 export * from "./text.js";

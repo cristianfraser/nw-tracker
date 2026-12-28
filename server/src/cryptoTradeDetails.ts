@@ -25,6 +25,23 @@ export function cryptoTradeFeeClp(d: CryptoTradeDetail, movementClp: number, mov
   return d.feeAmount * (Math.abs(movementClp) / movementUnits);
 }
 
+/** Records the exchange's own facts of a trade just written, in its transaction. The decimals are the printed texts. */
+export function recordCryptoTradeDetail(d: {
+  movementId: number;
+  exchangeTradeId: string;
+  units: string;
+  price: string;
+  priceCurrency: CryptoTradeDetail["priceCurrency"];
+  feeAmount: string;
+  feeCurrency: CryptoTradeDetail["feeCurrency"];
+  createdAt: string;
+}): void {
+  db.prepare(
+    `INSERT INTO crypto_trade_details (movement_id, exchange_trade_id, units, price, price_currency, fee_amount, fee_currency, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(d.movementId, d.exchangeTradeId, d.units, d.price, d.priceCurrency, d.feeAmount, d.feeCurrency, d.createdAt);
+}
+
 export function loadCryptoTradeDetails(movementIds: readonly number[]): Map<number, CryptoTradeDetail> {
   const get = db.prepare(
     `SELECT movement_id, exchange_trade_id, units, price, price_currency, fee_amount, fee_currency, created_at

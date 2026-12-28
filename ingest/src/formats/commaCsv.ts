@@ -1,5 +1,17 @@
-/** Reader of the certificado CSV. */
+/** The reader of the comma CSV files an importer takes. */
 import fs from "node:fs";
+
+/** A CSV as its column names and one record per line; a line with more or fewer cells than columns throws. */
+export function parseCommaCsv(text: string): { columns: string[]; rows: Record<string, string>[] } {
+  const [header, ...lines] = parseCsvWithQuotes(text);
+  if (header === undefined) throw new Error("the CSV is empty");
+  const columns = header.map(normHeader);
+  const rows = lines.map((cells, i) => {
+    if (cells.length !== columns.length) throw new Error(`CSV line ${i + 2}: ${cells.length} cells for ${columns.length} columns`);
+    return Object.fromEntries(columns.map((c, j) => [c, cells[j] ?? ""]));
+  });
+  return { columns, rows };
+}
 
 /** Minimal RFC4180-style parser (quoted fields, commas). */
 export function readCommaCsvRecords(filePath: string): Record<string, string>[] {
@@ -29,7 +41,7 @@ function normHeader(s: string): string {
     .replace(/\s+/g, "_");
 }
 
-function parseCsvWithQuotes(text: string): string[][] {
+export function parseCsvWithQuotes(text: string): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let field = "";

@@ -556,6 +556,13 @@ paths:
   - No run fetches it. It is mailed once a year, in late March:
     `npm run fetch:fintual-dj1929 -w nw-tracker-ingest -- --days=400`, then
     `npm run import:dj1929-broker-files -w nw-tracker-ingest -- --apply`.
+- **`exchange.account_history`: Buda's history** (`exchangeHistoryApply.ts`, `ingest/src/buda/`), from files put by hand in
+  `cfraser/buda/` and sent whole every night.
+  - **A trade needs its detail panel**: the list alone states no commission, and none is estimated, so the import fails.
+  - The events with no id of their own (pesos, sends, receipts) are found by day and amount, one to one. A send first
+    looks for the row a person corrected: more units (the fee inside), or a fee alone (its coins came back).
+  - **What the history does not say is one standing notice** (`exchange-history-gap`): a send's network fee, a receipt's
+    cost. An API feeder can state the fee (`network_fee`), but its trade ids may not be the panel's: match them to the trades on file first, or every trade is written twice.
 - **`fund_account.transactions`: the Fintual certificado**; see «The certificado only adds».
 
 **AFC and AFP**

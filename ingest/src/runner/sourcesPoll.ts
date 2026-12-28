@@ -502,6 +502,7 @@ export async function runSourcesPoll(x: StepRunner, o: SourcesPollOptions): Prom
         await runAtom(y, A.fintualPositions, "dry");
         await runAtom(y, A.fintualEmails, "dry");
         await runAtom(y, A.racionalEmails, "dry");
+        await runAtom(y, A.budaHistory, "dry");
         return { racionalRead: false, racionalMailsWait: false, racionalListStaged: false };
       }
       await runAtom(y, A.brokerCheck, "run");
@@ -509,6 +510,7 @@ export async function runSourcesPoll(x: StepRunner, o: SourcesPollOptions): Prom
       await runAtom(y, A.fintualEmails, "apply");
       await runAtom(y, A.fintualAcciones, "apply");
       await runAtom(y, A.dj1929Waiting, "apply");
+      await runAtom(y, A.budaHistory, "apply");
       await runAtom(y, A.fintualWallet, "apply");
       const racionalMail = await runAtom(y, A.racionalEmails, "apply");
       return {

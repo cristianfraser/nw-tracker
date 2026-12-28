@@ -26,6 +26,7 @@ import { storeReceiptBacklogKind } from "./kinds/storeReceiptBacklog.js";
 import { employmentPayslipsKind } from "./kinds/employmentPayslips.js";
 import { brokerDividendStatementKind } from "./kinds/brokerDividendStatement.js";
 import { brokerDj1929FileKind } from "./kinds/brokerDj1929File.js";
+import { exchangeAccountHistoryKind } from "./kinds/exchangeAccountHistory.js";
 import { fundAccountTransactionsKind } from "./kinds/fundAccountTransactions.js";
 import { unemploymentFundDocumentsKind } from "./kinds/unemploymentFundDocuments.js";
 import { utilityBillKind } from "./kinds/utilityBill.js";
@@ -46,7 +47,7 @@ import { securityIssuersKind } from "./kinds/securityIssuers.js";
 export { defineIngestKind, type IngestKindDefinition, type IngestRefMode } from "./defineKind.js";
 
 /** Every kind the server accepts. */
-export const INGEST_KINDS = [cardUnbilledMovementsKind, bankAccountMovementsKind, cardPaymentReceiptKind, brokerNotificationsKind, brokerMovementsKind, brokerPositionsKind, brokerBalancesKind, brokerHoldingsKind, pensionAccountCertificatesKind, pensionAccountBalanceKind, cardStatementKind, merchantPurchaseDocumentKind, bankAccountStatementsKind, bankAccountForeignStatementsKind, storeReceiptKind, storeReceiptBacklogKind, employmentPayslipsKind, brokerDividendStatementKind, brokerDj1929FileKind, fundAccountTransactionsKind, unemploymentFundDocumentsKind, unemploymentFundBalanceKind, bankAccountBalancesKind, bankProductSummaryKind, bankAccountTransferNoticesKind, bankAccountIncomingWiresKind, paymentProcessorReceiptsKind, payrollParametersKind, utilityBillKind, mortgagePaymentReceiptKind, mortgagePrepaymentSimulationKind, termDepositReceiptKind, termDepositCertificateKind, mortgageLenderStatementKind, mortgageLoanFactsKind, purchaseShipmentsKind, shipmentTrackingKind, cardPromotionsKind, holidayCalendarsKind, marketSessionsKind, brokerCatalogKind, securityIssuersKind] as const satisfies readonly IngestKindDefinition[];
+export const INGEST_KINDS = [cardUnbilledMovementsKind, bankAccountMovementsKind, cardPaymentReceiptKind, brokerNotificationsKind, brokerMovementsKind, brokerPositionsKind, brokerBalancesKind, brokerHoldingsKind, pensionAccountCertificatesKind, pensionAccountBalanceKind, cardStatementKind, merchantPurchaseDocumentKind, bankAccountStatementsKind, bankAccountForeignStatementsKind, storeReceiptKind, storeReceiptBacklogKind, employmentPayslipsKind, brokerDividendStatementKind, brokerDj1929FileKind, exchangeAccountHistoryKind, fundAccountTransactionsKind, unemploymentFundDocumentsKind, unemploymentFundBalanceKind, bankAccountBalancesKind, bankProductSummaryKind, bankAccountTransferNoticesKind, bankAccountIncomingWiresKind, paymentProcessorReceiptsKind, payrollParametersKind, utilityBillKind, mortgagePaymentReceiptKind, mortgagePrepaymentSimulationKind, termDepositReceiptKind, termDepositCertificateKind, mortgageLenderStatementKind, mortgageLoanFactsKind, purchaseShipmentsKind, shipmentTrackingKind, cardPromotionsKind, holidayCalendarsKind, marketSessionsKind, brokerCatalogKind, securityIssuersKind] as const satisfies readonly IngestKindDefinition[];
 
 export type IngestKind = (typeof INGEST_KINDS)[number];
 export type IngestKindName = IngestKind["kind"];
