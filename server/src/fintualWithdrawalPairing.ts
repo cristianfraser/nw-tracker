@@ -2,7 +2,7 @@ import { minorAmountSql } from "./moneySql.js";
 import { BROKER_SETTLEMENT_WINDOW_DAYS } from "./brokerAdapter.js";
 import { brokerPrintedOn, lineMayBeOf } from "./brokerBankLines.js";
 import { movementExplained } from "./brokerMoneyLines.js";
-import { releaseContestedLines, type StatedSearch } from "./brokerLineRelease.js";
+import { releaseContestedLines, type ReleasedArrivals, type StatedSearch } from "./brokerLineRelease.js";
 import { retiroLineDays } from "./brokerMailTransfers.js";
 import { HOME_CURRENCY, currencyMinorDigits } from "./displayUnits.js";
 import { BANK_POSTED_ON_SQL, BANK_POSTING_JOIN_SQL, bankPostedOn, recordBankPosting } from "./movementBankPostings.js";
@@ -109,7 +109,7 @@ function unpairedCredits(accountId: number): { id: number; day: string; occurred
  * `unplaced`: the paid retiros of the send whose mail names no destination account, matched or not: a credit of another
  * account contests one too.
  */
-export function releaseContestedRetiros(queries: readonly RetiroCreditQuery[], messageIds: ReadonlySet<string>, unplaced: readonly { message_id: string; paid_on: string }[]): number {
+export function releaseContestedRetiros(queries: readonly RetiroCreditQuery[], messageIds: ReadonlySet<string>, unplaced: readonly { message_id: string; paid_on: string }[], released: ReleasedArrivals): number {
   const everywhere = listMovementBalanceCashAccountIds();
   const stated = new Map(unplaced.map((u): [string, StatedSearch] => [u.message_id, { mail_day: u.paid_on, ...retiroLineDays(u.paid_on), account_ids: everywhere, role: "only_way" }]));
   const looking = queries.map((q) => ({
@@ -121,7 +121,7 @@ export function releaseContestedRetiros(queries: readonly RetiroCreditQuery[], m
     kind: q.from,
     role: roleOf(q),
   }));
-  return releaseContestedLines({ broker: "fintual", side: "in", looking, messageIds, stated, plain: unpairedCredits });
+  return releaseContestedLines({ broker: "fintual", side: "in", looking, messageIds, stated, plain: unpairedCredits, released });
 }
 
 /**

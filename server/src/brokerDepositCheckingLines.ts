@@ -33,11 +33,12 @@ import { daysBetweenIso } from "nw-tracker-contracts";
 import type { BrokerSlug } from "./brokerSlug.js";
 import { brokerPrintedOn, lineMayBeOf } from "./brokerBankLines.js";
 import { linesRefusedFor, moveRefusedLines, movementExplained } from "./brokerMoneyLines.js";
-import { releaseContestedLines } from "./brokerLineRelease.js";
+import { releaseContestedLines, type ReleasedArrivals } from "./brokerLineRelease.js";
 import { transferDayOfLine } from "./bankLineDay.js";
 import { depositLineDays, heldByAPerson, recordDepositMailClaim, recordPromotedLine, restateUnlistedDeposit } from "./brokerMailTransfers.js";
 import { db } from "./db.js";
 import { HOME_CURRENCY, currencyMinorDigits } from "./displayUnits.js";
+import { movementArrival, movementArrivesAs } from "./flows/flowFirstSeen.js";
 import { brokerLineVerdicts } from "./matching/brokerLineVerdicts.js";
 import { bankPostedOn, recordBankPosting } from "./movementBankPostings.js";
 import { mirrorEligibleOutflowsOf, mirrorPairDaysAllowed, type MirrorPairLeg } from "./movementMirrorPairs.js";
@@ -151,7 +152,7 @@ export function matchDepositCheckingLines(queries: readonly (DepositMailQuery | 
  * Takes back the matches the deposit mails of a send would not make together (`brokerLineRelease.ts`).
  * `queries`: its deposits with no line; `stated`: every deposit whose days or accounts the send can change. Returns how many; when any, the send is planned again.
  */
-export function releaseContestedDeposits(broker: BrokerSlug, queries: readonly DepositMailQuery[], messageIds: ReadonlySet<string>, stated: readonly StatedDeposit[] = []): number {
+export function releaseContestedDeposits(broker: BrokerSlug, queries: readonly DepositMailQuery[], messageIds: ReadonlySet<string>, released: ReleasedArrivals, stated: readonly StatedDeposit[] = []): number {
   for (const s of stated) restateUnlistedDeposit(s);
   // A goal's row booked before its mail was kept with it waits like any other. Two mails may stand for one row: the first holds it.
   const held = db.prepare(`SELECT 1 FROM broker_deposit_mail_claims WHERE movement_id = ? OR message_id = ?`);
@@ -176,7 +177,7 @@ export function releaseContestedDeposits(broker: BrokerSlug, queries: readonly D
     mirrorEligibleOutflowsOf(accountId)
       .filter((l) => l.currency === HOME_CURRENCY)
       .map((l) => ({ id: l.id, day: l.line_day, signed_coins: Math.round(l.amount * coins) }));
-  return releaseContestedLines({ broker, side: "out", looking, messageIds, stated: new Map(stated.map((s) => [s.message_id, { mail_day: s.occurred_on, ...depositLineDays(s.occurred_on, s.window_end), account_ids: s.checking_account_ids }])), plain });
+  return releaseContestedLines({ broker, side: "out", looking, messageIds, stated: new Map(stated.map((s) => [s.message_id, { mail_day: s.occurred_on, ...depositLineDays(s.occurred_on, s.window_end), account_ids: s.checking_account_ids }])), plain, released });
 }
 
 /**
@@ -202,6 +203,7 @@ export function promoteCheckingLineToDeposit(p: {
 }): void {
   if (p.goal_row != null) {
     moveRefusedLines(p.goal_row, p.movement_id);
+    movementArrivesAs(p.movement_id, movementArrival(p.goal_row));
     deleteMovements([p.goal_row]);
   }
   const before = db.prepare(`SELECT note FROM movements WHERE id = ?`).get(p.movement_id) as { note: string | null } | undefined;

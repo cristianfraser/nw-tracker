@@ -31,6 +31,7 @@
  * tarjeta» row on a page holding both cards. The paid card's PAGO it explains is not offered to the
  * checking payment mirror (`ccPaymentMirrors.ts`), so a same-pesos checking debit cannot pair with it.
  */
+import { movementArrival, movementArrivesAs, olderArrival, type FlowArrival } from "./flows/flowFirstSeen.js";
 import { minorAmountSql } from "./moneySql.js";
 import { roundToCurrency } from "./displayUnits.js";
 import { cardBillingCurrency } from "./cards/cardCurrencies.js";
@@ -333,6 +334,8 @@ export function syncCardToCardPaymentTransfers(): CardToCardSyncResult {
     for (const p of expected.values()) newBySignature.set(transferSignature(p), [...(newBySignature.get(transferSignature(p)) ?? []), p]);
     const goneBySignature = new Map<string, number>();
     for (const g of gone) goneBySignature.set(transferSignature(g.before), (goneBySignature.get(transferSignature(g.before)) ?? 0) + 1);
+    // What a record's payments that go had arrived as: its new ones state the same debt paid again.
+    const known = new Map<string, FlowArrival>();
     for (const g of gone) {
       const signature = transferSignature(g.before);
       const fresh = newBySignature.get(signature) ?? [];
@@ -358,10 +361,15 @@ export function syncCardToCardPaymentTransfers(): CardToCardSyncResult {
         result.updated.push({ before: g.before, after: { ...want, movement_id: movementId } });
         continue;
       }
+      known.set(recordSignature(g.before), olderArrival(movementArrival(g.stored.movement_id), known.get(recordSignature(g.before)) ?? { kind: "not_an_arrival" }));
       deleteMovements([g.stored.movement_id]);
       result.deleted.push(g.before);
     }
-    for (const p of expected.values()) result.created.push({ ...p, movement_id: write(p) });
+    for (const p of expected.values()) {
+      const id = write(p);
+      movementArrivesAs(id, known.get(recordSignature(p)));
+      result.created.push({ ...p, movement_id: id });
+    }
     return result;
   })();
 }

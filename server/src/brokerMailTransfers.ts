@@ -28,6 +28,7 @@ import type { BrokerSlug } from "./brokerSlug.js";
 import { settleCashOpeningsOfBroker } from "./cashOpeningBalances.js";
 import { chileCalendarAddDays } from "./chileDate.js";
 import { db } from "./db.js";
+import { movementArrival, movementArrivesAs, type FlowArrival } from "./flows/flowFirstSeen.js";
 import { flowHoldsAssignments } from "./flows/mirrorLegFlows.js";
 import { MATCH_WINDOWS } from "./matching/windows.js";
 import { appFiledCategorySql } from "./ccExpenseCategories.js";
@@ -154,6 +155,7 @@ export function releaseTransferLine(movementId: number, restore: boolean, dbHand
       dbHandle
     );
     moveRefusedLines(movementId, goalRow, dbHandle);
+    movementArrivesAs(goalRow, movementArrival(movementId, dbHandle), dbHandle);
   }
   dbHandle.prepare(`DELETE FROM movement_event_times WHERE movement_id = ?`).run(movementId);
   // Before a deletion too: what is filed on the line keeps its flow for the row the document writes.
@@ -267,12 +269,14 @@ export function heldByAPerson(movementId: number, dbHandle: Database): boolean {
 /**
  * Writes what the assignment decided of the mails' transfers. Call it before the lines are claimed or
  * written. One a person filed something on is not withdrawn: it stays unlisted, which its overdue
- * condition reports (`retiroUnlistedCondition.ts`).
+ * condition reports (`retiroUnlistedCondition.ts`). Returns the arrival of each line whose row went and that the
+ * document writes again, by the line's key.
  */
-export function applyMailTransferVerdicts(accountId: number, assigned: MailTransferVerdicts, dbHandle: Database = db): void {
+export function applyMailTransferVerdicts(accountId: number, assigned: MailTransferVerdicts, dbHandle: Database = db): Map<number, FlowArrival> {
+  const known = new Map<number, FlowArrival>();
   const restate = dbHandle.prepare(`UPDATE broker_transfer_lines SET bank_day = ?, stored_day = ?, description = ?, document_no = ? WHERE movement_id = ? AND account_id = ?`);
   for (const [id, l] of assigned.relisted) restate.run(l.bank_day, l.stored_day, l.description, l.document_no, id, accountId);
-  if (assigned.listed_mail_transfers.size === 0 && assigned.withdrawn.length === 0) return;
+  if (assigned.listed_mail_transfers.size === 0 && assigned.withdrawn.length === 0) return known;
   const settledBrokers = new Set<BrokerSlug>();
   const closeClaim = dbHandle.prepare(`UPDATE broker_deposit_mail_claims SET unlisted_mail_day = NULL, unlisted_window_end = NULL WHERE movement_id = ?`);
   const settled = openMailTransfers(accountId, dbHandle).filter(
@@ -280,6 +284,8 @@ export function applyMailTransferVerdicts(accountId: number, assigned: MailTrans
   );
   for (const t of matchedMailTransfers(accountId, dbHandle)) {
     if (!assigned.withdrawn.includes(t.id)) continue;
+    const line = assigned.written_again.get(t.id);
+    if (line !== undefined) known.set(line, movementArrival(t.id, dbHandle));
     releaseTransferLine(t.id, assigned.restored.includes(t.id), dbHandle);
     console.log(`${t.broker} transfer ${t.id}, matched to a bank line of ${t.line.bank_day}, withdrawn: another line that fits its mail of ${t.mail_day} was listed, so the mail decides again`);
     settledBrokers.add(t.broker);
@@ -305,6 +311,7 @@ export function applyMailTransferVerdicts(accountId: number, assigned: MailTrans
   }
   for (const { broker } of settled) settledBrokers.add(broker);
   for (const broker of settledBrokers) settleCashOpeningsOfBroker(broker);
+  return known;
 }
 
 export type UnlistedDeposit = { movement_id: number; broker: BrokerSlug; mail_day: string; window_end: string };

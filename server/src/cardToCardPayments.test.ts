@@ -4,7 +4,8 @@ import { db } from "./db.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { snapshotCardDerivedTables } from "./test/snapshotTables.js";
 import { syncCardToCardPaymentTransfers } from "./cardToCardPayments.js";
-import { flowArrival } from "./flows/flowFirstSeen.js";
+import { flowArrival, movementArrival, olderArrival } from "./flows/flowFirstSeen.js";
+import { rolledBack } from "./ingestReceiver.js";
 import {
   deleteCcFacturadoFinancingLink,
   listCcFacturadoFinancingLinks,
@@ -190,6 +191,17 @@ describe("card-to-card facturado payments as transfers", () => {
     expect(rekeyed.rekeyed).toEqual([{ movement_id: planTransfer, part_kind: "plan", from_ref: p.id, to_ref: replanned.id }]);
     expect(rekeyed.created.length + rekeyed.updated.length + rekeyed.deleted.length).toBe(0);
     expect(transfers().find((r) => r.part_kind === "plan")).toMatchObject({ id: planTransfer, part_ref: replanned.id });
+
+    // Both parts change at once: which is which cannot be told, and neither is a new payment.
+    rolledBack(() => {
+      const own = transfers().map((r) => r.id);
+      const arrived = own.map((id) => movementArrival(id)).reduce(olderArrival);
+      db.prepare(`UPDATE card_to_card_payments SET part_ref = -part_ref WHERE movement_id IN (${own.join(",")})`).run();
+      db.prepare(`UPDATE movements SET amount_minor = amount_minor + 1 WHERE id IN (${own.join(",")})`).run();
+      const restated = syncCardToCardPaymentTransfers();
+      expect([restated.created.length, restated.deleted.length]).toEqual([2, 2]);
+      expect(restated.created.map((r) => movementArrival(r.movement_id))).toEqual([arrived, arrived]);
+    });
 
     // The plan is gone: its transfer goes.
     db.prepare(`DELETE FROM cc_installment_purchases WHERE id = ?`).run(replanned.id);

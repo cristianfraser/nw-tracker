@@ -25,6 +25,7 @@ import { UNEMPLOYMENT_FUND_ACCOUNT_IMPORT_KEY } from "./accountIdentityKeys.js";
 import { db } from "./db.js";
 import { dbStateMemo } from "./dbStateMemo.js";
 import { toMinorIn } from "./displayUnits.js";
+import { bookedArrivalOn, movementArrival, movementArrivesAs, type BookedStretches } from "./flows/flowFirstSeen.js";
 import { createImportedAccount } from "./importedAccounts.js";
 import { minorAmountSql } from "./moneySql.js";
 import { deleteMovements, insertMovement, restateMovementUnits } from "./movementWrites.js";
@@ -195,8 +196,19 @@ const NOTE: Record<StatementPart, string> = {
 
 export type WantedStatementMovement = StatedMovement & { units: number | null };
 
-/** Makes the rows of `parts` (of one day, when given) the wanted ones, one per part and day; a row already right keeps its id. */
-export function syncStatementMovements(accountId: number, parts: readonly StatementPart[], wanted: readonly WantedStatementMovement[], onDay?: string): StatementRowCounts {
+/**
+ * What the statements' rows on file cover, for the arrival of a row that splits or restates it
+ * (`bookedArrivalOn`): from the opening day of the first one's statement; money brought forward stands for all the past.
+ */
+export function bookedStatementStretches(accountId: number): BookedStretches {
+  const openedOn = new Map(storedStatements(accountId).map((s) => [s.closed_on, s.opened_on]));
+  const rows = statementMovements(accountId);
+  const starts = rows.map((m) => (m.part === "brought_forward" ? "" : (openedOn.get(m.day) ?? m.day))).sort();
+  return { from: starts[0] ?? "", rows: rows.map((m) => ({ on: m.day, arrival: movementArrival(m.id) })) };
+}
+
+/** Makes the rows of `parts` (of one day, when given) the wanted ones, one per part and day; a row already right keeps its id. `booked`: what was on file before this import wrote. */
+export function syncStatementMovements(accountId: number, parts: readonly StatementPart[], wanted: readonly WantedStatementMovement[], onDay?: string, booked: BookedStretches = bookedStatementStretches(accountId)): StatementRowCounts {
   const out: StatementRowCounts = { inserted: 0, updated: 0, deleted: 0 };
   const left = new Map(statementMovements(accountId).filter((m) => parts.some((p) => p === m.part) && (onDay === undefined || m.day === onDay)).map((m) => [`${m.part}|${m.day}`, m]));
   for (const w of wanted) {
@@ -213,6 +225,7 @@ export function syncStatementMovements(accountId: number, parts: readonly Statem
     }
     const id = insertMovement({ accountId, amount: w.amount, currency: HOME_CURRENCY, occurredOn: w.day, note, unitsDelta: w.units, evidence: APP_EVIDENCE });
     recordStatementMovement(id, w.part);
+    movementArrivesAs(id, bookedArrivalOn(booked, w.day));
     out.inserted += 1;
   }
   out.deleted = deleteMovements([...left.values()].map((m) => m.id));

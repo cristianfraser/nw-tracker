@@ -31,7 +31,7 @@ import { expenseKeyParts, flowIdForKey, mergeFlowInto } from "./flows/flowIdenti
 import { BANK_POSTED_ON_SQL, BANK_POSTING_JOIN_SQL, occurredOnBasis, recordBankPosting } from "./movementBankPostings.js";
 import { listedFactsOfMovement, recordBankListingFacts, type BankListingFacts } from "./movementListingFacts.js";
 import { foldRetiredFlowOfDocumentInto } from "./flows/flowAdoption.js";
-import { compareArrival, flowArrival } from "./flows/flowFirstSeen.js";
+import { compareArrival, copyFlowFirstSeen, flowArrival } from "./flows/flowFirstSeen.js";
 import { deleteMovements, movementRecordsNaming, repointMovementReferences, restateBankRowDocument } from "./movementWrites.js";
 import { moveHandReturnAnswer } from "./handReturnLinks.js";
 import { answerToKeyWhenHolding, flowLinksMergeConflict } from "./flows/mirrorLegFlows.js";
@@ -182,7 +182,7 @@ export function listedRowFoldConflict(from: number, to: number, keptIsTransfer: 
  * row's), the older arrival stays (`mergeFlowInto`) — its evidence stays on the flow as history,
  * the payslip, advance and booked withdrawal naming it move (`repointMovementReferences`), and the
  * kept flow answers to the kept row's key when it answered to none. A fold {@link listedRowFoldConflict} refuses moves only
- * what names the money itself: those records, and a person's answer that it is a withdrawal's (`moveHandReturnAnswer`).
+ * what names the money itself: its arrival, those records, and a person's answer that it is a withdrawal's (`moveHandReturnAnswer`).
  * The caller deletes the row either way.
  */
 export function foldListedRowIntoConfirmed(movementId: number, keptMovementId: number, accountId: number, dbHandle: Database = db): ListedRowFold {
@@ -210,6 +210,7 @@ export function foldListedRowIntoConfirmed(movementId: number, keptMovementId: n
   if (conflict) {
     // The payslip, advance and booked withdrawal name the money, which the kept row lists: they move even when the flows cannot.
     repointMovementReferences(movementId, keptMovementId, dbHandle);
+    copyFlowFirstSeen(row.flow_id, kept.flow_id, dbHandle);
     return out("refused", conflict);
   }
   const prefer = compareArrival(flowArrival(row.flow_id, dbHandle), flowArrival(kept.flow_id, dbHandle)) < 0 ? "from" : "to";

@@ -11,6 +11,7 @@ import { bankDateMatchesTransferDate, claimTransferLegForBankRow, findMatchingTr
 import { db } from "./db.js";
 import { toMinorIn } from "./displayUnits.js";
 import { movementSourceKindInSql } from "./flows/flowEvidence.js";
+import { movementArrival, movementArrivesAs } from "./flows/flowFirstSeen.js";
 import { MOVEMENT_AMOUNT_COLUMNS_SQL } from "./movementAmounts.js";
 import { BANK_POSTED_ON_SQL, BANK_POSTING_JOIN_SQL } from "./movementBankPostings.js";
 import { deleteMovements, repointMovementReferences } from "./movementWrites.js";
@@ -88,6 +89,7 @@ export function supersedeForeignStatementRows(transferId: number): number[] {
     if (mine.length !== 1) continue;
     const line = mine[0]!;
     const listed = bankLineOf(line.id, db);
+    movementArrivesAs(transferId, movementArrival(line.id));
     repointMovementReferences(line.id, transferId);
     deleteMovements([line.id]);
     claimTransferLegForBankRow(transferId, accountId, line.posted_on, listed);

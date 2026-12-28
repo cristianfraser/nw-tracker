@@ -144,7 +144,7 @@ export function planCheckingCartola(input: CheckingCartolaPlanInput): CheckingCa
   const plan: CheckingCartolaPlan = {
     keep: [],
     confirm: [],
-    mail_transfers: { listed_mail_transfers: new Map(), relisted: new Map(), withdrawn: [], restored: [] },
+    mail_transfers: { listed_mail_transfers: new Map(), relisted: new Map(), withdrawn: [], restored: [], written_again: new Map() },
     insert: [],
     fold: [],
     remove: [],
@@ -264,7 +264,7 @@ export function planCheckingCartola(input: CheckingCartolaPlanInput): CheckingCa
     input.open_mail_transfers,
     input.matched_mail_transfers
   );
-  plan.mail_transfers = { listed_mail_transfers: assigned.listed_mail_transfers, relisted: assigned.relisted, withdrawn: assigned.withdrawn, restored: assigned.restored };
+  plan.mail_transfers = { listed_mail_transfers: assigned.listed_mail_transfers, relisted: assigned.relisted, withdrawn: assigned.withdrawn, restored: assigned.restored, written_again: assigned.written_again };
   for (const mv of input.movements) {
     const onFile = rowOf.get(mv.index);
     if (onFile) {

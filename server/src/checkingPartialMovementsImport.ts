@@ -16,7 +16,7 @@ import { assignTransferLegs } from "./transferLegAssignment.js";
 import { confirmSyntheticRetiroForTransferLeg } from "./fintualSyntheticRetiros.js";
 import { confirmSyntheticCcPaymentForTransferLeg } from "./santanderSyntheticCcPayments.js";
 import { checkingMovementFlowKind } from "./checkingBankCharges.js";
-import { maxFirstSeenSeq, orderListingStamps } from "./flows/flowFirstSeen.js";
+import { maxFirstSeenSeq, movementArrivesAs, orderListingStamps } from "./flows/flowFirstSeen.js";
 import { DEFAULT_LISTING_ORDER, type ListingOrder } from "nw-tracker-contracts";
 import {
   confirmTransferNoticeMovement,
@@ -205,7 +205,7 @@ function importPartialMovements(
       open,
       matchedMailTransfers(accountId)
     );
-    applyMailTransferVerdicts(accountId, assigned);
+    const known = applyMailTransferVerdicts(accountId, assigned);
     for (const [i, mv] of movements.entries()) {
       const note = partialMovementNote(mv);
       if (exactOnFile[i]) {
@@ -265,6 +265,7 @@ function importPartialMovements(
         flowKind: checkingMovementFlowKind(mv.description, mv.amount_clp),
         listed: dailyListingFacts(mv),
       });
+      movementArrivesAs(id, known.get(i));
       if (occurredOn !== mv.occurred_on) recordBankPosting(id, accountId, mv.occurred_on, db, "fetch");
       inserted += 1;
       claimedRows.add(id);

@@ -20,6 +20,7 @@ import type { FintualPlannedMovement } from "./fintualPlannedMovement.js";
 import { FINTUAL_UNITS_TOLERANCE, goalOfMail, isFintualGoalMail, onGoalAlone, planFintualGoalMails } from "./fintualGoalMails.js";
 import { ensureFintualNamedGoalAccount } from "./fintualNamedGoals.js";
 import { bankDocumentsCover } from "./bankDataCoverage.js";
+import { movementArrivesAs } from "./flows/flowFirstSeen.js";
 import { minorAmountSql } from "./moneySql.js";
 import { marketSymbol } from "./marketSymbols.js";
 import { addDaysIso, daysBetweenIso } from "nw-tracker-contracts";
@@ -815,7 +816,8 @@ export function settleAndPlanFintualMails(events: readonly BrokerNotification[])
   const unplaced = events.filter((e) => e.kind === "withdrawal_paid" && !e.destination_account).map((e) => ({ message_id: e.message_id, paid_on: eventChileYmd(e) }));
   return planUntilNothingReleased(
     () => planFintualEmailMails(events),
-    (plan) => releaseContestedDeposits("fintual", plan.open_deposits, messageIds, plan.stated_deposits) + releaseContestedRetiros(plan.open_retiros, messageIds, unplaced)
+    (plan, released) =>
+      releaseContestedDeposits("fintual", plan.open_deposits, messageIds, released, plan.stated_deposits) + releaseContestedRetiros(plan.open_retiros, messageIds, unplaced, released)
   );
 }
 
@@ -975,6 +977,10 @@ export function applyFintualEmailMovementsWithIds(planned: readonly FintualPlann
         });
         resettleOpenBankHistoryGaps([fromAccountId], `deposit mail:${p.source.message_id}`);
       }
+    }
+    for (const [index, p] of planned.entries()) {
+      const id = movement_ids[index];
+      if (id != null) movementArrivesAs(id, p.known_arrival);
     }
   })();
   return { written: writable.length, movement_ids };

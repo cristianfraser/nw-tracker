@@ -9,6 +9,7 @@ import type { ParsedCheckingMovement } from "./checkingCartolaParse.js";
 import { undoConfirmedMirrorPair } from "./confirmedMirrorPairs.js";
 import { db } from "./db.js";
 import { expectedBankInterest } from "./f22/bankInterest.js";
+import { flowArrival, maxFirstSeenSeq, movementArrival, setFlowArrival } from "./flows/flowFirstSeen.js";
 import { movementFlowId } from "./flows/flowIdentity.js";
 import "./checkingRestatementCarry.js";
 import { syncExpenseLinksNow } from "./expenseAssignmentWrites.js";
@@ -22,6 +23,8 @@ import { buildFlowsCheckingIncomePayload } from "./flowsCheckingInflows.js";
 import { buildDepositsReconciliationPagePayload } from "./flowsDepositsReconciliation.js";
 import { IngestConflict, rolledBack } from "./ingestReceiver.js";
 import { checkOwnTransfers } from "./ledgerIntegrity.js";
+import { buildLatestMovementsOrder } from "./latestMovements.js";
+import { runRestatedDepositArrivals607 } from "./migrationHooks/restatedDepositArrivals607.js";
 import { convertMirrorPairs, rejectMirrorPairs, undoMirrorConversion } from "./movementMirrorConvert.js";
 import { listMirrorPairCandidates } from "./movementMirrorPairs.js";
 import { deleteMovements, insertMovement } from "./movementWrites.js";
@@ -88,9 +91,9 @@ const receipt = (p: Partial<TermDepositReceiptPayload> = {}) =>
 const collected = () => receipt({ event: "collected", principal: 1_003_000, payout: PAYOUT, start_on: RENEWED, end_on: ENDED });
 type Period = TermDepositCertificatePayload["periods"][number];
 const period = (p: Partial<Period> = {}): Period => ({ deposit_number: NUMBER, currency: "clp", start_on: OPENED, end_on: RENEWED, principal: PRINCIPAL, payout: 1_003_000, real_interest: 1_000, origin: "03", ...p });
-const certificate = (periods: Period[] = [period(), period({ start_on: RENEWED, end_on: ENDED, principal: 1_003_000, payout: PAYOUT })], year = 2024, today = TODAY) =>
+const certificate = (periods: Period[] = [period(), period({ start_on: RENEWED, end_on: ENDED, principal: 1_003_000, payout: PAYOUT })], year = 2024, today = TODAY, number = `70000${year}`) =>
   applyTermDepositCertificate(
-    { bank: "santander", year, certificate_number: `70000${year}`, periods, totals: { currency: "clp", real_positive: 1_000 * periods.length, real_negative: 0, adjusted_positive: 1_000 * periods.length, adjusted_negative: 0 }, other_rows: 0 },
+    { bank: "santander", year, certificate_number: number, periods, totals: { currency: "clp", real_positive: 1_000 * periods.length, real_negative: 0, adjusted_positive: 1_000 * periods.length, adjusted_negative: 0 }, other_rows: 0 },
     today
   );
 const hand = (w: World, day: string, amount: number, flowKind: string | null = null) => insertMovement({ accountId: w.dap, amount, currency: "clp", occurredOn: day, note: "by hand", flowKind, evidence: APP_EVIDENCE });
@@ -256,6 +259,118 @@ describe("the documents read again", () => {
     cartola(w.corriente, "2024-03", [charge()], 9_000_000, { again: true });
     cartola(w.corriente, "2024-06", [...june, line("2024-06-05", 50, "Invented credit")], 8_000_000, { again: true });
     expect(transfers(w)).toEqual([]);
+  }));
+});
+
+describe("what the ledger already covered never arrives again", () => {
+  const [R1, R2, LAST] = ["2024-04-03", "2024-05-03", "2024-06-03"];
+  const opening = () => receipt({ end_on: R1 });
+  const payout = () => receipt({ event: "collected", principal: 1_006_000, payout: 1_009_000, start_on: R2, end_on: LAST });
+  const p1 = period({ end_on: R1 });
+  const p2 = period({ start_on: R1, end_on: R2, principal: 1_003_000, payout: 1_006_000 });
+  const p3 = period({ start_on: R2, end_on: LAST, principal: 1_006_000, payout: 1_009_000 });
+  type Row = { id: number; day: string; part: string; renewed_on: string; seq: number | null };
+  const rows = () =>
+    db
+      .prepare(
+        `SELECT m.id, m.occurred_on AS day, d.part, d.renewed_on, s.first_seen_seq AS seq FROM term_deposit_movements d JOIN movements m ON m.id = d.movement_id
+         LEFT JOIN flow_first_seen s ON s.flow_id = m.flow_id WHERE d.deposit_number = ? ORDER BY m.occurred_on, d.part, m.id`
+      )
+      .all(NUMBER) as Row[];
+  const of = (day: string) => rows().filter((r) => r.day === day);
+  const row = (day: string, part: string) => of(day).find((r) => r.part === part)!;
+  /** Something else reaches the app: the deposit's rows are no longer on top. */
+  const somethingNew = (w: World) => insertMovement({ accountId: w.vista, amount: 77_000, currency: "clp", occurredOn: TODAY, note: "vitest later", evidence: APP_EVIDENCE });
+  const top = (n: number) => buildLatestMovementsOrder(n).map((r) => r.row.arrival_key);
+  const changes = () => db.prepare(`SELECT total_changes()`).pluck().get();
+
+  it("hidden renewals a certificate states later take the place of the end that covered them", world((w) => {
+    opening();
+    payout();
+    expect(rows().map((r) => r.day)).toEqual([OPENED, LAST, LAST]);
+    const covering = movementArrival(row(LAST, "interest").id);
+    somethingNew(w);
+    const [seq, first] = [maxFirstSeenSeq(), top(1)];
+    expect(certificate([p1, p2, p3]).rows_changed).toBe(7);
+    expect([...of(R1), ...of(R2)].map((r) => movementArrival(r.id))).toEqual(Array(6).fill(covering));
+    expect([maxFirstSeenSeq(), top(1)]).toEqual([seq, first]);
+    const before = changes();
+    expect(settleTermDeposits(TODAY).rows_changed).toBe(0);
+    expect(changes()).toBe(before);
+  }));
+
+  it("takes the arrival of an end from before the stamps: none", world(() => {
+    opening();
+    payout();
+    for (const r of of(LAST)) setFlowArrival(movementFlowId(r.id), { kind: "before_stamps" });
+    certificate([p1, p2, p3]);
+    expect([...of(R1), ...of(R2)].map((r) => flowArrival(movementFlowId(r.id)).kind)).toEqual(Array(6).fill("before_stamps"));
+  }));
+
+  it("a renewal later than everything booked leads, once", world((w) => {
+    opening();
+    somethingNew(w);
+    const seq = maxFirstSeenSeq();
+    certificate([p1, p2, p3]);
+    expect([...of(R1), ...of(R2), ...of(LAST)].every((r) => r.seq! > seq)).toBe(true);
+    expect(row(OPENED, "principal").seq).toBeLessThan(seq);
+    const placed = rows();
+    settleTermDeposits(TODAY);
+    expect(rows()).toEqual(placed);
+  }));
+
+  it("the certificate first: the mails after it bring nothing new", world(() => {
+    certificate([p1, p2, p3]);
+    const placed = rows();
+    opening();
+    payout();
+    expect(rows()).toEqual(placed);
+  }));
+
+  it("an end that was a renewal keeps its rows, and the later end leads", world((w) => {
+    certificate([p1]);
+    const booked = of(R1);
+    expect(booked.map((r) => r.part)).toEqual(["interest", "payout"]);
+    somethingNew(w);
+    const seq = maxFirstSeenSeq();
+    certificate([p1, p2], 2024, TODAY, "700012024");
+    expect(of(R1).filter((r) => r.part !== "principal")).toEqual(booked.map((r) => ({ ...r, renewed_on: R1 })));
+    expect(of(R2).map((r) => [r.part, r.renewed_on, r.seq! > seq])).toEqual([["interest", "", true], ["payout", "", true]]);
+  }));
+
+  it("an opening that was a renewal keeps its row, and the periods before it are new", world((w) => {
+    payout();
+    const { id, seq } = row(R2, "principal");
+    somethingNew(w);
+    const last = maxFirstSeenSeq();
+    certificate([p1, p2, p3]);
+    expect(row(R2, "principal")).toEqual({ id, day: R2, part: "principal", renewed_on: R2, seq });
+    expect(row(OPENED, "principal").seq).toBeGreaterThan(last);
+  }));
+
+  it("migration 607 puts back what was stamped again, the paired end included, and nothing else", world((w) => {
+    opening();
+    payout();
+    cartola(w.corriente, "2024-03", [charge()]);
+    certificate([p1, p2, p3]);
+    cartola(w.corriente, "2024-06", [credit(NUMBER, LAST, 1_009_000)]);
+    expect(db.prepare(`SELECT COUNT(*) FROM movement_mirror_merges WHERE transfer_movement_id = ?`).pluck().get(row(LAST, "payout").id)).toBe(1);
+    const all = () => db.prepare(`SELECT * FROM flow_first_seen ORDER BY flow_id`).all();
+    const right = all();
+    const settled = changes();
+    runRestatedDepositArrivals607(db);
+    expect(changes()).toBe(settled);
+    // As the settle left them before: each with a stamp of its own.
+    for (const r of [...of(R1), ...of(R2)]) setFlowArrival(movementFlowId(r.id), { kind: "stamped", stamp: { on: "2099-01-01", at: "2099-01-01T00:00:00.000Z", seq: maxFirstSeenSeq() + 1 } });
+    runRestatedDepositArrivals607(db);
+    expect(all()).toEqual(right);
+  }));
+
+  it("migration 607 leaves the renewals booked with their end, or before it, where they are", world(() => {
+    certificate([p1, p2, p3]);
+    const placed = rows();
+    runRestatedDepositArrivals607(db);
+    expect(rows()).toEqual(placed);
   }));
 });
 
@@ -432,6 +547,9 @@ describe("a renewal with money added or taken out", () => {
     const before = stored(w);
     settleAutomaticMirrorPairs();
     expect(ofRenewal(w)).toEqual(added(w));
+    // The pesos taken off the renewal's row were on file with it.
+    const parts = db.prepare(`SELECT f.transfer_movement_id AS taken, f.row_movement_id AS id FROM term_deposit_differences f`).get() as { taken: number; id: number };
+    expect(movementArrival(parts.taken)).toEqual(movementArrival(parts.id));
     expect([balances(w), marks(w)]).toEqual(values);
     april(w, lines, true);
     expect(ofRenewal(w)).toEqual(added(w));

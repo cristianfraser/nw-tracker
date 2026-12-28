@@ -1,4 +1,5 @@
 import { daysBetweenIso } from "nw-tracker-contracts/formats/dates";
+import type { ReleasedArrivals } from "./brokerLineRelease.js";
 import { fintualGoalNameKey, fintualGoalsNameMayMean, raiseFintualGoalNameAmbiguous, raiseFintualGoalNameUnconfirmed } from "./fintualNamedGoals.js";
 import type {
   BrokerNotificationsApplyDetails,
@@ -151,13 +152,14 @@ function applyFintualNotifications(payload: BrokerNotificationsPayload): BrokerN
 function applyRacionalNotifications(payload: BrokerNotificationsPayload): BrokerNotificationsApplyDetails {
   const { broker, notifications } = payload;
   const accountsCreated = ensureBrokerCashAccountsStated(broker, notifications);
-  let planned = settleAndPlanRacionalMails(notifications);
+  const released: ReleasedArrivals = new Map();
+  let planned = settleAndPlanRacionalMails(notifications, released);
   // A portfolio's purchase not on file whose caja is not either: the mail states it.
   if (planned.some((p) => p.kind === "portfolio_cash" && p.to_account_id == null)) {
     const caja = ensurePortfolioCaja();
     if (caja != null) {
       accountsCreated.push(caja);
-      planned = settleAndPlanRacionalMails(notifications);
+      planned = settleAndPlanRacionalMails(notifications, released);
     }
   }
   const written = applyRacionalEmailMovements(planned).inserted;

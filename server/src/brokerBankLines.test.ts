@@ -18,6 +18,7 @@ import { importCheckingPartialMovements } from "./checkingPartialMovementsImport
 import { supersedeImportedCheckingRowsForTransfer } from "./checkingTransferLegReconcile.js";
 import { db } from "./db.js";
 import { declareFintualGoal } from "./fintualGoalDeclare.js";
+import { flowArrival, type FlowArrival } from "./flows/flowFirstSeen.js";
 import { rolledBack } from "./ingestReceiver.js";
 import { BANK_POSTED_ON_SQL, BANK_POSTING_JOIN_SQL } from "./movementBankPostings.js";
 import { cartolaCashAccountIdOptional } from "./movementBalanceCashAccounts.js";
@@ -258,6 +259,44 @@ describe.each(Object.entries(BANK))("a broker's mail and two bank lines that fit
     expect(bankFirst!.rows).toEqual(mailFirst!.rows);
     expect(bankFirst!.rows.every((r) => r.t !== 0)).toBe(true);
   });
+});
+
+describe("money on file under a mail's transfer that is taken back", () => {
+  const send = (...notifications: BrokerNotification[]) => applyBrokerNotifications({ broker: "racional", notifications });
+  const arrivals = (): FlowArrival[] =>
+    (db.prepare(`SELECT flow_id FROM movements WHERE ? IN (account_id, from_account_id) AND occurred_on LIKE '2097-03-%' AND amount_minor IN (?, ?) ORDER BY id`).pluck().all(checkingAccountId(), AMOUNT, -AMOUNT) as number[]).map((id) => flowArrival(id));
+  const transfers = () => ledger().filter((r) => r.t !== 0);
+  const silent = (day: string): Line => ({ day, description: "Transf. Internet a otro Bancos", amount: -AMOUNT });
+
+  it.each(Object.entries(BANK))("the line it had is written again in its place, by a %s, and only the new line is new", (_name, bank) =>
+    rolledBack(() => {
+      fintualGoal();
+      const named: Line = { day: "2097-03-12", description: `${rutOf("racional")} Transf a Racional App`, amount: -AMOUNT };
+      send(deposit("2097-03-12"));
+      byListing([silent("2097-03-12")]);
+      expect(transfers()).toHaveLength(1);
+      const [arrived] = arrivals();
+      bank([silent("2097-03-12"), named]);
+      send(deposit("2097-03-12"));
+      expect(db.prepare(`SELECT description FROM broker_transfer_lines WHERE stored_day LIKE '2097-03-%'`).pluck().all()).toEqual([named.description]);
+      const now = arrivals();
+      expect(now).toHaveLength(2);
+      expect(now.filter((a) => JSON.stringify(a) === JSON.stringify(arrived))).toHaveLength(1);
+    })
+  );
+
+  it("its mail booked again in the same send is no new arrival", () =>
+    rolledBack(() => {
+      fintualGoal();
+      send(deposit("2097-03-12"));
+      byListing([silent("2097-03-13")]);
+      const [arrived] = arrivals();
+      expect(transfers()).toHaveLength(1);
+      // The second deposit is nearer to the line: it is that one's, and the first waits for its own.
+      send(deposit("2097-03-12"), deposit("2097-03-13"));
+      expect(transfers().map((r) => r.day)).toEqual(["2097-03-12", "2097-03-13"]);
+      expect(arrivals()).toEqual([arrived, arrived]);
+    }));
 });
 
 /** Every order of `items`. */

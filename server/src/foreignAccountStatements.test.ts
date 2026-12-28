@@ -10,6 +10,7 @@ import { recordManualCardPayment } from "./ccManualPayments.js";
 import { resolveMasterAccountIdForImportCardLast4 } from "./ccConsolidatedCards.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { db } from "./db.js";
+import { movementArrival } from "./flows/flowFirstSeen.js";
 import { confirmForeignAccountMovements } from "./foreignAccountMovementsConfirm.js";
 import { applyForeignBankStatements } from "./foreignAccountStatements.js";
 import { pairForeignCardPayments } from "./foreignCardPayments.js";
@@ -386,8 +387,10 @@ describe("a statement debit that paid a card", () => {
 
   it("a payment entered by hand after the statement takes the debit's place", () => {
     paid(321.09);
+    const listed = movementArrival(debits()[0]!.id);
     const made = recordManualCardPayment({ from_account_id: accountId, card_account_id: card, amount: 321.09, currency: "usd", paid_on: "2035-10-09" });
     expect(debits().map((r) => r.id)).toEqual([made.transfer_movement_id]);
+    expect(movementArrival(made.transfer_movement_id)).toEqual(listed);
     expect(db.prepare(`SELECT movement_id FROM foreign_account_statement_rows WHERE posted_on = '2035-10-09'`).all()).toEqual([{ movement_id: made.transfer_movement_id }]);
   });
 });

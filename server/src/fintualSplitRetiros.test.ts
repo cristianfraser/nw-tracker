@@ -14,6 +14,7 @@ import { checkingAccountId } from "./checkingCartolaImport.js";
 import { db } from "./db.js";
 import { declareFintualGoal } from "./fintualGoalDeclare.js";
 import { settleSplitRetiros } from "./fintualSplitRetiros.js";
+import { movementArrival } from "./flows/flowFirstSeen.js";
 import { rolledBack } from "./ingestReceiver.js";
 import { runIngestTask } from "./ingestTasks.js";
 import { cuentaVistaAccountId } from "./movementBalanceCashAccounts.js";
@@ -87,11 +88,14 @@ describe("a retiro the bank received in parts", () => {
       const written = db.prepare(`SELECT movement_id AS id FROM fintual_synthetic_retiro_transfers WHERE paid_on = '2097-03-12'`).get() as { id: number };
       const time = db.prepare(`SELECT occurred_at FROM movement_event_times WHERE movement_id = ?`);
       const before = time.get(written.id);
+      const arrived = movementArrival(written.id);
       expect(before).toBeDefined();
       const first = credit(PARTS[0]!);
-      PARTS.slice(1).forEach((p) => credit(p));
+      const others = PARTS.slice(1).map((p) => credit(p));
       covered();
       settleSplitRetiros();
+      // The mail had told of every part.
+      expect([first, ...others].map((id) => movementArrival(id))).toEqual(PARTS.map(() => arrived));
       expect(time.get(first)).toEqual(before);
       expect(db.prepare(`SELECT 1 FROM movements WHERE id = ?`).get(written.id)).toBeUndefined();
     });

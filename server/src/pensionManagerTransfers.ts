@@ -39,6 +39,7 @@ import { chileCalendarAddDays } from "./chileDate.js";
 import { openAppMessageKeys, raiseConditionOnce, resolveAppMessages } from "./appMessages.js";
 import { db } from "./db.js";
 import { HOME_CURRENCY, toMinorIn } from "./displayUnits.js";
+import { movementArrival, movementArrivesAs, type FlowArrival } from "./flows/flowFirstSeen.js";
 import { minorAmountSql } from "./moneySql.js";
 import { isChileBusinessDay } from "./marketHolidays.js";
 import { MATCH_WINDOWS } from "./matching/windows.js";
@@ -471,6 +472,8 @@ export function settlePensionManagerTransfers(): SettledTransfers {
     }
     const standing = new Set(pairs.flatMap(([out, inn]) => (out.transfer !== null && out.transfer === inn.transfer ? [out.transfer] : [])));
     const contradicted: SettledTransfers["contradicted"] = [];
+    /** The arrival of each one withdrawn: a side of it paired again now is no new money. */
+    const withdrawn = new Map<number, FlowArrival>();
     for (const m of made) {
       if (standing.has(m.transfer)) continue;
       if (!nothingFiled(m.transfer)) {
@@ -480,6 +483,7 @@ export function settlePensionManagerTransfers(): SettledTransfers {
         contradicted.push({ movement_id: m.transfer, out: m.out, in: m.in, otherOuts: others(ins, outsOf), otherIns: others(outs, insOf) });
         continue;
       }
+      withdrawn.set(m.transfer, movementArrival(m.transfer));
       deleteMovements([m.transfer]);
       openSide(m.out);
       openSide(m.in);
@@ -516,6 +520,7 @@ export function settlePensionManagerTransfers(): SettledTransfers {
         if (!promoteSingleLegToTransfer(id, { ...transfer, evidence: APP_EVIDENCE })) throw new Error(`pension: the opening ${id} of account ${to.accountId} is no single-leg movement`);
         db.prepare(`DELETE FROM pension_arrival_openings WHERE movement_id = ?`).run(id);
       }
+      for (const { transfer } of [out, inn]) if (transfer !== null) movementArrivesAs(id, withdrawn.get(transfer));
       db.prepare(`INSERT INTO pension_manager_transfer_matches (transfer_movement_id, out_occurred_on, in_amount_minor, in_currency) VALUES (?, ?, ?, ?)`).run(
         id, out.occurred_on, toMinorIn(inn.pesos, HOME_CURRENCY), HOME_CURRENCY
       );

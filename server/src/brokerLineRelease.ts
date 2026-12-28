@@ -17,16 +17,25 @@ import { movementExplained, printExplains } from "./brokerMoneyLines.js";
 import { heldByAPerson, openMailTransfers, recordedTransferLines, releaseTransferLine } from "./brokerMailTransfers.js";
 import type { BrokerSlug } from "./brokerSlug.js";
 import { db } from "./db.js";
+import { movementArrival, olderArrival, type FlowArrival } from "./flows/flowFirstSeen.js";
 import { brokerLineVerdicts, type BrokerLineSeeker } from "./matching/brokerLineVerdicts.js";
 import { bankPostedOn } from "./movementBankPostings.js";
 import { listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts.js";
 import { deleteMovements } from "./movementWrites.js";
 
+/** The arrival of each transfer taken back, by its mail: the row the mail is booked on next is no new money. */
+export type ReleasedArrivals = Map<string, FlowArrival>;
+
 /** Plans a send again until no match has to be taken back. Each round undoes at least one, and planning writes none. */
-export function planUntilNothingReleased<T>(plan: () => T, release: (planned: T) => number): T {
+export function planUntilNothingReleased<P extends { source: { message_id: string }; known_arrival?: FlowArrival }, T extends { planned: P[] }>(
+  plan: () => T,
+  release: (planned: T, released: ReleasedArrivals) => number,
+  released: ReleasedArrivals = new Map()
+): T {
   for (let round = 0; round < 1000; round += 1) {
-    const planned = plan();
-    if (release(planned) === 0) return planned;
+    const plannedNow = plan();
+    if (release(plannedNow, released) > 0) continue;
+    return { ...plannedNow, planned: plannedNow.planned.map((p) => ({ ...p, known_arrival: released.get(p.source.message_id) })) };
   }
   throw new Error("a broker's mails: the matches to take back never end");
 }
@@ -65,6 +74,7 @@ export function releaseContestedLines(p: {
   stated?: ReadonlyMap<string, StatedSearch>;
   /** The plain lines of an account that may be a mail's, by the day its documents state. */
   plain: (accountId: number) => { id: number; day: string; signed_coins: number }[];
+  released: ReleasedArrivals;
 }): number {
   const { broker } = p;
   type Transfer = { id: number; broker: BrokerSlug; message_id: string; mail_day: string; first_day: string; last_day: string; signed_coins: number; other_account_id: number };
@@ -79,7 +89,9 @@ export function releaseContestedLines(p: {
     // The owner's RUT may have been learnt since: until then a line that prints another person's says nothing.
     return byPrint(t.description) ? [{ t, why: "what its bank line prints is another's money" }] : [];
   });
+  const remember = (messageId: string, transfer: number) => p.released.set(messageId, olderArrival(movementArrival(transfer), p.released.get(messageId) ?? { kind: "not_an_arrival" }));
   for (const { t, why } of outdated) {
+    remember(t.message_id, t.id);
     releaseTransferLine(t.id, true);
     console.log(`${broker} transfer ${t.id}: taken back, ${why}`);
   }
@@ -151,6 +163,7 @@ export function releaseContestedLines(p: {
     const verdict = verdicts[i] ?? null;
     const hasLine = matched.has(s.transfer);
     if (hasLine ? verdict != null && "line" in verdict && verdict.line === s.transfer : verdict == null) continue;
+    remember(s.message_id, s.transfer);
     if (hasLine) releaseTransferLine(s.transfer, true);
     else deleteMovements([s.transfer]);
     released += 1;

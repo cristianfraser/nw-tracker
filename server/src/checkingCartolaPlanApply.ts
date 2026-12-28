@@ -31,6 +31,7 @@ import { checkingMovementFlowKind } from "./checkingBankCharges.js";
 import { applyMailTransferVerdicts } from "./brokerMailTransfers.js";
 import { claimTransferLegForBankRow, recordTransferLegCounterpart } from "./checkingTransferLegReconcile.js";
 import { confirmSyntheticRetiroForTransferLeg } from "./fintualSyntheticRetiros.js";
+import { movementArrivesAs } from "./flows/flowFirstSeen.js";
 import { confirmSyntheticCcPaymentForTransferLeg } from "./santanderSyntheticCcPayments.js";
 import { confirmTransferNoticeMovement, confirmTransferNoticeMovementForTransferLeg } from "./transferNoticeMovements.js";
 import { deleteMovements, insertBankPesoMovement } from "./movementWrites.js";
@@ -95,7 +96,7 @@ export function applyCheckingCartolaPlan(
   const kindOf = dbHandle.prepare(`SELECT source_kind FROM flow_evidence WHERE source_table = 'movements' AND source_row_id = ?`);
   dbHandle.transaction(() => {
     let wrote = 0;
-    applyMailTransferVerdicts(accountId, plan.mail_transfers, dbHandle);
+    const known = applyMailTransferVerdicts(accountId, plan.mail_transfers, dbHandle);
     // Folds first: a cartola row on file that folds into an earlier-seen daily row goes before that
     // row takes its note. What the rows hold apart is joined (notes) or named (the rest) first.
     const byInto = new Map<number, number[]>();
@@ -156,9 +157,9 @@ export function applyCheckingCartolaPlan(
         return;
       }
       if (!plan.insert.some((i) => i.movement === index)) throw new Error(`keep-rows apply: movement ${index} is in no outcome`);
-      out.inserted.push(
-        insertBankPesoMovement({ accountId, amount: mv.amount_clp, occurredOn: mv.occurred_on, note, flowKind, listed }, dbHandle, out.flow_adoptions)
-      );
+      const id = insertBankPesoMovement({ accountId, amount: mv.amount_clp, occurredOn: mv.occurred_on, note, flowKind, listed }, dbHandle, out.flow_adoptions);
+      movementArrivesAs(id, known.get(index), dbHandle);
+      out.inserted.push(id);
       wrote += 1;
     });
     // Removed last (a written row never takes a removed row's id).

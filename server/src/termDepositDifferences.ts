@@ -13,6 +13,7 @@ import { accountKindSlugForAccountId } from "./accountBucket.js";
 import { TERM_DEPOSIT_KIND } from "./accountProfile.js";
 import { db } from "./db.js";
 import { InputError } from "./inputError.js";
+import { copyFlowFirstSeen } from "./flows/flowFirstSeen.js";
 import { movementFlowId } from "./flows/flowIdentity.js";
 import { movementEvidenceOf } from "./flows/movementEvidence.js";
 import { holdsAnswer, NO_ANSWER_CATEGORY_SQL } from "./interchangeableRows.js";
@@ -37,14 +38,16 @@ function rowOf(id: number): Row {
 
 const restate = (id: number, row: Row, amount: number): void => restateMovementAmount(id, { amount, currency: row.currency, occurredOn: row.occurred_on, note: row.note });
 
-/** Takes `pesos` off the row into a row of their own, of the same day and direction; returns its id. */
+/** Takes `pesos` off the row into a row of their own, of the same day, direction and arrival; returns its id. */
 export function takeDifferenceOff(rowId: number, pesos: number): number {
   const row = rowOf(rowId);
   if (accountKindSlugForAccountId(row.account_id) !== TERM_DEPOSIT_KIND) throw new Error(`term deposits: movement ${rowId}, of other pesos than its pair, is on no deposit account`);
   if (!(pesos > 0 && pesos < Math.abs(row.amount))) throw new Error(`term deposits: ${pesos} is no part of movement ${rowId} (${row.amount})`);
   const amount = Math.sign(row.amount) * pesos;
   restate(rowId, row, row.amount - amount);
-  return insertMovement({ accountId: row.account_id, amount, currency: row.currency, occurredOn: row.occurred_on, note: row.note, flowKind: row.flow_kind, evidence: movementEvidenceOf(rowId, db) });
+  const id = insertMovement({ accountId: row.account_id, amount, currency: row.currency, occurredOn: row.occurred_on, note: row.note, flowKind: row.flow_kind, evidence: movementEvidenceOf(rowId, db) });
+  copyFlowFirstSeen(movementFlowId(rowId), movementFlowId(id));
+  return id;
 }
 
 export function recordDifference(transferId: number, rowId: number): void {

@@ -9,6 +9,7 @@ import { buildDashboardAccountRow } from "./dashboardAccounts.js";
 import { db } from "./db.js";
 import { rolledBack } from "./ingestReceiver.js";
 import { minorAmountSql } from "./moneySql.js";
+import { maxFirstSeenSeq, movementArrival } from "./flows/flowFirstSeen.js";
 import { insertMovement } from "./movementWrites.js";
 import { insertProvisionalFee } from "./unemploymentFundProvisionalFees.js";
 import { statementsValuedThrough } from "./unemploymentFundStatements.js";
@@ -135,6 +136,29 @@ describe("an unemployment fund account with mailed statements alone", () => {
       const before = rowIds(id);
       expect(send(ALL).rows_written).toBe(0);
       expect(rowIds(id)).toEqual(before);
+    });
+  });
+
+  it("a statement of a stretch already on file splits it without arriving as new, and a later one is new", () => {
+    rolledBack(() => {
+      const id = send([YEAR_2021]).account_id!;
+      const last = maxFirstSeenSeq();
+      send([JAN_APR, MAY_AUG]);
+      expect(statementRows(id)).toHaveLength(4);
+      expect(maxFirstSeenSeq()).toBe(last);
+      // The certificate dates what the statements counted.
+      send([], certificate("2021-12"));
+      const inStatements = db.prepare(`SELECT id FROM movements WHERE account_id = ? AND occurred_on BETWEEN '2021-01-01' AND '2021-12-31' AND flow_kind IS NULL`).pluck().all(id) as number[];
+      expect(inStatements.length).toBeGreaterThanOrEqual(12);
+      expect(inStatements.every((m) => (movementArrival(m) as { stamp: { seq: number } }).stamp.seq <= last)).toBe(true);
+    });
+    rolledBack(() => {
+      const id = send([YEAR_2021]).account_id!;
+      const last = maxFirstSeenSeq();
+      send([JAN_APR_2023]);
+      const later = db.prepare(`SELECT s.first_seen_seq FROM movements m JOIN flow_first_seen s ON s.flow_id = m.flow_id WHERE m.account_id = ? AND m.occurred_on > '2021-12-31'`).pluck().all(id) as number[];
+      expect(later.length).toBeGreaterThan(0);
+      expect(later.every((seq) => seq > last)).toBe(true);
     });
   });
 

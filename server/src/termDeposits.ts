@@ -30,6 +30,9 @@
  *   deposit with none of these stays open at the last amount stated, and is reported.
  * - **Marks** are the sum over the deposits open each day, straight lines between the amounts the
  *   bank states. Renewals no document states are one line: their periods are not invented.
+ * - **A row that splits or restates a stretch already booked is not a new arrival** ({@link bookedStretches}): it takes
+ *   the arrival of the end or renewal that closed the stretch. One past everything booked for its deposit, or before
+ *   its opening, is.
  * - **Rows this module does not own are never touched.** A deposit whose first day is on or before
  *   the account's last such row is taken as already entered there (`covered`) and is not booked.
  * - **The part of a covered deposit before the account's first row for it is booked** (`leads`): when
@@ -51,6 +54,7 @@ import { db } from "./db.js";
 import { isHomeCurrency, toMinorIn } from "./displayUnits.js";
 import { documentLateIsRecent } from "./documentLateDays.js";
 import { handLinksOfDebits } from "./flows/debitClaims.js";
+import { bookedArrivalOn, movementArrival, movementArrivesAs, type BookedStretches } from "./flows/flowFirstSeen.js";
 import { createImportedAccount } from "./importedAccounts.js";
 import { requireLoadedCurrency } from "./ingestCurrencies.js";
 import { IngestConflict, IngestRefusal, storeOnce } from "./ingestReceiver.js";
@@ -322,6 +326,8 @@ export type HandDepositRow = { id: number; on: string; delta: number; interest: 
 /** A row a document booked, as it is on the deposit account. `paired`: it is a transfer with a checking account now. */
 type OwnedRow = {
   id: number;
+  deposit: string;
+  part: Part;
   amount: number;
   occurred_on: string;
   flow_kind: string | null;
@@ -374,7 +380,7 @@ function leadOf(key: string, d: StoredDeposit, others: readonly HandDepositRow[]
  * the row it was, on that row's own day: the transfer itself has the paying side's. One that is a part of a row is
  * counted in it.
  */
-function depositMovements(accountId: number): (OwnedRow & { owned_key: string | null })[] {
+function depositMovements(accountId: number): (Omit<OwnedRow, "deposit" | "part"> & { owned: { key: string; deposit: string; part: Part } | null })[] {
   const rows = db
     .prepare(
       `SELECT m.id, m.account_id, m.from_account_id, m.to_account_id, m.occurred_on, m.note, m.units_delta, m.flow_kind,
@@ -399,7 +405,7 @@ function depositMovements(accountId: number): (OwnedRow & { owned_key: string | 
     const [on, checkingOn] = m.to_account_id === accountId ? [m.in_occurred_on, m.out_occurred_on] : [m.out_occurred_on, m.in_occurred_on];
     return {
       id: m.id,
-      owned_key: m.part == null ? null : rowKey(`${m.bank}|${m.deposit_number}`, m.part, m.renewed_on ?? ""),
+      owned: m.part == null ? null : { key: rowKey(`${m.bank}|${m.deposit_number}`, m.part, m.renewed_on ?? ""), deposit: `${m.bank}|${m.deposit_number}`, part: m.part },
       amount: signedClpDeltaForAccountMovement(m, accountId),
       occurred_on: on ?? m.occurred_on,
       flow_kind: m.flow_kind ?? null,
@@ -457,9 +463,9 @@ function checkingEvidence(deposits: ReadonlyMap<string, StoredDeposit>): {
 /** What the account's rows are to be: which documents it books, and which its own rows already hold. */
 function planDeposits(deposits: ReadonlyMap<string, StoredDeposit>, accountId: number, today: string): TermDepositPlan {
   const movements = depositMovements(accountId);
-  const owned = new Map(movements.flatMap((m) => (m.owned_key ? [[m.owned_key, m] as const] : [])));
+  const owned = new Map(movements.flatMap(({ owned: o, ...m }) => (o ? [[o.key, { ...m, deposit: o.deposit, part: o.part }] as const] : [])));
   const others = movements
-    .filter((m) => !m.owned_key)
+    .filter((m) => !m.owned)
     .map((m) => ({ id: m.id, on: m.occurred_on, delta: m.amount, interest: m.flow_kind === SAVINGS_EARNINGS_FLOW_KIND }));
   const lastOther = others.at(-1)?.on ?? null;
 
@@ -534,15 +540,49 @@ function unpair(row: OwnedRow): { id: number; byHand: MirrorPairRef[] } {
   return { id: row.id, byHand: pairs.filter((p) => p.by_hand).map((p) => p.pair) };
 }
 
+/** What is booked of each deposit, by its key: its stretches run from its opening, and each interest or payout closes one. */
+function bookedStretches(owned: ReadonlyMap<string, OwnedRow>): Map<string, BookedStretches> {
+  const rowsOf = new Map<string, OwnedRow[]>();
+  for (const m of owned.values()) (rowsOf.get(m.deposit) ?? rowsOf.set(m.deposit, []).get(m.deposit)!).push(m);
+  return new Map(
+    [...rowsOf].flatMap(([deposit, rows]): [string, BookedStretches][] => {
+      const opening = owned.get(rowKey(deposit, "principal"));
+      if (!opening) return [];
+      return [[deposit, { from: opening.occurred_on, rows: rows.filter((m) => m.part !== "principal").map((m) => ({ on: m.occurred_on, arrival: movementArrival(m.id) })) }]];
+    })
+  );
+}
+
+type WantedRow = { deposit: string; bank: string; number: string; part: Part; renewedOn: string; on: string; amount: number; flowKind: string | null };
+
+/**
+ * A booked row that turns out to be another row of its deposit on the same day (its end was a renewal, its opening one of
+ * an earlier life) is that row from now on: the end or the opening elsewhere is the one to write. Returns how many.
+ */
+function moveToWantedKeys(owned: Map<string, OwnedRow>, wanted: ReadonlyMap<string, WantedRow>): number {
+  const setKey = db.prepare(`UPDATE term_deposit_movements SET renewed_on = ? WHERE movement_id = ?`);
+  let moved = 0;
+  for (const [key, m] of [...owned]) {
+    if (wanted.get(key)?.on === m.occurred_on) continue;
+    const now = [...wanted].find(([k, w]) => !owned.has(k) && w.deposit === m.deposit && w.part === m.part && w.on === m.occurred_on);
+    if (!now) continue;
+    setKey.run(now[1].renewedOn, m.id);
+    owned.delete(key);
+    owned.set(now[0], m);
+    moved++;
+  }
+  return moved;
+}
+
 function settleStored(deposits: ReturnType<typeof storedDeposits>, today: string): TermDepositSettlement {
   const accountId =
     findTermDepositAccount() ??
     createImportedAccount({ assetGroupSlug: "cash_eqs__dap", name: "Depósito a plazo", importKey: TERM_DEPOSIT_ACCOUNT_IMPORT_KEY });
   const { owned, others, covered, booked, leads, open_differences } = planDeposits(deposits, accountId, today);
 
-  const wanted = new Map<string, { bank: string; number: string; part: Part; renewedOn: string; on: string; amount: number; flowKind: string | null }>();
+  const wanted = new Map<string, WantedRow>();
   const want = (d: PlannedDeposit, part: Part, on: string, amount: number, flowKind: string | null, renewedOn = "") =>
-    wanted.set(rowKey(d.key, part, renewedOn), { bank: d.bank, number: d.number, part, renewedOn, on, amount, flowKind });
+    wanted.set(rowKey(d.key, part, renewedOn), { deposit: d.key, bank: d.bank, number: d.number, part, renewedOn, on, amount, flowKind });
   const addedBefore: TermDepositSettlement["added_before"] = [];
   const bookEnd = (d: PlannedDeposit) => {
     const { closed, renewals } = d.schedule;
@@ -571,9 +611,12 @@ function settleStored(deposits: ReturnType<typeof storedDeposits>, today: string
     addedBefore.push({ deposit_number: d.number, from: opened_on, to: closed.on, paid_on: paidOn });
   }
 
+  // Read before a row goes or changes its key.
+  const before = bookedStretches(owned);
+  const moved = moveToWantedKeys(owned, wanted);
   // A transfer is the checking line too: only the deposit's side of it may go.
   const unwanted = [...owned].filter(([key]) => !wanted.has(key)).map(([, m]) => unpair(m).id);
-  let changed = deleteMovements(unwanted);
+  let changed = moved + deleteMovements(unwanted);
   const own = db.prepare(`INSERT INTO term_deposit_movements (movement_id, bank, deposit_number, part, renewed_on) VALUES (?, ?, ?, ?, ?)`);
   for (const [key, w] of wanted) {
     const note = `import:dap|${PART_NOTE[w.part]}|doc=${w.number}`;
@@ -588,6 +631,7 @@ function settleStored(deposits: ReturnType<typeof storedDeposits>, today: string
     } else {
       const id = insertMovement({ accountId, amount: w.amount, currency: "clp", occurredOn: w.on, note, flowKind: w.flowKind, evidence: { kind: "legacy_import", documentKey: null, generatedNote: true } });
       own.run(id, w.bank, w.number, w.part, w.renewedOn);
+      movementArrivesAs(id, bookedArrivalOn(before.get(w.deposit), w.on));
     }
     changed++;
   }
