@@ -33,6 +33,7 @@ import {
   movementClpLegOrZero,
   type MovementAmountFields,
 } from "./movementAmounts.js";
+import { movementSourceKindSql } from "./flows/flowEvidence.js";
 
 function excludeFromGroupTotalsForCategory(categorySlug: string): number {
   return categorySlug === "cuenta_corriente" || categorySlug === "cuenta_vista" ? 1 : 0;
@@ -146,10 +147,10 @@ function loadExistingFlows(accountIds: number[]): ExistingFlow[] {
   const out: ExistingFlow[] = [];
   const singles = db
     .prepare(
-      `SELECT id, account_id, occurred_on, units_delta, ${MOVEMENT_AMOUNT_COLUMNS_SQL}, note FROM movements
+      `SELECT id, account_id, occurred_on, units_delta, ${MOVEMENT_AMOUNT_COLUMNS_SQL}, ${movementSourceKindSql("movements")} AS source_kind FROM movements
        WHERE account_id IN (${ph})`
     )
-    .all(...accountIds) as ({ id: number; account_id: number; occurred_on: string; units_delta: number | null; note: string | null } & MovementAmountFields)[];
+    .all(...accountIds) as ({ id: number; account_id: number; occurred_on: string; units_delta: number | null; source_kind: string } & MovementAmountFields)[];
   for (const r of singles) {
     out.push({
       movementId: r.id,
@@ -157,7 +158,7 @@ function loadExistingFlows(accountIds: number[]): ExistingFlow[] {
       ymd: r.occurred_on,
       signedClp: movementClpLegOrZero(r),
       units: r.units_delta,
-      kind: r.note?.startsWith(FINTUAL_CERT_MOVEMENT_NOTE_PREFIX) ? "cert" : "single",
+      kind: r.source_kind === "broker_document" ? "cert" : "single",
     });
   }
   const transfers = db
@@ -289,6 +290,7 @@ export function importFintualCertificado(
         note: p.note,
         unitsDelta: p.cuotasNet !== 0 ? p.cuotasNet : null,
         flowKind: p.flowKind,
+        evidence: { kind: "broker_document", documentKey: null, generatedNote: true },
       });
     }
 

@@ -30,6 +30,9 @@ import { minorAmountSql } from "./moneySql.js";
 import { HOUSING_SAVINGS_KIND } from "./monthPrecisionAccountKinds.js";
 import { insertMovement, movementWrite, restateMovementKind } from "./movementWrites.js";
 import { outsideDepositState, savingsDepositsByMovement } from "./outsideDeposits.js";
+import { movementDescription } from "./bankRowFacts.js";
+import { compareSameDay } from "./sameDayOrder.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 export type InterestPart = "interest" | "inflation_adjustment";
 
@@ -60,7 +63,7 @@ export function insertSavingsRow(row: { accountId: number; amount: number; curre
   requireSide(kind, row.amount);
   const { flow_kind, interest_part } = savingsRowKindFields(kind);
   return db.transaction(() => {
-    const id = insertMovement({ ...row, flowKind: flow_kind });
+    const id = insertMovement({ ...row, flowKind: flow_kind, evidence: APP_EVIDENCE });
     if (interest_part != null) putPart(id, interest_part);
     return id;
   })();
@@ -69,16 +72,18 @@ export function insertSavingsRow(row: { accountId: number; amount: number; curre
 function rowsOf(accountId: number): SavingsLedgerRow[] {
   const rows = db
     .prepare(
-      `SELECT m.id AS movement_id, m.occurred_on, ${minorAmountSql("m.amount_minor", "m.currency")} AS amount, m.currency, m.note, m.flow_kind, p.part,
+      `SELECT m.id AS movement_id, m.occurred_on, ${minorAmountSql("m.amount_minor", "m.currency")} AS amount, m.currency, m.flow_kind, p.part,
               o.income_kind, EXISTS (SELECT 1 FROM flow_refunds r WHERE r.flow_id = m.flow_id) AS refund
        FROM movements m LEFT JOIN movement_interest_parts p ON p.movement_id = m.id LEFT JOIN flow_income_overrides o ON o.flow_id = m.flow_id
-       WHERE m.account_id = ? ORDER BY m.occurred_on DESC, m.id DESC`
+       WHERE m.account_id = ? ORDER BY m.occurred_on DESC`
     )
-    .all(accountId) as (Omit<SavingsLedgerRow, "kind" | "outside_deposit" | "outside"> & { flow_kind: string | null; part: string | null; income_kind: IncomeKind | null; refund: number })[];
+    .all(accountId) as (Omit<SavingsLedgerRow, "kind" | "note" | "outside_deposit" | "outside"> & { flow_kind: string | null; part: string | null; income_kind: IncomeKind | null; refund: number })[];
   const deposits = savingsDepositsByMovement();
+  rows.sort((a, b) => b.occurred_on.localeCompare(a.occurred_on) || compareSameDay(b.movement_id, a.movement_id, accountId));
   return rows.map(({ flow_kind, part, income_kind, refund, ...r }) => {
     const outside_deposit = outsideDepositState(deposits.get(r.movement_id));
-    return { ...r, kind: savingsRowKindOf(flow_kind, part), outside_deposit, outside: outside_deposit === "marked" ? { income_kind, refund: refund === 1 } : null };
+    // The words that describe the row, never an importer's key.
+    return { ...r, note: movementDescription(r.movement_id) || null, kind: savingsRowKindOf(flow_kind, part), outside_deposit, outside: outside_deposit === "marked" ? { income_kind, refund: refund === 1 } : null };
   });
 }
 

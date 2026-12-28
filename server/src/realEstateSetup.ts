@@ -41,6 +41,7 @@ import { requireLoanCoins } from "./mortgagePaymentCompute.js";
 import { insertMovement } from "./movementWrites.js";
 import { convertFlowOrNull } from "./rates.js";
 import { seedLiabilitiesTree } from "./seedLiabilitiesTree.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 const PROPERTY_GROUP_SLUG = "real_estate__property";
 const LOAN_GROUP_SLUG = "liabilities__mortgage";
@@ -154,6 +155,7 @@ export function createPropertyByHand(body: PropertyCreateBody): PropertyCreateRe
       occurredOn: pie.occurred_on,
       note: deptoPaymentHumanNote("property", "pie", true),
       ...(propertyLegFlowKind(paymentCurrency) ? { flowKind: propertyLegFlowKind(paymentCurrency) } : {}),
+      evidence: APP_EVIDENCE,
     });
     insertLoanPaymentRow({
       movement_id: movementId,

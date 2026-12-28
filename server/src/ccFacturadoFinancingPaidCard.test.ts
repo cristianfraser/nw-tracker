@@ -15,6 +15,7 @@ import { deleteFlowCategory } from "./flows/flowCategories.js";
 import { ensureFlowForKey } from "./flows/flowIdentity.js";
 import { deleteMovements, insertMovement } from "./movementWrites.js";
 import { accountIdsUnderCheckingAccounts } from "./movementBalanceCashAccounts.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 /**
  * A card whose issuer names no payment places (Santander) paid with purchases on another card: the
@@ -129,7 +130,7 @@ describe("a facturado another card paid, proved by the paid card's own payment",
     facturado("2038-04", 644_000);
     line(paying, "chk", "03/05/2038", "SERVIPAG", 644_000);
     line(paid, "chk-pago", "04/05/2038", "PAGO", -644_000);
-    movementIds.push(insertMovement({ accountId: checking, amount: -644_000, currency: "clp", occurredOn: "2038-05-04", note: "Traspaso a T. Crédito" }));
+    movementIds.push(insertMovement({ accountId: checking, amount: -644_000, currency: "clp", occurredOn: "2038-05-04", note: "Traspaso a T. Crédito", evidence: APP_EVIDENCE }));
 
     // 2038-05: a charge outside the window around its PAGO is not that payment.
     facturado("2038-05", 555_000);

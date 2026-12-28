@@ -31,6 +31,7 @@ import { sumClpThroughDate } from "./movementTransfer.js";
 import { insertMovement } from "./movementWrites.js";
 import { READ_AFTER_ROWS } from "./test/listingFetch.js";
 import { UNEMPLOYMENT_FUND_PAYMENTS_WAITING_KEY, UNEMPLOYMENT_FUND_WITHDRAWALS_DIFFER_KEY } from "./unemploymentFundPayments.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 type Statement = UnemploymentFundDocumentsPayload["statements"][number];
 type Certificate = NonNullable<UnemploymentFundDocumentsPayload["certificate"]>;
@@ -303,7 +304,7 @@ describe("which bank rows are the fund's payments", () => {
 
   it("one that may be a withdrawal already on file is a person's", inRollback((bank) => {
     const fund = send([JAN_APR]);
-    const byHand = insertMovement({ accountId: fund, amount: -80_000, currency: "clp", occurredOn: "1807-05-13", note: "vitest retiro" });
+    const byHand = insertMovement({ accountId: fund, amount: -80_000, currency: "clp", occurredOn: "1807-05-13", note: "vitest retiro", evidence: APP_EVIDENCE });
     expect(cartola(bank, "1807-05", [FIRST()])).toBe(0);
     expect(valueOn(fund, "1807-05-14")).toBe(22_000);
     expect(open(UNEMPLOYMENT_FUND_PAYMENTS_WAITING_KEY)).toEqual([expect.stringMatching(new RegExp(`movement ${byHand}\\): if they are one payment`))]);
@@ -319,7 +320,7 @@ describe("which bank rows are the fund's payments", () => {
     cartola(bank, "1807-05", [FIRST(), { ...paid("1807-05-14", 70_000), description: "Abono" }]);
     const group = db.prepare(`SELECT id FROM asset_groups WHERE slug = 'cash_eqs__cuenta_corriente'`).pluck().get();
     const other = Number(db.prepare(`INSERT INTO accounts (asset_group_id, name) VALUES (?, 'vitest-fund-other')`).run(group).lastInsertRowid);
-    const debits = [80_000, 70_000].map((amount) => insertMovement({ accountId: other, amount: -amount, currency: "clp", occurredOn: "1807-05-13", note: "vitest" }));
+    const debits = [80_000, 70_000].map((amount) => insertMovement({ accountId: other, amount: -amount, currency: "clp", occurredOn: "1807-05-13", note: "vitest", evidence: APP_EVIDENCE }));
     expect(listMirrorPairCandidates().filter((c) => debits.includes(c.out.movement_id)).map((c) => c.out.amount)).toEqual([-70_000]);
   }));
 

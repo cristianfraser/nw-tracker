@@ -47,6 +47,7 @@ import { ensureListedAccounts, portfolioCajaClpAccountId, type ListedInstrumentR
 import { claimLedgerRows } from "./matching/ledgerClaims.js";
 import { daysBetweenIso } from "nw-tracker-contracts/formats/dates";
 import { isHomeCurrency } from "./displayUnits.js";
+import { GENERATED_EVIDENCE } from "./flows/movementEvidence.js";
 
 type RacionalMovement = BrokerMovement;
 type RacionalScrapedDividend = BrokerDividend;
@@ -531,6 +532,7 @@ export function applyRacionalMovements(result: RacionalImportResult, sourceRef: 
         occurredOn: p.source.occurred_on,
         note: p.note,
         flowKind: p.flow_kind,
+        evidence: GENERATED_EVIDENCE,
       };
       let movementId: number;
       if (p.from_account_id != null && p.to_account_id != null) {

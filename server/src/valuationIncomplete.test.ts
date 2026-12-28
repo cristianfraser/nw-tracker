@@ -20,6 +20,7 @@ import { settlePositionOpening, supplyPositionOpeningByHand } from "./positionOp
 import { brokerNotification, fintualRetiroPaid } from "./test/brokerNotificationFixtures.js";
 import { compositionFromParts } from "./positionGlance.js";
 import { returnExcludedValueShare, returnKeptFlowShare, valuationIncompleteBlock, valuationIncompleteOf } from "./valuationIncomplete.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 const TODAY = chileCalendarTodayYmd();
 const ago = (days: number) => chileCalendarAddDays(TODAY, -days);
@@ -143,7 +144,7 @@ describe("a group with an account whose value cannot be stated", () => {
 
       declareFintualGoal({ goalId: GOAL_ID, name: GOAL, fundName: "Vitest Fund", publicSerie: 990733, apvRegime: null, categorySlug: "fintual_risky_norris", rnProxy: false });
       // Its certificado's purchase, and the fund's prices: the goal has units and a value from then on.
-      insertMovement({ accountId: goal, amount: 6_000_000, currency: "clp", occurredOn: ago(90), note: "vitest deposit", unitsDelta: 4000, flowKind: "deposit" });
+      insertMovement({ accountId: goal, amount: 6_000_000, currency: "clp", occurredOn: ago(90), note: "vitest deposit", unitsDelta: 4000, flowKind: "deposit", evidence: APP_EVIDENCE });
       const price = db.prepare(`INSERT INTO fund_unit_daily (series_key, day, unit_value, currency) VALUES (?, ?, ?, 'clp')`);
       for (let d = 95; d >= 0; d--) price.run(`fintual_goal_${GOAL_ID}`, ago(d), 1500 + (95 - d) * 6);
       db.prepare(`UPDATE accounts SET fund_series_key = ? WHERE id = ?`).run(`fintual_goal_${GOAL_ID}`, goal);

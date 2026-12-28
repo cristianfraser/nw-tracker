@@ -19,6 +19,7 @@ import { residentPart, type F22ResidentInput } from "./resident.js";
 import { informedCode169Parts, informedCodes } from "./sources.js";
 import { f22TaxOnUsWindow, f22Year } from "./year.js";
 import type { F22DividendLine } from "./types.js";
+import { stateFixtureDocuments } from "../test/dailyListingFacts.js";
 
 const YEAR = 2086;
 const TAX_YEAR = YEAR + 1;
@@ -413,6 +414,7 @@ describe("f22Year and f22TaxOnUsWindow under a declared departure", () => {
         .prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, ?, 'clp', ?, ?)`)
         .run(checkingAccountId(), 2_000_000, day, `import:cartola|${day.slice(0, 7)}|—|ARRIENDO F22YEAR|on:${day}|amt:2000000|idx:986001`).lastInsertRowid
     );
+    stateFixtureDocuments();
     upsertCheckingIncomeMovementOverride(rentMovement, { income_kind: "rent", rent_place_slug: "vitest_f22year_flat" });
   });
 

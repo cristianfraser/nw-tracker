@@ -12,6 +12,7 @@ import { registerInstrument } from "./marketSymbols.js";
 import { insertMovement } from "./movementWrites.js";
 import { validateMovementCreate } from "./movementUnitsPolicy.js";
 import { getAccountValuationTimeseries } from "./valuationTimeseries.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 /**
  * A synthetic peso-quoted stock bought from peso cash, whose dividend is paid to the cash account
@@ -47,6 +48,7 @@ describe("getAccountValuationTimeseries deposit lines", () => {
         note: NOTE,
         unitsDelta: v.units_delta,
         flowKind: v.flow_kind,
+        evidence: APP_EVIDENCE,
       });
     }
     return insertMovement({
@@ -57,6 +59,7 @@ describe("getAccountValuationTimeseries deposit lines", () => {
       note: NOTE,
       unitsDelta: v.units_delta,
       flowKind: v.flow_kind,
+      evidence: APP_EVIDENCE,
     });
   }
 

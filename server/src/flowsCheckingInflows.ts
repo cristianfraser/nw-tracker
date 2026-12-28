@@ -56,6 +56,7 @@ import {
   payrollPeriodByMovementIdRecord,
   type FlowWorkEarningRow,
 } from "./flowsPayrollWorkEarnings.js";
+import { compareSameDay } from "./sameDayOrder.js";
 
 export type FlowCheckingIncomeLine = {
   movement_id: number;
@@ -598,19 +599,19 @@ function computeCheckingIncome(): CheckingIncomeComputation {
   lines.sort((a, b) => {
     const byDate = b.received_on.localeCompare(a.received_on);
     if (byDate !== 0) return byDate;
-    return b.movement_id - a.movement_id;
+    return compareSameDay(b.movement_id, a.movement_id);
   });
 
   filtered_lines.sort((a, b) => {
     const byDate = b.received_on.localeCompare(a.received_on);
     if (byDate !== 0) return byDate;
-    return b.movement_id - a.movement_id;
+    return compareSameDay(b.movement_id, a.movement_id);
   });
 
   refund_lines.sort((a, b) => {
     const byDate = b.received_on.localeCompare(a.received_on);
     if (byDate !== 0) return byDate;
-    return b.movement_id - a.movement_id;
+    return compareSameDay(b.movement_id, a.movement_id);
   });
 
   return {

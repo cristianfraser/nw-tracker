@@ -39,6 +39,8 @@ import { runCardReplacements594 } from "./migrationHooks/cardReplacements594.js"
 import { runAccountDefaultColor595 } from "./migrationHooks/accountDefaultColor595.js";
 import { runGroupDefaultColor603 } from "./migrationHooks/groupDefaultColor603.js";
 import { runStatementGaps597 } from "./migrationHooks/statementGaps597.js";
+import { runUnemploymentFundTrueUps601 } from "./migrationHooks/unemploymentFundTrueUps601.js";
+import { runMovementEvidenceStated600 } from "./migrationHooks/movementEvidenceStated600.js";
 import { runEquitySplitNotices580 } from "./migrationHooks/equitySplitNotices580.js";
 import { runPositionOpeningHoldings486 } from "./migrationHooks/positionOpeningHoldings486.js";
 import { runAutomaticMirrorPairs501 } from "./migrationHooks/automaticMirrorPairs501.js";
@@ -229,6 +231,8 @@ const POST_MIGRATION_HOOKS: Record<string, (dbi: DatabaseType) => void> = {
   "594_card_replacements.sql": runCardReplacements594,
   "595_account_default_color.sql": runAccountDefaultColor595,
   "597_statement_gaps.sql": runStatementGaps597,
+  "600_movement_evidence_stated.sql": runMovementEvidenceStated600,
+  "601_unemployment_fund_true_ups.sql": runUnemploymentFundTrueUps601,
   "603_group_default_color.sql": runGroupDefaultColor603,
 };
 

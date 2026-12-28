@@ -55,6 +55,7 @@ import { signedNativeDeltaForAccountMovement } from "./movementTransfer.js";
 import { HOLDING_SHARES_EPS, stampBrokerListCompared, stockUnitsAtBroker } from "./brokerHoldings.js";
 import { bookedTradeUnits, recordBrokerListCompare, type BrokerListProblem, type BrokerListedMovement } from "./conditionTriage/brokerListCompares.js";
 import { chileWallClockAt } from "./chileDate.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 /** A withdrawal's wire lands on its value day, a few business days after Fintual executes it. */
 const WITHDRAWAL_WIRE_DAYS = 10;
@@ -104,17 +105,9 @@ function withinDays(listDay: string, ledgerDay: string, before: number, after: n
 
 /**
  * The accounts a listed movement is booked between: the broker's dollar wallet, its peso balance
- * (Fintual's; null for a broker with none), the symbol's stock account. `broker` names the list in
- * the row's note.
+ * (Fintual's; null for a broker with none), the symbol's stock account.
  */
 export type ListedAccounts = { broker: CashCheckedBroker; wallet: number; pesoBalance: number | null; stock: number | null };
-
-/** The provenance tag a row booked from a broker's movement list carries in its note. */
-const LIST_NOTE_SOURCE: Record<CashCheckedBroker, string> = {
-  fintual: "fintual-wallet",
-  racional: "racional-list",
-  ibkr: "ibkr-list",
-};
 
 /**
  * The ledger row a movement of a broker's dollar list is booked as, in the shapes Fintual's mail
@@ -134,10 +127,10 @@ export function listedMovementInsert(
   accounts: ListedAccounts
 ): MovementInsert {
   const { broker, wallet, pesoBalance, stock } = accounts;
-  const note = `${m.title} — import:${LIST_NOTE_SOURCE[broker]}|${m.movement_id}`.slice(0, 300);
+  const words = { note: m.title.slice(0, 300), evidence: APP_EVIDENCE };
   switch (m.kind) {
     case "interest":
-      return { accountId: wallet, amount: m.amount, currency: "usd", occurredOn: m.occurred_on, note, flowKind: SAVINGS_EARNINGS_FLOW_KIND }; // convention-ok: the wallet is the broker's dollar account
+      return { accountId: wallet, amount: m.amount, currency: "usd", occurredOn: m.occurred_on, ...words, flowKind: SAVINGS_EARNINGS_FLOW_KIND }; // convention-ok: the wallet is the broker's dollar account
     case "deposit": {
       if (m.counter == null) throw new Error(`${broker} list movement ${m.movement_id}: a dollar purchase without its pesos`);
       if (pesoBalance == null) throw new Error(`${broker} list movement ${m.movement_id}: a dollar purchase with no peso balance account`);
@@ -149,7 +142,7 @@ export function listedMovementInsert(
         counterAmount: m.amount,
         counterCurrency: "usd", // convention-ok: the wallet is the broker's dollar account
         occurredOn: m.occurred_on,
-        note,
+        ...words,
         flowKind: "fx_exchange",
       };
     }
@@ -164,7 +157,7 @@ export function listedMovementInsert(
         amount: m.amount,
         currency: "usd", // convention-ok: the wallet is the broker's dollar account
         occurredOn: m.occurred_on,
-        note,
+        ...words,
         unitsDelta: m.kind === "dividend" ? null : m.units,
         flowKind: m.kind === "dividend" ? "dividend_payout" : into ? "stock_buy" : "stock_sell",
       };

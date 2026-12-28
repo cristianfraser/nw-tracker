@@ -15,6 +15,7 @@ import { acceptUnverifiedStatement, unverifiedStatementsOf } from "./statementAc
 import { deleteTempCardMaster } from "../test/tempCardMaster.js";
 import { confirmOneCard, withCardSplitQuestions } from "./cardAccountSplit.js";
 import { ACCOUNT_COLUMNS_WITHOUT_KEY, joinCardAccounts } from "./joinCardAccounts.js";
+import { APP_EVIDENCE } from "../flows/movementEvidence.js";
 
 const OLDER = "7761";
 const NEWER = "7762";
@@ -208,14 +209,14 @@ describe("joinCardAccounts", () => {
   it("moves a payment with what names it: its row in the term deposit tables, and what a link takes of its debit", () => {
     const [older, newer] = twoAccounts();
     const checking = checkingAccountId();
-    const payment = insertMovement({ fromAccountId: checking, toAccountId: newer, amount: 5000, currency: "clp", occurredOn: "2025-05-30", note: "vitest join" });
-    const debit = insertMovement({ accountId: checking, amount: -9000, currency: "clp", occurredOn: "2025-05-30", note: "vitest join" });
-    const credit = insertMovement({ accountId: newer, amount: 1, currency: "clp", occurredOn: "2025-05-31", note: "vitest join" });
+    const payment = insertMovement({ fromAccountId: checking, toAccountId: newer, amount: 5000, currency: "clp", occurredOn: "2025-05-30", note: "vitest join", evidence: APP_EVIDENCE });
+    const debit = insertMovement({ accountId: checking, amount: -9000, currency: "clp", occurredOn: "2025-05-30", note: "vitest join", evidence: APP_EVIDENCE });
+    const credit = insertMovement({ accountId: newer, amount: 1, currency: "clp", occurredOn: "2025-05-31", note: "vitest join", evidence: APP_EVIDENCE });
     db.prepare(`INSERT INTO term_deposit_movements (movement_id, bank, deposit_number, part) VALUES (?, 'vitest', '1', 'principal')`).run(credit);
     db.prepare(`INSERT INTO term_deposit_differences (transfer_movement_id, row_movement_id) VALUES (?, ?)`).run(payment, credit);
     const flowOf = (id: number) => db.prepare(`SELECT flow_id FROM movements WHERE id = ?`).pluck().get(id) as number;
     // One debit linked by a person to money on each account.
-    const older1 = insertMovement({ accountId: older, amount: 1, currency: "clp", occurredOn: "2025-02-25", note: "vitest join" });
+    const older1 = insertMovement({ accountId: older, amount: 1, currency: "clp", occurredOn: "2025-02-25", note: "vitest join", evidence: APP_EVIDENCE });
     const link = db.prepare(`INSERT INTO flow_links (flow_id, kind, counterpart_flow_id, account_id, payment_clp, amortization_clp, link_source) VALUES (?, 'funded_deposit', ?, ?, ?, 0, 'manual')`);
     link.run(flowOf(debit), flowOf(credit), newer, 4000);
     link.run(flowOf(debit), flowOf(older1), older, 3000);
@@ -235,7 +236,7 @@ describe("joinCardAccounts", () => {
 
   it("refuses two accounts with a transfer between them", () => {
     const [older, newer] = twoAccounts();
-    insertMovement({ fromAccountId: older, toAccountId: newer, amount: 100, currency: "clp", occurredOn: "2025-05-30", note: "vitest join" });
+    insertMovement({ fromAccountId: older, toAccountId: newer, amount: 100, currency: "clp", occurredOn: "2025-05-30", note: "vitest join", evidence: APP_EVIDENCE });
     expect(() => joinCardAccounts(older, newer)).toThrow(/is a transfer between accounts/);
     expect(idOf(NEWER)).toBe(newer);
   });

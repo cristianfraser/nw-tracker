@@ -40,6 +40,7 @@ import {
   movementLeg,
   type MovementAmountFields,
 } from "./movementAmounts.js";
+import { compareEventKeys } from "./sameDayOrder.js";
 
 /** A buy and the conversion that funded it agree within this much of the settlement currency. */
 const FX_WIRE_TOLERANCE = 0.02;
@@ -601,7 +602,7 @@ export function loadEquityBrokerageCapitalInflowEvents(
   const out = new Map<number, DepositInflowEvent[]>();
   for (const [id, flows] of map) {
     const sorted = [...flows].sort(
-      (a, b) => a.occurred_on.localeCompare(b.occurred_on) || a.tie.localeCompare(b.tie)
+      (a, b) => a.occurred_on.localeCompare(b.occurred_on) || compareEventKeys(a.tie, b.tie)
     );
     out.set(
       id,

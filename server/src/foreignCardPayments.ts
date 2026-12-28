@@ -116,6 +116,7 @@ function convert(d: Debit, proof: Proof): void {
     fromAccountId: d.account_id,
     toAccountId: proof.card_account_id,
     note: d.note,
+    evidence: "kept",
     unitsDelta: null,
     occurredOn: null,
     flowKind: FLOW_KIND_PAGO_TARJETA,

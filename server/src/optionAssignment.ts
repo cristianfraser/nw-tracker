@@ -23,6 +23,7 @@ import { insertMovement } from "./movementWrites.js";
 
 import { requireOptionContract, type OptionContractTerms } from "./optionContracts.js";
 import { optionContractsThroughDate } from "./optionPosition.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 export type OptionAssignmentInput = {
   contract_account_id: number;
@@ -113,6 +114,7 @@ export function assignOptionContract(input: OptionAssignmentInput): OptionAssign
       note,
       unitsDelta: contractsUnits,
       flowKind: "option_assign",
+      evidence: APP_EVIDENCE,
     });
     const [from, to] =
       shareLeg === "stock_sell"
@@ -127,6 +129,7 @@ export function assignOptionContract(input: OptionAssignmentInput): OptionAssign
       note,
       unitsDelta: shares,
       flowKind: shareLeg,
+      evidence: APP_EVIDENCE,
     });
     const link = db
       .prepare(`INSERT INTO option_assignments (option_movement_id, stock_movement_id) VALUES (?, ?)`)

@@ -24,6 +24,7 @@ import { settleBucketsOfStatementsNotComing } from "./cards/bucketsNotComing.js"
 import { santanderReceiptCardLine } from "./cards/plantedPaymentLine.js";
 import { createTempCardMaster, deleteTempCardMaster } from "./test/tempCardMaster.js";
 import { snapshotTables } from "./test/snapshotTables.js";
+import { stateFixtureDocuments } from "./test/dailyListingFacts.js";
 
 // The synthesis tests plant card lines (and the revaluation they trigger): restore the tables so
 // nothing leaks into later files.
@@ -93,6 +94,7 @@ describe("santanderCcPaymentReceipts", () => {
     );
     const id = (db.prepare(`SELECT last_insert_rowid() AS id`).get() as { id: number }).id;
     created.push(id);
+    stateFixtureDocuments();
     return id;
   }
 

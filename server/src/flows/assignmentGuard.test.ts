@@ -54,7 +54,7 @@ const ROW_ID_REFERENCES: Record<string, string> = {
   pension_contribution_periods: "the payroll month a contribution paid",
   pension_opening_movements: "the cuotas a pension account held before its first certificate, derived again when an earlier one comes (structured state of that row, migration 513)",
   unemployment_fund_provisional_fees: "a commission row booked from the stated balance, until the cartola states it (structured state of that row, migration 469)",
-  unemployment_fund_statement_movements: "a row written from the fund's mailed statements, derived again on every send (structured state of that row, migration 502)",
+  unemployment_fund_statement_movements: "a row written from the fund's mailed statements, derived again on every send (structured state of that row, migrations 502 and 601)",
   term_deposit_movements: "the rows a term deposit's receipts and certificates derive (structured state of those rows, migration 472)",
   term_deposit_differences: "the row a renewal's difference was taken off, which an undo gives it back to (structured state of the transfer, migration 588)",
   santander_synthetic_cc_payment_transfers: "the transfer a payment receipt wrote",

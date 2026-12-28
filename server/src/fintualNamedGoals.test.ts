@@ -16,6 +16,7 @@ import { fintualGoalAccountId } from "./fintualWithdrawalPairing.js";
 import { insertMovement } from "./movementWrites.js";
 import { historyMissingBeforeDay } from "./positionOpeningView.js";
 import { brokerNotification, fintualRetiroPaid } from "./test/brokerNotificationFixtures.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 /** A goal no account carries: closed before the oldest document, known only by its withdrawals' mails. */
 const GOAL = "Vitest Meta Añeja";
@@ -122,7 +123,7 @@ describe("a Fintual goal a mail names before anything else knows it", () => {
       // Declared, it is a goal like any other: its ledger must add up (a withdrawal that states cuotas with no
       // deposit on file throws), and these withdrawals state none, so it holds none.
       expect(fintualGoalUnitsFromMovements(goal)).toBeNull();
-      insertMovement({ accountId: goal, amount: -1000, currency: "clp", occurredOn: "2097-03-20", note: "vitest retiro with cuotas", unitsDelta: -1.5, flowKind: "withdrawal" });
+      insertMovement({ accountId: goal, amount: -1000, currency: "clp", occurredOn: "2097-03-20", note: "vitest retiro with cuotas", unitsDelta: -1.5, flowKind: "withdrawal", evidence: APP_EVIDENCE });
       expect(() => fintualGoalUnitsFromMovements(goal)).toThrow(/more out than in/);
       expect(historyMissingBeforeDay(goal)).toBeNull();
       // The next mail of the goal finds the same account.

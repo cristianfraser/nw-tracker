@@ -58,6 +58,7 @@ import {
 } from "./ccExpenseCategories.js";
 import { isPreTaxExpenseLine, type FlowCcExpenseLineRow } from "./flowsExpenses.js";
 import { cachedFlowsExpenseLines, cachedFlowsIncome, type FlowsOverviewIncome } from "./flowsOverview.js";
+import { sameDayRank } from "./sameDayOrder.js";
 
 /** The rows the page bundle lists: the whole window the home tile scrolls through. */
 export const LATEST_MOVEMENTS_MAX_LIMIT = 100;
@@ -264,7 +265,7 @@ export function latestMovementRowsKeyed(
       },
       // The money left the paying account: its transfer mail names that side.
       ref: { kind: "movement", movementId: t.movement_id, accountId: t.from_account_id },
-      tie: t.movement_id * 1000,
+      tie: sameDayRank(t.movement_id),
     });
   }
   for (const [i, line] of lines.entries()) {
@@ -283,7 +284,7 @@ export function latestMovementRowsKeyed(
     ranked.push({
       row: { kind: "income", on: m.on, income: m.income, direction: "in", neutral_tone: null, credit_kind: null, pays_debt: false, arrival_key: m.income.key },
       ref: m.accountId != null ? { kind: "movement", movementId: m.id, accountId: m.accountId } : { kind: "none" },
-      tie: m.id * 1000,
+      tie: m.accountId != null ? sameDayRank(m.id) : 0,
     });
   }
   if (ledgerRows.length > 0) {
@@ -302,7 +303,7 @@ export function latestMovementRowsKeyed(
       ranked.push({
         row: { kind: "movement", on: r.occurred_on, movement: ledgerMovement(r, unit), ...ledgerMovementDirection(r), credit_kind: null, pays_debt: false, arrival_key: `movement:${r.id}` },
         ref: refs[i]!,
-        tie: r.id * 1000,
+        tie: sameDayRank(r.id),
       });
     }
   }

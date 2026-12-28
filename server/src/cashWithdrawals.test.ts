@@ -18,6 +18,7 @@ import { insertMovement } from "./movementWrites.js";
 import { convertFlow } from "./rates.js";
 import { insertSavingsRow, setSavingsRowKind } from "./savingsRows.js";
 import { stateListingFactsOfFixtures } from "./test/dailyListingFacts.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 const OUT = 90_000;
 let seq = 0;
@@ -39,7 +40,7 @@ const world = (fn: (w: World) => void) => () => {
 };
 const withdrawal = (w: World, day = "2024-05-31") => insertSavingsRow({ accountId: w.savings, amount: -OUT, currency: "clp", occurredOn: day, note: "vitest cash withdrawal" }, "withdrawal");
 function deposit(w: World, amount: number, day = "2024-05-15", text = "Depósito en Efectivo"): number {
-  const id = insertMovement({ accountId: w.bank, amount, currency: "clp", occurredOn: day, note: `import:cartola|${day.slice(0, 7)}|Principal|${text}|on:${day}|amt:${amount}|idx:${++seq}` });
+  const id = insertMovement({ accountId: w.bank, amount, currency: "clp", occurredOn: day, note: `import:cartola|${day.slice(0, 7)}|Principal|${text}|on:${day}|amt:${amount}|idx:${++seq}`, evidence: APP_EVIDENCE });
   stateListingFactsOfFixtures();
   return id;
 }
@@ -249,7 +250,7 @@ describe("a savings withdrawal taken in cash", () => {
     // Another withdrawal's by its very pesos, which nobody had to say.
     insertSavingsRow({ accountId: w.savings, amount: -(OUT + 1_000), currency: "clp", occurredOn: "2024-08-31", note: "vitest cash withdrawal" }, "withdrawal");
     // One side of a transfer is a row of two accounts, no deposit.
-    const transfer = insertMovement({ fromAccountId: w.savings, toAccountId: w.bank, amount: 44_000, currency: "clp", occurredOn: "2024-05-20" });
+    const transfer = insertMovement({ fromAccountId: w.savings, toAccountId: w.bank, amount: 44_000, currency: "clp", occurredOn: "2024-05-20", evidence: APP_EVIDENCE });
     clearAggregationCache();
     expect(searched(w, out)).toEqual([free]);
     for (const id of [forced, refused, paid, paired, transfer]) refusal(() => confirmCashWithdrawal(out, id));
