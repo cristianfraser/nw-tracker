@@ -44,6 +44,7 @@ import { MATCH_WINDOWS } from "./matching/windows.js";
 import { accountKindSlugForAccountId } from "./accountBucket.js";
 import { movementFlowId, movementIdOnFlowOfKey } from "./flows/flowIdentity.js";
 import { mirrorLegFlowsConflict } from "./flows/mirrorLegFlows.js";
+import type { ShownName } from "nw-tracker-contracts/dto/flows";
 import type { MirrorPairBlockedReason } from "nw-tracker-contracts/dto/mirrors";
 import { cartolaRowPurchaseKey } from "./bankRowFacts.js";
 import { checkingMovementPurchaseKey } from "./expenseKeys.js";
@@ -54,6 +55,7 @@ import { db } from "./db.js";
 import { FLOW_PARTS_BY_LINE_SQL } from "./flows/flowParts.js";
 import { listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts.js";
 import { bankPrintedText, counterpartReader, type CounterpartReader } from "./mirrorCounterparts.js";
+import { mirrorLegName } from "./mirrorLegName.js";
 import { ownTraspasoEvidence } from "./ownTraspasoEvidence.js";
 import { EXPENSE_DEPOSIT_LINKS_SQL } from "./flows/flowLinks.js";
 import { isForeignCashAccountIn } from "./cashCurrency.js";
@@ -63,6 +65,7 @@ import { handReturnLinks } from "./handReturnLinks.js";
 import { HOME_CURRENCY } from "./displayUnits.js";
 import { HOUSING_SAVINGS_KIND, MONTH_PRECISION_ACCOUNT_KIND_SLUGS } from "./monthPrecisionAccountKinds.js";
 import { CLASSIFIED_AS_INCOME_SQL } from "./outsideDeposits.js";
+import { compareSameDay } from "./sameDayOrder.js";
 import { termDepositFitReader, type LegTransfer, type TermDepositFit, type TermDepositFitReader } from "./termDepositLines.js";
 import { unemploymentFundBankRowIds } from "./unemploymentFundBankRows.js";
 
@@ -76,7 +79,8 @@ export type MirrorLegDto = {
   amount: number;
   currency: string;
   units_delta: number | null;
-  note: string | null;
+  /** What names the row (`mirrorLegName.ts`); null when nothing describes it. */
+  name: ShownName | null;
 };
 
 /**
@@ -367,7 +371,7 @@ export function toLegDto(row: EligibleLegRow, kindSlug: string | null): MirrorLe
     amount: row.amount,
     currency: row.currency,
     units_delta: row.units_delta,
-    note: row.note,
+    name: mirrorLegName(row),
   };
 }
 
@@ -889,16 +893,16 @@ export function listRejectedMirrorPairs(): RejectedMirrorPair[] {
       `SELECT r.out_movement_id, r.in_movement_id, r.created_at,
               mo.account_id AS out_account_id, ao.name AS out_account_name,
               mo.occurred_on AS out_occurred_on, ${minorAmountSql("mo.amount_minor", "mo.currency")} AS out_amount, mo.currency AS out_currency,
-              mo.flow_kind AS out_flow_kind, mo.units_delta AS out_units_delta, mo.note AS out_note,
+              mo.flow_kind AS out_flow_kind, mo.units_delta AS out_units_delta,
               mi.account_id AS in_account_id, ai.name AS in_account_name,
               mi.occurred_on AS in_occurred_on, ${minorAmountSql("mi.amount_minor", "mi.currency")} AS in_amount, mi.currency AS in_currency,
-              mi.flow_kind AS in_flow_kind, mi.units_delta AS in_units_delta, mi.note AS in_note
+              mi.flow_kind AS in_flow_kind, mi.units_delta AS in_units_delta
        FROM movement_mirror_pair_rejections r
        JOIN movements mo ON mo.id = r.out_movement_id
        JOIN accounts ao ON ao.id = mo.account_id
        JOIN movements mi ON mi.id = r.in_movement_id
        JOIN accounts ai ON ai.id = mi.account_id
-       ORDER BY mo.occurred_on DESC, r.out_movement_id DESC`
+       ORDER BY mo.occurred_on DESC`
     )
     .all() as {
     out_movement_id: number;
@@ -911,7 +915,6 @@ export function listRejectedMirrorPairs(): RejectedMirrorPair[] {
     out_currency: string;
     out_flow_kind: string | null;
     out_units_delta: number | null;
-    out_note: string | null;
     in_account_id: number;
     in_account_name: string;
     in_occurred_on: string;
@@ -919,8 +922,8 @@ export function listRejectedMirrorPairs(): RejectedMirrorPair[] {
     in_currency: string;
     in_flow_kind: string | null;
     in_units_delta: number | null;
-    in_note: string | null;
   }[];
+  rows.sort((a, b) => b.out_occurred_on.localeCompare(a.out_occurred_on) || compareSameDay(a.out_movement_id, b.out_movement_id) || compareSameDay(a.in_movement_id, b.in_movement_id));
   return rows.map((r) => ({
     out: {
       movement_id: r.out_movement_id,
@@ -931,7 +934,7 @@ export function listRejectedMirrorPairs(): RejectedMirrorPair[] {
       amount: signedLegAmount(r.out_amount, r.out_flow_kind),
       currency: r.out_currency,
       units_delta: r.out_units_delta,
-      note: r.out_note,
+      name: mirrorLegName({ id: r.out_movement_id, account_id: r.out_account_id }),
     },
     in: {
       movement_id: r.in_movement_id,
@@ -942,7 +945,7 @@ export function listRejectedMirrorPairs(): RejectedMirrorPair[] {
       amount: signedLegAmount(r.in_amount, r.in_flow_kind),
       currency: r.in_currency,
       units_delta: r.in_units_delta,
-      note: r.in_note,
+      name: mirrorLegName({ id: r.in_movement_id, account_id: r.in_account_id }),
     },
     created_at: r.created_at,
   }));

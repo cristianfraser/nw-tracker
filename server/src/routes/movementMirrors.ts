@@ -13,6 +13,7 @@ import { ccPaymentMirrorsRequestSchema, mirrorPairsRequestSchema, undoAutomaticM
 import { depositsWaitingForDebit } from "../depositDebitPairs.js";
 import { unlinkHandDeposit } from "../handDepositLinks.js";
 import { parseBody } from "./shared.js";
+import { mirrorLegName } from "../mirrorLegName.js";
 import { listMirrorPairCandidates, listRejectedMirrorPairs } from "../movementMirrorPairs.js";
 import { buildMirrorPairsPanel } from "../movementMirrorPanel.js";
 import { undoAutomaticMirrorPair } from "../automaticMirrorSettle.js";
@@ -46,7 +47,7 @@ export function registerMovementMirrorsRoutes(app: express.Express): void {
     res.json(
       buildMirrorPairsPanel(
         listMirrorPairCandidates().map((p) => (waiting.has(p.in.movement_id) ? { ...p, confidence: "ambiguous" as const } : p)),
-        listCcPaymentMirrorCandidates(),
+        listCcPaymentMirrorCandidates().map(({ out: { note: _note, ...out }, ...p }) => ({ ...p, out: { ...out, name: mirrorLegName({ id: out.movement_id, account_id: out.account_id }) } })),
         listRejectedMirrorPairs(),
         listAutomaticMirrorPairs(),
         listConfirmedMirrorPairs()

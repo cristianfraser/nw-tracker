@@ -7,6 +7,7 @@ import { api } from "../../api";
 import { cn } from "../../cn";
 import { formatGroupedDecimalTrimmed, formatMoney } from "../../format";
 import { formatCheckingPesos } from "../../formatNative";
+import { shownNameText } from "../../i18n";
 import { useMovementMirrorCandidates } from "../../queries/hooks";
 import { PageGridTile } from "../../components/layout/PageGridTile";
 import { ConfirmDialog } from "../../components/ui/ConfirmDialog";
@@ -86,11 +87,11 @@ function legAmountText(leg: MirrorLegDto): string {
 }
 
 /**
- * The import note: plain text, so assistive tech reads it whole (it is what tells same-day
+ * What names the pair's two rows: plain text, so assistive tech reads it whole (it is what tells same-day
  * siblings apart). On the one-line layout it is cut with an ellipsis; a click (or the tooltip)
  * shows it whole. Below the breakpoint it always wraps in full.
  */
-function NoteText({ text }: { text: string | null }) {
+function NamesText({ text }: { text: string | null }) {
   const [open, setOpen] = useState(false);
   if (!text) return <span className={cn(styles.note, styles.noteNone)}>—</span>;
   return (
@@ -156,7 +157,7 @@ type PairRowItem = {
   /** Units the pair moves («12,3 cuotas»), in the flexible column so the amount column stays narrow. */
   units: string | null;
   flags: string[];
-  note: string | null;
+  names: string | null;
   actions: ReactNode | null;
   alternatives: ReactNode | null;
 };
@@ -175,7 +176,7 @@ function PairRow({ item }: { item: PairRowItem }) {
           {item.flags.map((f) => (
             <Pill key={f} size="small" uppercase={false} label={f} />
           ))}
-          <NoteText text={item.note} />
+          <NamesText text={item.names} />
         </span>
         {item.actions != null ? <span className={styles.actions}>{item.actions}</span> : null}
         {item.alternatives}
@@ -345,8 +346,8 @@ export function MirrorPairsPanelPage() {
       : null;
   };
 
-  const legNote = (p: MirrorPairLegs) => {
-    const parts = [p.out.note, p.in.note].filter(Boolean) as string[];
+  const legNames = (p: MirrorPairLegs) => {
+    const parts = [p.out.name, p.in.name].flatMap((n) => (n == null ? [] : [shownNameText(n)]));
     return parts.length === 0 ? null : parts.join(" · ");
   };
 
@@ -364,7 +365,7 @@ export function MirrorPairsPanelPage() {
       amount: legAmountText(p.out),
       units: legUnits(p),
       flags: p.blocked_reason ? [t(`mirrorPairs.blockedReason.${p.blocked_reason}`), ...pairFlags(p, t)] : pairFlags(p, t),
-      note: legNote(p),
+      names: legNames(p),
       actions:
         mode === "blocked" ? (
           <Button
@@ -407,7 +408,7 @@ export function MirrorPairsPanelPage() {
                   <span className="mono">{leg.occurred_on}</span>
                   <AccountLink id={leg.account_id} name={leg.account_name} />
                   <span className="mono">{legAmountText(leg)}</span>
-                  <NoteText text={leg.note} />
+                  <NamesText text={leg.name && shownNameText(leg.name)} />
                   <Button
                     size="sm"
                     variant="secondary"
@@ -430,7 +431,7 @@ export function MirrorPairsPanelPage() {
                 {/* Only a deposit's renewal is offered lines of other pesos. */}
                 {p.renewed_amount != null ? <span className="mono">{legAmountText(alt.leg)}</span> : null}
                 <AccountLink id={alt.leg.account_id} name={alt.leg.account_name} />
-                <NoteText text={alt.leg.note} />
+                <NamesText text={alt.leg.name && shownNameText(alt.leg.name)} />
                 <Button
                   size="sm"
                   variant="secondary"
@@ -458,7 +459,7 @@ export function MirrorPairsPanelPage() {
     amount: legAmountText(p.out),
     units: null,
     flags: [],
-    note: legNote(p),
+    names: legNames(p),
     actions: (
       <Button
         size="sm"
@@ -485,7 +486,7 @@ export function MirrorPairsPanelPage() {
       amount: legAmountText(p.out),
       units: null,
       flags: [],
-      note: legNote(p),
+      names: legNames(p),
       actions: (
         <Button
           size="sm"
@@ -505,7 +506,7 @@ export function MirrorPairsPanelPage() {
                 <span className={styles.altLabel}>{t("mirrorPairs.altCredit")}</span>
                 <span className="mono">{leg.occurred_on}</span>
                 <AccountLink id={leg.account_id} name={leg.account_name} />
-                <NoteText text={leg.note} />
+                <NamesText text={leg.name && shownNameText(leg.name)} />
                 <Button
                   size="sm"
                   variant="secondary"
@@ -538,7 +539,7 @@ export function MirrorPairsPanelPage() {
     amount: formatCheckingPesos(p.evidence.amount_clp),
     units: null,
     flags: p.skew_days !== 0 ? [t("mirrorPairs.badgeSkew", { n: Math.abs(p.skew_days) })] : [],
-    note: p.out.note ? `${p.out.note} · ${p.evidence.label}` : p.evidence.label,
+    names: p.out.name ? `${shownNameText(p.out.name)} · ${p.evidence.label}` : p.evidence.label,
     actions: null,
     alternatives: null,
   });
