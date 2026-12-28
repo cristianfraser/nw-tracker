@@ -353,6 +353,8 @@ export const ATOMS = {
     { id: "dj1929-broker-files", script: "import:dj1929-broker-files", resource: "server" },
     { apply: form(DAILY, "DJ 1929 broker files waiting (apply)", "--apply", "--waiting") }
   ),
+  /** Buda's history, when a person put its files under `cfraser/buda/`: sent whole each night, for what is not on file yet. */
+  budaHistory: defineAtom({ id: "buda-history", script: "import:buda-history", resource: "server" }, applyDry(DAILY, "Buda history")),
   /**
    * The Fintual dollar wallet's cash interest, which no mail announces (one /gql request), then its
    * balance and shares held to the ledger. The mail poll runs it after a broker mail's import, so a

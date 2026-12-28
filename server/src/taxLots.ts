@@ -200,10 +200,22 @@ export class ForeignCashCostUnknownError extends TaxLotCostUnknownError {
   }
 }
 
-/** Throws {@link TaxLotCostUnknownError} for the first of `disposals` that sold units of unknown cost. */
-export function requireDisposalCostsKnown(accountName: string, disposals: readonly TaxLotDisposal[]): void {
+/** The same refusal for coins that arrived at an exchange from outside it, whose cost its history does not state (`coin_in`). */
+export class CoinCostUnknownError extends TaxLotCostUnknownError {
+  constructor(accountName: string, date: string, units: number) {
+    super(accountName, date, units);
+    this.message = `«${accountName}»: ${units} units counted on ${date} arrived from outside the exchange, whose history does not say what they cost, so no result on them can be computed`;
+  }
+}
+
+/** Throws {@link TaxLotCostUnknownError}, or the refusal given, for the first of `disposals` that sold units of unknown cost. */
+export function requireDisposalCostsKnown(
+  accountName: string,
+  disposals: readonly TaxLotDisposal[],
+  Refusal: new (accountName: string, date: string, units: number) => TaxLotCostUnknownError = TaxLotCostUnknownError
+): void {
   const d = disposals.find((x) => x.costUnknownUnits != null);
-  if (d != null) throw new TaxLotCostUnknownError(accountName, d.date, d.costUnknownUnits!);
+  if (d != null) throw new Refusal(accountName, d.date, d.costUnknownUnits!);
 }
 
 /** The selector's amounts for `units` out of `pool`, checked. */

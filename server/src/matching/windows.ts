@@ -158,6 +158,14 @@ export const MATCH_WINDOWS = {
     unit: "days",
     amount: "exact",
   },
+  exchange_event_row: {
+    anchor: "event of a crypto exchange's history with no id of its own",
+    candidate: "row on file that no event of its own day took",
+    ...sym(3),
+    unit: "days",
+    amount: "exact",
+    note: "never pairs them: a row this near makes the event a person's to settle; a coin row may also hold the network fee",
+  },
   net_worth_capital_return: {
     anchor: "withdrawal",
     candidate: "returning credit",

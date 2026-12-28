@@ -34,8 +34,10 @@ paths:
 
 **Crypto** (`cryptoValuation.ts`, `cryptoMovementKinds.ts`, `cryptoTaxLotEvents.ts`)
 
-- **Ether and Bitcoin ledgers are stored data built from Buda's history**; new activity is entered as new movements.
-  There are no synthetic checking mirrors.
+- **Buda's history (`exchange.account_history`, ingest-sources.md) writes the Bitcoin, Ether and peso wallet ledgers**, and
+  never restates a row on file. There are no synthetic checking mirrors.
+- **Coins received (`coin_in`) have no cost until someone knows it**: a lot of unknown cost, out of every return, and a tax
+  year that uses it is refused. Never value them at the market or match them to an earlier send.
 - **Crypto has no stored valuations**: units × close × fx only, and a missing close or rate throws.
 - **Whatever writes a coin movement records its kind (`crypto_movement_kinds`) in the same transaction.**
 - **Lots leave commissions out by default** (cost = paid − commission, proceeds = received + commission): the SII does

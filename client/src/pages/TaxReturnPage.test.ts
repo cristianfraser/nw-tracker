@@ -43,3 +43,12 @@ describe("TaxReturnPage with a year whose return is refused", () => {
     expect(html).not.toContain('data-tile="f22"');
   });
 });
+
+describe("the refusal of a year that uses coins of unknown cost", () => {
+  it("says the coins came from outside the exchange, and names no shares", () => {
+    const said = apiErrorMessage(JSON.stringify({ error: "server text", code: "cost_basis_unknown", account: "Synthetic coin", date: "2098-06-01", units: 0.12345678, coins: true }));
+    expect(said).toMatch(/exchange/);
+    expect(said).toMatch(/0[.,]12345678/);
+    expect(said).not.toMatch(/shares|acciones/);
+  });
+});

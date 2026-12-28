@@ -1,7 +1,7 @@
 /** Why an account's value cannot be stated whole (server `valuationIncomplete.ts`). */
-export type ValuationIncompleteReason = "goal_not_declared" | "price_history_missing" | "cost_unknown" | "units_unknown";
+export type ValuationIncompleteReason = "goal_not_declared" | "price_history_missing" | "cost_unknown" | "coin_cost_unknown" | "units_unknown";
 
-/** One account a return leaves out, wholly, for its shares of unknown cost (`cost_unknown`), or for the dividends of shares nothing counts (`units_unknown`). */
+/** One account a return leaves out, wholly, for its shares or coins of unknown cost (`cost_unknown`, `coin_cost_unknown`), or for the dividends of shares nothing counts (`units_unknown`). */
 export interface ValuationIncompleteAccountDto {
   account_id: number;
   name: string;
@@ -10,7 +10,7 @@ export interface ValuationIncompleteAccountDto {
   from_day: string;
   /** The last day it applies to; null while it lasts. */
   to_day: string | null;
-  /** `cost_unknown`: the shares of unknown cost still held. */
+  /** `cost_unknown`, `coin_cost_unknown`: the units of unknown cost still held. */
   unknown_cost_units?: number;
 }
 

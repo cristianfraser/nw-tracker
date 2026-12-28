@@ -43,6 +43,9 @@ export const TERM_DEPOSIT_ACCOUNT_IMPORT_KEY = "import:dap|key=dap";
 /** The crypto exchange's peso wallet (role `buda_wallet`). */
 export const BUDA_ACCOUNT_IMPORT_KEY = "import:buda|key=buda_clp";
 
+/** The exchange's account of each coin, as the installs that hold one have it. */
+export const COIN_ACCOUNT_IMPORT_KEYS = { btc: "import:excel|key=bitcoin", eth: "import:excel|key=eth" } as const;
+
 /** The unemployment fund account (AFC), the same one whether the mailed statements or the certificate of contributions create it. */
 export const UNEMPLOYMENT_FUND_ACCOUNT_IMPORT_KEY = "import:excel|key=afc";
 

@@ -1,7 +1,7 @@
 /**
  * An account whose value cannot be stated, and what that leaves out of every return.
  *
- * Four stored states make a valuation incomplete, each derived from its own records and gone the
+ * Five stored states make a valuation incomplete, each derived from its own records and gone the
  * moment they are completed:
  *  - `goal_not_declared`: a Fintual goal a mail created (`fintualNamedGoals.ts`), known only by
  *    its name: no fund, no cuotas held, so no value at all, while its mails book money leaving it;
@@ -9,6 +9,7 @@
  *    (`equityPriceHistory.ts`): unvalued on its first days;
  *  - `cost_unknown`: shares held before the first document on file with no cost stated
  *    (`positionOpeningHoldings.ts`): they have a market value and no cost to measure a gain from;
+ *  - `coin_cost_unknown`: the same for coins an exchange received and nothing says what they cost (`coin_in`);
  *  - `units_unknown`: dividends on file prove earlier shares and nothing states how many, so the
  *    money they paid has no value behind it. Counted, it is a gain on the day it was paid for a
  *    group and a gain of the position's first valued month for its monthly rows.
@@ -17,8 +18,8 @@
  * no value behind it, or the value of shares nobody knows the cost of, would read as a gain of the
  * whole amount. So the incomplete part of an account stays out of the RETURN legs (P/L, %, the
  * capital flows they are measured against) of the account and of every group above it, while its
- * VALUE stays in every total. The first two states leave the whole account out; `cost_unknown`
- * leaves out the unknown-cost shares only, in FIFO order (the tax lots' order), and
+ * VALUE stays in every total. The first two states leave the whole account out; the unknown
+ * costs leave out their units only, in FIFO order (the tax lots' order), and
  * `units_unknown` those dividends only, so the position's P/L is that of the shares on file:
  *  - flows: {@link returnViewOfDepositEvents} drops the excluded part of each capital event, in
  *    the one loader every aggregate reads (`accountDeposits.ts`, the display deposit events);
@@ -35,9 +36,10 @@ import type { ValuationIncompleteBlockDto, ValuationIncompleteReason } from "nw-
 import { db } from "./db.js";
 import { dbStateMemo } from "./dbStateMemo.js";
 import type { DepositInflowEvent } from "./depositInflowEvent.js";
+import { loadCryptoTaxLotEvents } from "./cryptoTaxLotEvents.js";
 import { loadEquityTaxLotEvents } from "./equityTaxLotEvents.js";
 import { FINTUAL_NAMED_GOAL_IMPORT_KEY_PREFIX } from "./fintualNamedGoals.js";
-import { realizeTaxLots, TAX_LOT_UNITS_EPS } from "./taxLots.js";
+import { realizeTaxLots, TAX_LOT_UNITS_EPS, type TaxLotEvent } from "./taxLots.js";
 
 export type ValuationIncomplete = {
   account_id: number;
@@ -46,7 +48,7 @@ export type ValuationIncomplete = {
   from_day: string;
   /** The last day it applies to (`cost_unknown`: the day the last unknown-cost share was sold); null while it lasts. */
   to_day: string | null;
-  /** `cost_unknown`: the shares of unknown cost still held. */
+  /** `cost_unknown`, `coin_cost_unknown`: the units of unknown cost still held. */
   unknown_cost_units: number | null;
 };
 
@@ -59,9 +61,8 @@ type Entry = ValuationIncomplete & {
   flowShareByMovement: Map<number, number> | null;
 };
 
-/** The unknown-cost shares of a position through its history, by the tax lots' FIFO order. */
-function costUnknownEntry(accountId: number): Entry | null {
-  const { events } = loadEquityTaxLotEvents(accountId);
+/** The unknown-cost units of a position through its history, by the tax lots' FIFO order. */
+function costUnknownEntry(accountId: number, events: readonly TaxLotEvent[], reason: "cost_unknown" | "coin_cost_unknown"): Entry | null {
   if (!events.some((e) => e.kind === "acquire" && e.costUnknown)) return null;
   const unknownSold = new Map<number, number>();
   for (const d of realizeTaxLots(events, "fifo").disposals) unknownSold.set(d.movementId, d.costUnknownUnits ?? 0);
@@ -111,7 +112,7 @@ function costUnknownEntry(accountId: number): Entry | null {
   }
   return {
     account_id: accountId,
-    reason: "cost_unknown",
+    reason,
     from_day: fromDay,
     to_day: toDay,
     unknown_cost_units: unknown,
@@ -185,8 +186,16 @@ function buildIndex(): ReadonlyMap<number, Entry> {
   const openings = db.prepare(`SELECT account_id FROM position_opening_holdings ORDER BY account_id`).all() as { account_id: number }[];
   for (const o of openings) {
     if (out.has(o.account_id)) continue;
-    const entry = costUnknownEntry(o.account_id) ?? unitsUnknownEntry(o.account_id);
+    const entry = costUnknownEntry(o.account_id, loadEquityTaxLotEvents(o.account_id).events, "cost_unknown") ?? unitsUnknownEntry(o.account_id);
     if (entry != null) out.set(o.account_id, entry);
+  }
+  const received = db
+    .prepare(`SELECT DISTINCT m.account_id FROM crypto_movement_kinds k JOIN movements m ON m.id = k.movement_id WHERE k.kind = 'coin_in' ORDER BY m.account_id`)
+    .all() as { account_id: number }[];
+  for (const r of received) {
+    if (out.has(r.account_id)) continue;
+    const entry = costUnknownEntry(r.account_id, loadCryptoTaxLotEvents(r.account_id, "included"), "coin_cost_unknown");
+    if (entry != null) out.set(r.account_id, entry);
   }
   return out;
 }

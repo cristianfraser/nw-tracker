@@ -140,6 +140,13 @@ describe("a capture put back as its fetchers left it", () => {
     expect(documents.map((d) => [d.day, d.from === d.to, d.together])).toEqual([["2025-05-12", true, "afp-uno"], ["2025-08-10", true, "afp-uno"], ["2025-05-12", true, "afp-uno"], ["2025-05-12", true, "afp-uno"]]);
   });
 
+  it("takes an exchange's history and the details of its trades, which no fetch brings", () => {
+    const kept = ["buda/buda-history.csv", "buda/buda-trade-details-2025-05-12.json"];
+    for (const rel of [...kept, "buda/notes.txt"]) put(rel);
+    const { documents } = readCapture(captured);
+    expect(documents.map((d) => [d.kind, d.fetchedBy, d.to, d.together])).toEqual(kept.map((to) => ["exchange-history", null, to, "buda"]));
+  });
+
   it("refuses two documents that would land on one name", () => {
     put("cartolas-cuenta-vista/2025-01-31 x.pdf");
     put("cartolas-linea-credito/2025-01-31 x.pdf");

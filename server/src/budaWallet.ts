@@ -1,7 +1,18 @@
 import { loadBudaBufferAccountId, loadCryptoCoinAccountIdsFundedByBuda } from "./budaAccounts.js";
+import { db } from "./db.js";
 import { stripCheckingBranchPrefix } from "./checkingDescriptionPredicates.js";
 
 export { loadBudaBufferAccountId, loadCryptoCoinAccountIdsFundedByBuda };
+
+/** Records what a movement of the exchange's peso wallet is, in the transaction that writes it. */
+export function recordBudaWalletMovementKind(movementId: number, kind: "abono" | "retiro" | "buy" | "sell"): void {
+  db.prepare(`INSERT INTO buda_wallet_movement_kinds (movement_id, kind) VALUES (?, ?)`).run(movementId, kind);
+}
+
+/** {@link recordBudaWalletMovementKind} for a row on file that a person typed, which has none. */
+export function recordBudaWalletMovementKindIfNone(movementId: number, kind: "abono" | "retiro"): void {
+  if (db.prepare(`SELECT 1 FROM buda_wallet_movement_kinds WHERE movement_id = ?`).get(movementId) === undefined) recordBudaWalletMovementKind(movementId, kind);
+}
 
 /**
  * Checking inflow that is a Buda buffer withdrawal (retiro) returning to checking. Buda pays out

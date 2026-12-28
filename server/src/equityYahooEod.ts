@@ -202,7 +202,10 @@ type YahooChartCalendar = { market: MarketId | null; timeZone: string; weekdaysO
 function yahooSymbolCalendar(symbol: string): YahooChartCalendar {
   if (symbol === YAHOO_USD_CLP_SYMBOL) return { market: null, timeZone: "America/New_York", weekdaysOnly: true };
   if (symbol.endsWith("=X")) return { market: null, timeZone: "Europe/London", weekdaysOnly: true };
-  const market = equityMarketKind(symbol);
+  return marketChartCalendar(equityMarketKind(symbol));
+}
+
+function marketChartCalendar(market: MarketId): YahooChartCalendar {
   const row = requireMarket(market);
   return { market, timeZone: row.time_zone, weekdaysOnly: row.day_basis === "session" };
 }
@@ -221,7 +224,7 @@ export function yahooBarYmdFromUnix(symbol: string, sec: number): string {
  * around the clock (the ICE dollar index `DX-Y.NYB`) opens Sunday evening, and the in-progress
  * quote Yahoo appends then is dated Sunday — its own Sunday bars carry no close.
  */
-export function parseYahooDailyCloseSeries(symbol: string, result: YahooChartResult): YahooDailyCloseParse {
+export function parseYahooDailyCloseSeries(symbol: string, result: YahooChartResult, calendar: YahooChartCalendar = yahooSymbolCalendar(symbol)): YahooDailyCloseParse {
   const ts = result.timestamp;
   const close = result.indicators?.quote?.[0]?.close;
   if (!ts?.length || !close || close.length !== ts.length) {
@@ -229,8 +232,7 @@ export function parseYahooDailyCloseSeries(symbol: string, result: YahooChartRes
   }
   const dates: string[] = [];
   const closes: number[] = [];
-  const weekdayCalendar = yahooSymbolCalendar(symbol).weekdaysOnly;
-  const stock = isNyseListedStock(symbol, result.meta);
+  const stock = calendar.market === NYSE && isNyseListedStock(symbol, result.meta);
   for (let i = 0; i < ts.length; i++) {
     const c = close[i];
     if (c == null || !Number.isFinite(c)) continue;
@@ -238,8 +240,8 @@ export function parseYahooDailyCloseSeries(symbol: string, result: YahooChartRes
       const err = nyseBarStampError(symbol, ts[i]!);
       if (err != null) throw new Error(err);
     }
-    const ymd = yahooBarYmdFromUnix(symbol, ts[i]!);
-    if (weekdayCalendar && isWeekendYmd(ymd)) continue;
+    const ymd = ymdInZoneFromUnix(calendar.timeZone, ts[i]!);
+    if (calendar.weekdaysOnly && isWeekendYmd(ymd)) continue;
     const prev = dates[dates.length - 1];
     if (prev != null && ymd <= prev) {
       throw new Error(`Yahoo chart for ${symbol}: bar dates ${ymd === prev ? "repeat" : "go back"} (${prev} then ${ymd})`);
@@ -428,6 +430,13 @@ export async function fetchYahooNyseEodForSync(
 /** Recent daily bars (for EOD sync). `days` calendar lookback from today. */
 export async function fetchYahooRecentDailyCloses(symbol: string, days = 14): Promise<EodCloseSeries> {
   return (await fetchYahooRecentDailyClosesWithMeta(symbol, days)).series;
+}
+
+/** Daily bars of the last `days` of a symbol that need not be registered yet: `market` says whose days they are. */
+export async function fetchYahooDailyClosesOfMarket(symbol: string, market: MarketId, days: number): Promise<EodCloseSeries> {
+  const period2 = Math.floor(Date.now() / 1000);
+  const result = await fetchYahooChart(symbol, `interval=1d&period1=${period2 - days * 86400}&period2=${period2}`);
+  return parseYahooDailyCloseSeries(symbol, result, marketChartCalendar(market)).series;
 }
 
 /** Recent daily bars plus the chart `meta`, its dividends and its splits — one request (the London EOD sync). */

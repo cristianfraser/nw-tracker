@@ -6743,6 +6743,10 @@
           "en": "{{units}} shares have no cost on file: their value counts, their gain cannot be stated. Enter what they cost on its page.",
           "es": "{{units}} acciones no tienen costo registrado: su valor cuenta, su ganancia no se puede calcular. Ingresa lo que costaron en su página."
         },
+        "coin_cost_unknown": {
+          "en": "Coins that arrived at the exchange have no cost on file: their value counts, their gain cannot be stated.",
+          "es": "Hay monedas que llegaron al exchange sin costo registrado: su valor cuenta, su ganancia no se puede calcular."
+        },
         "units_unknown": {
           "en": "Dividends on file prove earlier shares and nothing states how many, so those dividends stay out. Enter the shares held before on its page.",
           "es": "Hay dividendos registrados que prueban acciones anteriores y nada dice cuántas, así que esos dividendos quedan fuera. Ingresa en su página las acciones que tenías antes."
@@ -7501,6 +7505,10 @@
     "costBasisUnknown": {
       "en": "«{{account}}» counts {{units}} shares on {{date}} whose purchase is not on file, so no result on them can be computed. Enter their purchase day and cost on the position's page («shares held before…»).",
       "es": "«{{account}}» cuenta el {{date}} {{units}} acciones cuya compra no está registrada, así que no se puede calcular un resultado con ellas. Ingresa su fecha de compra y costo en la página de la posición («acciones anteriores a…»)."
+    },
+    "coinCostUnknown": {
+      "en": "«{{account}}» counts {{units}} on {{date}} that arrived from outside the exchange. Its history does not say what they cost, so no result on them can be computed.",
+      "es": "«{{account}}» cuenta el {{date}} {{units}} que llegaron desde fuera del exchange. Su historial no dice cuánto costaron, así que no se puede calcular un resultado con ellas."
     },
     "cashCostWaits": {
       "en": "«{{account}}» used {{amount}} on {{date}} that came in with a document of the broker the app has not booked yet, so what that money cost in pesos is unknown and no result on it can be computed. Answer what it waits for under «Needs attention».",
