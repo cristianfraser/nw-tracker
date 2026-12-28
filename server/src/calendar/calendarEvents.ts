@@ -39,7 +39,7 @@ import { addCalendarMonths, addDaysIso } from "nw-tracker-contracts";
 import { billingDetailCacheForAccount } from "../ccBillingDetailCache.js";
 import { cardBillingCurrency } from "../cards/cardCurrencies.js";
 import { closeDateForBillingMonth, type CcCloseSource } from "../cards/facturacion.js";
-import { cardStoppedBilling } from "../cards/lifecycle.js";
+import { cardHasOpenCycle } from "../cards/cardDebtKnown.js";
 import { getAccountColorRgb } from "../accountDrawnColors.js";
 import { placeColorRgb, recurringPaymentColorRgb } from "../chartColorRgb.js";
 import { listCreditCardMasterAccountIds } from "../creditCardTree.js";
@@ -210,7 +210,7 @@ export function cardCloseEvents(today: string, range: CalendarRange): CalendarEv
   const out: CalendarEvent[] = [];
   const lastMonth = range.to.slice(0, 7);
   for (const accountId of listCreditCardMasterAccountIds()) {
-    if (cardStoppedBilling(accountId)) continue;
+    if (!cardHasOpenCycle(accountId)) continue;
     const name = accountName(accountId);
     const frame = cardBillingCurrency(accountId);
     const route = accountRoutePath(accountId);
@@ -263,7 +263,7 @@ const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 export function laterCuotaEvents(today: string, range: CalendarRange): CalendarEvent[] {
   const out: CalendarEvent[] = [];
   for (const accountId of listCreditCardMasterAccountIds()) {
-    if (cardStoppedBilling(accountId)) continue;
+    if (!cardHasOpenCycle(accountId)) continue;
     const { open } = openAndLatestClosedFacturacion(billingDetailCacheForAccount(accountId).facturaciones);
     if (!open) continue;
     const frame = cardBillingCurrency(accountId);
@@ -769,7 +769,7 @@ export function closedFacturacionEvents(today: string, range: CalendarRange): Ca
   if (!w) return [];
   const out: CalendarEvent[] = [];
   for (const accountId of listCreditCardMasterAccountIds()) {
-    if (cardStoppedBilling(accountId)) continue;
+    if (!cardHasOpenCycle(accountId)) continue;
     const frame = cardBillingCurrency(accountId);
     for (const f of billingDetailCacheForAccount(accountId).facturaciones) {
       if (f.is_open_month || f.is_next_cycle) continue;

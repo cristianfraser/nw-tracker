@@ -307,7 +307,8 @@ function buildCreditCardInstallmentsResponse(
       hidden_cancelled_purchases: db.hidden_cancelled_purchases.map((p) => ({ ...p, currency: currencyOf(p) })),
       months: db.months,
       by_currency: installmentMonthsByCurrency(accountId, db.months),
-      totals: db.totals,
+      // What the plans still owe assumes the cuotas billed since the last statement were paid: not known with the debt.
+      totals: cardDebtKnownThrough(accountId) == null ? db.totals : { ...db.totals, total_remaining_principal: null },
       installment_history_months: db.installment_history_months,
       billing_detail_by_month: overlayBillingDetailMonthLines(billingDetail, lines),
       facturaciones: served.rows,
@@ -352,7 +353,7 @@ function buildCreditCardInstallmentsResponse(
       months: [],
       by_currency: [],
       totals: {
-        total_remaining_principal: latestCupo,
+        total_remaining_principal: cardDebtKnownThrough(accountId) == null ? latestCupo : null,
         next_calendar_month_total: null,
         next_calendar_month: null,
       },

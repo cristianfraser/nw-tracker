@@ -2,7 +2,8 @@ import { accountChartInactive } from "./accountChartInactive.js";
 import { accountColorFields } from "./accountDrawnColors.js";
 import { colorRgbOfLargestBalanceAccount, rgbTripletToCss } from "./chartColorRgb.js";
 import { cardIdleSettled } from "./cards/idleSettled.js";
-import { cardHasGroupLane, cardNavRetired, cardSuperseded, supersededTargetLast4 } from "./cards/lifecycle.js";
+import { cardHasOpenCycle } from "./cards/cardDebtKnown.js";
+import { cardNavRetired, cardSuperseded, supersededTargetLast4 } from "./cards/lifecycle.js";
 import { resolveMasterAccountIdForCardLast4 } from "./cards/config.js";
 import { db } from "./db.js";
 import type { NavTreeNodeDto } from "./navTreeTypes.js";
@@ -91,7 +92,7 @@ function accountLeaf(
     investment_glance: false,
     cash_glance: false,
     // A card leaf says whether the group page's lanes draw it, so their pending frame has its row.
-    ...(group.liability_kind === "credit_card" ? { has_cc_lane: cardHasGroupLane(accountId) } : {}),
+    ...(group.liability_kind === "credit_card" ? { has_cc_lane: cardHasOpenCycle(accountId) } : {}),
     api_group: null,
     api_subgroup: group.liability_kind,
     ...colors,

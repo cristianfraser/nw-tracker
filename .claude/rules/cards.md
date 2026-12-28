@@ -384,7 +384,8 @@ paths:
   - **A card whose statements stopped while it owed is unknown from its last one on** (`statementsStopped`), once the next
     is too late to be news (`documentLateIsRecent`): until then the late-document notice speaks and the balance walks on.
     A card that owed nothing stays at zero, since no statement is what is expected of it, and a recent bank reading of
-    its cupo counts as an answer.
+    its cupo counts as an answer. Its open month and payments to come go too: ask `cardHasOpenCycle`, not
+    `cardStoppedBilling`, before showing them.
   - **A total without a card's debt is marked wherever it is shown** (`cards/cardDebtGaps.ts`): a new chart or table
     that sums or nets a card sends `card_debt_gaps` or `card_debt`. The debt leaving and returning is a flow, never P/L.
 - **Closing the `card-account-split` notice by hand settles nothing**: it states a fact, so it stays listed with its

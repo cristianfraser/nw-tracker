@@ -19,6 +19,7 @@ import { cardDebtNeverStated } from "./billingLedger.js";
 import { cardBillingCurrency } from "./cardCurrencies.js";
 import { openReplacement } from "./cardReplacements.js";
 import { cardGapOwedUnknownOn } from "./cardStatementGaps.js";
+import { cardStoppedBilling } from "./lifecycle.js";
 
 /** The bank's own reading of the card's line, newest: it states what is used of it, and the cupo check holds the app to it. */
 const selectNewestBankReading = db.prepare(
@@ -51,6 +52,15 @@ export function statementsStopped(accountId: number): StatementsStopped | null {
     for (let m = addCalendarMonths(firstMissing, 1); documentLateOn("cc_statement", m) <= today; m = addCalendarMonths(m, 1)) lastMissing = m;
     return { after: last.close, first_missing_month: firstMissing, last_missing_month: lastMissing };
   });
+}
+
+/**
+ * Whether the card has an open cycle to show: a lane in its group, «at a glance», payments to come. Not one that stopped
+ * billing (`cardStoppedBilling`), nor one whose statements stopped while it owed: its open month, its last bill's payment
+ * and the cuotas after it would be drawn as facts.
+ */
+export function cardHasOpenCycle(accountId: number): boolean {
+  return !cardStoppedBilling(accountId) && statementsStopped(accountId) == null;
 }
 
 /** Whether the month end the last bill is stated at, and the evidence dated after it, leave nothing owed in any currency. */

@@ -18,6 +18,9 @@ import { CREDIT_CARD_GROUP_SLUG } from "../navTreeModel.js";
 import { dropHistoryNoticesOfGoneAccounts } from "../test/goneAccountNotices.js";
 import { deleteTempCardMaster } from "../test/tempCardMaster.js";
 import { parsedStatements } from "../test/parsedStatementRecords.js";
+import { cardOwedUnknownWhy } from "./cardDebtKnown.js";
+import { buildCcGlanceForAccount } from "../ccGlance.js";
+import { buildDashboardCcUpcomingPayments } from "../dashboardCcUpcomingPayments.js";
 import { cardStatementGaps, cardStatementGapSpans, cardStatementGapsOf, type GapStatement } from "./cardStatementGaps.js";
 
 const LAST4 = "7741";
@@ -206,6 +209,22 @@ describe("what the card owes in a gap", () => {
     expect([owed("2025-10-22").usd ?? 0, owed("2025-11-22").usd]).toEqual([0, 7]);
     expect([...ccRevaluationCostByDate(card(), "clp").keys()].filter((d) => d >= "2025-09-23" && d <= "2025-10-22")).toEqual([]);
   });
+});
+
+it("shows no open month, payment to come or plan balance of a card whose statements stopped while it owed", () => {
+  importAll([cuota("2025-01", "2024-12", 1), cuota("2025-02", "2025-01", 2), cuota("2025-03", "2025-02", 3)]);
+  const shown = (today: string) => {
+    at(today);
+    return {
+      unknown: cardOwedUnknownWhy(card(), today) != null,
+      glance: buildCcGlanceForAccount(card()) != null,
+      upcoming: JSON.stringify(buildDashboardCcUpcomingPayments()).includes(`"account_id":${card()},`),
+      plans: creditCardInstallmentsResponse(card()).totals.total_remaining_principal != null,
+    };
+  };
+  expect(shown("2025-04-10")).toEqual({ unknown: false, glance: true, upcoming: true, plans: true });
+  // The last cuota's month has passed too: that the ones since the last statement were paid is on no document.
+  expect(shown("2025-08-15")).toEqual({ unknown: true, glance: false, upcoming: false, plans: false });
 });
 
 describe("who hears of a gap", () => {
