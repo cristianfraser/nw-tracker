@@ -7,7 +7,7 @@ import { db } from "./db.js";
 import { applyDefaultColors } from "./defaultColors.js";
 import { createImportedAccount } from "./importedAccounts.js";
 import { bankLoginConditionKey, bankLoginPushes, ingestUnitConditionKey } from "./ingestRunConditions.js";
-import { completeIngestRun } from "./ingestRuns.js";
+import { completeIngestRun, recordHandRun } from "./ingestRuns.js";
 import { enqueueJob } from "./jobQueue.js";
 import { clearJobs, setPersonJobHistoryAside } from "./test/jobQueueTestUtils.js";
 
@@ -107,6 +107,10 @@ describe("the default colours at the end of a run", () => {
       completeIngestRun(requested("mail"), completion([ok("fetch mail", "mail")], { dry_run: true }));
       expect(color()).toBe("1,1,1");
       completeIngestRun(requested("mail"), completion([ok("fetch mail", "mail")]));
+      expect(color()).not.toBe("1,1,1");
+      db.prepare(`UPDATE accounts SET color_rgb = '1,1,1', default_color_rgb = '1,1,1' WHERE id = ?`).run(id);
+      const at = "2099-06-01T00:00:00.000Z";
+      recordHandRun({ command: "vitest:command", started_at: at, finished_at: at, exit_code: 0, dry_run: false, steps: [{ label: "vitest", ok: true, seconds: 1 }] });
       expect(color()).not.toBe("1,1,1");
       db.prepare(`UPDATE accounts SET color_rgb = '1,1,1', default_color_rgb = NULL WHERE id = ?`).run(id);
       completeIngestRun(requested("mail"), completion([ok("fetch mail", "mail")]));

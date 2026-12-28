@@ -72,7 +72,7 @@ found with `grep -rn` in `.claude/rules/`.
   by a private lookup.
 - **A group's or an account's colour is stored when it is created** (`defaultColors.ts`), from the one palette in
   `server/contracts/src/defaultPalette.ts`: a new creator calls it, and no workspace keeps a colour list of its own. At the
-  end of each ingest run the colours still on their default (`default_color_rgb`) are dealt again: they follow from the set
+  end of each ingest run, by hand or not, the colours still on their default (`default_color_rgb`) are dealt again: they follow from the set
   of accounts, never from which came first (documents arrive in any order) nor from a row id. NULL there is a picked colour
   or an older one, and only a person's request changes it (`recolorDefaults.ts`). An import that changes an account's
   `import_key` or asset group does it inside `keepingDefaultAccountColor`. A group's NULL colour is a choice («follow my

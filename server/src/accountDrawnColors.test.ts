@@ -1,3 +1,6 @@
+import type { Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import express from "express";
 import { mutedToneOf } from "nw-tracker-contracts/defaultPalette";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { accountColorFields, accountRowColorFields, getAccountColorRgb, storedAccountColorRgb } from "./accountDrawnColors.js";
@@ -7,10 +10,12 @@ import { groupHueRgb, loadColorTree } from "./colorTree.js";
 import { db } from "./db.js";
 import { updateAccountColorRgb } from "./entityColors.js";
 import { createImportedAccount } from "./importedAccounts.js";
+import { InputError } from "./inputError.js";
 import { getNavChartGroupNodeBySlug } from "./navTree.js";
 import { orderingCloseYmd } from "./periodAnchorDates.js";
 import { listPortfolioGroupAccountsForApi } from "./portfolioGroupAccountsApi.js";
 import { applyRecolor, recolorPreview } from "./recolorDefaults.js";
+import { registerAccountsRoutes } from "./routes/accounts.js";
 
 /** Ten savings accounts larger than the test person's, by size, and one that holds nothing. */
 const ids: number[] = [];
@@ -120,8 +125,36 @@ describe("new default colours on request", () => {
     });
   });
 
-  it("refuse an account or a group it does not know", () => {
-    expect(() => recolorPreview({ account_ids: [999_999_999], group_slugs: [] })).toThrow(/no default colour/);
-    expect(() => recolorPreview({ account_ids: [], group_slugs: ["vitest_none"] })).toThrow(/no colour to replace/);
+  it("are asked for over the API: a preview that stores nothing, and a 400 for a body, an account or a group it does not know", async () => {
+    const app = express();
+    app.use(express.json());
+    registerAccountsRoutes(app);
+    // As the server's own error middleware answers a refused input.
+    app.use(((err, _req, res, _next) => {
+      res.status(err instanceof InputError ? 400 : 500).json({ error: String(err) });
+    }) as express.ErrorRequestHandler);
+    const server = await new Promise<Server>((resolve) => {
+      const s = app.listen(0, "127.0.0.1", () => resolve(s));
+    });
+    try {
+      const post = (path: string, body: unknown) =>
+        fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/colors/${path}`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+        });
+      const before = storedAccountColorRgb(at(0));
+      const preview = await post("recolor-preview", { account_ids: [], group_slugs: [] });
+      expect(preview.status).toBe(200);
+      expect(await preview.json()).toEqual(recolorPreview({ account_ids: [], group_slugs: [] }));
+      expect(storedAccountColorRgb(at(0))).toBe(before);
+      for (const path of ["recolor-preview", "recolor"]) {
+        expect((await post(path, { account_ids: [999_999_999], group_slugs: [] })).status).toBe(400);
+        expect((await post(path, { account_ids: [], group_slugs: ["vitest_none"] })).status).toBe(400);
+        expect((await post(path, { account_ids: "all" })).status).toBe(400);
+      }
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
   });
 });

@@ -496,7 +496,8 @@ function recordUnitRunMessage(row: IngestRunRow, steps: readonly DailyRunStep[])
 /**
  * A command run by hand, as it reported itself (`ingestHandRunReportSchema`): the installation's
  * switches are stored as a run's are, and, unless it was a dry run, the step's keyed notices are
- * settled as a run's (the same keys open and end whoever ran the command) and a log says what ran.
+ * settled as a run's (the same keys open and end whoever ran the command), the default colours are dealt
+ * again as at a run's end, and a log says what ran.
  * It raises and resolves no `ingest:<poll>` and no unit's key: it answers no slot, and the person
  * who ran it read its failure.
  */
@@ -505,6 +506,7 @@ export function recordHandRun(report: IngestHandRunReport, now: Date = new Date(
     storeReportedSourceSwitches(report.source_switches, now);
     if (report.dry_run || report.steps.length === 0) return { raised: [], resolved: [] };
     const settled = settleKeyedNotices(report.steps);
+    applyDefaultColors(db);
     const failed = report.steps.some((s) => !s.ok);
     insertAppMessage("log", `${failed ? "Run by hand failed" : "Run by hand"}: ${report.command}`, formatRunStepLines(report.steps).join("\n"));
     return settled;
