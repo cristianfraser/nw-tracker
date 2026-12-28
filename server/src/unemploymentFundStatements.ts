@@ -40,6 +40,7 @@ import {
   type StatementPart,
   type UnemploymentFundStatementFact,
 } from "./unemploymentFundStatementPlan.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 type Statement = UnemploymentFundDocumentsPayload["statements"][number];
 
@@ -210,7 +211,7 @@ export function syncStatementMovements(accountId: number, parts: readonly Statem
       out.updated += 1;
       continue;
     }
-    const id = insertMovement({ accountId, amount: w.amount, currency: HOME_CURRENCY, occurredOn: w.day, note, unitsDelta: w.units });
+    const id = insertMovement({ accountId, amount: w.amount, currency: HOME_CURRENCY, occurredOn: w.day, note, unitsDelta: w.units, evidence: APP_EVIDENCE });
     recordStatementMovement(id, w.part);
     out.inserted += 1;
   }

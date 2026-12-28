@@ -35,6 +35,7 @@ import { insertMovement, promoteSingleLegToTransfer } from "./movementWrites.js"
 import { insertSavingsRow } from "./savingsRows.js";
 import { applyTermDepositReceipt } from "./termDeposits.js";
 import { brokerNotification, fintualRetiroPaid } from "./test/brokerNotificationFixtures.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 const GOALS = ["Vitest Orden Uno", "Vitest Orden Dos"] as const;
 const NUMBER = "9900990077";
@@ -539,7 +540,7 @@ describe("what a person answered stays, whatever arrives later", () => {
       const [a, b] = lineIds();
       const flow = db.prepare(`SELECT flow_id FROM movements WHERE id = ?`).pluck();
       const savings = db.prepare(`SELECT id FROM accounts WHERE id <> ? ORDER BY id LIMIT 1`).pluck().get(checkingAccountId()) as number;
-      const elsewhere = insertMovement({ accountId: savings, amount: AMOUNT, currency: "clp", occurredOn: ymd(1), note: "vitest order" });
+      const elsewhere = insertMovement({ accountId: savings, amount: AMOUNT, currency: "clp", occurredOn: ymd(1), note: "vitest order", evidence: APP_EVIDENCE });
       db.prepare(`INSERT INTO flow_links (flow_id, kind, counterpart_flow_id, account_id, payment_clp, amortization_clp, link_source) VALUES (?, 'funded_deposit', ?, ?, ?, 0, 'manual')`).run(flow.get(a), flow.get(elsewhere), savings, AMOUNT);
       poll();
       expect(lineIds()).toEqual([a]);

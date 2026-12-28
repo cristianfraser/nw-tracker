@@ -41,6 +41,7 @@ import { bankLineOf } from "./movementListingFacts.js";
 import { mirrorEligibleOutflowsOf, type MirrorPairLeg } from "./movementMirrorPairs.js";
 import { deleteMovements, demoteTransferToSingleLeg, insertMovement, promoteSingleLegToTransfer, restateBankRowDocument, restateMovementDay } from "./movementWrites.js";
 import type { MailTransferVerdicts, MatchedMailTransfer, OpenMailTransfer } from "./transferLegAssignment.js";
+import { GENERATED_EVIDENCE } from "./flows/movementEvidence.js";
 
 /** Remembers which mail a deposit's transfer stands for, and the days its debit may be dated while the bank has not listed it. */
 export function recordDepositMailClaim(p: {
@@ -156,7 +157,7 @@ export function releaseTransferLine(movementId: number, restore: boolean, dbHand
   if (toGoal) {
     // An investment's window ends on its own day.
     goalRow = insertMovement(
-      { accountId: t.to_account_id, amount: t.amount_minor / 10 ** currencyMinorDigits(HOME_CURRENCY), currency: HOME_CURRENCY, occurredOn: kept.last_day, note: `Fintual · deposit mail of ${kept.mail_day}`, unitsDelta: t.units_delta },
+      { accountId: t.to_account_id, amount: t.amount_minor / 10 ** currencyMinorDigits(HOME_CURRENCY), currency: HOME_CURRENCY, occurredOn: kept.last_day, note: `Fintual · deposit mail of ${kept.mail_day}`, unitsDelta: t.units_delta, evidence: GENERATED_EVIDENCE },
       dbHandle
     );
     moveRefusedLines(movementId, goalRow, dbHandle);

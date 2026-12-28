@@ -9,6 +9,7 @@ import { sumUnitsThroughDate } from "./movementTransfer.js";
 import { deleteMovements, insertMovement, restateMovementDay, setMovementUnits, settleStockSplitRows } from "./movementWrites.js";
 import { BROKERAGE_SHARE_UNITS_FLOW_KINDS } from "./shareUnitsFlowKinds.js";
 import { realizeTaxLots } from "./taxLots.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 const TICKER = "VTSPLPRP.SN";
 const DAYS = 60;
@@ -94,6 +95,7 @@ function replay(ops: readonly Op[]): void {
               ? { fromAccountId: cash[o.broker], toAccountId: stock, flowKind: "stock_buy" }
               : { fromAccountId: stock, toAccountId: cash[o.broker], flowKind: "stock_sell" }),
             amount: 1, currency: "clp", occurredOn: day(o.day), unitsDelta: Math.abs(o.units),
+            evidence: APP_EVIDENCE,
           });
           trades.push({ id, day: o.day, units: o.units, broker: o.broker });
         } else if (trades.length > 0) {

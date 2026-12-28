@@ -28,6 +28,7 @@ import { dailyListingFacts } from "./movementListingFacts.js";
 import { deleteMovements, insertBankPesoMovement, insertMovement, movementWrite } from "./movementWrites.js";
 import { partialMovementNote } from "./partialBankMovement.js";
 import { insertSavingsRow } from "./savingsRows.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 const OUT = 90_000;
 const DEPOSIT = 60_000;
@@ -121,7 +122,7 @@ describe("a cash deposit a person linked, and the documents that list it later",
       const out = withdrawal(w);
       const inn = daily(w, DEPOSIT);
       confirmCashWithdrawal(out, inn);
-      const kept = insertMovement({ accountId: w.bank, amount: DEPOSIT, currency: "clp", occurredOn: DAY, note: "vitest mail row" });
+      const kept = insertMovement({ accountId: w.bank, amount: DEPOSIT, currency: "clp", occurredOn: DAY, note: "vitest mail row", evidence: APP_EVIDENCE });
       if (refused) for (const id of [inn, kept]) db.prepare(`INSERT INTO flow_refunds (flow_id, category_id) SELECT ?, MIN(id) FROM cc_expense_categories`).run(movementFlowId(id));
       expect(foldListedRowIntoConfirmed(inn, kept, w.bank).status).toBe(refused ? "refused" : "folded");
       deleteMovements([inn]);
@@ -136,7 +137,7 @@ describe("a cash deposit a person linked, and the documents that list it later",
     const out = withdrawal(w);
     const inn = daily(w, DEPOSIT);
     confirmCashWithdrawal(out, inn);
-    const transfer = insertMovement({ fromAccountId: w.savings, toAccountId: w.bank, amount: DEPOSIT, currency: "clp", occurredOn: DAY });
+    const transfer = insertMovement({ fromAccountId: w.savings, toAccountId: w.bank, amount: DEPOSIT, currency: "clp", occurredOn: DAY, evidence: APP_EVIDENCE });
     expect(supersedeImportedCheckingRowsForTransfer(transfer, w.savings, w.bank, DEPOSIT, DAY).removed_ids).toEqual([inn]);
     expect([linked(out), cashAnswers(out)]).toEqual([[], 0]);
     expect(figures(w, out)).toEqual(asked(0));
@@ -205,7 +206,7 @@ describe("an answer the app takes back", () => {
       db.exec(`RELEASE vitest_kept`);
       clearAggregationCache();
       // The document lists as one line what a transfer on file and the daily row both are.
-      insertMovement({ fromAccountId: w.savings, toAccountId: w.bank, amount: 10_000, currency: "clp", occurredOn: DAY });
+      insertMovement({ fromAccountId: w.savings, toAccountId: w.bank, amount: 10_000, currency: "clp", occurredOn: DAY, evidence: APP_EVIDENCE });
       send(TEXT, false);
       expect(db.prepare(`SELECT id FROM movements WHERE id IN (?, ?)`).pluck().all(a, b)).toEqual([a]);
       expect([linked(out), cashAnswers(out), open(out)]).toEqual([[], 0, true]);
@@ -262,7 +263,7 @@ describe("an answer the app takes back", () => {
     confirmCapitalReturn(wire, [back]);
     gone([back]);
     expect(open(wire)).toBe(true);
-    const kept = insertMovement({ accountId: w.bank, amount: -OUT, currency: "clp", occurredOn: DAY, note: "vitest mail row" });
+    const kept = insertMovement({ accountId: w.bank, amount: -OUT, currency: "clp", occurredOn: DAY, note: "vitest mail row", evidence: APP_EVIDENCE });
     written(() => {
       foldListedRowIntoConfirmed(wire, kept, w.bank);
       deleteMovements([wire]);

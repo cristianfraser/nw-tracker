@@ -26,7 +26,7 @@ import { requestExpenseLinkSync, withExpenseLinkSyncDeferred } from "./expenseLi
 import { adoptRetiredMovementFlow, type RetiredMovementAdoption } from "./flows/flowAdoption.js";
 import { movementKindSql } from "./flows/flowTriggerSpecs.js";
 import { recordMovementFlowFirstSeen } from "./flows/flowFirstSeen.js";
-import { stateMovementEvidence, type MovementEvidence } from "./flows/movementEvidence.js";
+import { APP_EVIDENCE, stateMovementEvidence, type MovementEvidence } from "./flows/movementEvidence.js";
 import { bankListingEvidence, recordBankListingFacts, type BankListingFacts } from "./movementListingFacts.js";
 import { signListedAmount } from "./transferBankLine.js";
 import { signedClpDeltaForAccountMovement, type MovementTransferRow } from "./movementTransfer.js";
@@ -51,7 +51,7 @@ export function movementWrite<T>(body: () => T): T {
 /** Brings a position's split rows to what its ledger implies ({@link settleSplitRows}); for a split just recorded. */
 export function settleStockSplitRows(accountId: number, dbHandle: Database = db): StockSplitLedgerRow[] {
   return settleSplitRows(accountId, dbHandle, {
-    insert: (row) => insertMovementRow({ ...row, amount: 0, flowKind: "stock_split" }, dbHandle),
+    insert: (row) => insertMovementRow({ ...row, amount: 0, flowKind: "stock_split", evidence: APP_EVIDENCE }, dbHandle),
     resize: (id, unitsDelta, note) => {
       dbHandle.prepare(`UPDATE movements SET units_delta = ?, note = ? WHERE id = ?`).run(unitsDelta, note, id);
     },
@@ -105,8 +105,8 @@ type MovementCommon = {
   /** A decimal string, as a broker document printed the units, is bound as it is. */
   unitsDelta?: number | string | null;
   flowKind?: string | null;
-  /** The document the row is written from; absent, it is a hand entry's or the app's own (`flows/movementEvidence.ts`). */
-  evidence?: MovementEvidence;
+  /** The document the row is written from, or that none is (`APP_EVIDENCE`, `GENERATED_EVIDENCE`; `flows/movementEvidence.ts`). */
+  evidence: MovementEvidence;
 };
 
 /** A row on one account. */
@@ -173,6 +173,7 @@ function insertMovementRow(row: MovementInsert, dbHandle: Database): number {
   if (!Number.isFinite(row.amount)) throw new Error(`movement: amount ${row.amount} is not a number`);
   if (!row.currency) throw new Error("movement: no currency");
   if (!row.occurredOn) throw new Error("movement: no day");
+  if (!row.evidence) throw new Error("movement: its writer states no evidence");
   let params: unknown[];
   if (isTransfer(row)) {
     if ("accountId" in row) throw new Error("movement: a transfer names two accounts, not an account of its own");
@@ -211,7 +212,7 @@ function insertMovementRow(row: MovementInsert, dbHandle: Database): number {
     row.id != null
       ? Number(insertWithIdStatement(dbHandle).run(row.id, ...params).lastInsertRowid)
       : Number(insertStatement(dbHandle).run(...params).lastInsertRowid);
-  if (row.evidence) stateMovementEvidence(id, row.evidence, dbHandle);
+  stateMovementEvidence(id, row.evidence, dbHandle);
   recordMovementFlowFirstSeen(id, dbHandle);
   return id;
 }

@@ -21,6 +21,7 @@ import { positionOpeningHolding, recordBrokerStatedUnits, removePositionOpeningB
 import { reportPositionOpeningsOfAccount, reportPositionOpeningsOfTicker } from "./positionOpeningCondition.js";
 import { reportSplitNoticeDifferences, splitNoticeConditionKey } from "./splitNoticeCondition.js";
 import { realizeTaxLots } from "./taxLots.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 const TICKER = "VTSPLROW.SN";
 const EX = "2026-02-12";
@@ -50,9 +51,9 @@ afterEach(() => {
 afterAll(() => clearAggregationCache());
 
 const buy = (on: string, units: number, cash = cashA) =>
-  insertMovement({ fromAccountId: cash, toAccountId: stock, amount: 1000, currency: "clp", occurredOn: on, unitsDelta: units, flowKind: "stock_buy" });
+  insertMovement({ fromAccountId: cash, toAccountId: stock, amount: 1000, currency: "clp", occurredOn: on, unitsDelta: units, flowKind: "stock_buy", evidence: APP_EVIDENCE });
 const sell = (on: string, units: number, cash = cashA) =>
-  insertMovement({ fromAccountId: stock, toAccountId: cash, amount: 1000, currency: "clp", occurredOn: on, unitsDelta: units, flowKind: "stock_sell" });
+  insertMovement({ fromAccountId: stock, toAccountId: cash, amount: 1000, currency: "clp", occurredOn: on, unitsDelta: units, flowKind: "stock_sell", evidence: APP_EVIDENCE });
 const split = (numerator: number, denominator = 1, ex_date = EX) =>
   recordEquitySplit({ ticker: TICKER, ex_date, numerator, denominator, source: "yahoo" });
 const splitRows = () =>
@@ -98,7 +99,7 @@ describe("a position's split rows", () => {
     restateMovementDay(second, "2026-02-11");
     deleteMovements([first]);
     expect(splitRows()).toEqual([{ day: EX, units: 4 }]);
-    const line = insertMovement({ accountId: cashA, amount: -1000, currency: "clp", occurredOn: "2026-02-04" });
+    const line = insertMovement({ accountId: cashA, amount: -1000, currency: "clp", occurredOn: "2026-02-04", evidence: APP_EVIDENCE });
     promoteSingleLegToTransfer(line, { fromAccountId: cashA, toAccountId: stock, note: null, evidence: "kept", unitsDelta: 1, occurredOn: null });
     expect(splitRows()).toEqual([{ day: EX, units: 4 }]);
     restateMovementKind(line, "stock_buy");
@@ -248,7 +249,7 @@ describe("shares held before the first document, beside a split", () => {
   });
 
   it("are sized by the broker's read after the split, in the shares of the first document's day", () => {
-    insertMovement({ fromAccountId: stock, toAccountId: cashA, amount: 1000, currency: "clp", occurredOn: "2026-02-02", flowKind: "dividend_payout" });
+    insertMovement({ fromAccountId: stock, toAccountId: cashA, amount: 1000, currency: "clp", occurredOn: "2026-02-02", flowKind: "dividend_payout", evidence: APP_EVIDENCE });
     buy("2026-02-04", 2);
     split(10);
     buy("2026-02-20", 1);
@@ -342,7 +343,7 @@ describe("a person's count with no purchase day, beside a split", () => {
 
   it("is refused before a split row with no recorded split, which would not multiply it", () => {
     buy("2026-02-04", 2);
-    insertMovement({ accountId: stock, amount: 0, currency: "clp", occurredOn: "2026-02-06", unitsDelta: 2, flowKind: "stock_split" });
+    insertMovement({ accountId: stock, amount: 0, currency: "clp", occurredOn: "2026-02-06", unitsDelta: 2, flowKind: "stock_split", evidence: APP_EVIDENCE });
     expect(() => supply(3, "2026-02-01")).toThrow(/no recorded split/);
   });
 });

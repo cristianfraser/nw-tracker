@@ -23,6 +23,7 @@ import { explainSlice, sharesByTheRead, type Explanation } from "./explain.js";
 import { signatureDifferences, verdictSignature, type VerdictSignature } from "./signature.js";
 import { sliceOpening } from "./sliceShape.js";
 import type { ConditionSlice, HoldingSlice, SliceAccountRole } from "./slice.js";
+import { APP_EVIDENCE } from "../../flows/movementEvidence.js";
 
 /** What a synthesis planted: the synthetic condition's key and the accounts it made. */
 export type Synthesis = { key: string; seed: number; shift_days: number; accounts: number[] };
@@ -150,6 +151,7 @@ function plantHolding(slice: HoldingSlice, explanation: Explanation, seed: numbe
       unitsDelta: drawLike(rng, slice.opening_units, avoid),
       flowKind: "stock_buy",
       note,
+      evidence: APP_EVIDENCE,
     });
   }
   const matching = new Set(explanation.matching_movements.map((m) => m.id));
@@ -186,8 +188,9 @@ function plantHolding(slice: HoldingSlice, explanation: Explanation, seed: numbe
             unitsDelta: storedUnits,
             flowKind: m.flow_kind,
             note,
+            evidence: APP_EVIDENCE,
           })
-        : insertMovement({ accountId: single ?? stock, amount, currency: m.currency, occurredOn, unitsDelta: storedUnits, flowKind: m.flow_kind, note });
+        : insertMovement({ accountId: single ?? stock, amount, currency: m.currency, occurredOn, unitsDelta: storedUnits, flowKind: m.flow_kind, note, evidence: APP_EVIDENCE });
     plantedMovementIds.push(id);
   }
 

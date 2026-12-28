@@ -205,7 +205,8 @@ function withShownNames(rows: RawFlowsApiRow[]): FlowsApiRow[] {
       counterparties.get(`${r.id}|${r.account_id}`) ??
       (r.counterpart_account_id != null ? counterparties.get(`${r.id}|${r.counterpart_account_id}`) : undefined);
     if (!counterparty && description === "") return { ...r, name: null };
-    if (!counterparty && description === r.note?.trim()) return { ...r, name: textShownName(description) };
+    // A row whose note goes on behind its words (an import key an old importer added) is named by them as typed too.
+    if (!counterparty && r.note?.trim().startsWith(description)) return { ...r, name: textShownName(description) }; // convention-ok: whether the shown words are the note's own, no fact read out of it
     ctx ??= loadDisplayNameContext([]);
     const names = checkingMovementDisplayNames(description, r.account_id, counterparty, ctx);
     if (description === "" && names.display_merchant == null) return { ...r, name: null };

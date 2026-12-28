@@ -9,6 +9,7 @@ import { deleteTempCardMaster } from "./test/tempCardMaster.js";
 import { loadCheckingCartolaPlanInput } from "./checkingCartolaPlanLoad.js";
 import { planCheckingCartola } from "./checkingCartolaPlan.js";
 import { dailyListingFacts, LISTED_FACTS_COLUMNS_SQL, listedFactsOfEvidence, type ListedFactsEvidence } from "./movementListingFacts.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 const PERIOD = "1803-04";
 const MESSAGE_PREFIX = "vitest-keep-rows-mail-";
@@ -100,7 +101,7 @@ describe("cartola planner", () => {
   });
 
   it("confirms a movement already written from the transfer's mail", () => {
-    const written = insertMovement({ accountId: checking, amount: -77_000, currency: "clp", occurredOn: "1803-04-12", note: "import:santander-mail|vitest" });
+    const written = insertMovement({ accountId: checking, amount: -77_000, currency: "clp", occurredOn: "1803-04-12", note: "import:santander-mail|vitest", evidence: APP_EVIDENCE });
     db.prepare(
       `INSERT INTO bank_transfer_notices (message_id, issuer, sent_at_chile, subject, kind, notice_date, amount, scheduled)
        VALUES (?, 'santander', '1803-04-12 10:00', 'Transferencia', 'outgoing', '1803-04-12', 77000, 0)`
@@ -116,7 +117,7 @@ describe("cartola planner", () => {
   });
 
   it("confirms a transfer leg the cartola lists, and the daily row of it goes", () => {
-    const leg = insertMovement({ fromAccountId: checking, toAccountId: other, amount: 300_000, currency: "clp", occurredOn: "1803-04-15" });
+    const leg = insertMovement({ fromAccountId: checking, toAccountId: other, amount: 300_000, currency: "clp", occurredOn: "1803-04-15", evidence: APP_EVIDENCE });
     const row = daily("1803-04-15", -300_000, "TRASPASO A CUENTA PROPIA");
     const { plan } = planFor(cartola([mv("1803-04-15", -300_000, "Traspaso A Cuenta Propia")]));
     expect(plan.confirm).toEqual([{ row_id: leg, movement: 0, why: "transfer_leg" }]);

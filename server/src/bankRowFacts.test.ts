@@ -10,6 +10,7 @@ import { resolveExpenseKey } from "./flows/flowKeyResolve.js";
 import { getFlowCategory, putFlowCategory } from "./flows/flowCategories.js";
 import { checkingGastosMovementPurchaseKey } from "./flowsCheckingGastos.js";
 import { listedFactsOfMovement, restoreMirrorLegListing } from "./movementListingFacts.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 const PERIOD = "1803-07";
 
@@ -69,8 +70,8 @@ describe("bank row facts", () => {
   });
 
   it("a movement whose facts do not read fails when it is asked for, not the others", () => {
-    const fine = insertMovement({ accountId: checking, amount: -1, currency: "clp", occurredOn: "1803-07-02", note: "VITEST BRF fine" });
-    const bad = insertMovement({ accountId: checking, amount: -2, currency: "clp", occurredOn: "1803-07-02", note: "VITEST BRF bad" });
+    const fine = insertMovement({ accountId: checking, amount: -1, currency: "clp", occurredOn: "1803-07-02", note: "VITEST BRF fine", evidence: APP_EVIDENCE });
+    const bad = insertMovement({ accountId: checking, amount: -2, currency: "clp", occurredOn: "1803-07-02", note: "VITEST BRF bad", evidence: APP_EVIDENCE });
     db.prepare(`DELETE FROM flow_evidence WHERE source_table = 'movements' AND source_row_id = ?`).run(bad);
     expect(movementDescription(fine)).toBe("VITEST BRF fine");
     expect(() => movementDescription(bad)).toThrow(new RegExp(`movement ${bad}: no evidence`));

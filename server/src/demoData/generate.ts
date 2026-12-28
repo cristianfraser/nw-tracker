@@ -137,6 +137,7 @@ import fs from "node:fs";
 import { toMinorIn } from "../displayUnits.js";
 import { NYSE, isMarketTradingDay } from "../marketSession.js";
 import { movementDescription } from "../bankRowFacts.js";
+import { APP_EVIDENCE } from "../flows/movementEvidence.js";
 
 /** Passes of the life simulation before the April settlements must agree with the tax module. */
 const MAX_TAX_PASSES = 6;
@@ -463,6 +464,7 @@ function writeDirect(ledger: Ledger, ids: Map<Acct, number>): void {
           note: m.note,
           unitsDelta: m.units ?? null,
           flowKind: m.flowKind ?? null,
+          evidence: APP_EVIDENCE,
         });
         if (m.cryptoKind) insKind.run(mid, m.cryptoKind);
         if (m.exchangeTrade) {
@@ -483,6 +485,7 @@ function writeDirect(ledger: Ledger, ids: Map<Acct, number>): void {
           unitsDelta: m.units ?? null,
           counterUnitsDelta: m.counterUnits ?? null,
           flowKind: m.flowKind,
+          evidence: APP_EVIDENCE,
         });
       }
     }
@@ -589,6 +592,7 @@ function writeMortgage(m: Ledger["mortgages"][number], ids: Map<Acct, number>): 
       currency: HOME_CURRENCY,
       occurredOn: pie.occurred_on,
       note: deptoPaymentHumanNote("property", "pie", false),
+      evidence: APP_EVIDENCE,
     });
     insertLoanPaymentRow({ movement_id: pieMovementId, loan_account_id: loanId, leg: "property", origin: "import", ...loanPaymentColumnsFromPaymentRow(pie) });
     upsertPropertyAppraisalUf(propertyId, m.pieDate, r4(h.valueUf));
@@ -754,6 +758,7 @@ function writeAfc(ledger: Ledger, afcId: number, market: MarketReader): void {
         unitsDelta: Math.round((c.clp / market.fundUnit(DEMO_AFC_SERIES_KEY, c.date)) * 1e4) / 1e4,
         occurredOn: c.date,
         note: `Cotización AFC ${c.month}`,
+        evidence: APP_EVIDENCE,
       });
       insPeriod.run(movementId, c.month);
     }

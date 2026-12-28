@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "./db.js";
 import { allAccountsFlowRows } from "./flowsApi.js";
-import { GENERATED_EVIDENCE } from "./flows/movementEvidence.js";
+import { APP_EVIDENCE, GENERATED_EVIDENCE } from "./flows/movementEvidence.js";
 import { cartolaListingFacts, stateBankLineOnRow } from "./movementListingFacts.js";
 import { deleteMovements, insertMovement } from "./movementWrites.js";
 import { compareSameDay } from "./sameDayOrder.js";
@@ -24,12 +24,12 @@ afterAll(() => {
 type Fixture = { name: string; add: () => number };
 const row = (name: string, amount: number, note: string): Fixture => ({
   name,
-  add: () => insertMovement({ accountId: a, amount, currency: "clp", occurredOn: DAY, note }),
+  add: () => insertMovement({ accountId: a, amount, currency: "clp", occurredOn: DAY, note, evidence: APP_EVIDENCE }),
 });
 const listed = (name: string, amount: number, position: number): Fixture => ({
   name,
   add: () => {
-    const id = insertMovement({ accountId: a, amount, currency: "clp", occurredOn: DAY, note: name });
+    const id = insertMovement({ accountId: a, amount, currency: "clp", occurredOn: DAY, note: name, evidence: APP_EVIDENCE });
     stateBankLineOnRow(id, { documentKey: `vitest-same-day-${position}`, listed: cartolaListingFacts("2097-05", { occurred_on: DAY, amount_clp: amount, description: name, document_no: "", branch: "" } as never, position) }, db);
     return id;
   },
@@ -72,7 +72,7 @@ describe("a movement's name in the flows table", () => {
   });
 
   it("is what a person wrote, as they wrote it", () => {
-    const id = insertMovement({ fromAccountId: a, toAccountId: b, amount: 100, currency: "clp", occurredOn: DAY, note: "Vitest cena" });
+    const id = insertMovement({ fromAccountId: a, toAccountId: b, amount: 100, currency: "clp", occurredOn: DAY, note: "Vitest cena", evidence: APP_EVIDENCE });
     try {
       expect(rowOf(id)?.name).toEqual({ kind: "text", text: "Vitest cena" });
       db.prepare(`UPDATE movements SET note = 'Vitest almuerzo' WHERE id = ?`).run(id);

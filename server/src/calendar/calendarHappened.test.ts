@@ -8,6 +8,7 @@ import { listLandedArrivals } from "../pendingArrivals.js";
 import { buildCalendarPayloadFor, calendarRange } from "./calendarPayload.js";
 import { cardCloseEvents, closedFacturacionEvents } from "./calendarEvents.js";
 import { withUpcomingIncoming } from "./upcomingIncoming.js";
+import { APP_EVIDENCE } from "../flows/movementEvidence.js";
 
 const TODAY = chileCalendarTodayYmd();
 const MONTH = TODAY.slice(0, 7);
@@ -89,8 +90,8 @@ describe("calendar: what happened stays on its day (the month in progress)", () 
         .run(group.id).lastInsertRowid
     );
     // Asked 100.000 (amount may vary), 98.500 landed.
-    const movement = insertMovement({ accountId: ids.account, amount: 98_500, currency: "clp", occurredOn: PAST_DAY, note: "vitest happened retiro" });
-    const oldMovement = insertMovement({ accountId: ids.account, amount: 5_000, currency: "clp", occurredOn: LAST_MONTH_DAY, note: "vitest happened old" });
+    const movement = insertMovement({ accountId: ids.account, amount: 98_500, currency: "clp", occurredOn: PAST_DAY, note: "vitest happened retiro", evidence: APP_EVIDENCE });
+    const oldMovement = insertMovement({ accountId: ids.account, amount: 5_000, currency: "clp", occurredOn: LAST_MONTH_DAY, note: "vitest happened old", evidence: APP_EVIDENCE });
     landed = insertArrival("landed", { state: "landed", movementId: movement, expectedOn: PAST_DAY });
     landedLastMonth = insertArrival("landed-old", { state: "landed", movementId: oldMovement, expectedOn: LAST_MONTH_DAY });
     // Expected last month, marked landed now (today, Chile) with no movement: counted by the day it landed.

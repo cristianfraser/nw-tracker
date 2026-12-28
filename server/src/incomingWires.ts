@@ -48,6 +48,7 @@ import {
   type WithdrawalRequestArrival,
 } from "./pendingArrivals.js";
 import { requireLoadedCurrency } from "./ingestCurrencies.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 /** How long after its pay day a request waits for its wire before it is reported overdue. */
 const OVERDUE_AFTER_DUE_DAYS = MATCH_WINDOWS.incoming_wire_overdue.daysAfter;
@@ -437,6 +438,7 @@ function writeBooking(b: Booking, r: WithdrawalRequest, listed: StatementCredit 
       currency: b.currency,
       occurredOn: b.value_date,
       note: `${broker} · retiro en ${b.currency.toUpperCase()} a la cuenta ${r.destination_account} (${r.subject})`.slice(0, 300),
+      evidence: APP_EVIDENCE,
     });
   }
   if (b.fee_amount > 0 && b.fee_movement_id == null) {
@@ -447,6 +449,7 @@ function writeBooking(b: Booking, r: WithdrawalRequest, listed: StatementCredit 
       occurredOn: b.value_date,
       note: `${broker} · comisión del retiro en ${b.currency.toUpperCase()}`,
       flowKind: "cash_fee",
+      evidence: APP_EVIDENCE,
     });
   }
   db.prepare(

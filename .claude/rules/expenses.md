@@ -184,8 +184,8 @@ paths:
 **Rows** (`bankRowFacts.ts`, `movementListingFacts.ts`, `checkingCartolaLoaders.ts`, `checkingBankCharges.ts`)
 
 - **Runtime reads a bank row's text from its evidence, never its note.** The document a movement comes from is its
-  writer's to state (`evidence`, `flows/movementEvidence.ts`): absent, the row is a hand entry whatever its note says. A
-  test that writes a row by hand states it too (`stateFixtureDocuments`).
+  writer's to state (`evidence`, `flows/movementEvidence.ts`): a write with none throws, and one that states no document
+  is a hand entry whatever its note says. A test that writes a row by raw SQL states it too (`stateFixtureDocuments`).
 - **A transfer's evidence is the bank line that lists it**, whichever document came first (`transferBankLine.ts`): a
   cartola's before a daily listing's, then the paying account's. So `source_kind = 'cartola'` includes transfers: a reader
   that wants an account's own rows filters `account_id`. A transfer a person entered keeps their words.

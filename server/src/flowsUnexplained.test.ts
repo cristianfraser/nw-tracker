@@ -6,6 +6,7 @@ import { monthsWithEveryCartola, unexplainedFlowsByMonth } from "./flowsUnexplai
 import { checkUnexplainedFlows } from "./ledgerIntegrity.js";
 import { cartolaCashAccountIdOptional } from "./movementBalanceCashAccounts.js";
 import { insertMovement } from "./movementWrites.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 /** The synthetic person's closed months whose cartolas are all on file, oldest first. */
 function judgedMonths(): string[] {
@@ -34,7 +35,7 @@ describe("«sin explicar» stays explained (I7)", () => {
     const checking = cartolaCashAccountIdOptional("cuenta_corriente");
     if (month == null || checking == null) throw new Error("the synthetic person has no judged month or no checking account");
     // A hand row on checking: no bank document states it, so no gastos or income line reads it.
-    const id = insertMovement({ accountId: checking, amount: -50_000, currency: "clp", occurredOn: `${month}-15`, note: "vitest i7 unexplained" });
+    const id = insertMovement({ accountId: checking, amount: -50_000, currency: "clp", occurredOn: `${month}-15`, note: "vitest i7 unexplained", evidence: APP_EVIDENCE });
     clearAggregationCache();
     try {
       const v = checkUnexplainedFlows("2000-01");

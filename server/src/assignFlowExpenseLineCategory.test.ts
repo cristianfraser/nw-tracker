@@ -10,6 +10,7 @@ import { checkingGastosMovementBelongs } from "./flowsCheckingGastos.js";
 import { buildFlowsExpensesPayload } from "./flowsExpenses.js";
 import { deleteMovements, insertMovement } from "./movementWrites.js";
 import { snapshotTables } from "./test/snapshotTables.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 /** One id that is both a checking movement and a card line (two documents, two flows). */
 const SHARED_ID = 987_654_321;
@@ -160,7 +161,7 @@ describe("the deposit-link sync of a category change", () => {
         .prepare(`INSERT INTO accounts (asset_group_id, name, created_at, import_key) SELECT id, 'vitest waiting deposit goal', datetime('now'), 'vitest:waiting-deposit-goal' FROM asset_groups WHERE slug = 'brokerage_acciones__spy'`)
         .run().lastInsertRowid
     );
-    const deposit = insertMovement({ accountId: goal, occurredOn: "2021-11-23", amount: 7654, currency: "clp", note: "vitest waiting deposit" });
+    const deposit = insertMovement({ accountId: goal, occurredOn: "2021-11-23", amount: 7654, currency: "clp", note: "vitest waiting deposit", evidence: APP_EVIDENCE });
     db.prepare(
       `INSERT INTO broker_deposit_mail_claims (message_id, broker, movement_id, unlisted_mail_day, unlisted_window_end) VALUES ('<vitest-waiting-deposit@test>', 'fintual', ?, '2021-11-23', '2021-11-24')`
     ).run(deposit);

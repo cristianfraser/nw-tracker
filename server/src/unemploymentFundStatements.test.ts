@@ -12,6 +12,7 @@ import { minorAmountSql } from "./moneySql.js";
 import { insertMovement } from "./movementWrites.js";
 import { insertProvisionalFee } from "./unemploymentFundProvisionalFees.js";
 import { statementsValuedThrough } from "./unemploymentFundStatements.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 /**
  * One made-up person's statements, 2021 to April 2023. The test person has no unemployment fund
@@ -174,7 +175,7 @@ describe("an unemployment fund account with mailed statements alone", () => {
   it("does not repeat a withdrawal another document already put in the ledger", () => {
     rolledBack(() => {
       const id = send([JAN_APR]).account_id!;
-      insertMovement({ accountId: id, amount: -324_000, currency: "clp", occurredOn: "2023-04-12", note: "vitest retiro" });
+      insertMovement({ accountId: id, amount: -324_000, currency: "clp", occurredOn: "2023-04-12", note: "vitest retiro", evidence: APP_EVIDENCE });
       send(ALL);
       expect(statementRows(id).filter(([, part]) => part === "withdrawal")).toEqual([]);
     });
@@ -227,7 +228,7 @@ describe("the certificate of contributions and the mailed statements", () => {
   it("settles in one send when a withdrawal on file emptied the account: the true-ups before it change what it took", () => {
     rolledBack(() => {
       const id = send([], certificate("2023-02")).account_id!;
-      insertMovement({ accountId: id, amount: -324_000, currency: "clp", occurredOn: "2023-04-12", note: "vitest retiro" });
+      insertMovement({ accountId: id, amount: -324_000, currency: "clp", occurredOn: "2023-04-12", note: "vitest retiro", evidence: APP_EVIDENCE });
       db.prepare(`INSERT INTO valuations (account_id, as_of_date, value) VALUES (?, '2023-04-12', 0)`).run(id);
       send([], certificate("2023-02"));
       send(ALL);

@@ -31,6 +31,7 @@ import { HOUSING_SAVINGS_KIND } from "./monthPrecisionAccountKinds.js";
 import { insertMovement, movementWrite, restateMovementKind } from "./movementWrites.js";
 import { outsideDepositState, savingsDepositsByMovement } from "./outsideDeposits.js";
 import { compareSameDay } from "./sameDayOrder.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 export type InterestPart = "interest" | "inflation_adjustment";
 
@@ -61,7 +62,7 @@ export function insertSavingsRow(row: { accountId: number; amount: number; curre
   requireSide(kind, row.amount);
   const { flow_kind, interest_part } = savingsRowKindFields(kind);
   return db.transaction(() => {
-    const id = insertMovement({ ...row, flowKind: flow_kind });
+    const id = insertMovement({ ...row, flowKind: flow_kind, evidence: APP_EVIDENCE });
     if (interest_part != null) putPart(id, interest_part);
     return id;
   })();

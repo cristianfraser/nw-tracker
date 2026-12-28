@@ -22,6 +22,7 @@ import { upsertCheckingIncomeMovementOverride } from "./flowsCheckingIncomeOverr
 import { convertMirrorPairs, rejectMirrorPairs, unrejectMirrorPairs } from "./movementMirrorConvert.js";
 import { insertMovement, promoteSingleLegToTransfer } from "./movementWrites.js";
 import { stateListingFactsOfFixtures } from "./test/dailyListingFacts.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 const AMOUNT = 76_543;
 let seq = 0;
@@ -59,7 +60,7 @@ const world = (fn: (w: { bank: number; wallet: number; fund: number }) => void) 
 function bankLine(accountId: number, day: string, text: string, sign: 1 | -1): number {
   const amount = sign * AMOUNT;
   const note = `import:cartola|${day.slice(0, 7)}|Principal|${text}|on:${day}|amt:${amount}|idx:${++seq}`;
-  const id = insertMovement({ accountId, amount, currency: "clp", occurredOn: day, note });
+  const id = insertMovement({ accountId, amount, currency: "clp", occurredOn: day, note, evidence: APP_EVIDENCE });
   stateListingFactsOfFixtures();
   return id;
 }
@@ -73,9 +74,9 @@ function knowOwner(): void {
   clearAggregationCache();
 }
 const purchase = (accountId: number, day: string): number =>
-  insertMovement({ accountId, amount: -AMOUNT, currency: "clp", occurredOn: day, note: `import:mach-mail|${day} 10:00|Compra en COMERCIO INVENTADO` });
+  insertMovement({ accountId, amount: -AMOUNT, currency: "clp", occurredOn: day, note: `import:mach-mail|${day} 10:00|Compra en COMERCIO INVENTADO`, evidence: APP_EVIDENCE });
 const withdrawal = (accountId: number, day: string, flowKind: string | null = null): number =>
-  insertMovement({ accountId, amount: -AMOUNT, currency: "clp", occurredOn: day, note: "vitest capital return", unitsDelta: -3.5, flowKind });
+  insertMovement({ accountId, amount: -AMOUNT, currency: "clp", occurredOn: day, note: "vitest capital return", unitsDelta: -3.5, flowKind, evidence: APP_EVIDENCE });
 /** The install's Buda wallet, or a new one. */
 function budaWallet(): number {
   const existing = accountWithRoleOptional("buda_wallet");
@@ -85,7 +86,7 @@ function budaWallet(): number {
   return Number(db.prepare(`INSERT INTO accounts (asset_group_id, name, notes, import_key) VALUES (?, 'Vitest Buda', ?, ?)`).run(group, key, key).lastInsertRowid);
 }
 function walletRow(accountId: number, day: string, kind: "retiro" | "buy"): number {
-  const id = insertMovement({ accountId, amount: -AMOUNT, currency: "clp", occurredOn: day, note: "vitest capital return" });
+  const id = insertMovement({ accountId, amount: -AMOUNT, currency: "clp", occurredOn: day, note: "vitest capital return", evidence: APP_EVIDENCE });
   db.prepare(`INSERT INTO buda_wallet_movement_kinds (movement_id, kind) VALUES (?, ?)`).run(id, kind);
   return id;
 }
@@ -152,7 +153,7 @@ describe("money whose other side is on file", () => {
   }));
 
   it("is every credit the links name: one withdrawal the bank paid in parts", world(({ bank, fund }) => {
-    const double = insertMovement({ accountId: fund, amount: -2 * AMOUNT, currency: "clp", occurredOn: "1812-03-10", note: "vitest capital return", unitsDelta: -7 });
+    const double = insertMovement({ accountId: fund, amount: -2 * AMOUNT, currency: "clp", occurredOn: "1812-03-10", note: "vitest capital return", unitsDelta: -7, evidence: APP_EVIDENCE });
     const parts = [credit(bank, "1812-03-11"), credit(bank, "1812-03-11")];
     withdrawal(fund, "1812-03-10");
     for (const id of parts) {
@@ -168,7 +169,7 @@ describe("money whose other side is on file", () => {
   it("is another investment's deposit when the link says so: no bank credit is missing", world(({ bank, fund }) => {
     const id = withdrawal(fund, "1812-03-10");
     const other = account("cash_eqs__fondo_reserva");
-    const deposit = insertMovement({ accountId: other, amount: AMOUNT, currency: "clp", occurredOn: "1812-04-20", note: "vitest capital return", unitsDelta: 3.5 });
+    const deposit = insertMovement({ accountId: other, amount: AMOUNT, currency: "clp", occurredOn: "1812-04-20", note: "vitest capital return", unitsDelta: 3.5, evidence: APP_EVIDENCE });
     db.prepare(
       `INSERT INTO flow_links (flow_id, portion, piece_seq, kind, counterpart_flow_id, account_id, payment_clp, amortization_clp, link_source)
        VALUES (?, 'gastos', 0, 'funded_deposit', ?, ?, ?, 0, 'manual')`
@@ -208,7 +209,7 @@ describe("a credit whose sender the bank prints", () => {
     const afp = account("retirement_afp_afc__afp");
     db.prepare(`UPDATE accounts SET fund_series_key = 'afp_uno_cuota_a' WHERE id = ?`).run(afp);
     bankLine(other, "1812-03-09", "Transf. Internet a otro Bancos", -1);
-    insertMovement({ accountId: account("cash_eqs__cuenta_ahorro_vivienda"), amount: -AMOUNT, currency: "clp", occurredOn: "1812-03-31", note: "vitest capital return" });
+    insertMovement({ accountId: account("cash_eqs__cuenta_ahorro_vivienda"), amount: -AMOUNT, currency: "clp", occurredOn: "1812-03-31", note: "vitest capital return", evidence: APP_EVIDENCE });
     withdrawal(fund, "1812-03-10");
     withdrawal(afp, "1812-03-10");
     const beside = credit(bank, "1812-03-10", text);
@@ -275,7 +276,7 @@ describe("one bank credit and the withdrawals of two institutions", () => {
   }));
 
   it("is one withdrawal in parts, unless each part is a withdrawal by itself", world(({ bank, fund }) => {
-    const double = insertMovement({ accountId: fund, amount: -2 * AMOUNT, currency: "clp", occurredOn: "1812-03-10", note: "vitest capital return", unitsDelta: -7 });
+    const double = insertMovement({ accountId: fund, amount: -2 * AMOUNT, currency: "clp", occurredOn: "1812-03-10", note: "vitest capital return", unitsDelta: -7, evidence: APP_EVIDENCE });
     const parts = [credit(bank, "1812-03-11"), credit(bank, "1812-03-11")];
     const taken = () => parts.map((id) => loadCapitalReturnClaims().byCredit.get(id));
     const whole = `${fund}|flow:${movementFlowId(double)}`;
@@ -302,7 +303,7 @@ describe("one bank credit and the withdrawals of two institutions", () => {
 describe("a savings account dated by month, and credits kept out of income", () => {
   it("pairs a cash deposit of the same calendar month, before or after the row's day", world(({ bank }) => {
     const savings = account("cash_eqs__cuenta_ahorro_vivienda");
-    insertMovement({ accountId: savings, amount: -AMOUNT, currency: "clp", occurredOn: "1812-03-31", note: "vitest capital return" });
+    insertMovement({ accountId: savings, amount: -AMOUNT, currency: "clp", occurredOn: "1812-03-31", note: "vitest capital return", evidence: APP_EVIDENCE });
     expect(verdict(credit(bank, "1812-04-01", "Depósito en Efectivo"))).toBe("income");
     expect(verdict(credit(bank, "1812-03-04", "Depósito en Efectivo"))).toBe("net_worth_capital_return");
     expect(redemptions(savings)).toEqual(["linked"]);
@@ -347,7 +348,7 @@ describe("a wire to a fund the bank may have sent back", () => {
     expect(page.broker_lines.map((l) => l.movement_id)).not.toContain(wire);
     refusal(() => confirmCapitalReturn(wire, [first]));
     // A deposit of its pesos is another wire's: this one came back.
-    const deposit = insertMovement({ accountId: fund, amount: AMOUNT, currency: "clp", occurredOn: "1812-03-10", note: "vitest capital return", unitsDelta: 3.5 });
+    const deposit = insertMovement({ accountId: fund, amount: AMOUNT, currency: "clp", occurredOn: "1812-03-10", note: "vitest capital return", unitsDelta: 3.5, evidence: APP_EVIDENCE });
     clearAggregationCache();
     expect(spendingOf(wire)).toBe(0);
 
@@ -373,7 +374,7 @@ describe("a wire to a fund the bank may have sent back", () => {
     expect(listRejectedMirrorPairs().some((p) => p.out.movement_id === wire && p.in.movement_id === back)).toBe(true);
     unrejectMirrorPairs([{ out_movement_id: wire, in_movement_id: back }]);
     expect(offersOf(wire)).toEqual([[back]]);
-    const deposit = insertMovement({ accountId: fund, amount: AMOUNT, currency: "clp", occurredOn: "1812-03-10", note: "vitest capital return", unitsDelta: 3.5 });
+    const deposit = insertMovement({ accountId: fund, amount: AMOUNT, currency: "clp", occurredOn: "1812-03-10", note: "vitest capital return", unitsDelta: 3.5, evidence: APP_EVIDENCE });
     db.prepare(
       `INSERT INTO flow_links (flow_id, portion, piece_seq, kind, counterpart_flow_id, account_id, payment_clp, amortization_clp, link_source)
        VALUES (?, 'gastos', 0, 'funded_deposit', ?, ?, ?, 0, 'manual')`
@@ -451,7 +452,7 @@ describe("a credit a person says is a withdrawal's money", () => {
   }));
 
   it("may be several, one wire in parts of one day", world(({ bank, fund }) => {
-    const double = insertMovement({ accountId: fund, amount: -2 * AMOUNT, currency: "clp", occurredOn: "1812-03-10", note: "vitest capital return", unitsDelta: -7 });
+    const double = insertMovement({ accountId: fund, amount: -2 * AMOUNT, currency: "clp", occurredOn: "1812-03-10", note: "vitest capital return", unitsDelta: -7, evidence: APP_EVIDENCE });
     const parts = [credit(bank, "1812-04-02"), credit(bank, "1812-04-02")];
     credit(bank, "1812-04-03");
     expect(offersOf(double)).toEqual([parts]);

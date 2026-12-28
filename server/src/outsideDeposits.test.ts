@@ -22,6 +22,7 @@ import { insertMovement } from "./movementWrites.js";
 import { registerFlowsRoutes } from "./routes/flows.js";
 import { insertSavingsRow, savingsRowsResponse, setSavingsRowKind } from "./savingsRows.js";
 import { stateListingFactsOfFixtures } from "./test/dailyListingFacts.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 /** A synthetic savings account beside the test person's checking one; each case is undone. */
 const MONTH = "2025-05";
@@ -53,7 +54,7 @@ const deposit = (amount = AMOUNT, note: string | null = "vitest deposit") =>
 /** A debit of the checking account that prints a wire to another bank, as its cartola lists it. */
 function wire(amount = AMOUNT): number {
   const note = `import:cartola|${MONTH}|401|Transf. Internet a otro Bancos|on:2025-05-28|amt:${-amount}|idx:97`;
-  const id = insertMovement({ accountId: bank, amount: -amount, currency: "clp", occurredOn: "2025-05-28", note });
+  const id = insertMovement({ accountId: bank, amount: -amount, currency: "clp", occurredOn: "2025-05-28", note, evidence: APP_EVIDENCE });
   stateListingFactsOfFixtures();
   return id;
 }

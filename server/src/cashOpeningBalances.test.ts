@@ -32,6 +32,7 @@ import { historyMissingBeforeDay } from "./positionOpeningView.js";
 import type { OfficialIpcLookup } from "./siiOfficialIpc.js";
 import { ForeignCashCostUnknownError } from "./taxLots.js";
 import { brokerNotification } from "./test/brokerNotificationFixtures.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 /** A registered synthetic symbol no account holds. */
 const TICKER = "ZZCASHOPEN";
@@ -70,7 +71,7 @@ const send = (notifications: BrokerNotification[]) => applyBrokerNotifications({
 const wallet = () => fintualUsdAccountId();
 /** A funding document: dollars that reached the wallet from outside. */
 const fund = (d: number, usd: number) => {
-  insertMovement({ accountId: wallet(), amount: usd, currency: "usd", occurredOn: day(d), note: "vitest cash opening funding", flowKind: "deposit" });
+  insertMovement({ accountId: wallet(), amount: usd, currency: "usd", occurredOn: day(d), note: "vitest cash opening funding", flowKind: "deposit", evidence: APP_EVIDENCE });
   return settleBrokerCashOpenings("fintual");
 };
 /** The balance by the movements' own days (the display reader counts a row dated after today from today). */
@@ -231,7 +232,7 @@ describe("a broker cash account that spends money it never received on file", ()
       const held = supplyCashOpeningByHand(pesos, { amount: 1000, acquired_on: null, cost: null });
       expect(held.basis).toBe("manual");
       // Spend past what is on file, so that without the entry the documents prove a shortfall.
-      insertMovement({ accountId: pesos, amount: -900_000_000, currency: "clp", occurredOn: last.d, note: "vitest cash opening pesos", flowKind: "withdrawal" });
+      insertMovement({ accountId: pesos, amount: -900_000_000, currency: "clp", occurredOn: last.d, note: "vitest cash opening pesos", flowKind: "withdrawal", evidence: APP_EVIDENCE });
       removeCashOpeningByHand(pesos);
       reportCashOpenings(["racional"]);
       expect(hasOpenAppMessage("cash-opening:racional")).toBe(true);
@@ -414,7 +415,7 @@ describe("what each reader makes of the balance held before the documents", () =
       send(story());
       const card = db.prepare(`SELECT account_id AS id FROM credit_card_account_config ORDER BY account_id LIMIT 1`).get() as { id: number };
       fund(9, 40);
-      const known = insertMovement({ fromAccountId: wallet(), toAccountId: card.id, amount: 30, currency: "usd", occurredOn: day(10), note: "vitest card payment", flowKind: "pago_tarjeta" });
+      const known = insertMovement({ fromAccountId: wallet(), toAccountId: card.id, amount: 30, currency: "usd", occurredOn: day(10), note: "vitest card payment", flowKind: "pago_tarjeta", evidence: APP_EVIDENCE });
       const costs = foreignOutflowPesoCostByMovement();
       expect(costs.get(known)!.clp).toBeGreaterThan(0);
       const purchase = db.prepare(`SELECT id FROM movements WHERE flow_kind = 'stock_buy' AND from_account_id = ? AND occurred_on = ?`).get(wallet(), day(5)) as { id: number };
@@ -427,7 +428,7 @@ describe("what each reader makes of the balance held before the documents", () =
       const card = db.prepare(`SELECT account_id AS id FROM credit_card_account_config ORDER BY account_id LIMIT 1`).get() as { id: number };
       send(story());
       // The story ends with nothing left: all 30 dollars of the payment are of unknown cost.
-      const paid = insertMovement({ fromAccountId: wallet(), toAccountId: card.id, amount: 30, currency: "usd", occurredOn: day(9), note: "vitest card payment", flowKind: "pago_tarjeta" });
+      const paid = insertMovement({ fromAccountId: wallet(), toAccountId: card.id, amount: 30, currency: "usd", occurredOn: day(9), note: "vitest card payment", flowKind: "pago_tarjeta", evidence: APP_EVIDENCE });
       settleBrokerCashOpenings("fintual");
       expect(cashOpeningBalance(wallet())).toMatchObject({ basis: "implied", amount: 160 });
       expect(foreignOutflowPesoCostByMovement().get(paid)!.clp).toBeNull();

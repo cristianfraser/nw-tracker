@@ -60,7 +60,7 @@ import {
   unemploymentFundHoldsUnits,
   type WantedStatementMovement,
 } from "./unemploymentFundStatements.js";
-import { GENERATED_EVIDENCE } from "./flows/movementEvidence.js";
+import { APP_EVIDENCE, GENERATED_EVIDENCE } from "./flows/movementEvidence.js";
 
 // ---------------------------------------------------------------------------------------------
 // Certificado de cotizaciones
@@ -230,6 +230,7 @@ export function applyAfcCertImport(plan: AfcCertPlan): AfcCertApplyResult {
           occurredOn: it.contribution.pay_ymd,
           note: afcContributionNote(it.contribution),
           unitsDelta: it.units,
+          evidence: APP_EVIDENCE,
         });
         recordContributionPeriods(movementId, [it.contribution.period_ym]);
         out.inserted += 1;

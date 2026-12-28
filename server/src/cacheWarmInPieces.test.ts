@@ -21,6 +21,7 @@ import { listCreditCardMasterAccountIds } from "./creditCardTree.js";
 import { cachedFlowsExpenseLines, warmFlowsExpenseLines } from "./flowsMortgageCarrying.js";
 import { buildFlowsOverviewPayload } from "./flowsOverview.js";
 import { insertMovement } from "./movementWrites.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 /**
  * The cache warmer builds in pieces with the event loop given back between them
@@ -185,7 +186,7 @@ describe("warm pieces serve what a build in one go serves", () => {
       async () => {
         if (!wrote && aggregationCacheHasForTest(cacheKeyDashboardAccountRows(`account_row|${middle}|usd`))) {
           wrote = true;
-          insertMovement({ accountId: checking, amount: -54_321, currency: "clp", occurredOn: chileCalendarAddDays(today, -10), note: NOTE });
+          insertMovement({ accountId: checking, amount: -54_321, currency: "clp", occurredOn: chileCalendarAddDays(today, -10), note: NOTE, evidence: APP_EVIDENCE });
         }
         await nextMacrotask();
       },
@@ -208,7 +209,7 @@ describe("warm pieces serve what a build in one go serves", () => {
     const writer = (async () => {
       while (!warmDone) {
         if (aggregationCacheHasForTest(firstRowKey)) {
-          insertMovement({ accountId: checking, amount: -54_321, currency: "clp", occurredOn: chileCalendarAddDays(today, -10), note: NOTE });
+          insertMovement({ accountId: checking, amount: -54_321, currency: "clp", occurredOn: chileCalendarAddDays(today, -10), note: NOTE, evidence: APP_EVIDENCE });
           wroteMidWarm = !warmDone;
           return;
         }

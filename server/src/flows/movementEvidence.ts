@@ -1,7 +1,7 @@
 /**
  * What document wrote a movement, stated by its writer (migration 600): the kind, authority and
- * document key of the row's evidence. The insert trigger gives every row the evidence of a hand
- * entry; a writer that reads a document passes its own (`insertMovement`, `movementWrites.ts`).
+ * document key of the row's evidence. Every write states it (`insertMovement`, `movementWrites.ts`, throws
+ * on none); the insert trigger gives a raw INSERT, a test's or a migration's, the evidence of a hand entry.
  * Nothing reads them from the note, which is a person's text.
  *
  * Pure: no `db` import.

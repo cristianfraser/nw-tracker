@@ -4,6 +4,7 @@ import { currentFlowInsertTriggerSql, MOVEMENT_EVIDENCE_TRIGGER_SQL } from "../f
 import { rolledBack } from "../ingestReceiver.js";
 import { insertMovement } from "../movementWrites.js";
 import { runMovementEvidenceStated600 } from "./movementEvidenceStated600.js";
+import { APP_EVIDENCE } from "../flows/movementEvidence.js";
 
 it("migration 600 reads each kept leg's document from its note once, and leaves the evidence and the trigger order alone", () => {
   rolledBack(() => {
@@ -12,7 +13,7 @@ it("migration 600 reads each kept leg's document from its note once, and leaves 
       `INSERT INTO movement_mirror_merges (transfer_movement_id, out_movement_id, out_occurred_on, out_amount_minor, out_currency, out_note,
          in_movement_id, in_statement_line_id, in_occurred_on, in_amount_minor, in_currency, in_note) VALUES (?, 1, '1809-01-02', -100, 'clp', ?, ?, ?, '1809-01-02', 100, 'clp', ?)`
     );
-    const transfer = () => insertMovement({ fromAccountId: from!, toAccountId: to!, amount: 100, currency: "clp", occurredOn: "1809-01-02", note: "vitest 600" });
+    const transfer = () => insertMovement({ fromAccountId: from!, toAccountId: to!, amount: 100, currency: "clp", occurredOn: "1809-01-02", note: "vitest 600", evidence: APP_EVIDENCE });
     const pair = transfer();
     merge.run(pair, "import:cartola|1809-01|CENTRO|VITEST|idx:0", 2, null, "import:bancochile-mail|1809-01-02 10:00|VITEST");
     const deposit = transfer();

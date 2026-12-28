@@ -9,6 +9,7 @@ import { latestBrokerListCompares } from "./conditionTriage/brokerListCompares.j
 import { markFintualDuplicates } from "./fintualEmailImport.js";
 import type { FintualPlannedMovement } from "./fintualPlannedMovement.js";
 import { brokerNotification } from "./test/brokerNotificationFixtures.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 const PREFIX = "vitest fintual wallet list";
 const TICKER = "ZZWL";
@@ -96,12 +97,12 @@ afterAll(() => {
 
 /** The ledger shapes the mail importers and the wire booking write. */
 function seedLedger(): void {
-  insertMovement({ fromAccountId: pesos, toAccountId: wallet, amount: 95000, currency: "clp", counterAmount: 100, counterCurrency: "usd", occurredOn: "2097-10-01", flowKind: "fx_exchange" });
-  insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: 60, currency: "usd", occurredOn: "2097-10-02", unitsDelta: "1.5", flowKind: "stock_buy" });
-  insertMovement({ fromAccountId: stock, toAccountId: wallet, amount: 2.5, currency: "usd", occurredOn: "2097-10-21", flowKind: "dividend_payout" });
-  insertMovement({ accountId: wallet, amount: 0.4, currency: "usd", occurredOn: "2097-10-31", flowKind: "savings_earnings" });
-  insertMovement({ fromAccountId: wallet, toAccountId: bank, amount: 20, currency: "usd", occurredOn: "2097-11-06", flowKind: null });
-  insertMovement({ accountId: wallet, amount: 5, currency: "usd", occurredOn: "2097-11-06", flowKind: "cash_fee" });
+  insertMovement({ fromAccountId: pesos, toAccountId: wallet, amount: 95000, currency: "clp", counterAmount: 100, counterCurrency: "usd", occurredOn: "2097-10-01", flowKind: "fx_exchange", evidence: APP_EVIDENCE });
+  insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: 60, currency: "usd", occurredOn: "2097-10-02", unitsDelta: "1.5", flowKind: "stock_buy", evidence: APP_EVIDENCE });
+  insertMovement({ fromAccountId: stock, toAccountId: wallet, amount: 2.5, currency: "usd", occurredOn: "2097-10-21", flowKind: "dividend_payout", evidence: APP_EVIDENCE });
+  insertMovement({ accountId: wallet, amount: 0.4, currency: "usd", occurredOn: "2097-10-31", flowKind: "savings_earnings", evidence: APP_EVIDENCE });
+  insertMovement({ fromAccountId: wallet, toAccountId: bank, amount: 20, currency: "usd", occurredOn: "2097-11-06", flowKind: null, evidence: APP_EVIDENCE });
+  insertMovement({ accountId: wallet, amount: 5, currency: "usd", occurredOn: "2097-11-06", flowKind: "cash_fee", evidence: APP_EVIDENCE });
 }
 
 function mailRow(over: Partial<FintualPlannedMovement>): FintualPlannedMovement {
@@ -201,7 +202,7 @@ describe("applyFintualWalletList", () => {
 
   it("reports a wallet row no listed movement stands for", () => {
     seedLedger();
-    const extra = insertMovement({ fromAccountId: stock, toAccountId: wallet, amount: 7, currency: "usd", occurredOn: "2097-10-25", flowKind: "dividend_payout" });
+    const extra = insertMovement({ fromAccountId: stock, toAccountId: wallet, amount: 7, currency: "usd", occurredOn: "2097-10-25", flowKind: "dividend_payout", evidence: APP_EVIDENCE });
     const d = applyFintualWalletList(list(SEEDED, SEEDED_BALANCE));
     expect(d.ledger_only).toEqual([{ movement_id: extra, occurred_on: "2097-10-25", amount: 7, flow_kind: "dividend_payout" }]);
     expect(d.problems).toEqual([expect.stringMatching(/in the app but not in Fintual's list/)]);
@@ -209,7 +210,7 @@ describe("applyFintualWalletList", () => {
 
   it("does not miss in an old list what the wallet did after it was read", () => {
     seedLedger();
-    insertMovement({ fromAccountId: stock, toAccountId: wallet, amount: 7, currency: "usd", occurredOn: "2097-12-01", flowKind: "dividend_payout" });
+    insertMovement({ fromAccountId: stock, toAccountId: wallet, amount: 7, currency: "usd", occurredOn: "2097-12-01", flowKind: "dividend_payout", evidence: APP_EVIDENCE });
     expect(applyFintualWalletList(list(SEEDED, SEEDED_BALANCE)).ledger_only).toEqual([]);
   });
 
@@ -225,13 +226,13 @@ describe("applyFintualWalletList", () => {
     const ROUNDED = 0.1234;
     /** A buy as the mail's import leaves it: the row and the mail's stamp on it. */
     function mailBuy(day: string, units: number, stamped = true): number {
-      const id = insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: 60, currency: "usd", occurredOn: day, unitsDelta: units, flowKind: "stock_buy" });
+      const id = insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: 60, currency: "usd", occurredOn: day, unitsDelta: units, flowKind: "stock_buy", evidence: APP_EVIDENCE });
       if (stamped) db.prepare(`INSERT INTO movement_event_times (movement_id, occurred_at, source, message_id) VALUES (?, ?, 'broker_mail', '<vitest-wallet-list-buy>')`).run(id, `${day}T15:00:00.000Z`);
       return id;
     }
     const bought = [mv("deposit", "2097-10-01", 100), mv("buy", "2097-10-02", 60, { units: FILL })];
     const deposit = () =>
-      insertMovement({ fromAccountId: pesos, toAccountId: wallet, amount: 95000, currency: "clp", counterAmount: 100, counterCurrency: "usd", occurredOn: "2097-10-01", flowKind: "fx_exchange" });
+      insertMovement({ fromAccountId: pesos, toAccountId: wallet, amount: 95000, currency: "clp", counterAmount: 100, counterCurrency: "usd", occurredOn: "2097-10-01", flowKind: "fx_exchange", evidence: APP_EVIDENCE });
     const buys = () => db.prepare(`SELECT id, occurred_on, units_delta FROM movements WHERE to_account_id = ? AND flow_kind = 'stock_buy' ORDER BY id`).all(stock);
 
     it("takes the fill's shares in place, and its lot is the same purchase", () => {
@@ -283,7 +284,7 @@ describe("applyFintualWalletList", () => {
 
   it("keeps each difference as a structured problem of the list's compare row", () => {
     seedLedger();
-    const extra = insertMovement({ fromAccountId: stock, toAccountId: wallet, amount: 7, currency: "usd", occurredOn: "2097-10-25", flowKind: "dividend_payout" });
+    const extra = insertMovement({ fromAccountId: stock, toAccountId: wallet, amount: 7, currency: "usd", occurredOn: "2097-10-25", flowKind: "dividend_payout", evidence: APP_EVIDENCE });
     const missing = mv("dividend", "2097-11-05", 1);
     const d = applyFintualWalletList(list([...SEEDED, missing], SEEDED_BALANCE + 1));
     const [row] = latestBrokerListCompares("fintual", 1);
@@ -321,7 +322,7 @@ describe("applyFintualWalletList", () => {
 
   it("pairs two same-money dividends with two rows, never one row twice", () => {
     agreeingReadAt("2097-01-01T00:00:00Z");
-    insertMovement({ fromAccountId: stock, toAccountId: wallet, amount: 2, currency: "usd", occurredOn: "2097-10-10", flowKind: "dividend_payout" });
+    insertMovement({ fromAccountId: stock, toAccountId: wallet, amount: 2, currency: "usd", occurredOn: "2097-10-10", flowKind: "dividend_payout", evidence: APP_EVIDENCE });
     const d = applyFintualWalletList(list([mv("dividend", "2097-10-10", 2), mv("dividend", "2097-10-11", 2, { movement_id: "twin" })], 4));
     expect(d.movements.map((m) => m.state).sort()).toEqual(["duplicate", "new"]);
     expect(d.inserted).toBe(1);
@@ -362,7 +363,7 @@ describe("applyFintualWalletList: the shares gate", () => {
 
   it("rolls back one symbol alone: another symbol's proven writes and the cash-gated ones stay", () => {
     seedLedger();
-    insertMovement({ fromAccountId: wallet, toAccountId: stockB, amount: 10, currency: "usd", occurredOn: "2097-10-03", unitsDelta: "2", flowKind: "stock_buy" });
+    insertMovement({ fromAccountId: wallet, toAccountId: stockB, amount: 10, currency: "usd", occurredOn: "2097-10-03", unitsDelta: "2", flowKind: "stock_buy", evidence: APP_EVIDENCE });
     agreeingReadAt(CASH_OK);
     agreeingSharesReadAt(TICKER, SHARES_OK);
     agreeingSharesReadAt(TICKER_B, SHARES_OK);

@@ -4,6 +4,7 @@ import { db } from "../db.js";
 import { insertMovement } from "../movementWrites.js";
 import { calendarRange } from "./calendarPayload.js";
 import { receivedSalaryEvents } from "./calendarEvents.js";
+import { APP_EVIDENCE } from "../flows/movementEvidence.js";
 
 const TODAY = chileCalendarTodayYmd();
 const MONTH = TODAY.slice(0, 7);
@@ -53,8 +54,8 @@ describe("calendar: a received salary shows once", () => {
         .prepare(`INSERT INTO accounts (asset_group_id, name, exclude_from_group_totals, created_at, import_key) VALUES (?, 'vitest Twice Corriente', 0, datetime('now'), NULL)`)
         .run(group.id).lastInsertRowid
     );
-    linked = insertMovement({ accountId: account, amount: 700_000, currency: "clp", occurredOn: TODAY, note: "vitest twice linked" });
-    free = insertMovement({ accountId: account, amount: 650_000, currency: "clp", occurredOn: TODAY, note: "vitest twice free" });
+    linked = insertMovement({ accountId: account, amount: 700_000, currency: "clp", occurredOn: TODAY, note: "vitest twice linked", evidence: APP_EVIDENCE });
+    free = insertMovement({ accountId: account, amount: 650_000, currency: "clp", occurredOn: TODAY, note: "vitest twice free", evidence: APP_EVIDENCE });
     payslip = Number(
       db
         .prepare(

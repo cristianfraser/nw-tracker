@@ -55,6 +55,7 @@ import { BANK_POSTED_ON_SQL, BANK_POSTING_JOIN_SQL } from "./movementBankPosting
 import { signedClpDeltaForAccountMovement, type MovementClpDeltaRow } from "./movementTransfer.js";
 import { FLOW_KIND_HISTORY_GAP } from "./movementFlowType.js";
 import { deleteMovements, insertMovement, restateMovementAmount } from "./movementWrites.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 
 /** SQL condition on movement `alias`: it is money that moved, not a gap's balancing entry. */
@@ -311,7 +312,7 @@ export function settleBankHistoryGaps(accountId: number, document: string, dbHan
       }
     } else if (entry == null) {
       movementId = insertMovement(
-        { accountId, amount: unexplained, currency: HOME_CURRENCY, occurredOn: gap.to_day, note, flowKind: FLOW_KIND_HISTORY_GAP },
+        { accountId, amount: unexplained, currency: HOME_CURRENCY, occurredOn: gap.to_day, note, flowKind: FLOW_KIND_HISTORY_GAP, evidence: APP_EVIDENCE },
         dbHandle
       );
       dbHandle.prepare(`UPDATE bank_history_gaps SET movement_id = ? WHERE id = ?`).run(movementId, gapId);

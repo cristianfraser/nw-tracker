@@ -15,6 +15,7 @@ import { insertMovement } from "./movementWrites.js";
 import { validateMovementCreate } from "./movementUnitsPolicy.js";
 import type { ShortHorizonAccountRef } from "./periodReturnsShortHorizon.js";
 import { flowEventInUnit } from "./rates.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 /**
  * A dividend paid into peso cash (untangle wave 9, `ut-currency-seams`): a Santiago-quoted stock
@@ -68,6 +69,7 @@ describe("a dividend paid into peso cash", () => {
         note: NOTE,
         unitsDelta: v.units_delta,
         flowKind: v.flow_kind,
+        evidence: APP_EVIDENCE,
       });
     }
     return insertMovement({
@@ -78,6 +80,7 @@ describe("a dividend paid into peso cash", () => {
       note: NOTE,
       unitsDelta: v.units_delta,
       flowKind: v.flow_kind,
+      evidence: APP_EVIDENCE,
     });
   }
 
