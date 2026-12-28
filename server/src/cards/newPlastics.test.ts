@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CardCanonicalStatement } from "nw-tracker-contracts";
+import { withAppMessageJob } from "../appMessages.js";
 import { ccBilledCuotasIdentity } from "../ccBilledCuotasIdentity.js";
 import { memberHistorialInUnit, mergeMembersInUnit } from "../creditCardGroupLedger.js";
 import { buildCcGlanceForAccount } from "../ccGlance.js";
@@ -308,6 +309,61 @@ describe("importCardStatements", () => {
     expect(new Set(last4s.map(resolveMasterAccountIdForImportCardLast4)).size).toBe(1);
     expect(told()).toBe(before + 1);
     expect(db.pragma("foreign_key_check")).toEqual([]);
+  });
+
+  describe("what a join asks of a person", () => {
+    const chain = () => [
+      statement({ last4: "7701", from: "23/01/2025", close: "22/02/2025", before: 0, billed: 100 }),
+      statement({ last4: "7701", from: "22/02/2025", close: "22/03/2025", before: 100, billed: 200 }),
+      statement({ last4: "7702", from: "22/03/2025", close: "22/04/2025", before: 200, billed: 300 }),
+      statement({ last4: "7702", from: "22/04/2025", close: "22/05/2025", before: 300, billed: 400 }),
+      statement({ last4: "7703", from: "22/05/2025", close: "22/06/2025", before: 400, billed: 500 }),
+    ];
+    const unread = () => db.prepare(`SELECT COUNT(*) FROM app_messages WHERE title = 'Card accounts joined' AND kind = 'notification' AND read_at IS NULL`).pluck().get();
+    const kinds = () => db.prepare(`SELECT kind FROM app_messages WHERE title = 'Card accounts joined'`).pluck().all();
+    const arrivals = [[0, 3, 4], [4, 0, 3], [3, 4, 0], [4, 3, 0, 2]];
+    afterEach(() => {
+      vi.useRealTimers();
+      clearAggregationCache();
+    });
+
+    /** The first statements of `order`, each in a run of its own, then every statement on file. */
+    const importInOrder = (order: readonly number[], today: string) => {
+      vi.useFakeTimers({ toFake: ["Date"], now: new Date(`${today}T15:00:00Z`) });
+      clearAggregationCache();
+      order.forEach((_, i) => importAll(order.slice(0, i + 1).map((n) => chain()[n]!)));
+      importAll(chain());
+      expect(new Set(["7701", "7702", "7703"].map(resolveMasterAccountIdForImportCardLast4)).size).toBe(1);
+    };
+
+    it.each(arrivals)("asks nothing for a plastic replaced long ago, whatever came first (%s, %s, %s)", (...order) => {
+      importInOrder(order, "2026-06-30");
+      expect(unread()).toBe(0);
+    });
+
+    it("leaves the join of a plastic replaced lately unread", () => {
+      importInOrder([0, 3, 4], "2025-07-01");
+      expect(unread()).toBe(1);
+    });
+
+    it("only logs the join of accounts its own run made", () => {
+      const started = new Date(Date.now() - 1000).toISOString();
+      const job = db
+        .prepare(`INSERT INTO jobs (kind, status, lease_ms, enqueued_by, reason, created_at, started_at) VALUES ('vitest', 'done', 1, 'vitest', 'vitest', ?, ?) RETURNING id`)
+        .pluck()
+        .get(started, started) as number;
+      try {
+        withAppMessageJob(job, () => {
+          importAll([chain()[0]!]);
+          importAll([chain()[0]!, chain()[3]!]);
+          importAll(chain());
+        });
+        expect(kinds()).toEqual(["log"]);
+      } finally {
+        db.prepare(`DELETE FROM app_messages WHERE job_id = ?`).run(job);
+        db.prepare(`DELETE FROM jobs WHERE id = ?`).run(job);
+      }
+    });
   });
 
   it("does not join by itself two accounts whose only link is that both billed nothing", () => {

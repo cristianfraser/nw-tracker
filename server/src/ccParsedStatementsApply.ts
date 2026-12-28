@@ -7,7 +7,7 @@ import {
   type CardStatementUnverifiedLines,
   type CardStatementsApplyDetails,
 } from "nw-tracker-contracts";
-import { insertAppMessage } from "./appMessages.js";
+import { currentAppMessageJobId, insertAppMessage } from "./appMessages.js";
 import type { CcIssuerSlug } from "./ccIssuers.js";
 import { groupInstallmentLoanChains, statementKeysOf } from "./ccInstallmentLedgerMerge.js";
 import { cardAccountsForStatements, cardLast4OfStatement } from "./cards/documentAccount.js";
@@ -24,7 +24,7 @@ import { filterUnchangedStatements } from "./ccStatementFingerprint.js";
 import { buildCcStatementImportAccountLog, logCcStatementImportRun, type CcStatementImportAccountLog } from "./ccStatementImportLog.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { db } from "./db.js";
-import { documentLateOn } from "./documentLateDays.js";
+import { documentLateIsRecent, documentLateOn } from "./documentLateDays.js";
 import { forgetRolledBackSavepoint } from "./savepointRollback.js";
 import { reconcileImportStatements } from "./ccStatementImportReconcile.js";
 import { ccStatementSourceKindOf, isListingSourceKind } from "./ccStatementSourceKind.js";
@@ -131,16 +131,38 @@ export function importCardStatements(statements: readonly CardCanonicalStatement
   return { ...result, report: [...joins, ...result.report], ...(split.length > 0 ? { split_cards: split } : {}) };
 }
 
-/** Joins the accounts of each card that has more than one, and notifies it; accounts in doubt, or that cannot be joined, stay two, and are named as `split_cards`. */
+/**
+ * Whether nobody saw these accounts apart: all but one of them at most were made by the run that joins them, since its
+ * documents came in an order that says only later they are one card.
+ */
+function madeByThisRun(accounts: readonly number[]): boolean {
+  const older = db
+    .prepare(
+      `SELECT COUNT(*) FROM accounts a JOIN jobs j ON j.id = ?
+       WHERE a.id IN (${accounts.map(() => "?").join(",")}) AND a.created_at < datetime(j.started_at)`
+    )
+    .pluck();
+  const job = currentAppMessageJobId();
+  return job != null && (older.get(job, ...accounts) as number) <= 1;
+}
+
+/**
+ * Joins the accounts of each card that has more than one, and says so: a notification, already read when the plastic was
+ * replaced too long ago to be news (whatever order its statements came in, the app then asks for the same attention), and
+ * only a log when nobody saw two accounts ({@link madeByThisRun}). Accounts in doubt, or that cannot be joined, stay two,
+ * and are named as `split_cards`.
+ */
 function joinCardsWithSeveralAccounts(statements: readonly CardCanonicalStatement[]): string[] {
-  return cardsWithSeveralAccounts(statements).map(({ shown, accounts, doubt }) => {
+  return cardsWithSeveralAccounts(statements).map(({ shown, accounts, doubt, replaced_on }) => {
     if (doubt != null) return `# cards ${shown} are one and keep accounts ${accounts.join(", ")}: ${doubt}`;
     const joined = inSavepoint(() => {
+      const unseen = madeByThisRun(accounts);
       const account = accounts.reduce((a, b) => joinCardAccounts(a, b));
       insertAppMessage(
-        "notification",
+        unseen ? "log" : "notification",
         "Card accounts joined",
-        `Cards ${shown} are one card by their statements: their ${accounts.length} accounts are now one, with everything filed on each. If they are two cards, restore a backup from before this message.`
+        `Cards ${shown} are one card by their statements: their ${accounts.length} accounts are now one, with everything filed on each. If they are two cards, restore a backup from before this message.`,
+        { read: !documentLateIsRecent("cc_statement", replaced_on.slice(0, 7), chileCalendarTodayYmd()) }
       );
       return account;
     });

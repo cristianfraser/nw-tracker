@@ -310,8 +310,11 @@ export function placeNewPlastics(statements: readonly CardCanonicalStatement[], 
   return placed;
 }
 
-/** The accounts of a card that has more than one; `doubt`: why the import does not join them by itself. */
-export type CardWithSeveralAccounts = { shown: string; accounts: number[]; doubt: string | null };
+/**
+ * The accounts of a card that has more than one; `doubt`: why the import does not join them by itself; `replaced_on`: the
+ * close of the first statement of its newest plastic that another account holds the one before.
+ */
+export type CardWithSeveralAccounts = { shown: string; accounts: number[]; doubt: string | null; replaced_on: string };
 
 /**
  * The cards with more than one account, by the statements sent: a statement that links their plastics came after
@@ -341,7 +344,8 @@ export function cardsWithSeveralAccounts(statements: readonly CardCanonicalState
           : JOIN_PROVEN_CARDS_UNASKED
             ? null
             : "a person joins them";
-    return [{ shown: line.map((p) => `·${p.last4}`).join(" → "), accounts, doubt }];
+    const replaced = placed.filter((p, i) => i > 0 && p.account !== placed[i - 1]!.account).at(-1)!;
+    return [{ shown: line.map((p) => `·${p.last4}`).join(" → "), accounts, doubt, replaced_on: replaced.plastic.statements[0]!.close }];
   });
 }
 
