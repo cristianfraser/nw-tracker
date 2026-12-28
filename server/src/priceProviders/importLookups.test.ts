@@ -15,6 +15,11 @@ describe("describeYahooSymbol", () => {
     await expect(describeYahooSymbol("ZZQQ")).rejects.toThrow(/Yahoo does not know ZZQQ/);
     vi.stubGlobal("fetch", vi.fn(async () => new Response("busy", { status: 503 })));
     await expect(describeYahooSymbol("ZZQQ")).rejects.toThrow(ProviderNotAskedError);
+    const answers = (code: string) => vi.stubGlobal("fetch", vi.fn(async () => Response.json({ chart: { result: null, error: { code, description: "said so" } } })));
+    answers("Not Found");
+    await expect(describeYahooSymbol("ZZQQ")).rejects.toThrow(/Yahoo does not know ZZQQ/);
+    answers("internal-error");
+    await expect(describeYahooSymbol("ZZQQ")).rejects.toThrow(ProviderNotAskedError);
     vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new TypeError("fetch failed"))));
     await expect(describeYahooSymbol("ZZQQ")).rejects.toThrow(/could not ask Yahoo about ZZQQ/);
   });

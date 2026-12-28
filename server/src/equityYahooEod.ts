@@ -79,7 +79,7 @@ export type YahooNyseEodFetch = {
 type YahooChartJson = {
   chart?: {
     result?: YahooChartResult[];
-    error?: { description?: string };
+    error?: { code?: string; description?: string };
   };
 };
 
@@ -95,8 +95,11 @@ async function fetchYahooChart(symbol: string, query: string): Promise<YahooChar
     throw res.status === 404 ? new YahooUnknownSymbolError(message) : new Error(message);
   }
   const j = JSON.parse(res.text) as YahooChartJson;
-  const err = j.chart?.error?.description;
-  if (err) throw new YahooUnknownSymbolError(`Yahoo chart error (${symbol}): ${err}`);
+  const err = j.chart?.error;
+  if (err) {
+    const message = `Yahoo chart error (${symbol}): ${err.description ?? err.code ?? "no reason given"}`;
+    throw err.code === "Not Found" ? new YahooUnknownSymbolError(message) : new Error(message);
+  }
   const result = j.chart?.result?.[0];
   if (!result) throw new YahooUnknownSymbolError(`Yahoo chart empty result for ${symbol}`);
   return result;
