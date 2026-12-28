@@ -4,7 +4,7 @@
  * a transaction that is rolled back, on days of 2097 no fixture uses.
  */
 import fc from "fast-check";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BrokerNotification, TransferNotice } from "nw-tracker-contracts";
 import { settleAutomaticMirrorPairs } from "./automaticMirrorSettle.js";
 import { applyBankTransferNotices, settleBankTransferNotices } from "./bankTransferNotices.js";
@@ -227,6 +227,22 @@ function expectOneLedger(docs: readonly Doc[], happens: (order: readonly number[
   for (const o of others) if (happens(o.map(({ n }) => n))) expect(after(o), o.map(({ n }) => n).join(" ")).toEqual(wanted);
   return wanted;
 }
+
+/**
+ * A replay polls after every document, and each poll reads all of history: the synthetic person's months,
+ * which no example reads, were most of what this file cost. They are taken out in a transaction around the
+ * whole file that is rolled back (each replay is a savepoint inside it), so no other file sees them gone.
+ */
+beforeAll(() => {
+  db.exec("BEGIN");
+  // The first four hold rows that a movement cannot be deleted under.
+  for (const table of ["flow_income_overrides", "payroll_work_earnings", "f22_settlements", "us_f1040_settlements", "cc_statement_lines", "cc_statements", "cc_installment_purchases", "movements"]) db.prepare(`DELETE FROM ${table}`).run();
+  clearAggregationCache();
+});
+afterAll(() => {
+  db.exec("ROLLBACK");
+  clearAggregationCache();
+});
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date(NOW) });
