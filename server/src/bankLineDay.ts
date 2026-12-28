@@ -23,3 +23,11 @@ export function bankLineDays(accountId: number, dbHandle: Database = db): (movem
     return day != null && bankDateMatchesTransferDate(bankDay, day) ? day : bankDay;
   };
 }
+
+/**
+ * The day a transfer takes when its line and its mail state two: the mail's when the bank dated the line
+ * after it and that date is the wire's posting (`bankDateMatchesTransferDate`), else the line's own.
+ */
+export function transferDayOfLine(lineDay: string, mailDay: string): string {
+  return mailDay < lineDay && bankDateMatchesTransferDate(lineDay, mailDay) ? mailDay : lineDay;
+}

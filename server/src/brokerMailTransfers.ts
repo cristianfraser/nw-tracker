@@ -27,7 +27,6 @@ import { linesRefusedFor, moveRefusedLines, movementExplained } from "./brokerMo
 import type { BrokerSlug } from "./brokerSlug.js";
 import { settleCashOpeningsOfBroker } from "./cashOpeningBalances.js";
 import { chileCalendarAddDays } from "./chileDate.js";
-import { bankDateMatchesTransferDate } from "./checkingTransferLegReconcile.js";
 import { db } from "./db.js";
 import { flowHoldsAssignments } from "./flows/mirrorLegFlows.js";
 import { MATCH_WINDOWS } from "./matching/windows.js";
@@ -35,7 +34,7 @@ import { appFiledCategorySql } from "./ccExpenseCategories.js";
 import { checkingMovementFlowKind } from "./checkingBankCharges.js";
 import { HOME_CURRENCY, currencyMinorDigits } from "./displayUnits.js";
 import { listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts.js";
-import { bankLineDays } from "./bankLineDay.js";
+import { bankLineDays, transferDayOfLine } from "./bankLineDay.js";
 import { bankPostedOn, recordBankPosting } from "./movementBankPostings.js";
 import { fintualGoalAccountIds } from "./fintualNamedGoals.js";
 import { bankLineOf } from "./movementListingFacts.js";
@@ -63,14 +62,6 @@ export function restateUnlistedDeposit(d: { message_id: string; occurred_on: str
      WHERE message_id = ? AND (unlisted_mail_day IS NOT ? OR unlisted_window_end IS NOT ?)
        AND (unlisted_mail_day IS NOT NULL OR EXISTS (SELECT 1 FROM movements m WHERE m.id = movement_id AND m.account_id IS NOT NULL))`
   ).run(d.occurred_on, d.window_end, d.message_id, d.occurred_on, d.window_end);
-}
-
-/**
- * The day a transfer takes when its line and its mail state two: the mail's when the bank dated the line
- * after it and that date is the wire's posting (`bankDateMatchesTransferDate`), else the line's own.
- */
-export function transferDayOfLine(lineDay: string, mailDay: string): string {
-  return mailDay < lineDay && bankDateMatchesTransferDate(lineDay, mailDay) ? mailDay : lineDay;
 }
 
 /** The days a deposit's debit may be dated, from its mail's day to the adapter's `debitWindowEnd`. */

@@ -335,6 +335,8 @@ paths:
   - A card payment is never written from here: payment receipts do that.
   - A paired row moves to the mail's day only inside the bank's posting window, and never over a day another document set: that is a
     conflict. The fetch day a listing row was stored on is no such evidence, so an earlier mail day replaces it.
+    A broker's deposit is the exception: the bank's mail of its line always dates it. Of equal lines the broker's mail picks
+    first and the bank's mail follows it, or two deposits of consecutive days end on one day.
   - Account numbers and counterparties (`bank_account_numbers`, `transfer_counterparty_accounts`) are personal data: live
     database only.
 - **`bank_account.incoming_wires`: a broker's dollar withdrawal, booked from mail** (`incomingWires.ts`). The broker's own

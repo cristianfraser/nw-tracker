@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BrokerNotification, TransferNotice } from "nw-tracker-contracts";
 import { settleAutomaticMirrorPairs } from "./automaticMirrorSettle.js";
 import { applyBankTransferNotices, settleBankTransferNotices } from "./bankTransferNotices.js";
-import { transferDayOfLine } from "./brokerMailTransfers.js";
+import { transferDayOfLine } from "./bankLineDay.js";
 import { confirmCashWithdrawal } from "./capitalReturnAnswers.js";
 import { applyBrokerNotifications } from "./brokerNotificationsApply.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
@@ -54,11 +54,13 @@ type Retiro = { what: "retiro"; goal: 0 | 1; day: number; double: boolean };
 type Cartola = { what: "cartola"; lines?: readonly Line[] };
 /** The bank's mails of two of the lines' transfers: one names the broker, the other somebody else. */
 type Notices = { what: "notices"; broker_day: number; other_day: number };
+/** The bank's mail of one wire to the broker. */
+type Wire = { what: "wire"; day: number };
 /** The bank's mail of the term deposit that a line printed as one opened. */
 type TermDeposit = { what: "term_deposit"; day: number };
 /** One of the two receipts of a term deposit renewed with `AMOUNT` added or taken out: the line of it is the `term_deposit` one. */
 type Renewal = { what: "renewal"; receipt: "ended" | "began"; money: "added" | "taken out"; day: number };
-type Doc = Announcement | Deposit | Retiro | Line | Cartola | Notices | TermDeposit | Renewal;
+type Doc = Announcement | Deposit | Retiro | Line | Cartola | Notices | Wire | TermDeposit | Renewal;
 
 const ymd = (day: number) => `2097-03-${String(10 + day).padStart(2, "0")}`;
 const pesos = (d: { double: boolean }) => (d.double ? 2 : 1) * AMOUNT;
@@ -109,13 +111,17 @@ function sendCartola(lines: readonly Line[]): void {
   });
 }
 
-function sendNotices(d: Notices): void {
+function sendNotices(d: Notices | Wire): void {
   const broker = db.prepare(`SELECT value FROM broker_bank_identities WHERE broker = 'fintual' AND kind = 'rut'`).pluck().get() as string;
   const party = (rut: string | null, number: string) => ({ name: "Ana Rojas", rut, bank: null, account_type: null, account_number: number, email: null });
   const notice = (day: number, rut: string, number: string): TransferNotice => ({
     message_id: `<vitest-order-notice-${number}@test>`, sent_at_chile: `${ymd(day)} 11:02`, subject: "Transferencia", kind: "outgoing", date: ymd(day),
     amount: AMOUNT, from: party(null, NUMBER), to: party(rut, number), comment: null, scheduled: false,
   });
+  if (d.what === "wire") {
+    applyBankTransferNotices({ issuer: "santander", notices: [{ ...notice(d.day, broker, "555001"), message_id: `<vitest-order-wire-${d.day}@test>` }] });
+    return;
+  }
   applyBankTransferNotices({ issuer: "santander", notices: [notice(d.broker_day, broker, "555001"), notice(d.other_day, "222222230", "555002")] });
 }
 
@@ -203,7 +209,7 @@ function after(docs: readonly { doc: Doc; n: number }[], then?: (poll: () => voi
     const arrives = (doc: Doc, n: number) => {
       if (doc.what === "deposit" || doc.what === "retiro" || doc.what === "announcement") mails[doc.what === "deposit" && doc.shape === "racional" ? "racional" : "fintual"].push(mailOf(doc, n));
       else if (doc.what === "line") lines.push(doc);
-      else if (doc.what === "notices") sendNotices(doc);
+      else if (doc.what === "notices" || doc.what === "wire") sendNotices(doc);
       else if (doc.what === "term_deposit") sendTermDeposit(doc);
       else if (doc.what === "renewal") sendRenewal(doc);
       else sendCartola(doc.lines ?? docs.flatMap(({ doc: d }) => (d.what === "line" && !d.other ? [d] : [])));
@@ -273,9 +279,7 @@ describe("deposits to a broker and the bank's lines", () => {
     const left = expectOneLedger([
       { what: "deposit", shape: "goal", day: 4, double: false }, { what: "line", day: 1, double: false, named: false }, { what: "line", day: 2, double: false, named: false },
       { what: "cartola" }, { what: "notices", broker_day: 2, other_day: 1 },
-      // Left out: a mail read with only the later line on file dates that line, and the day stays when the mail is
-      // paired with the other (`bankTransferNotices.ts`). The links are the same, one day is not.
-    ], (order) => order.indexOf(1) < order.indexOf(2));
+    ]);
     expect(left.ledger).toHaveLength(2);
     expect(left.waiting).not.toContainEqual(expect.objectContaining({ family: "deposit-line-tie:" }));
   }, 240_000);
@@ -288,6 +292,18 @@ describe("deposits to a broker and the bank's lines", () => {
     expect(left.ledger).toHaveLength(3);
     expect(left.waiting).toContainEqual(expect.objectContaining({ family: "deposit-line-tie:" }));
   }, 240_000);
+
+  it.each<{ shape: DepositShape; listed: "cartola" | "daily listing" }>([
+    { shape: "balance", listed: "cartola" }, { shape: "goal", listed: "cartola" }, { shape: "split", listed: "cartola" }, { shape: "balance", listed: "daily listing" },
+  ])("two equal wires of two days that the bank posts together keep a day each ($shape, $listed)", ({ shape, listed }) => {
+    const lines: Line[] = [{ what: "line", day: 2, double: false, named: true }, { what: "line", day: 2, double: false, named: true }];
+    const left = expectOneLedger([
+      { what: "deposit", shape, day: 1, double: false }, { what: "deposit", shape, day: 2, double: false }, { what: "wire", day: 1 }, { what: "wire", day: 2 },
+      ...(listed === "cartola" ? [{ what: "cartola" as const, lines }] : lines),
+    ]);
+    const paid = (left.ledger as { day: string; f: number | null }[]).filter((m) => m.f === checkingAccountId()).map((m) => m.day);
+    expect(paid).toEqual([ymd(1), ymd(2)]);
+  }, 600_000);
 
   it("the expenses guess no line of a tied deposit, whatever category one of them has", () => {
     const deposit = { doc: { what: "deposit" as const, shape: "goal" as const, day: 1, double: false }, n: 0 };
