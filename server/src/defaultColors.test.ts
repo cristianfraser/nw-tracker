@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import Database from "better-sqlite3";
+import fc from "fast-check";
 import type { Database as DatabaseType } from "better-sqlite3";
 import { afterAll, describe, expect, it } from "vitest";
 import { colorDistance, DEFAULT_PALETTE_RGB } from "nw-tracker-contracts/defaultPalette";
@@ -198,6 +199,53 @@ describe("the default colours of an install", () => {
     expect(build([...SYNTHETIC].reverse(), 7)).toEqual(normal);
     expect(build([...SYNTHETIC.slice(17), ...SYNTHETIC.slice(0, 17)], 1)).toEqual(normal);
   });
+
+  it("are the same for any arrival order, passes in between, a key or a group learned later, and a group that follows its largest", () => {
+    // Each arrives under its final key and group, or under a first one that a later document corrects.
+    const accounts = SYNTHETIC.slice(0, 40).map((a, i) => ({ ...a, late: i % 7 === 0, elsewhere: i % 11 === 0 }));
+    const events = accounts.flatMap((a, i) => [{ i, what: "arrive" as const }, ...(a.late || a.elsewhere ? [{ i, what: "correct" as const }] : []), ...(i % 9 === 0 ? [{ i, what: "pass" as const }] : [])]);
+    const build = (order: typeof events, follows: boolean) => {
+      const dbi = newInstall();
+      if (follows) dbi.prepare(`UPDATE portfolio_groups SET color_rgb = NULL, default_color_rgb = NULL WHERE slug = 'checking_accounts'`).run();
+      const idOf = new Map<number, number>();
+      const corrected = new Set<number>();
+      const at = (i: number) => {
+        const a = accounts[i];
+        if (!a) throw new Error(`no synthetic ${i}`);
+        return a;
+      };
+      for (const { i, what } of order) {
+        const a = at(i);
+        const id = idOf.get(i);
+        if (what === "pass") applyDefaultColors(dbi);
+        else if (what === "arrive") {
+          // The correction came first: it arrives as what it is.
+          const early = !corrected.has(i);
+          const { id: made } = newAccount(dbi, early && a.elsewhere ? "cash_eqs__dap" : a.group, early && a.late ? `import:synthetic|first|${i}` : a.key, a.name);
+          idOf.set(i, made);
+        } else {
+          corrected.add(i);
+          if (id !== undefined) {
+            keepingDefaultAccountColor(dbi, id, () =>
+              dbi.prepare(`UPDATE accounts SET import_key = ?, asset_group_id = (SELECT id FROM asset_groups WHERE slug = ?) WHERE id = ?`).run(a.key, a.group, id)
+            );
+          }
+        }
+      }
+      applyDefaultColors(dbi);
+      const colors = colorsByIdentity(dbi);
+      dbi.close();
+      return colors;
+    };
+    const plain = { true: build(events, true), false: build(events, false) };
+    expect(plain.true).not.toEqual(plain.false);
+    fc.assert(
+      fc.property(fc.shuffledSubarray(events, { minLength: events.length }), fc.boolean(), (order, follows) => {
+        expect(build(order, follows)).toEqual(plain[`${follows}`]);
+      }),
+      { numRuns: 25 }
+    );
+  }, 60_000);
 
   it("give a new account a colour of its own and move no other one until the pass", () => {
     const dbi = newInstall();

@@ -74,7 +74,7 @@ found with `grep -rn` in `.claude/rules/`.
   `server/contracts/src/defaultPalette.ts`: a new creator calls it, and no workspace keeps a colour list of its own. At the
   end of each ingest run, by hand or not, the colours still on their default (`default_color_rgb`) are dealt again: they follow from the set
   of accounts, never from which came first (documents arrive in any order) nor from a row id. NULL there is a picked colour
-  or an older one, and only a person's request changes it (`recolorDefaults.ts`). An import that changes an account's
+  or an older one, and only a person's request changes it (`recolorDefaults.ts`; clearing an account's gives it a default). An import that changes an account's
   `import_key` or asset group does it inside `keepingDefaultAccountColor`. A group's NULL colour is a choice («follow my
   largest member»), not a missing value: its accounts take their tones from its parent's.
 - **An account is drawn in `getAccountColorRgb` (`accountDrawnColors.ts`), never in its `color_rgb` read off the row**: a

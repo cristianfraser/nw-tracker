@@ -10,6 +10,7 @@ import { EditAccountModal } from "../../components/panel/EditAccountModal";
 import { RecolorDefaultsModal } from "../../components/panel/RecolorDefaultsModal";
 import { EntityColorPicker } from "../../components/dashboard/EntityColorPicker";
 import { Loadable } from "../../components/ui/Loadable";
+import { DEMO_EDITS_LIMITED } from "../../demoEdits";
 import styles from "./AccountsPanelPage.module.css";
 import { api } from "../../api";
 import { invalidateResources, resources } from "../../queries/resources";
@@ -239,11 +240,13 @@ export function AccountsPanelPage() {
               </>
             )}
           </div>
-          <p>
-            <Button variant="secondary" onClick={() => setRecoloring(true)}>
-              {t("panelAccounts.recolor.open")}
-            </Button>
-          </p>
+          {DEMO_EDITS_LIMITED ? null : (
+            <p>
+              <Button variant="secondary" onClick={() => setRecoloring(true)}>
+                {t("panelAccounts.recolor.open")}
+              </Button>
+            </p>
+          )}
         </Loadable>
       </PageGridTile>
 

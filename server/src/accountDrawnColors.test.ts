@@ -3,16 +3,18 @@ import type { AddressInfo } from "node:net";
 import express from "express";
 import { mutedToneOf } from "nw-tracker-contracts/defaultPalette";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { accountColorFields, accountRowColorFields, getAccountColorRgb, storedAccountColorRgb } from "./accountDrawnColors.js";
+import { accountColorFields, getAccountColorRgb, storedAccountColorRgb } from "./accountDrawnColors.js";
+import { accountMarkClpAtYmd } from "./accountMarkClpAtYmd.js";
 import { removeAccountPlacement } from "./accountPlacement.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { groupHueRgb, loadColorTree } from "./colorTree.js";
 import { db } from "./db.js";
-import { updateAccountColorRgb } from "./entityColors.js";
+import { onDefaultColor } from "./defaultColors.js";
+import { updateAccountColorRgb, updatePortfolioGroupColorRgb } from "./entityColors.js";
 import { createImportedAccount } from "./importedAccounts.js";
 import { InputError } from "./inputError.js";
 import { getNavChartGroupNodeBySlug } from "./navTree.js";
-import { orderingCloseYmd } from "./periodAnchorDates.js";
+import { orderingCloseYmd, priorMonthEndYmd } from "./periodAnchorDates.js";
 import { listPortfolioGroupAccountsForApi } from "./portfolioGroupAccountsApi.js";
 import { applyRecolor, recolorPreview } from "./recolorDefaults.js";
 import { registerAccountsRoutes } from "./routes/accounts.js";
@@ -55,7 +57,6 @@ describe("the colour an account is drawn in", () => {
       expect(accountColorFields(at(i))).toEqual({ color_rgb: groupTone(at(i)), stored_color_rgb: storedAccountColorRgb(at(i)) });
     }
     expect(accountColorFields(at(0))).toEqual({ color_rgb: storedAccountColorRgb(at(0)) });
-    expect(accountRowColorFields(at(9), null)).toEqual({ color_rgb: null });
   });
 
   it("ranks an account with nothing at the last month's end by the last closed day, and never by today", () => {
@@ -85,6 +86,80 @@ describe("the colour an account is drawn in", () => {
     expect(getAccountColorRgb(at(9))).toBe("12,200,40");
     updateAccountColorRgb(at(9), given);
     expect(getAccountColorRgb(at(9))).toBe(given);
+    // On a default again, for the tests after this one (they run in any order).
+    updateAccountColorRgb(at(9), null);
+    expect(getAccountColorRgb(at(9))).toBe(groupTone(at(9)));
+  });
+});
+
+describe("the accounts that keep their colour", () => {
+  /** Runs `check` with fixture `n` holding `value` at the end of January, then puts back what it held. */
+  const holding = (n: number, value: number, check: () => void, currency = "clp") => {
+    const set = db.prepare(`UPDATE valuations SET value = ?, currency = ? WHERE account_id = ? AND as_of_date = '2026-01-31'`);
+    set.run(value, currency, at(n));
+    try {
+      check();
+    } finally {
+      set.run(1e12 * (20 - n), "clp", at(n));
+    }
+  };
+
+  it("are the largest by size, a debt too", () => {
+    holding(9, -9e13, () => {
+      expect(getAccountColorRgb(at(9))).toBe(storedAccountColorRgb(at(9)));
+      expect(getAccountColorRgb(at(7))).toBe(groupTone(at(7)));
+    });
+  });
+
+  it("are the same on every install when two are of one size: their key decides", () => {
+    // Fixtures 7 and 9 hold the same: the last loud place is the one with the lower key, whichever row is older.
+    const rekey = db.prepare(`UPDATE accounts SET import_key = ? WHERE id = ?`);
+    holding(9, 1e12 * 13, () => {
+      expect([7, 9].map((n) => getAccountColorRgb(at(n)) === storedAccountColorRgb(at(n)))).toEqual([true, false]);
+      rekey.run("import:vitest-drawn|a", at(9));
+      try {
+        expect([7, 9].map((n) => getAccountColorRgb(at(n)) === storedAccountColorRgb(at(n)))).toEqual([false, true]);
+      } finally {
+        rekey.run("import:vitest-drawn|n=9", at(9));
+      }
+    });
+  });
+
+  it("are found without an account whose value cannot be worked out, which stops no colour", () => {
+    holding(
+      0,
+      5e12,
+      () => {
+        expect(() => accountMarkClpAtYmd(at(0), priorMonthEndYmd(chileCalendarTodayYmd()))).toThrow();
+        expect(getAccountColorRgb(at(0))).toBe(groupTone(at(0)));
+        expect(getAccountColorRgb(at(8))).toBe(storedAccountColorRgb(at(8)));
+        expect(getNavChartGroupNodeBySlug("cash_savings")).not.toBeNull();
+      },
+      "usd"
+    );
+  });
+
+  it("leave the small ones the quiet tone of a group colour a person picked", () => {
+    const group = db.prepare(`SELECT color_rgb, default_color_rgb FROM portfolio_groups WHERE slug = 'cash_savings'`).get() as { color_rgb: string | null; default_color_rgb: string | null };
+    const before = getAccountColorRgb(at(9));
+    try {
+      updatePortfolioGroupColorRgb("cash_savings", "220,40,160");
+      expect(getNavChartGroupNodeBySlug("cash_savings")?.color_rgb).toBe("220,40,160");
+      expect(getAccountColorRgb(at(9))).toBe(mutedToneOf("220,40,160"));
+      expect(getAccountColorRgb(at(9))).not.toBe(before);
+    } finally {
+      db.prepare(`UPDATE portfolio_groups SET color_rgb = ?, default_color_rgb = ? WHERE slug = 'cash_savings'`).run(group.color_rgb, group.default_color_rgb);
+    }
+  });
+
+  it("get a default colour again when a picked one is cleared", () => {
+    const row = () => db.prepare(`SELECT color_rgb, default_color_rgb FROM accounts WHERE id = ?`).get(at(3)) as { color_rgb: string | null; default_color_rgb: string | null };
+    updateAccountColorRgb(at(3), "12,200,40");
+    expect(row()).toEqual({ color_rgb: "12,200,40", default_color_rgb: null });
+    const cleared = updateAccountColorRgb(at(3), null);
+    expect(onDefaultColor(row())).toBe(true);
+    expect(cleared?.color_rgb).toBe(row().color_rgb);
+    expect(row().color_rgb).not.toBe("12,200,40");
   });
 });
 

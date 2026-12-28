@@ -8,13 +8,17 @@
  *   account with nothing then counts with its value of the last closed day (`orderingCloseYmd`: today's reads live
  *   prices, and every payload with a colour would depend on them). A debt counts by its size.
  * - History is drawn by the same rank: a sold position is quiet in old charts too.
- * - A colour stored without its default (`default_color_rgb`) may be a person's choice and is never muted.
+ * - A colour stored without its default (`default_color_rgb`) may be a person's choice and is never muted, though its
+ *   account counts among the largest. A group is never muted: its accounts' quiet tone comes from its colour, picked or not.
+ * - A colour never takes a page down: an account whose value cannot be worked out ranks as holding nothing, and the
+ *   surfaces that show the value say what is wrong with it.
  */
 import { mutedToneOf } from "nw-tracker-contracts/defaultPalette";
 import { accountMarkClpAtYmd } from "./accountMarkClpAtYmd.js";
+import { newCacheDepNode, runInCacheDepNode } from "./cacheDependencies.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { accountsUnder, type ColorTreeAccount, groupHueRgb, loadColorTree, prettyRgbTripletForAccountId } from "./colorTree.js";
-import { db } from "./db.js";
+import { db, dbInTransaction } from "./db.js";
 import { dbStateMemo } from "./dbStateMemo.js";
 import { onDefaultColor } from "./defaultColors.js";
 import { orderingCloseYmd, priorMonthEndYmd } from "./periodAnchorDates.js";
@@ -33,8 +37,22 @@ export function storedAccountColorRgb(accountId: number): string {
 }
 
 function rankSize(accountId: number, today: string): number {
-  const at = (ymd: string) => Math.abs(accountMarkClpAtYmd(accountId, ymd)?.value_clp ?? 0);
+  const at = (ymd: string): number => {
+    try {
+      // In a node of its own: a closed day's value that passed a live gate must not make every payload with a colour live.
+      return Math.abs(runInCacheDepNode(newCacheDepNode(), () => accountMarkClpAtYmd(accountId, ymd))?.value_clp ?? 0);
+    } catch {
+      return 0;
+    }
+  };
   return at(priorMonthEndYmd(today)) || at(orderingCloseYmd());
+}
+
+/** Larger first; equal ones by what names them on every install, never by the row's id alone. */
+function byRank(x: { size: number; account: ColorTreeAccount }, y: typeof x): number {
+  if (x.size !== y.size) return y.size - x.size;
+  if (x.account.identity !== y.account.identity) return x.account.identity < y.account.identity ? -1 : 1;
+  return x.account.id - y.account.id;
 }
 
 const mutable = (a: ColorTreeAccount): boolean => a.color_rgb === null || onDefaultColor(a);
@@ -44,29 +62,28 @@ function mutedColors(today: string): Map<number, string> {
   const muted = new Map<number, string>();
   for (const bucket of loadColorTree(db).buckets) {
     const accounts = accountsUnder(bucket);
-    if (accounts.length <= ROOMY_ACCOUNTS) continue;
-    const held = accounts.map((a) => ({ id: a.id, size: rankSize(a.id, today) })).filter((a) => a.size > 0);
+    if (accounts.length <= ROOMY_ACCOUNTS || !accounts.some(mutable)) continue;
+    const held = accounts.map((account) => ({ account, size: rankSize(account.id, today) })).filter((a) => a.size > 0);
     if (held.length <= ROOMY_ACCOUNTS) continue;
-    const loud = new Set(held.sort((x, y) => y.size - x.size || x.id - y.id).slice(0, LOUD_ACCOUNTS).map((a) => a.id));
+    const loud = new Set(held.sort(byRank).slice(0, LOUD_ACCOUNTS).map((a) => a.account.id));
     for (const a of accounts) if (!loud.has(a.id) && mutable(a)) muted.set(a.id, mutedToneOf(groupHueRgb(a.group)));
   }
   return muted;
 }
 
-/** The colour every payload draws an account in. */
+/**
+ * The colour every payload draws an account in. Inside a transaction it is the stored one: nothing built there is served,
+ * and an import that reads the tree between its writes would value every account again each time.
+ */
 export function getAccountColorRgb(accountId: number): string {
+  if (dbInTransaction()) return storedAccountColorRgb(accountId);
   const today = chileCalendarTodayYmd();
   return dbStateMemo("muted_account_colors", today, () => mutedColors(today)).get(accountId) ?? storedAccountColorRgb(accountId);
 }
 
-/** What a tree leaf states: the colour it is drawn in, and its stored one when that is another (what a picker shows). */
+/** What a tree leaf or an account row states: the colour it is drawn in, and its stored one when that is another (what a picker shows). */
 export function accountColorFields(accountId: number): { color_rgb: string; stored_color_rgb?: string } {
   const color_rgb = getAccountColorRgb(accountId);
   const stored = storedAccountColorRgb(accountId);
   return stored === color_rgb ? { color_rgb } : { color_rgb, stored_color_rgb: stored };
-}
-
-/** The same for a row of an account list, which states no colour for an account that stores none. */
-export function accountRowColorFields(accountId: number, stored: string | null): { color_rgb: string | null; stored_color_rgb?: string } {
-  return stored === null ? { color_rgb: null } : accountColorFields(accountId);
 }

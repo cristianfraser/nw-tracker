@@ -104,6 +104,7 @@ export const resources = {
     { queryKey: queryKeys.portfolioGroupCcLanesAll() },
     { queryKey: queryKeys.accountDetailAll() },
     { queryKey: queryKeys.accountMonthlyPerformanceAll() },
+    { queryKey: queryKeys.calendarAll() },
   ],
   dashboard: (): Invalidation[] => [{ queryKey: queryKeys.dashboardAll() }],
   /** The home bundle and the nav contexts, every display unit (what an account write moves there). */
