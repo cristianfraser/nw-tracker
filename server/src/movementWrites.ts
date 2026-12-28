@@ -493,6 +493,8 @@ export function promoteSingleLegToTransfer(
     amount?: number;
     /** The to-leg's units, when both sides move units. */
     counterUnitsDelta?: number;
+    /** What arrived, when it is another currency's money. */
+    counter?: { amount: number; currency: string };
   },
   dbHandle: Database = db
 ): boolean {
@@ -503,10 +505,10 @@ export function promoteSingleLegToTransfer(
     .prepare(
       `UPDATE movements
        SET account_id = NULL, from_account_id = ?, to_account_id = ?, amount_minor = COALESCE(?, ABS(amount_minor)), note = ?, units_delta = ?,
-           counter_units_delta = COALESCE(?, counter_units_delta), occurred_on = COALESCE(?, occurred_on), flow_kind = CASE WHEN ? THEN ? ELSE flow_kind END
+           counter_units_delta = COALESCE(?, counter_units_delta), counter_amount_minor = COALESCE(?, counter_amount_minor), counter_currency = COALESCE(?, counter_currency), occurred_on = COALESCE(?, occurred_on), flow_kind = CASE WHEN ? THEN ? ELSE flow_kind END
        WHERE id = ? AND from_account_id IS NULL AND to_account_id IS NULL`
     )
-    .run(row.fromAccountId, row.toAccountId, row.amount === undefined ? null : toMinorIn(row.amount, currency), row.note, row.unitsDelta, row.counterUnitsDelta ?? null, row.occurredOn, row.flowKind !== undefined ? 1 : 0, row.flowKind ?? null, movementId).changes);
+    .run(row.fromAccountId, row.toAccountId, row.amount === undefined ? null : toMinorIn(row.amount, currency), row.note, row.unitsDelta, row.counterUnitsDelta ?? null, row.counter ? toMinorIn(row.counter.amount, row.counter.currency) : null, row.counter?.currency ?? null, row.occurredOn, row.flowKind !== undefined ? 1 : 0, row.flowKind ?? null, movementId).changes);
   if (changes !== 1) return false;
   if (row.evidence !== "kept") stateMovementEvidence(movementId, row.evidence, dbHandle);
   else if (own != null) signListedAmount(movementId, own === row.fromAccountId ? "from" : "to", dbHandle);

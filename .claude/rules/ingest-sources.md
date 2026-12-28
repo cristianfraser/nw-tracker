@@ -89,6 +89,10 @@ paths:
     the receipt is applied). A movement another receipt stands for is never a candidate, and several unclaimed ones are
     `ambiguous`: of two equal payments a day apart with one movement on file, both receipts once took it and the second
     payment was lost. What receipts re-dated before the table existed is unclaimed.
+  - **A claimed debit becomes the payment at once** (`cards/receiptDebitPayments.ts`), as if the receipt had come first,
+    or when its card's first statement creates the account: the claim keeps what the receipt paid for that. Never one
+    something else explains (`cardPaymentDebitConflict`). Who announced a payment is read from its claim, which every
+    order leaves, never from `santander_synthetic_cc_payment_transfers`, which only the receipt-first order writes in full.
   - **A payment already on file as a transfer to the receipt's card is that payment** (`paymentTransfersOnFile`): the
     mirror converter may have taken its debit first, under a statement header's day. The receipt then writes nothing
     new and does not wait: it moves the transfer to the payment day, a converted pair included. Only a hand-entered
@@ -941,7 +945,7 @@ paths:
     the opening balance the next statement prints, to the coin (`cards/statementChain.ts`, `cc_statement_chain.py`,
     one case file). International statements only (cards.md «The billing frame»). A chain that does not close refuses
     the import that wrote either statement. With no successor on file, or one that prints no opening, it is imported
-    unverified and stands as a `card-statement-unverified` notice until a later import verifies it or the owner accepts it. The successor is proved by printed periods, never by being next on file.
+    unverified and stands as a `card-statement-unverified` notice until a later import or the card feed's close of that day verifies it, or the owner accepts it. The successor is proved by printed periods, never by being next on file.
   - **How a statement was verified is `cc_statement_verifications`**, written by the gate and settled after every
     statement import of the card. A new check records there, and never changes what an earlier check recorded.
   - **The owner's acceptance of an unverified statement is no verification** (`cards/statementAcceptance.ts`). Only the
@@ -989,6 +993,8 @@ paths:
   would be held to purchases it had not listed yet.
 - **The bank's own cupo is checked with no tolerance** (`ccBankCupoCheck.ts`, `ccOwedByCurrency.ts`): the identity is the
   bank's own, so any difference is a missing or repeated line. A snapshot on another close is `indeterminate`.
+  A statement or a plan that lands later judges the card's latest reading again (`rejudgeCardBankCupo`); a new listed
+  purchase does not, since the bank's figure may be older than it.
 - **The bank's own deposit-account balances are checked too** (`bankAccountBalances.ts`), only for numbers declared in
   `bank_account_numbers`. A foreign cuenta corriente the summary lists is declared from it, and created when the app has
   none: its cartola prints the number but not the currency. The dollar feed takes its account number from the same summary.

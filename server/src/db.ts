@@ -389,7 +389,12 @@ export function runMigrationsIn(
   dbInternal.exec = (sql: string) => {
     noteDbWrite();
     transactionEpoch += 1; // an `exec` may open, release or roll back a transaction or savepoint by hand
-    return exec(sql);
+    const outside = !dbInternal.inTransaction;
+    try {
+      return exec(sql);
+    } finally {
+      if (outside && dbInternal.inTransaction) outermostTransactions += 1;
+    }
   };
 }
 
@@ -400,13 +405,18 @@ export function runMigrationsIn(
 // transaction begins and when it ends, and when any transaction function exits by throwing (its
 // writes rolled back, to the savepoint or wholesale).
 let transactionEpoch = 0;
+/** How many outermost transactions have begun: unlike the epoch, it stands still while one goes on. */
+let outermostTransactions = 0;
 {
   type TxFn = (...args: unknown[]) => unknown;
   const transaction = dbInternal.transaction.bind(dbInternal) as (fn: TxFn) => Database.Transaction<TxFn>;
   const wrap = (run: TxFn): TxFn =>
     function (this: unknown, ...args: unknown[]) {
       const outer = !dbInternal.inTransaction;
-      if (outer) transactionEpoch += 1;
+      if (outer) {
+        transactionEpoch += 1;
+        outermostTransactions += 1;
+      }
       try {
         return run.apply(this, args);
       } catch (e) {
@@ -427,6 +437,11 @@ let transactionEpoch = 0;
 /** Moves whenever a transaction begins or ends, or a transaction function rolls back (see above). */
 export function dbTransactionEpoch(): number {
   return transactionEpoch;
+}
+
+/** Which outermost transaction is open (or was last): a reader tells a new one from the one it read in. */
+export function dbOutermostTransactionId(): number {
+  return outermostTransactions;
 }
 
 const db = wrapDatabaseForVerboseLog(dbInternal);

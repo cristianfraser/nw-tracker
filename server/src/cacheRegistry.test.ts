@@ -24,6 +24,7 @@ import {
   setAggregationInvalidationListener,
 } from "./cacheRegistry.js";
 import { db } from "./db.js";
+import { forgetChangeLogPositionForTest } from "./markInputChanges.js";
 import { withoutChurn } from "./rederivation.js";
 import {
   CURRENT_MARK_INPUT_SPECS,
@@ -259,6 +260,57 @@ describe("cache registry", () => {
     } finally {
       db.prepare(`DELETE FROM valuations WHERE account_id = 1 AND as_of_date = '1999-03-31'`).run();
     }
+  });
+
+  const KEY = cacheKeyAccountMonthlyPerf(1, "clp");
+  const insertPoint = (day: string, value: number) =>
+    db.prepare(`INSERT INTO valuations (account_id, as_of_date, value, currency) VALUES (1, ?, ?, 'clp')`).run(day, value);
+  const cachedPoint = () =>
+    getAggregationCached(KEY, () => (db.prepare(`SELECT value AS v FROM valuations WHERE account_id = 1 AND as_of_date = '1999-02-28'`).get() as { v: number } | undefined)?.v ?? null);
+  /** What `body` returns, read in a transaction that is then rolled back; nothing is read after it. */
+  const refused = <T>(body: () => T): T => {
+    const out: T[] = [];
+    expect(() =>
+      db.transaction(() => {
+        out.push(body());
+        throw new Error("refused");
+      })()
+    ).toThrow("refused");
+    return out[0]!;
+  };
+
+  it("a transaction begun right after a rolled-back one reads its own rows, with nothing read between them", () => {
+    expect(cachedPoint()).toBeNull();
+    // Several rows, so the refused transaction goes further down the change log than the next ones.
+    const refusedDocument = (value: number) => () => {
+      for (const day of ["1999-01-29", "1999-01-30", "1999-01-31"]) insertPoint(day, 1);
+      insertPoint("1999-02-28", value);
+      return cachedPoint();
+    };
+    expect(refused(refusedDocument(1))).toBe(1);
+    // One that writes nothing: the refused row is not there.
+    expect(refused(cachedPoint)).toBeNull();
+    expect(refused(refusedDocument(2))).toBe(2);
+    db.transaction(() => {
+      insertPoint("1999-02-28", 3);
+      expect(cachedPoint()).toBe(3);
+    })();
+    try {
+      expect(cachedPoint()).toBe(3);
+    } finally {
+      db.prepare(`DELETE FROM valuations WHERE account_id = 1 AND as_of_date = '1999-02-28'`).run();
+    }
+  });
+
+  it("the first lookup of a process may happen inside a transaction, which sees what it writes later", () => {
+    clearAggregationCache();
+    forgetChangeLogPositionForTest();
+    refused(() => {
+      expect(cachedPoint()).toBeNull();
+      insertPoint("1999-02-28", 1);
+      expect(cachedPoint()).toBe(1);
+    });
+    expect(cachedPoint()).toBeNull();
   });
 
   it("historical market data drops the market families and notifies the listener", () => {

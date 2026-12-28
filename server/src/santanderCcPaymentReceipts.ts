@@ -21,7 +21,8 @@
  *   confirmation the transfer is in no sum held to a bank document (`bankListedSql`), so a
  *   payment on a cartola's closing day that the bank posts in the next one refuses neither.
  * - **The debit is already imported** at the next workday (a payment after the 14:00 cutoff is
- *   dated by every bank feed at the next workday): the debit is re-dated to the payment day.
+ *   dated by every bank feed at the next workday): the debit is re-dated to the payment day and made the
+ *   payment the first case would have written (`cards/receiptDebitPayments.ts`).
  * - **The payment is already a transfer to the card** the bank posted in that window
  *   (`paymentTransfersOnFile`): it is this payment, so nothing is written or awaited, and it is
  *   re-dated like the debit, a converted debit included (its card evidence is found by the card's
@@ -66,6 +67,7 @@ import { insertMovement } from "./movementWrites.js";
 import { BANK_POSTED_ON_SQL, BANK_POSTING_JOIN_SQL, redateMovementKeepingBankDay } from "./movementBankPostings.js";
 import { FLOW_KIND_PAGO_TARJETA } from "./movementFlowType.js";
 import { plantCardPayment } from "./cards/plantCardPayment.js";
+import { receiptPaymentNote, settleReceiptDebits, type ReceiptDebt } from "./cards/receiptDebitPayments.js";
 import { recordSyntheticCcPaymentTransfer } from "./santanderSyntheticCcPayments.js";
 import { movementFlowId } from "./flows/flowIdentity.js";
 import { HOME_CURRENCY, isHomeCurrency } from "nw-tracker-contracts/dto/apiConstants";
@@ -124,9 +126,7 @@ function synthesizeTransferFromReceipt(
   if (isUsd && receipt.amount_usd == null) {
     throw new IngestRefusal("invalid_payload", `USD receipt without a USD amount — cannot synthesize its payment (${messageId})`);
   }
-  const note = isUsd
-    ? `Pago tarjeta espejo (divisas: comprobante ${receipt.paid_on} → abono tarjeta ·${last4} US$${receipt.amount_usd!.toFixed(2)})`
-    : `Pago tarjeta espejo (comprobante ${receipt.paid_on} → abono tarjeta ·${last4})`;
+  const debt = receiptDebtOf(receipt)!;
 
   const write = db.transaction(() => {
     const movementId = insertMovement({
@@ -137,12 +137,12 @@ function synthesizeTransferFromReceipt(
       counterAmount: isUsd ? receipt.amount_usd : null,
       counterCurrency: isUsd ? receipt.kind : null,
       occurredOn: receipt.paid_on,
-      note,
+      note: receiptPaymentNote(debt),
       flowKind: FLOW_KIND_PAGO_TARJETA,
       evidence: GENERATED_EVIDENCE,
     });
     recordSyntheticCcPaymentTransfer(movementId, messageId, receipt.amount_clp, receipt.paid_on);
-    claimMovement(messageId, movementId);
+    claimMovement(messageId, movementId, receipt);
     const { card_line } = plantCardPayment(cardAccountId, {
       source: "cc_santander_receipt",
       currency: receipt.kind,
@@ -164,9 +164,25 @@ function synthesizeTransferFromReceipt(
  */
 const UNCLAIMED_SQL = `NOT EXISTS (SELECT 1 FROM card_payment_receipt_claims claim WHERE claim.flow_id = m.flow_id)`;
 
-/** Records that the receipt stands for the movement, by its flow, which outlives a debit made a transfer. */
-function claimMovement(messageId: string, movementId: number): void {
-  db.prepare(`INSERT INTO card_payment_receipt_claims (message_id, flow_id) VALUES (?, ?)`).run(messageId, movementFlowId(movementId));
+/** The debt the receipt says it paid; null when it does not name its card or its amount. */
+function receiptDebtOf(receipt: ParsedPaymentReceipt): ReceiptDebt | null {
+  const amount = isHomeCurrency(receipt.kind) ? Math.round(receipt.amount_clp) : receipt.amount_usd;
+  if (!receipt.card_last4 || amount == null) return null;
+  return { card_last4: receipt.card_last4, paid_on: receipt.paid_on, currency: receipt.kind, amount };
+}
+
+/** Records that the receipt stands for the movement, by its flow, which outlives a debit made a transfer, and what it says it paid. */
+function claimMovement(messageId: string, movementId: number, receipt: ParsedPaymentReceipt): void {
+  const debt = receiptDebtOf(receipt);
+  db.prepare(
+    `INSERT INTO card_payment_receipt_claims (message_id, flow_id, card_last4, paid_on, debt_currency, debt_amount_minor) VALUES (?, ?, ?, ?, ?, ?)`
+  ).run(messageId, movementFlowId(movementId), debt?.card_last4 ?? null, debt?.paid_on ?? null, debt?.currency ?? null, debt == null ? null : roundToMinorIn(debt.amount, debt.currency));
+}
+
+/** The movement just claimed, made the card's payment. Whether it was. */
+function settledAsPayment(receipt: ParsedPaymentReceipt, movementId: number): boolean {
+  const card = receipt.card_last4 ? resolveMasterAccountIdForImportCardLast4(receipt.card_last4) : null;
+  return card != null && settleReceiptDebits(card).includes(movementId);
 }
 
 /**
@@ -312,31 +328,29 @@ export function applyPaymentReceipt(receipt: ParsedPaymentReceipt, messageId: st
   }
 
   const match = inWindow[0]!;
-  if (match.day_is_recorded || match.occurred_on === receipt.paid_on) {
-    claimMovement(messageId, match.id);
-    return {
-      receipt,
-      status: "already_dated",
-      movement_id: match.id,
-      detail: match.day_is_recorded
-        ? `movement ${match.id}: the payment is on file as a transfer entered by hand for ${match.occurred_on} (the bank posted it on ${match.bank_posted_on})`
-        : `movement ${match.id} already dated ${receipt.paid_on}`,
-    };
-  }
-  db.transaction(() => {
-    redateMovementKeepingBankDay({
-      movementId: match.id,
-      accountId: paidFromId,
-      occurredOn: receipt.paid_on,
-      bankPostedOn: match.bank_posted_on,
-    });
-    claimMovement(messageId, match.id);
+  const redated = !match.day_is_recorded && match.occurred_on !== receipt.paid_on;
+  const madePayment = db.transaction(() => {
+    if (redated) {
+      redateMovementKeepingBankDay({
+        movementId: match.id,
+        accountId: paidFromId,
+        occurredOn: receipt.paid_on,
+        bankPostedOn: match.bank_posted_on,
+      });
+    }
+    claimMovement(messageId, match.id, receipt);
+    return settledAsPayment(receipt, match.id);
   })();
+  const detail = redated
+    ? `movement ${match.id}: ${match.occurred_on} → ${receipt.paid_on}`
+    : match.day_is_recorded
+      ? `movement ${match.id}: the payment is on file as a transfer entered by hand for ${match.occurred_on} (the bank posted it on ${match.bank_posted_on})`
+      : `movement ${match.id} already dated ${receipt.paid_on}`;
   return {
     receipt,
-    status: "redated",
+    status: redated ? "redated" : "already_dated",
     movement_id: match.id,
-    detail: `movement ${match.id}: ${match.occurred_on} → ${receipt.paid_on}`,
+    detail: madePayment ? `${detail}; made the card's payment` : detail,
   };
 }
 

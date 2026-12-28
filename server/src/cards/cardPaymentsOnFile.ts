@@ -20,7 +20,10 @@ import { purchaseDateIsoFromLine } from "./purchases.js";
 export type CardPaymentOnFile = CardPaymentMade & {
   /** Its transfer; null for a planted payment whose transfer is not written yet. */
   movement_id: number | null;
-  /** What announced it, when that plants its card line: a receipt, a hand entry, a planted line's own source. */
+  /**
+   * What announced it, when that plants its card line: a receipt, a hand entry, a planted line's own source. A receipt by its
+   * claim, which it makes whether it wrote the transfer or found it on file.
+   */
   source: PlantingBatchKind | null;
   /** The line planted for it that no document replaced yet. */
   planted_line_id: number | null;
@@ -29,12 +32,14 @@ export type CardPaymentOnFile = CardPaymentMade & {
 };
 
 const selPayments = db.prepare(
-  `SELECT m.id AS movement_id, COALESCE(mp.paid_on, ${cardCreditedOnSql("m")}) AS paid_on, COALESCE(m.counter_currency, m.currency) AS currency,
+  // A receipt states the day also when its debit was paired first, with the day the card credited it.
+  `SELECT m.id AS movement_id, COALESCE(mp.paid_on, c.paid_on, ${cardCreditedOnSql("m")}) AS paid_on, COALESCE(m.counter_currency, m.currency) AS currency,
           CASE WHEN m.counter_currency IS NULL THEN ${minorAmountSql("m.amount_minor", "m.currency")}
                ELSE ${minorAmountSql("m.counter_amount_minor", "m.counter_currency")} END AS amount,
           CASE WHEN mp.id IS NOT NULL THEN 'cc_manual_payment'
-               WHEN EXISTS (SELECT 1 FROM santander_synthetic_cc_payment_transfers t WHERE t.movement_id = m.id) THEN 'cc_santander_receipt' END AS source
+               WHEN c.message_id IS NOT NULL THEN 'cc_santander_receipt' END AS source
    FROM movements m LEFT JOIN cc_manual_payments mp ON mp.transfer_movement_id = m.id
+   LEFT JOIN card_payment_receipt_claims c ON c.flow_id = m.flow_id
    WHERE m.to_account_id = ? AND m.account_id IS NULL AND m.flow_kind = ?
    ORDER BY m.id`
 );

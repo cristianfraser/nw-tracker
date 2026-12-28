@@ -1,6 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "../db.js";
 import { CcStatementImportReconcileError } from "../ccStatementImportReconcile.js";
+import { ingestNoticeConditionKey, unverifiedStatementNoticeSubject } from "nw-tracker-contracts";
+import { openAppMessageKeys, raiseConditionOnce, resolveAppMessages } from "../appMessages.js";
+import { applyListing, listing, listingCard } from "../test/cardListingPayloads.js";
 import { parsedStatements, type ParsedRecord } from "../test/parsedStatementRecords.js";
 import { createTempCardMaster, deleteTempCardMaster } from "../test/tempCardMaster.js";
 import { verifyStatementsOnFile } from "../ccParsedStatementsApply.js";
@@ -58,6 +61,13 @@ describe("a statement with no printed total is verified by its successor's print
   afterAll(() => {
     for (const id of accounts) deleteTempCardMaster(id);
   });
+
+  /** The card feed's listing after March's close, which it states with its billed dollars. */
+  const feedClose = (id: number, tag: string) => {
+    const contract = `9037${String(id).padStart(8, "0")}`;
+    db.prepare(`INSERT INTO card_contracts (issuer, contract_number, account_id, card_last4) VALUES ('santander', ?, ?, '0000')`).run(contract, id);
+    applyListing(listing([listingCard(contract, [], { date: "2037-03-22", usd: 9.99 })]), `vitest-${tag}.json`);
+  };
 
   // March opens with 20,00, bills a purchase of 9,99 and a payment of 20,00: April must open with 9,99.
   const march = (tag: string) => statement(tag, "2037-03", "20,00", [["APP STORE DEMO", "9,99"], ["PAGO DEMO", "-20,00"]]);
@@ -177,5 +187,35 @@ describe("a statement with no printed total is verified by its successor's print
     importStatementDocuments(id, parsedStatements(records));
     expect(verification(id, "vitest-chain-printed 2037-03-22 estado de cuenta tarjeta.pdf")).toEqual({ verified_by: "printed_total", unverified_kind: null, successor: null });
     expect(standingUnverifiedStatements(id)).toEqual([]);
+  });
+
+  /** March with the payment as the bank words it: what its lines bill leaves it out, as the feed's figure does. */
+  const billedMarch = (tag: string) => statement(tag, "2037-03", "20,00", [["APP STORE DEMO", "9,99"], ["ABONO DE DIVISAS", "-20,00"]]);
+
+  it("is verified by the close the card feed saw, whichever of statement, successor and close arrives last", () => {
+    const orders = { fsn: "feed first", sfn: "feed between", snf: "feed last", nsf: "successor first, feed last", nfs: "statement last" };
+    const ends = Object.keys(orders).map((order) => {
+      const tag = `feed-${order}`;
+      const id = card(tag);
+      const steps = {
+        f: () => feedClose(id, tag),
+        s: () => importStatementDocuments(id, parsedStatements(billedMarch(tag))),
+        n: () => importStatementDocuments(id, parsedStatements(april(tag, "9,99"))),
+      };
+      for (const step of order) steps[step as keyof typeof steps]();
+      return verification(id, doc(tag, "2037-03"));
+    });
+    expect(ends).toEqual(ends.map(() => ({ verified_by: "feed_close", unverified_kind: null, successor: null })));
+  });
+
+  it("ends the notice of the statement the feed's close verifies, and leaves a statement of another close alone", () => {
+    const id = card("feed-notice");
+    importStatementDocuments(id, parsedStatements(billedMarch("feed-notice")));
+    importStatementDocuments(id, parsedStatements(april("feed-notice", null)));
+    const key = (ym: string) => ingestNoticeConditionKey("card-statement-unverified", unverifiedStatementNoticeSubject(id, { card_last4: null, currency: "usd", billing_month: ym }));
+    for (const ym of ["2037-03", "2037-04"]) raiseConditionOnce(key(ym), "Vitest", ym);
+    feedClose(id, "feed-notice");
+    expect(openAppMessageKeys(`ingest-notice:card-statement-unverified:account${id}-`)).toEqual([key("2037-04")]);
+    resolveAppMessages(key("2037-04"));
   });
 });

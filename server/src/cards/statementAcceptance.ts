@@ -159,6 +159,11 @@ function endNoticeOf(statement: CardUnverifiedStatementDto): void {
   resolveAppMessages(key);
 }
 
+/** Ends the notices of statements a check has just verified (as they were listed before it). */
+export function endUnverifiedNoticesOf(statements: readonly CardUnverifiedStatementDto[]): void {
+  for (const s of statements) endNoticeOf(s);
+}
+
 function requireStatementOf(accountId: number, statementId: number): void {
   if (db.prepare(`SELECT 1 FROM cc_statements WHERE id = ? AND account_id = ?`).get(statementId, accountId) == null) {
     throw new InputError(`account ${accountId} has no card statement ${statementId}`, 404);

@@ -37,7 +37,8 @@ let lastAppliedId: number | null = null;
  * inside it from rows a rollback took back is rebuilt; a commit's rows are then applied again.
  */
 let txAppliedThrough: number | null = null;
-let txTrims: { all: string | null; rate: string | null; byAccount: Map<number, string> } | null = null;
+type TransactionTrims = { all: string | null; rate: string | null; byAccount: Map<number, string> };
+let txTrims: TransactionTrims | null = null;
 
 export type ChangeLogSummary = {
   /** A mark row every account reads (or a missed stretch of the log). */
@@ -56,6 +57,8 @@ export type ChangeLogSummary = {
 };
 
 const FULL_HISTORY = "0000-01-01";
+
+const wholeHistoryTrims = (): TransactionTrims => ({ all: FULL_HISTORY, rate: FULL_HISTORY, byAccount: new Map() });
 
 function isoMinusDays(ymd: string, days: number): string {
   if (ymd === FULL_HISTORY || days === 0) return ymd;
@@ -123,19 +126,29 @@ export function applyChangeLog(today: string = chileCalendarTodayYmd()): ChangeL
 function applyChangeLogInner(today: string, inTransaction: boolean): ChangeLogSummary | null {
   const maxId = (maxIdStmt.get() as { id: number }).id;
   if (lastAppliedId == null) {
-    // First use in this process: nothing is cached yet, nothing to drop. Never inside a
-    // transaction, whose uncommitted rows a rollback can take back.
+    // First use in this process: nothing is cached yet, nothing to drop. Inside a transaction, whose
+    // uncommitted rows a rollback can take back, the start is the transaction's own, and every
+    // series built in it goes when it ends.
     if (!inTransaction) lastAppliedId = changeLogStartId();
-    return null;
+    else if (txAppliedThrough == null) {
+      txAppliedThrough = maxId;
+      txTrims = wholeHistoryTrims();
+    }
+    if (txAppliedThrough == null) return null;
   }
-  const appliedThrough = inTransaction ? Math.max(lastAppliedId, txAppliedThrough ?? lastAppliedId) : lastAppliedId;
+  const before = lastAppliedId ?? txAppliedThrough!;
+  const appliedThrough = inTransaction ? Math.max(before, txAppliedThrough ?? before) : before;
   if (maxId <= appliedThrough) return null;
 
   const minId = (minIdStmt.get() as { id: number | null }).id;
-  if (minId != null && minId > lastAppliedId + 1) {
+  if (lastAppliedId != null && minId != null && minId > appliedThrough + 1) {
     // Rows this process never saw were pruned: it cannot tell what they changed.
     clearMarkSeries();
-    lastAppliedId = maxId;
+    if (inTransaction) {
+      // Neither may a rollback hand out again an id counted as applied.
+      txAppliedThrough = maxId;
+      txTrims = wholeHistoryTrims();
+    } else lastAppliedId = maxId;
     return { marksAll: true, markAccountIds: [], writtenTables: new Set(), markSources: null, markFrom: FULL_HISTORY };
   }
 
@@ -249,6 +262,13 @@ export function endTransactionChanges(): void {
   if (t.all != null) trimAllMarkSeries(t.all);
   if (t.rate != null) trimRateDependentMarkSeries(t.rate);
   for (const [id, from] of t.byAccount) trimAccountMarkSeries(id, from);
+}
+
+/** As a process that has read nothing yet. */
+export function forgetChangeLogPositionForTest(): void {
+  lastAppliedId = null;
+  txAppliedThrough = null;
+  txTrims = null;
 }
 
 const PRUNE_KEEP_DAYS = 7;

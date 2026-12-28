@@ -12,13 +12,14 @@ import { settleIncomingWires } from "./incomingWires.js";
 import { rolledBack } from "./ingestReceiver.js";
 import { settleUtilityBills } from "./utilityBillsApply.js";
 import { insertAppMessage } from "./appMessages.js";
-import { settleBankDifferences, type BankDifferenceReading } from "./bankDifferenceNotices.js";
+import { settleBankDifferences } from "./bankDifferenceNotices.js";
 import { formatBankBalanceReport, judgeLatestBankAccountBalances } from "./bankAccountBalances.js";
 import {
   bankCupoCaptureIssuers,
   formatBankCupoReport,
   judgeLatestBankCupoCapture,
 } from "./ccBankCupoCheck.js";
+import { cupoAccountName, settleBankCupoVerdicts } from "./ccBankCupoConditions.js";
 import { ccIssuerBySlug } from "./ccIssuers.js";
 import { movementWrite } from "./movementWrites.js";
 import { convertCcPaymentMirrors, listCcPaymentMirrorCandidates } from "./ccPaymentMirrors.js";
@@ -127,12 +128,6 @@ function syntheticRetirosCheck(o: TaskOptions): TaskOutcome {
 
 const CUPO_TITLE = "Credit card bank cupo";
 
-/** A judged verdict states its difference. */
-function requireDiff(diff: number | null, snapshotId: number): number {
-  if (diff == null) throw new Error(`cc_bank_cupo_checks: the judged verdict of snapshot ${snapshotId} states no difference`);
-  return diff;
-}
-
 /**
  * The bank's own cupo utilizado per card and currency (the latest product summary) against what
  * the app says each card owes. Runs after the movements were read (nightly, and an hourly balance
@@ -153,9 +148,6 @@ function ccBankCupoCheck(o: TaskOptions): TaskOutcome {
 }
 
 function ccBankCupoCheckForIssuer(issuer: string, o: TaskOptions): TaskOutcome {
-  const accountName = (accountId: number): string =>
-    (db.prepare(`SELECT name FROM accounts WHERE id = ?`).get(accountId) as { name: string } | undefined)?.name ??
-    `account ${accountId}`;
   const brand = ccIssuerBySlug(issuer)?.display_brand ?? issuer;
   const run = judgeLatestBankCupoCapture({ issuer, recheck: rechecksIssuer(o, issuer) });
   if (!run.capture) return { ok: true, report: [`No ${brand} bank cupo captured yet.`] };
@@ -165,26 +157,10 @@ function ccBankCupoCheckForIssuer(issuer: string, o: TaskOptions): TaskOutcome {
     insertAppMessage("log", CUPO_TITLE, body);
     return { ok: false, report: [body] };
   }
-  const report = formatBankCupoReport(run.verdicts, accountName);
+  const report = formatBankCupoReport(run.verdicts, cupoAccountName);
   const fresh = run.verdicts.some((v) => v.fresh);
   if (fresh) insertAppMessage("log", CUPO_TITLE, report);
-  const readings = run.verdicts.flatMap((v): BankDifferenceReading[] =>
-    v.status === "indeterminate"
-      ? []
-      : [
-          {
-            account_id: v.snapshot.account_id,
-            currency: v.snapshot.currency,
-            observed_at: v.snapshot.observed_at,
-            status: v.status,
-            diff: requireDiff(v.diff, v.snapshot.id),
-            fresh: v.fresh,
-          },
-        ]
-  );
-  settleBankDifferences("cupo", readings, (accountId) =>
-    formatBankCupoReport(run.verdicts.filter((v) => v.snapshot.account_id === accountId), accountName)
-  );
+  settleBankCupoVerdicts(run.verdicts);
   return {
     ok: true,
     report: [report, ...(fresh ? [] : [`\n(${run.capture.source_file} was already judged — nothing new to report)`])],

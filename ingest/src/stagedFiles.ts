@@ -21,13 +21,14 @@ export function archiveSent(from: string, dir: string, name = path.basename(from
 }
 
 /**
- * The runner's first try of a bank import (`importBankFeeds`, `runner/molecules.ts`): a document that
- * names a card or account not on file yet waits, staged, for the second try, and the step passes.
- * Without the flag (the second try, a run by hand) the same refusal fails.
+ * The runner's tries of a bank import (`importBankFeeds`, `runner/molecules.ts`): a document that names a
+ * card or account not on file yet waits, staged, and the step passes. Without the flag (a run by hand) the
+ * same refusal fails.
  */
 export const WAIT_FOR_ACCOUNT_FLAG = "--wait-for-account";
 
-export type SendStagedOutcome = { exitCode: 0 | 1; sent: number; conflicts: number };
+/** `waiting`: the document the loop stopped at under `waitForAccount`, and what the server does not know. */
+export type SendStagedOutcome<D = unknown> = { exitCode: 0 | 1; sent: number; conflicts: number; waiting?: { doc: D; notKnown: string } };
 
 /**
  * Send `docs` one by one, in order. The first request that fails (server down, refusal) stops
@@ -51,8 +52,8 @@ export async function sendStaged<D>(
     /** {@link WAIT_FOR_ACCOUNT_FLAG}: stop at a document whose account is not on file yet, report it as waiting, and pass. */
     waitForAccount?: boolean;
   }
-): Promise<SendStagedOutcome> {
-  const out: SendStagedOutcome = { exitCode: 0, sent: 0, conflicts: 0 };
+): Promise<SendStagedOutcome<D>> {
+  const out: SendStagedOutcome<D> = { exitCode: 0, sent: 0, conflicts: 0 };
   for (const doc of docs) {
     const file = o.path(doc);
     let result: IngestResult;
@@ -67,6 +68,7 @@ export async function sendStaged<D>(
           continue;
         }
         reportStepResult({ waiting_for_account: true, nothing_to_do: `waits for an account not on file yet: ${notKnown}` });
+        out.waiting = { doc, notKnown };
         return out;
       }
       log(`FAILED ${path.basename(file)}: ${describeIngestFailure(err)}`);
