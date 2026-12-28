@@ -87,18 +87,7 @@ function weakerCloseSource(a: CcCloseSource, b: CcCloseSource): CcCloseSource {
   return CLOSE_SOURCE_RANK[a] <= CLOSE_SOURCE_RANK[b] ? a : b;
 }
 
-function mergedStreamRate(
-  a: CcFacturacionStream,
-  b: CcFacturacionStream
-): Pick<CcFacturacionStream, "rate" | "rate_source"> {
-  if (a.rate == null) return { rate: b.rate, rate_source: b.rate_source };
-  if (b.rate == null) return { rate: a.rate, rate_source: a.rate_source };
-  return a.rate === b.rate && a.rate_source === b.rate_source
-    ? { rate: a.rate, rate_source: a.rate_source }
-    : { rate: null, rate_source: null };
-}
-
-/** Two streams of one currency summed: every figure (each card's billing amount at its own rate), a rate named only when the members agree. */
+/** Two streams of one currency summed: every figure (each card's billing amount at its own rate); the rate is left to {@link agreedRates}. */
 function sumStreams(a: CcFacturacionStream, b: CcFacturacionStream): CcFacturacionStream {
   return {
     currency: a.currency,
@@ -106,13 +95,14 @@ function sumStreams(a: CcFacturacionStream, b: CcFacturacionStream): CcFacturaci
     cuota_a_pagar: sumNullable(a.cuota_a_pagar, b.cuota_a_pagar),
     deuda_en_cuotas: sumNullable(a.deuda_en_cuotas, b.deuda_en_cuotas),
     billing_amount: sumNullable(a.billing_amount, b.billing_amount),
-    ...mergedStreamRate(a, b),
+    rate: null,
+    rate_source: null,
   };
 }
 
 /**
  * Two members' streams, per currency (each already in the group's currency: its first stream is the
- * members' frame streams in it), in the order first seen.
+ * members' frame streams in it), the others by currency. Their rates are the month's ({@link agreedRates}).
  */
 function mergeStreams(prev: readonly CcFacturacionStream[], row: readonly CcFacturacionStream[]): CcFacturacionStream[] {
   if (prev[0]?.currency !== row[0]?.currency) {
@@ -124,7 +114,18 @@ function mergeStreams(prev: readonly CcFacturacionStream[], row: readonly CcFact
     if (i < 0) out.push({ ...st });
     else out[i] = sumStreams(out[i]!, st);
   }
-  return out;
+  return [out[0]!, ...out.slice(1).sort((a, b) => a.currency.localeCompare(b.currency))];
+}
+
+/** The merged month's streams, each naming a rate only when every member's that has one names the same. */
+function agreedRates(merged: CcFacturacionServedRow, members: readonly CcFacturacionServedRow[]): CcFacturacionServedRow {
+  const streams = merged.streams.map((st) => {
+    const rated = members.flatMap((m) => m.streams.filter((s) => s.currency === st.currency && s.rate != null));
+    const first = rated[0];
+    const agree = first != null && rated.every((s) => s.rate === first.rate && s.rate_source === first.rate_source);
+    return { ...st, rate: agree ? first.rate : null, rate_source: agree ? first.rate_source : null };
+  });
+  return { ...merged, streams };
 }
 
 /** Every field of a facturación row, each merged by its own rule in {@link mergeFacturacionRow}. */
@@ -155,15 +156,30 @@ function checkedFacturacionRow(row: CcFacturacionServedRow): CcFacturacionServed
   return row;
 }
 
-/** Two members' rows of one billing month, field by field (every field listed: no spread). */
+/** The group's month is closed once its last card closes. */
+function latestClose(a: CcFacturacionServedRow, b: CcFacturacionServedRow): Pick<CcFacturacionServedRow, "close_date" | "close_date_iso"> {
+  const { close_date, close_date_iso } = a.close_date_iso >= b.close_date_iso ? a : b;
+  return { close_date, close_date_iso };
+}
+
+/** The first of the cards' pay-bys: the day the group's month starts to be due. A printed one names a day two share. */
+function earliestPayBy(a: CcFacturacionServedRow, b: CcFacturacionServedRow): Pick<CcFacturacionServedRow, "pay_by" | "pay_by_iso" | "pay_by_source"> {
+  const takeA =
+    a.pay_by_iso == null || b.pay_by_iso == null
+      ? a.pay_by_iso != null
+      : a.pay_by_iso !== b.pay_by_iso
+        ? a.pay_by_iso < b.pay_by_iso
+        : a.pay_by_source === "statement";
+  const { pay_by, pay_by_iso, pay_by_source } = takeA ? a : b;
+  return { pay_by, pay_by_iso, pay_by_source };
+}
+
+/** Two members' rows of one billing month, field by field (every field listed: no spread), whichever comes first. */
 function mergeFacturacionRow(prev: CcFacturacionServedRow, row: CcFacturacionServedRow): CcFacturacionServedRow {
   return {
     billing_month: prev.billing_month,
-    close_date: prev.billing_month >= row.billing_month ? prev.close_date : row.close_date,
-    close_date_iso: prev.billing_month >= row.billing_month ? prev.close_date_iso : row.close_date_iso,
-    pay_by: prev.pay_by ?? row.pay_by,
-    pay_by_iso: prev.pay_by_iso ?? row.pay_by_iso,
-    pay_by_source: prev.pay_by != null ? prev.pay_by_source : row.pay_by_source,
+    ...latestClose(prev, row),
+    ...earliestPayBy(prev, row),
     streams: mergeStreams(prev.streams, row.streams),
     facturado_total: sumNullable(prev.facturado_total, row.facturado_total),
     ...(prev.facturado_incomplete || row.facturado_incomplete ? { facturado_incomplete: true as const } : {}),
@@ -185,18 +201,20 @@ function mergeFacturacionRow(prev: CcFacturacionServedRow, row: CcFacturacionSer
 }
 
 function mergeFacturaciones(ledgers: CcLedgerResponse[]): CcFacturacionServedRow[] {
-  const byMonth = new Map<string, CcFacturacionServedRow>();
+  const byMonth = new Map<string, CcFacturacionServedRow[]>();
   for (const ledger of ledgers) {
     for (const member of ledger.facturaciones ?? []) {
       const row = checkedFacturacionRow(member);
-      const prev = byMonth.get(row.billing_month);
-      byMonth.set(row.billing_month, prev ? mergeFacturacionRow(prev, row) : { ...row, streams: row.streams.map((st) => ({ ...st })) });
+      const members = byMonth.get(row.billing_month);
+      if (members) members.push(row);
+      else byMonth.set(row.billing_month, [row]);
     }
   }
   // A stream the members name only by rates that disagree is left with nothing in the merged row.
   const hasAnything = (st: CcFacturacionStream) =>
     [st.facturado, st.billing_amount, st.cuota_a_pagar, st.deuda_en_cuotas, st.rate].some((v) => v != null);
   return [...byMonth.values()]
+    .map((members) => agreedRates(members.reduce(mergeFacturacionRow), members))
     .map((row) => ({ ...row, streams: row.streams.filter((st, i) => i === 0 || hasAnything(st)) }))
     .sort((a, b) => b.billing_month.localeCompare(a.billing_month));
 }

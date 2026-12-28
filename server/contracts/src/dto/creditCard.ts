@@ -312,6 +312,7 @@ export interface CcPendingCuotaPurchaseDto {
 
 export interface CcFacturacionDto {
   billing_month: string;
+  /** On a group's row (several cards), the last of its cards' closes of the month; `pay_by` the first of their pay-bys. */
   close_date: string;
   close_date_iso: string;
   pay_by: string | null;
