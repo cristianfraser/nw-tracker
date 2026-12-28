@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BrokerMovement, BrokerNotification, BrokerNotificationsApplyDetails } from "nw-tracker-contracts";
 import { equityShareUnitsThroughYmd } from "./brokerageEquityMtm.js";
 import { accountWithRoleOptional } from "./accountRoles.js";
-import { settleBrokerPositionOpenings, applyBrokerNotifications } from "./brokerNotificationsApply.js";
+import { settleBrokerCashOpenings, settleBrokerPositionOpenings, applyBrokerNotifications } from "./brokerNotificationsApply.js";
+import { cashOpeningBalance, supplyCashOpeningByHand } from "./cashOpeningBalances.js";
 import { clpCashBalanceLive } from "./clpCashAccounts.js";
 import { db } from "./db.js";
 import { loadEquityTaxLotEvents } from "./equityTaxLotEvents.js";
@@ -60,6 +61,7 @@ const READ_AT = "2098-09-05T00:00:00.000Z";
 const list = (movements: BrokerMovement[] = LIST, registration: ListedInstrumentRegistration | null = null, readAt = READ_AT) => {
   const out = applyRacionalRead({ broker: "racional", read_at: readAt, movements }, "vitest-list.json", registration);
   settleBrokerPositionOpenings("racional");
+  settleBrokerCashOpenings("racional");
   return out;
 };
 const mails = (notifications: BrokerNotification[]): BrokerNotificationsApplyDetails => applyBrokerNotifications({ broker: "racional", notifications });
@@ -338,5 +340,87 @@ describe("registerListedInstruments", () => {
     const failed = await registerListedInstruments(payload, { dryRun: false, describe: async () => Promise.reject(new Error("not found")) });
     expect(failed.unregistered).toEqual([{ symbol: FUND, currency: "clp", error: "not found" }]);
     expect(registered()).toEqual([]);
+  });
+});
+
+describe("an overdraft of Racional's pesos while a portfolio's sale waits for its instrument", () => {
+  /** The fund's symbol while its lookup gives no answer. */
+  const NO_ANSWER: ListedInstrumentRegistration = { registered: [], unregistered: [{ symbol: FUND, currency: "clp", error: "no such symbol" }] };
+  const deposit = brokerNotification({ kind: "deposit", subject: "Tu depósito", occurred_at: "2098-04-05T15:00:00Z", amount: 1_000_000, currency: "clp", message_id: "<vitest-portfolio-deposit@test>" });
+  /** Spends what the portfolio gave back: more than was ever deposited, by its gain. */
+  const conversion = brokerNotification({ kind: "wallet_funded", subject: "Agregaste dólares", occurred_at: "2098-07-28T15:00:00Z", amount: 1_000, currency: "usd", clp_amount: 1_027_000, message_id: "<vitest-portfolio-fx@test>" });
+  const money = [deposit, purchase()];
+  const opening = () => {
+    const c = cashOpeningBalance(racionalClp());
+    return c == null ? null : { basis: c.basis, amount: c.amount };
+  };
+  const entries = () => (db.prepare(`SELECT COUNT(*) AS n FROM movements WHERE flow_kind = 'opening_balance'`).get() as { n: number }).n;
+
+  it("plants nothing while the sale is held, and the same ledger follows whichever comes last: the conversion or the lookup's answer", () => {
+    const ledgers: unknown[] = [];
+    onFreshInstall(() => {
+      mails(money);
+      list(LIST, NO_ANSWER);
+      mails([...money, conversion]);
+      expect(opening()).toBeNull();
+      expect(entries()).toBe(0);
+      registerFund();
+      list();
+      mails([...money, conversion]);
+      expect(opening()).toBeNull();
+      ledgers.push(ledger());
+    });
+    onFreshInstall(() => {
+      registerFund();
+      mails(money);
+      list();
+      mails([...money, conversion]);
+      expect(opening()).toBeNull();
+      ledgers.push(ledger());
+    });
+    // The conversion read before any list: the portfolio's own mail says money went where only the list tells of its return.
+    onFreshInstall(() => {
+      mails([...money, conversion]);
+      expect(opening()).toBeNull();
+      list(LIST, NO_ANSWER);
+      expect(opening()).toBeNull();
+      registerFund();
+      list();
+      mails([...money, conversion]);
+      expect(entries()).toBe(0);
+      ledgers.push(ledger());
+    });
+    expect(ledgers[1]).toEqual(ledgers[0]);
+    expect(ledgers[2]).toEqual(ledgers[0]);
+  });
+
+  it("withdraws what was read from the overdraft before the held rows were known, and still proves what they cannot cover", () => {
+    onFreshInstall(() => {
+      mails([deposit, conversion]);
+      expect(opening()).toEqual({ basis: "implied", amount: 27_000 });
+      list(LIST, NO_ANSWER);
+      expect(opening()).toBeNull();
+      expect(entries()).toBe(0);
+      // 1.027.000 wait to arrive: a second conversion of 1.200.000 needs 200.000 more than the documents ever brought: 2.227.000 spent, 2.027.000 brought.
+      mails([deposit, conversion, { ...conversion, clp_amount: 1_200_000, occurred_at: "2098-07-29T15:00:00Z", message_id: "<vitest-portfolio-fx-2@test>" }]);
+      expect(opening()).toEqual({ basis: "implied", amount: 200_000 });
+    });
+  });
+
+  it("counts nothing that arrives after the overdraft", () => {
+    onFreshInstall(() => {
+      mails([deposit, { ...conversion, occurred_at: "2098-07-20T15:00:00Z" }]);
+      list(LIST, NO_ANSWER);
+      expect(opening()).toEqual({ basis: "implied", amount: 27_000 });
+    });
+  });
+
+  it("keeps the balance a person entered", () => {
+    onFreshInstall(() => {
+      mails([deposit, conversion]);
+      supplyCashOpeningByHand(racionalClp(), { amount: 30_000, acquired_on: null, cost: null });
+      list(LIST, NO_ANSWER);
+      expect(opening()).toEqual({ basis: "manual", amount: 30_000 });
+    });
   });
 });

@@ -158,6 +158,8 @@ function moveCardRefundLinks(from: number, to: number, prefer: "from" | "to", db
  */
 function moveAnnulmentFlows(from: number, to: number, dbHandle: Database): void {
   dbHandle.prepare(`UPDATE cc_annulled_purchases SET flow_id = ? WHERE flow_id = ?`).run(to, from);
+  // So does a dropped purchase that was joined to the row listed in its place (`cards/renamedRelistings.ts`).
+  dbHandle.prepare(`UPDATE cc_relisted_purchases SET flow_id = ? WHERE flow_id = ?`).run(to, from);
 }
 
 function repointRow(row: FlowSourceRow, flowId: number, dbHandle: Database): void {

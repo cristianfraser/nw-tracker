@@ -39,6 +39,7 @@ import { runFlowCategorySetBy592 } from "./migrationHooks/flowCategorySetBy592.j
 import { runCardReplacements594 } from "./migrationHooks/cardReplacements594.js";
 import { runAccountDefaultColor595 } from "./migrationHooks/accountDefaultColor595.js";
 import { runGroupDefaultColor603 } from "./migrationHooks/groupDefaultColor603.js";
+import { runUnbookedBrokerCash604 } from "./migrationHooks/unbookedBrokerCash604.js";
 import { runStatementGaps597 } from "./migrationHooks/statementGaps597.js";
 import { runUnemploymentFundTrueUps601 } from "./migrationHooks/unemploymentFundTrueUps601.js";
 import { runMovementEvidenceStated600 } from "./migrationHooks/movementEvidenceStated600.js";
@@ -236,6 +237,7 @@ const POST_MIGRATION_HOOKS: Record<string, (dbi: DatabaseType) => void> = {
   "600_movement_evidence_stated.sql": runMovementEvidenceStated600,
   "601_unemployment_fund_true_ups.sql": runUnemploymentFundTrueUps601,
   "603_group_default_color.sql": runGroupDefaultColor603,
+  "604_unbooked_broker_cash.sql": runUnbookedBrokerCash604,
 };
 
 /**

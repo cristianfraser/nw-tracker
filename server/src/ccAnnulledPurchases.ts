@@ -24,6 +24,7 @@ import { db } from "./db.js";
 import { normalizeTransactionDateIso } from "./ccInstallmentPayBy.js";
 import { resolveCcExpensePurchaseKey } from "./ccExpenseCategories.js";
 import { withAnnulledPurchaseKey } from "./ccAnnulledPurchasesRead.js";
+import { lineLastListed } from "./cards/lineLastListed.js";
 import type { CardLinePlan } from "./cards/lineWriteSession.js";
 import { putFlowCategory } from "./flows/flowCategories.js";
 
@@ -100,8 +101,8 @@ const selLineOverride = db.prepare<[number]>(`SELECT category_id FROM cc_expense
 const insAnnulled = db.prepare(
   `INSERT INTO cc_annulled_purchases
      (account_id, currency, amount_minor, merchant, purchase_date, annulled_on, basis, parser_row_id, flow_id, dedupe_key,
-      origin_card_last4, evidence)
-   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      origin_card_last4, evidence, dropped_after_seq, last_listed_on)
+   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 );
 
 /**
@@ -114,7 +115,11 @@ const insAnnulled = db.prepare(
 export function annulOpenBucketLines(
   accountId: number,
   lineIds: readonly number[],
-  opts: { annulledOn: string; basis: CcAnnulmentBasis; evidence: string | null }
+  /**
+   * `droppedAfterSeq`: the last write order before the listing that drops them, for the lines no listing is on record as
+   * having shown (`cards/lineLastListed.ts`); of the others, the order of that listing is the one kept.
+   */
+  opts: { annulledOn: string; basis: CcAnnulmentBasis; evidence: string | null; droppedAfterSeq?: number }
 ): { plan: CardLinePlan; annulled: CcAnnulledPurchase[] } {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(opts.annulledOn)) throw new Error(`annulOpenBucketLines: annulledOn «${opts.annulledOn}» is not an ISO day`);
   const annulled: CcAnnulledPurchase[] = [];
@@ -157,6 +162,7 @@ export function annulOpenBucketLines(
     if (rebuilt !== purchaseKey) {
       throw new Error(`annulOpenBucketLines: line ${lineId}'s key «${purchaseKey}» cannot be rebuilt (got «${rebuilt}»)`);
     }
+    const lastListed = opts.droppedAfterSeq == null ? null : lineLastListed(lineId);
     const res = insAnnulled.run(
       accountId,
       line.currency,
@@ -169,7 +175,9 @@ export function annulOpenBucketLines(
       line.flow_id,
       line.dedupe_key,
       line.origin_card_last4,
-      opts.evidence
+      opts.evidence,
+      lastListed?.through_seq ?? opts.droppedAfterSeq ?? null,
+      lastListed?.listed_on ?? null
     );
     annulled.push(annulledPurchaseById(Number(res.lastInsertRowid))!);
   }

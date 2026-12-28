@@ -91,7 +91,7 @@ function codedErrorMessage(body: Record<string, unknown>): string | null {
   }
   // Foreign currency used that a broker held before its first document (server: `taxLots.ts`, `cashOpeningBalances.ts`).
   if (body.code === "cost_basis_unknown" && typeof body.account === "string" && typeof body.date === "string" && typeof body.units === "number" && typeof body.currency === "string") {
-    return i18n.t("common.cashCostUnknown", { account: body.account, date: body.date, amount: formatMoney({ value: body.units, currency: body.currency }) });
+    return i18n.t(body.waits === true ? "common.cashCostWaits" : "common.cashCostUnknown", { account: body.account, date: body.date, amount: formatMoney({ value: body.units, currency: body.currency }) });
   }
   // A sale of shares whose purchase is not on file (server: `taxLots.ts`, `positionOpeningHoldings.ts`).
   if (body.code === "cost_basis_unknown" && typeof body.account === "string" && typeof body.date === "string" && typeof body.units === "number") {

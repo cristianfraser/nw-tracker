@@ -23,10 +23,15 @@
  * is replaced by a document that brings in the same amount on that day; one without a day is never
  * matched by guess and stays until the person removes it.
  *
+ * **Money known to wait is not money from before.** What the broker's documents say arrived and nothing booked
+ * yet (`brokerUnbookedCash.ts`) counts as arrived when a shortfall is measured: only what it cannot cover is proven,
+ * and nothing is once an arrival states no amount. When it books, the same balance follows from the movements.
+ *
  * Days, not times: a day may spend what arrives on it (the lot walk runs a day's arrivals first).
  */
 import { accountsWithRole, storedRolesOfAccount } from "./accountRoles.js";
 import { accountCashCurrency } from "./cashCurrency.js";
+import { dropBookedCash, unbookedCashOf, type UnbookedCashCoins } from "./brokerUnbookedCash.js";
 import { db } from "./db.js";
 import { currencyMinorDigits, fromMinorIn, HOME_CURRENCY, isHomeCurrency, roundToMinorIn, toMinorIn } from "./displayUnits.js";
 import { InputError } from "./inputError.js";
@@ -140,22 +145,32 @@ type Wanted = {
   days: DayNet[];
   /** Each movement's own effect, for the match of a person's dated entry. */
   moves: { day: string; minor: number }[];
+  /** What the broker's documents say moved and nothing booked yet. */
+  unbooked: UnbookedCashCoins[];
 };
+
+/** Each movement's own effect on the account, in coins of `currency`; its opening entry is none. */
+function movesOf(accountId: number, currency: string): { id: number; day: string; minor: number; flow_kind: string | null }[] {
+  const home = isHomeCurrency(currency);
+  return listMovementRowsForAccount(accountId).flatMap((r) => {
+    if (r.flow_kind === FLOW_KIND_OPENING_BALANCE) return [];
+    const delta = home ? signedClpDeltaForAccountMovement(r, accountId) : signedNativeDeltaForAccountMovement(r, accountId, currency);
+    const minor = roundToMinorIn(delta, currency);
+    return minor === 0 ? [] : [{ id: r.id, day: r.occurred_on, minor, flow_kind: r.flow_kind ?? null }];
+  });
+}
 
 /** What the account's own movements prove, in coins of `currency`, with `opening` (on its day) counted as held. */
 function evidenceOf(accountId: number, currency: string, opening: { minor: number; day: string } | null): Wanted {
-  const home = isHomeCurrency(currency);
   const byDay = new Map<string, number>();
-  const moves: Wanted["moves"] = [];
-  for (const r of listMovementRowsForAccount(accountId)) {
-    if (r.flow_kind === FLOW_KIND_OPENING_BALANCE) continue;
-    const delta = home ? signedClpDeltaForAccountMovement(r, accountId) : signedNativeDeltaForAccountMovement(r, accountId, currency);
-    const minor = roundToMinorIn(delta, currency);
-    if (minor === 0) continue;
-    byDay.set(r.occurred_on, (byDay.get(r.occurred_on) ?? 0) + minor);
-    moves.push({ day: r.occurred_on, minor });
-  }
+  const moves = movesOf(accountId, currency);
+  for (const m of moves) byDay.set(m.day, (byDay.get(m.day) ?? 0) + m.minor);
   const days = [...byDay.entries()].map(([day, minor]) => ({ day, minor })).sort((a, b) => a.day.localeCompare(b.day));
+  const broker = brokerOfCashAccount(accountId);
+  if (broker == null) throw new Error(`cash opening: account ${accountId} is no broker's cash account`);
+  const unbooked = unbookedCashOf(broker, currency);
+  const arrivals = unbooked.filter((u) => u.direction === "in");
+  let arrived = 0;
   let running = 0;
   let implied = 0;
   let shortfallDay: string | null = null;
@@ -165,12 +180,13 @@ function evidenceOf(accountId: number, currency: string, opening: { minor: numbe
       running += opening.minor;
       openingCounted = true;
     }
+    for (; arrived < arrivals.length && arrivals[arrived]!.day <= d.day; arrived += 1) running += arrivals[arrived]!.minor ?? Infinity;
     running += d.minor;
     if (running + implied >= 0) continue;
     implied = -running;
     shortfallDay ??= d.day;
   }
-  return { firstDay: days[0]?.day ?? null, implied, shortfallDay, days, moves };
+  return { firstDay: days[0]?.day ?? null, implied, shortfallDay, days, moves, unbooked };
 }
 
 type Entry = { minor: number; day: string };
@@ -197,9 +213,17 @@ function writeEntry(accountId: number, currency: string, currentId: number | nul
   });
 }
 
-/** The opening the broker's read states: its cash on `readDay` less what the documents moved through that day; null when they hold more. */
-function brokerStatedOpening(days: readonly DayNet[], brokerMinor: number, readDay: string): number | null {
-  const known = days.filter((d) => d.day <= readDay).reduce((s, d) => s + d.minor, 0);
+/**
+ * The opening the broker's read states: its cash on `readDay` less what the documents moved through that day, booked or
+ * not; null when they hold more, or when one that is not booked states no amount.
+ */
+function brokerStatedOpening({ days, unbooked }: Pick<Wanted, "days" | "unbooked">, brokerMinor: number, readDay: string): number | null {
+  let known = days.filter((d) => d.day <= readDay).reduce((s, d) => s + d.minor, 0);
+  for (const u of unbooked) {
+    if (u.day > readDay) continue;
+    if (u.minor == null) return null;
+    known += u.direction === "in" ? u.minor : -u.minor;
+  }
   const opening = brokerMinor - known;
   return opening < 0 ? null : opening;
 }
@@ -218,6 +242,8 @@ export function settleCashOpening(accountId: number): CashOpeningBalance | null 
     if (existing != null && existing.currency !== currency) {
       throw new Error(`cash opening: account ${accountId} holds ${currency}, its row ${existing.currency}`);
     }
+    const broker = brokerOfCashAccount(accountId);
+    if (broker != null) dropBookedCash(broker, currency, () => movesOf(accountId, currency));
     const bare = evidenceOf(accountId, currency, null);
 
     // A document that brings in the same amount on the day the person stated is that money: the entry goes.
@@ -244,7 +270,7 @@ export function settleCashOpening(accountId: number): CashOpeningBalance | null 
     const manualHolds = manualMinor != null && manualDay != null && evidenceOf(accountId, currency, { minor: manualMinor, day: manualDay }).implied === 0;
     const brokerOpening =
       existing?.broker_amount != null && existing.broker_read_day != null
-        ? brokerStatedOpening(bare.days, toMinorIn(existing.broker_amount, currency), existing.broker_read_day)
+        ? brokerStatedOpening(bare, toMinorIn(existing.broker_amount, currency), existing.broker_read_day)
         : null;
 
     let basis: CashOpeningBasis;

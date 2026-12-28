@@ -16,6 +16,7 @@ import type { CheckingCartolaFileImportLog } from "./checkingCartolaParseLog.js"
 import { cartolaCalendarMonths, splitCuentaVistaCartolaByCalendarMonth } from "./cuentaVistaCartolaSplit.js";
 import { cuentaVistaAccountId } from "./movementBalanceCashAccounts.js";
 import type { ImportFlowItem, SkippedImportFlowItem } from "./checkingPartialMovementsImport.js";
+import { retryPaidWithdrawals } from "./fintualPaidWithdrawals.js";
 import { describeParts, settleSplitRetiros } from "./fintualSplitRetiros.js";
 import { describeAutomaticMirrorSettlement, settleAutomaticMirrorPairs } from "./automaticMirrorSettle.js";
 import { settleUnemploymentFundPayments } from "./afcCertImport.js";
@@ -125,6 +126,8 @@ function applyStatements(
 
   // A retiro its mail wrote that these cartolas list in parts is those credits now.
   const splitRetiros = settleSplitRetiros();
+  // One that waited for its credit, or was paired before these cartolas listed another that may be it.
+  retryPaidWithdrawals();
   const ownMoves = settleAutomaticMirrorPairs();
   const fundPayments = settleUnemploymentFundPayments();
 

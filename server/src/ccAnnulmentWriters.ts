@@ -59,7 +59,7 @@ export function coin(amount: number, currency: Currency): number {
 export function annulUnlistedLines(
   accountId: number,
   lines: readonly CcOpenBucketLine[],
-  opts: { fetchedOnIso: string; basis: "feed_drop" | "cupo_gap"; evidence: string | null }
+  opts: { fetchedOnIso: string; basis: "feed_drop" | "cupo_gap"; evidence: string | null; droppedAfterSeq: number }
 ): { plan: CardLinePlan; annulled: CcFeedMirrorAnnulled[] } {
   const annulled: CcFeedMirrorAnnulled[] = [];
   for (const line of lines) {
@@ -69,6 +69,7 @@ export function annulUnlistedLines(
       annulledOn: opts.fetchedOnIso < purchaseIso ? purchaseIso : opts.fetchedOnIso,
       basis: opts.basis,
       evidence: opts.evidence,
+      droppedAfterSeq: opts.droppedAfterSeq,
     });
     annulled.push({ ...mirrorRemovedRow(line), annulled_purchase_id: res.annulled[0]!.id, basis: opts.basis });
   }

@@ -43,6 +43,9 @@ import { feedDropAgreesWithBankCupo, planCupoGap, type CcCupoGapReport, type CcL
 import { matchPlanPrepayments, recordPlanPrepayments, type CcPlanPrepaymentPaired } from "./ccPlanPrepayments.js";
 import type { PlantedPaymentMatchResult } from "./ccPlantedPayments.js";
 import type { PlantedSamePurchase } from "./ccPlantedCharges.js";
+import { recordLinesListed } from "./cards/lineLastListed.js";
+import { settleRenamedRelistings } from "./cards/renamedRelistings.js";
+import { maxFirstSeenSeq } from "./flows/flowFirstSeen.js";
 import type { CcInstallmentFirstDueNudge } from "./ccWebPasteInstallmentNudge.js";
 import {
   bankCupoCaptureFromListing,
@@ -339,6 +342,7 @@ function applyCardListing(
   observedAt: string
 ): Omit<CardListingAccountImportResult, "feed_close"> & { feed_close: Omit<CardListingCloseImport, "provisional_check"> | null } {
   const lines = card.lines.map((line) => listingLineFromCardListingLine(line));
+  const droppedAfterSeq = maxFirstSeenSeq();
   // Before any write: a prepayment no plan (or several) explains throws, the document stays staged.
   const prepaymentMatches = matchPlanPrepayments(accountId, lines);
   const close = closes.get(card.account.number);
@@ -432,7 +436,7 @@ function applyCardListing(
       toAnnul = toAnnul.filter((l) => !kept.has(l.id));
     }
     // The annulment rows are written before their lines go.
-    const dropped = annulUnlistedLines(accountId, toAnnul, { fetchedOnIso, basis: "feed_drop", evidence: sourceRef });
+    const dropped = annulUnlistedLines(accountId, toAnnul, { fetchedOnIso, basis: "feed_drop", evidence: sourceRef, droppedAfterSeq });
     refusedPlanMerges.push(...applyLinePlanReportingRefusals(accountId, "card feed mirror", { deleteLineIds: dropped.plan.deleteLineIds, fold: [] }));
     mirrorPlan.result.annulled = dropped.annulled;
     annulled.push(...dropped.annulled);
@@ -458,7 +462,7 @@ function applyCardListing(
       });
       cupoGap.push(gap.report);
       if (gap.toAnnul) {
-        const one = annulUnlistedLines(accountId, [gap.toAnnul], { fetchedOnIso, basis: "cupo_gap", evidence: sourceRef });
+        const one = annulUnlistedLines(accountId, [gap.toAnnul], { fetchedOnIso, basis: "cupo_gap", evidence: sourceRef, droppedAfterSeq });
         refusedPlanMerges.push(...applyLinePlanReportingRefusals(accountId, "card feed cupo gap", one.plan));
         annulled.push(...one.annulled);
       } else if (gap.toFold) {
@@ -466,6 +470,8 @@ function applyCardListing(
       }
     }
   }
+  relistedAnnulments.push(...settleRenamedRelistings(accountId));
+  recordLinesListed(rowLines.values(), fetchedOnIso);
   // A listing proved by its cupo identity: the same identity against the app the write left.
   const cupoIdentity = checkListingCupoIdentityAfterWrite(accountId, identityDay, identities);
   return {
