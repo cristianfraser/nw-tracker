@@ -294,6 +294,9 @@ paths:
     drift. **A month whose every day the daily listings answer for (`bankDocumentsCover`) opens no gap**: a row the
     listing missed or doubled must still refuse the next cartola. A writer of rows on a cartola account that is no
     cartola import calls `resettleOpenBankHistoryGaps`, or the gap's entry counts them twice.
+  - **History before an account's first document is a gap only when something else on file proves it**
+    (`accountEarlyHistorySettle.ts`), or every account would carry one: a printed opening balance is no proof, and a card
+    payment names no card, so one that the statements of those days do not list marks none.
   - **A reader of money that moved leaves the gap's entry out by its kind** (`movementNotHistoryGapSql`); a balance
     reader counts it like any row.
   - **The account is the one whose number the statement prints** (`bankAccountNumbers.ts`), created when none declares it.

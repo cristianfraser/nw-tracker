@@ -28,6 +28,8 @@ export type ConsolidatedMonthlyPerfRow = {
    * latest month's (= the year's YTD through its last month).
    */
   ytd_pct?: number | null;
+  /** As the contract's (`dto/groups.ts`). */
+  card_debt?: "unknown" | "partial";
   /**
    * Σ of the net withdrawals of the members that ended the month at zero (`endChargedFlow`),
    * uncapped — `pct_month` charges them at the month end up to the group's own net withdrawal

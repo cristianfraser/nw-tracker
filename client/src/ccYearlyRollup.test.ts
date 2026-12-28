@@ -267,3 +267,13 @@ describe("rollupCcHistorialChartYearly", () => {
     expect(year).toMatchObject({ facturado_total: 5_000, facturado_incomplete: true });
   });
 });
+
+describe("a year that ends with statements missing", () => {
+  const gap = [{ from: "2024-11-21", to: "2025-01-20" }];
+
+  it("shows no close, and an ended ledger still shows its last month's", () => {
+    const rows = [detalleRow({ billing_month: "2024-10", balance_total: 700 }), detalleRow({ billing_month: "2024-12", balance_total: null, cupo_en_cuotas: null })];
+    expect(rollupCcBillingDetailYearly(rows, gap)[0]).toMatchObject({ balance_total: null, cupo_en_cuotas: null });
+    expect(rollupCcBillingDetailYearly(rows)[0]).toMatchObject({ balance_total: 700 });
+  });
+});

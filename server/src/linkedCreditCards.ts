@@ -45,6 +45,11 @@ function linkedCreditCardMasters(): LinkedCreditCardMasterRow[] {
     .all(...ids) as LinkedCreditCardMasterRow[];
 }
 
+/** The accounts of {@link linkedCreditCardMasters}. */
+export function linkedCreditCardMasterIds(): number[] {
+  return linkedCreditCardMasters().map((m) => m.account_id);
+}
+
 /**
  * Linked CC balance for one card. Today+: billing **balance total** (Detalle por mes) when
  * the ledger exists, else the liability snapshot. Historical dates: stored month-end anchor

@@ -8,7 +8,8 @@
  *    find its evidence when the write ends, whichever step removed a line);
  * 2. every line removed goes through `applyCardLinePlan` (`ccCrossImportDedupe.ts`): its evidence
  *    date read BEFORE the delete, a line folded into a kept one handing it its flow, category
- *    override and merchant rule; an open bucket the write left empty goes (`deleteEmptyOpenBuckets`);
+ *    override and merchant rule; an open bucket the write left empty goes (`deleteEmptyOpenBuckets`),
+ *    then the card's statement gaps are worked out from the statements that remain (`cardStatementGapsSettle.ts`);
  * 3. after the transaction, ONCE: the billing balances recomputed, then the valuations re-synced
  *    with the earliest evidence date the write touched (the contradicted daily stamps go with it);
  * 4. the follow-ups the write asked for (the facturado-financing links), and the expense deposit
@@ -20,6 +21,7 @@
 import type { CcBucketsNotComingResult } from "./bucketsNotComing.js";
 import { db } from "../db.js";
 import { cardBillingCurrency } from "./cardCurrencies.js";
+import { settleCardHistoryGaps } from "../historyGapCondition.js";
 import { dropPlantedPaymentsBilled, reportCardPaymentTies } from "./cardPaymentTies.js";
 import { billingMonthForPlantedPayment, billingMonthForPlantedPurchase } from "./facturacion.js";
 import { recomputeCcBillingMonthBalances } from "../ccBillingMonthBalancesRecompute.js";
@@ -69,8 +71,10 @@ export const CARD_LINE_WRITE_FRAME: CardLineWriteFrame = {
   transaction: (accountId, what, body) =>
     db.transaction(() => {
       const result = keepingCcPaymentEvidence(accountId, what, body);
-      // Last: a step may empty a bucket another one files a line in.
+      // After every step: one may empty a bucket another one files a line in.
       if (deleteEmptyOpenBuckets(accountId) > 0) noteCardLineWritten(accountId);
+      // Before the balances and today's stamp are worked out: they leave out a day the gaps say is unknown.
+      settleCardHistoryGaps(accountId);
       return result;
     })(),
   finish(accountId, evidenceFromYmd, followUps) {

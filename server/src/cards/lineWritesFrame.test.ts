@@ -26,6 +26,12 @@ vi.mock("../ccPaymentMirrorEvidence.js", async (orig) => ({
     return r;
   },
 }));
+vi.mock("./cardStatementGapsSettle.js", () => ({
+  settleCardStatementGaps: (accountId: number) => {
+    calls.push(`statement gaps ${accountId}`);
+    return false;
+  },
+}));
 vi.mock("../ccFacturadoFinancingAuto.js", async (orig) => ({
   ...(await orig<typeof import("../ccFacturadoFinancingAuto.js")>()),
   applyFacturadoFinancingLinks: () => {
@@ -56,6 +62,7 @@ describe("card-line funnel frame", () => {
       "guard before 41",
       "body",
       "guard after 41",
+      "statement gaps 41",
       "recompute 41",
       "valuations 41 from=2031-03-30",
       "financing links",

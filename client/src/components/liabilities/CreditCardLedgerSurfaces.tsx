@@ -143,6 +143,7 @@ export function CreditCardHistorialSurface({
           period={prefs.period}
           // Day mode draws the daily payload's CC block, in the currency it states (held across a switch).
           billingCurrency={isDaily && dailyRows != null && daily.data != null ? ccBlockCurrency(daily.data) : ccLedger.billing_currency}
+          statementGaps={isDaily ? daily.data?.cc_statement_gaps : ccLedger.statement_gaps}
           loading={loading || (isDaily && (dailyRows == null || daily.loading))}
         />
       )}
@@ -178,7 +179,7 @@ export function CreditCardDetalleSurface({
         </SurfaceHeading>
         <SurfaceControls period={period} onPeriodChange={prefs.setPeriod} periodOptions={MONTH_YEAR} />
       </div>
-      <CreditCardDetallePorMesTable rows={rows} period={period} billingCurrency={ccLedger.billing_currency} />
+      <CreditCardDetallePorMesTable rows={rows} statementGaps={ccLedger.statement_gaps} period={period} billingCurrency={ccLedger.billing_currency} />
     </PageGridTile>
   );
 }

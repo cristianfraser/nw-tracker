@@ -1,6 +1,7 @@
 import { cacheKeyCcLedgerGroup } from "./cacheFamilies.js";
 import { getAggregationCached } from "./cacheRegistry.js";
 import { markJsonResponseCacheable } from "./jsonResponse.js";
+import { cardStatementGapSpans } from "./cards/cardStatementGaps.js";
 import { db, dbInTransaction } from "./db.js";
 import type { CcCloseSource } from "./cards/facturacion.js";
 import type {
@@ -952,5 +953,7 @@ function buildCreditCardGroupLedgerResponse(portfolioGroupSlug: string, unit: st
     throw new Error(`credit-card group ledger ${portfolioGroupSlug}: merged in ${merged.billing_currency}, asked for ${unit}`);
   }
   assertGroupRowsAddUp(merged.facturaciones, unit, `credit-card group ledger ${portfolioGroupSlug}`);
-  return { ...merged, unit };
+  // The one member's own, or none: a merge does not carry them.
+  const statement_gaps = cardStatementGapSpans(masterIds);
+  return { ...merged, ...(statement_gaps.length > 0 ? { statement_gaps } : {}), unit };
 }

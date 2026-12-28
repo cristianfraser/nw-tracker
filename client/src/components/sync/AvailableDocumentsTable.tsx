@@ -106,12 +106,12 @@ function CoverageCell({
   const name = columnName(acc);
   const label =
     gap != null
-      ? t("importSync.docs.historyGap", {
+      ? t(gap.net == null ? "importSync.docs.cardHistoryGap" : "importSync.docs.historyGap", {
           account: name,
           month,
           from: gap.from_day,
           to: gap.to_day,
-          net: formatMoney({ value: gap.net, currency: gap.currency }),
+          ...(gap.net == null ? {} : { net: formatMoney({ value: gap.net, currency: gap.currency }) }),
           firstMonth: gap.first_missing_month,
           lastMonth: gap.last_missing_month,
         })

@@ -42,6 +42,11 @@ export interface AccountMonthlyPerformanceRow {
    * latest month's (= the year's YTD through its last month).
    */
   ytd_pct?: number | null;
+  /**
+   * The debt of a card this row counts is not known on its closing day (server `cards/cardDebtGaps.ts`): `partial`, the
+   * close is everything else; `unknown`, `closing_value` is an earlier month's and must not be shown as this one's.
+   */
+  card_debt?: "unknown" | "partial";
   /** Mortgage: crédito restante (UF) from depto dividendos sheet at month-end. */
   closing_balance_uf?: number | null;
   /** Mortgage: UF/CLP rate from depto dividendos sheet at month-end. */

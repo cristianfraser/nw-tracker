@@ -11,6 +11,7 @@ import type {
   CcGroupLanesResponse,
 } from "../../types";
 import styles from "./CreditCardGroupLanes.module.css";
+import { CardOwedUnknownReason } from "../account/AccountHistoryNotice";
 import { Tooltip, TooltipIconButton } from "../ui/Tooltip";
 import {
   laneDotHitExtents,
@@ -314,7 +315,7 @@ export function CreditCardGroupLanes({
   const frames = new Set(data.cards.map((c) => c.billing_currency));
   const unknown = data.owed_unknown?.map((card) => (
     <p key={card.account_id} className="muted">
-      <Link to={`/account/${card.account_id}`}>{card.name}</Link>: {t("accountDetail.owedUnknown.hint", { day: card.after, newer: card.newer_last4 })}
+      <Link to={`/account/${card.account_id}`}>{card.name}</Link>: <CardOwedUnknownReason unknown={card} />
     </p>
   ));
   if (n === 0 && !loading) return unknown ?? <p className="muted">{t("groupPage.creditCardLanes.noCards")}</p>;
