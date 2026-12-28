@@ -1,6 +1,8 @@
 import {
+  billingMonthContainingPurchase,
   billingMonthForPlantedPurchase,
   billingMonthForPurchaseFromOpen,
+  lastPdfBillingMonthForAccount,
   statementCloseDdMmYyyyForBillingMonth,
   targetBillingMonthForManualImports,
 } from "./cards/facturacion.js";
@@ -225,15 +227,18 @@ const selPlantedOpenLines = db.prepare(
 
 /**
  * The planted purchases (`ccPlantedCharges.ts`) whose bucket is not their facturación's, by the closes on file now,
- * each with the month it belongs in (`billingMonthForPlantedPurchase`).
+ * each with the month it belongs in (`billingMonthForPlantedPurchase`). One whose own cycle a statement has closed is
+ * none of them: that statement did not bill it, and its settlement chose the bucket.
  */
 export function misfiledPlantedCharges(accountId: number): { line_id: number; billing_month: string }[] {
   const planted = selPlantedOpenLines.all(accountId) as { id: number; transaction_date: string | null; posting_date: string | null; source_pdf: string }[];
   if (planted.length === 0) return [];
   const statements = listCcStatementsForAccount(accountId);
+  const lastBilled = lastPdfBillingMonthForAccount(accountId);
   return planted.flatMap((l) => {
     const day = linePurchaseIso(l.transaction_date, l.posting_date);
     if (!day) throw new Error(`planted card line ${l.id} has no purchase day`);
+    if (lastBilled != null && billingMonthContainingPurchase(accountId, day, statements) <= lastBilled) return [];
     const month = billingMonthForPlantedPurchase(accountId, day, statements);
     return month === parseOpenWebPasteBillingMonth(l.source_pdf) ? [] : [{ line_id: l.id, billing_month: month }];
   });

@@ -27,7 +27,7 @@ const RECEIPTS = {
   unknown: { day: "2026-10-29", amount: 35_550, branch: "VITEST SUR #2" },
 } as const;
 type ReceiptName = keyof typeof RECEIPTS;
-type Doc = ReceiptName | "september" | "octoberStatement";
+type Doc = ReceiptName | "september" | "octoberStatement" | "octoberWithoutIt";
 
 /** `next`: the close it announces for the month after its own. */
 function statement(month: 9 | 10, next: string, bought: readonly ReceiptName[]): CardCanonicalStatement {
@@ -73,6 +73,7 @@ describe("a co-branded card's receipts and statements, in any order", () => {
   function apply(doc: Doc): void {
     if (doc === "september") return void importStatementDocuments(card, [statement(9, "20/10/2026", ["closed", "closedToo"])]);
     if (doc === "octoberStatement") return void importStatementDocuments(card, [statement(10, "24/11/2026", ["october"])]);
+    if (doc === "octoberWithoutIt") return void importStatementDocuments(card, [statement(10, "24/11/2026", [])]);
     const r = RECEIPTS[doc];
     applyStoreReceipt(
       storeReceiptKind.payload.parse({
@@ -135,6 +136,13 @@ describe("a co-branded card's receipts and statements, in any order", () => {
     expect(end.lines.filter((l) => l.document.startsWith("import:"))).toEqual([34_440, 36_660].map((amount) => ({ document: "import:web-paste|open|2026-11|clp", amount })));
     for (const order of permutations(docs)) expect(stateAfter(order)).toEqual(end);
   }, 120_000);
+
+  it("a purchase its month's statement does not bill stays where its settlement left it, whatever is sent again", () => {
+    const docs: Doc[] = ["september", "closed", "october", "octoberWithoutIt"];
+    const end = stateAfter(docs);
+    expect(end.lines.filter((l) => l.document.startsWith("import:"))).toEqual([{ document: "import:web-paste|open|2026-10|clp", amount: 33_330 }]);
+    expect(stateAfter([...docs, "octoberWithoutIt", "closed", "october"])).toEqual(end);
+  });
 
   it("documents sent again change nothing", () => {
     const docs: Doc[] = ["september", "closed", "closedToo", "november", "unknown"];
