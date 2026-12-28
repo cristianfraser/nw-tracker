@@ -14,6 +14,7 @@ import path from "node:path";
 import { ccCardRegistrySchema } from "nw-tracker-contracts";
 import { parseJsonWith } from "nw-tracker-contracts/formats/json";
 import { chileDayOf } from "nw-tracker-contracts/formats/dates";
+import { BUDA_DIR, BUDA_HISTORY_FILE, BUDA_TRADE_DETAILS_FILE } from "../buda/importHistory.js";
 import { AFC_CERTIFICATE } from "../afc/home.js";
 import { wholeHistoryInstant } from "../afpUno/account.js";
 import { ATOMS, type Atom } from "../runner/atoms.js";
@@ -237,6 +238,15 @@ export const DOCUMENT_RULES: readonly DocumentRule[] = [
   { kind: "fintual-reading", fetchedBy: "fintualWallet", find: readings("fintual-readings", /^(?!positions-|catalog-)/) },
   { kind: "fintual-catalog", fetchedBy: "fintualCatalog", find: readings("fintual-readings", /^catalog-/) },
   { kind: "fund-name-lookup", fetchedBy: null, find: readings("fund-name-readings") },
+  {
+    kind: "exchange-history",
+    // Put there by hand. The list's trades are read with their details, so one arrival brings them all.
+    fetchedBy: null,
+    find: (ctx) =>
+      files([BUDA_DIR], BUDA_DIR)(ctx)
+        .filter(({ to }) => to === `${BUDA_DIR}/${BUDA_HISTORY_FILE}` || BUDA_TRADE_DETAILS_FILE.test(path.basename(to)))
+        .map((d) => ({ ...d, together: BUDA_DIR })),
+  },
   { kind: "payslip", fetchedBy: "bukPayslipMails", find: inPlace("liquidaciones") },
   { kind: "payroll-parameters", fetchedBy: null, find: files(["previred-indicadores"], "previred-indicadores", PDF) },
 ];

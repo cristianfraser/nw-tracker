@@ -44,6 +44,7 @@ import { applyStoreReceiptBacklog } from "./storeReceiptBacklog.js";
 import { applyEmploymentPayslips } from "./payslipsApply.js";
 import { applyPayrollParameters } from "./payrollParametersApply.js";
 import { applyBrokerDj1929File } from "./brokerDj1929FileApply.js";
+import { applyExchangeAccountHistory, prepareExchangeCoins, type ExchangeCoinFacts } from "./exchangeHistoryApply.js";
 import { applyBrokerDividendStatement } from "./brokerDividendStatementApply.js";
 import { applyFundAccountTransactions } from "./fintualCertImport.js";
 import type { SpCesantiaRow } from "./afcCicSeries.js";
@@ -162,6 +163,11 @@ const HANDLERS: IngestHandlerMap = {
   "fund_account.transactions": { apply: ({ payload }) => ({ details: applyFundAccountTransactions(payload) }) },
   "broker.dividend_statement": { apply: ({ payload }) => ({ details: applyBrokerDividendStatement(payload) }) },
   "broker.dj1929_file": { apply: ({ payload }) => ({ details: applyBrokerDj1929File(payload) }) },
+  "exchange.account_history": {
+    // A coin nobody registered, and closes as old as its first event.
+    prepare: (payload) => prepareExchangeCoins(payload),
+    apply: ({ payload, prepared }) => ({ details: applyExchangeAccountHistory(payload, prepared as ExchangeCoinFacts[]) }),
+  },
   "employment.payslips": { apply: ({ payload }) => ({ details: applyEmploymentPayslips(payload) }) },
   "store.receipt": {
     apply({ payload }) {

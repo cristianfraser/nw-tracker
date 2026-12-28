@@ -22,7 +22,7 @@ import { equityMarketKind, type EquityMarketKind } from "../equityQuote.js";
 import { loadEquityTaxLotEvents } from "../equityTaxLotEvents.js";
 import { inStatedOrder } from "../sameDayOrder.js";
 import { optionAssignmentAdjustments } from "../optionTaxLotEvents.js";
-import { realizeTaxLots, requireDisposalCostsKnown, type TaxLotDisposal, type TaxLotEvent, type TaxLotMethod } from "../taxLots.js";
+import { CoinCostUnknownError, realizeTaxLots, requireDisposalCostsKnown, type TaxLotDisposal, type TaxLotEvent, type TaxLotMethod } from "../taxLots.js";
 import { isAroundTheClockMarket } from "../marketSession.js";
 
 export type DisposalKind = "equity" | "crypto" | "fund";
@@ -106,20 +106,13 @@ export function cryptoDisposalFacts(
   opts: { method: TaxLotMethod; feePolicy: CryptoFeePolicy }
 ): DisposalFact[] {
   const names = db.prepare(`SELECT name FROM accounts WHERE id = ?`);
-  return cryptoLotAccounts().flatMap(({ accountId, coin }) =>
-    realizeTaxLots(loadCryptoTaxLotEvents(accountId, opts.feePolicy), opts.method)
-      .disposals.filter((d) => inDateWindow(d.date, window))
-      .map(
-        (d): DisposalFact => ({
-          ...d,
-          kind: "crypto",
-          accountId,
-          accountName: (names.get(accountId) as { name: string }).name,
-          instrument: coin,
-          currency: "clp",
-        })
-      )
-  );
+  return cryptoLotAccounts().flatMap(({ accountId, coin }) => {
+    const accountName = (names.get(accountId) as { name: string }).name;
+    const inWindow = realizeTaxLots(loadCryptoTaxLotEvents(accountId, opts.feePolicy), opts.method).disposals.filter((d) => inDateWindow(d.date, window));
+    // A return never reports a result on coins whose cost is not on file.
+    requireDisposalCostsKnown(accountName, inWindow, CoinCostUnknownError);
+    return inWindow.map((d): DisposalFact => ({ ...d, kind: "crypto", accountId, accountName, instrument: coin, currency: "clp" }));
+  });
 }
 
 /**

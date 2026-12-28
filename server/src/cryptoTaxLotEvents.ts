@@ -7,7 +7,8 @@
  * changed in one place:
  * - `buy` / `swap_in` open a lot at their amount; `round_trip_return` opens one at zero cost
  *   (coin that came back with no purchase on record here — the conservative choice, it can only
- *   overstate a later gain);
+ *   overstate a later gain); `coin_in` opens one of unknown cost: coin that arrived and nothing says
+ *   what it cost, so a return that sells it is refused (`TaxLotCostUnknownError`), never estimated;
  * - `sell` closes at what it received; `swap_out` and `coin_out` close at market value (a coin
  *   exchanged or spent is disposed of at what it was worth); `send_fee` closes at zero (coin lost).
  *
@@ -26,12 +27,13 @@ import { cryptoTradeFeeClp, loadCryptoTradeDetails, type CryptoTradeDetail } fro
 import { inStatedOrder } from "./sameDayOrder.js";
 import type { TaxLotEvent } from "./taxLots.js";
 
-export type CryptoLotTreatment = "acquire_at_amount" | "acquire_at_zero" | "dispose_at_amount" | "dispose_at_zero";
+export type CryptoLotTreatment = "acquire_at_amount" | "acquire_at_zero" | "acquire_at_unknown_cost" | "dispose_at_amount" | "dispose_at_zero";
 
 export const CRYPTO_KIND_LOT_TREATMENT: Record<CryptoMovementKind, CryptoLotTreatment> = {
   buy: "acquire_at_amount",
   swap_in: "acquire_at_amount",
   round_trip_return: "acquire_at_zero",
+  coin_in: "acquire_at_unknown_cost",
   sell: "dispose_at_amount",
   swap_out: "dispose_at_amount",
   coin_out: "dispose_at_amount",
@@ -57,7 +59,7 @@ export function cryptoTaxLotEventsFromRows(
     const kind = kinds.get(r.id);
     if (!kind) throw new Error(`Crypto tax lots: movement ${r.id} has no kind`);
     const treatment = CRYPTO_KIND_LOT_TREATMENT[kind];
-    const acquires = treatment === "acquire_at_amount" || treatment === "acquire_at_zero";
+    const acquires = treatment === "acquire_at_amount" || treatment === "acquire_at_zero" || treatment === "acquire_at_unknown_cost";
     if (acquires !== r.units_delta > 0) {
       throw new Error(`Crypto tax lots: movement ${r.id} (${kind}) moves ${r.units_delta} units`);
     }
@@ -78,6 +80,7 @@ export function cryptoTaxLotEventsFromRows(
     }
     if (treatment === "acquire_at_amount") return { kind: "acquire", date: r.occurred_on, movementId: r.id, units, cost: amount };
     if (treatment === "acquire_at_zero") return { kind: "acquire", date: r.occurred_on, movementId: r.id, units, cost: 0 };
+    if (treatment === "acquire_at_unknown_cost") return { kind: "acquire", date: r.occurred_on, movementId: r.id, units, cost: 0, costUnknown: true };
     if (treatment === "dispose_at_amount") return { kind: "dispose", date: r.occurred_on, movementId: r.id, units, proceeds: amount };
     return { kind: "dispose", date: r.occurred_on, movementId: r.id, units, proceeds: 0 };
   });

@@ -79,6 +79,7 @@
     "parse:payroll-liquidaciones": "python/.venv/bin/python python/parse-payroll-liquidaciones.py",
     "import:payroll-liquidaciones": "tsx --import ./src/handRun/preload.ts src/payroll/importPayslipsMain.ts",
     "import:previred-indicators": "tsx --import ./src/handRun/preload.ts src/payroll/importPreviredIndicatorsMain.ts",
+    "import:buda-history": "tsx --import ./src/handRun/preload.ts src/buda/importHistoryMain.ts",
     "import:dj1929-broker-files": "tsx --import ./src/handRun/preload.ts src/brokers/importDj1929FilesMain.ts",
     "import:fintual-acciones": "tsx --import ./src/handRun/preload.ts src/fintual/importAccionesMain.ts",
     "import:fintual-wallet": "tsx --import ./src/handRun/preload.ts src/fintual/importWalletMain.ts",

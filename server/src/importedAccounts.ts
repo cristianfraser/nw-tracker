@@ -12,6 +12,8 @@ type ImportedAccountSpec = {
   importKey: string;
   /** The unit-value series of an account that holds a fund's units (`accounts.fund_series_key`). */
   fundSeriesKey?: string;
+  /** The registered instrument an account holds units of (`accounts.equity_ticker`). */
+  equityTicker?: string;
 };
 
 /**
@@ -36,8 +38,8 @@ export function insertImportedAccount(spec: ImportedAccountSpec): number {
   return db.transaction(() => {
     const id = Number(
       db
-        .prepare(`INSERT INTO accounts (asset_group_id, name, notes, import_key, fund_series_key) VALUES (?, ?, ?, ?, ?)`)
-        .run(group.id, spec.name, spec.importKey, spec.importKey, spec.fundSeriesKey ?? null).lastInsertRowid
+        .prepare(`INSERT INTO accounts (asset_group_id, name, notes, import_key, fund_series_key, equity_ticker) VALUES (?, ?, ?, ?, ?, ?)`)
+        .run(group.id, spec.name, spec.importKey, spec.importKey, spec.fundSeriesKey ?? null, spec.equityTicker ?? null).lastInsertRowid
     );
     assignDefaultAccountColor(db, id);
     return id;

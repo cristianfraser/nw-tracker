@@ -2291,6 +2291,7 @@
         "goal_not_declared": "Known only from mails: nothing states its fund or what it holds. Declare the goal on its page and its figures count again.",
         "price_history_missing": "No stored price reaches its first movement, so those days have no value.",
         "cost_unknown": "{{units}} shares have no cost on file: their value counts, their gain cannot be stated. Enter what they cost on its page.",
+        "coin_cost_unknown": "Coins that arrived at the exchange have no cost on file: their value counts, their gain cannot be stated.",
         "units_unknown": "Dividends on file prove earlier shares and nothing states how many, so those dividends stay out. Enter the shares held before on its page."
       }
     },
@@ -2612,6 +2613,7 @@
     "noneOption": "(none)",
     "apiUnreachable": "Can't reach the server. Check your connection and try again.",
     "costBasisUnknown": "«{{account}}» counts {{units}} shares on {{date}} whose purchase is not on file, so no result on them can be computed. Enter their purchase day and cost on the position's page («shares held before…»).",
+    "coinCostUnknown": "«{{account}}» counts {{units}} on {{date}} that arrived from outside the exchange. Its history does not say what they cost, so no result on them can be computed.",
     "cashCostWaits": "«{{account}}» used {{amount}} on {{date}} that came in with a document of the broker the app has not booked yet, so what that money cost in pesos is unknown and no result on it can be computed. Answer what it waits for under «Needs attention».",
     "cashCostUnknown": "«{{account}}» used {{amount}} on {{date}} that it held before its first document on file, so what that money cost in pesos is unknown and no result on it can be computed. Enter the day it was bought and the pesos paid on the account's page («balance held before…»).",
     "seriesNotSynced": {

@@ -63,6 +63,7 @@ export const REPLAY_STEPS: Record<AtomKey, ReplayStep> = {
   racionalEmails: RUN,
   fintualAcciones: RUN,
   dj1929Waiting: RUN,
+  budaHistory: RUN,
   racionalMovements: RUN,
   afcMailedCartolas: RUN,
   holidayCalendars: RUN,

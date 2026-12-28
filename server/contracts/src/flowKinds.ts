@@ -176,6 +176,7 @@ export const LEGACY_FLOW_KIND_MAP = {
     coin_out: "withdrawal",
     send_fee: "fee",
     round_trip_return: "unit_gain",
+    coin_in: "deposit",
   },
   IncomeKind: {
     salary: "salary",

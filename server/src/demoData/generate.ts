@@ -34,6 +34,8 @@ import { updatePortfolioGroupColorRgb } from "../entityColors.js";
 import { insertMovement } from "../movementWrites.js";
 import { bankListingEvidence, recordBankListingFacts } from "../movementListingFacts.js";
 import { createPanelAccount } from "../createPanelAccount.js";
+import { recordCryptoMovementKind } from "../cryptoMovementKinds.js";
+import { recordCryptoTradeDetail } from "../cryptoTradeDetails.js";
 import { assignOptionContract } from "../optionAssignment.js";
 import { declareTaxResidency } from "../taxResidency.js";
 import { chileCalendarTodayYmd } from "../chileDate.js";
@@ -435,12 +437,6 @@ function writeDirect(ledger: Ledger, ids: Map<Acct, number>): void {
     if (v == null) throw new Error(`demo: no account for ${a}`);
     return v;
   };
-  const insKind = db.prepare(`INSERT INTO crypto_movement_kinds (movement_id, kind) VALUES (?, ?)`);
-  // The exchange's record of each trade: the tax module prices a coin's lots from it (cryptoTaxLotEvents.ts).
-  const insTrade = db.prepare(
-    `INSERT INTO crypto_trade_details (movement_id, exchange_trade_id, units, price, price_currency, fee_amount, fee_currency, created_at)
-     VALUES (?, ?, ?, ?, 'clp', ?, 'clp', ?)`
-  );
   const insPeriod = db.prepare(`INSERT INTO pension_contribution_periods (movement_id, period_month) VALUES (?, ?)`);
   const sorted = [...ledger.direct].sort((a, b) => a.date.localeCompare(b.date));
   db.transaction(() => {
@@ -466,10 +462,20 @@ function writeDirect(ledger: Ledger, ids: Map<Acct, number>): void {
           flowKind: m.flowKind ?? null,
           evidence: APP_EVIDENCE,
         });
-        if (m.cryptoKind) insKind.run(mid, m.cryptoKind);
+        if (m.cryptoKind) recordCryptoMovementKind(mid, m.cryptoKind);
         if (m.exchangeTrade) {
           if (m.units == null) throw new Error(`demo: exchange trade without units on ${m.date}`);
-          insTrade.run(mid, `demo-trade-${mid}`, m.units, m.exchangeTrade.priceClp, m.exchangeTrade.feeClp, `${m.date}T12:00:00Z`);
+          // The exchange's record of each trade: the tax module prices a coin's lots from it (cryptoTaxLotEvents.ts).
+          recordCryptoTradeDetail({
+            movementId: mid,
+            exchangeTradeId: `demo-trade-${mid}`,
+            units: String(m.units),
+            price: String(m.exchangeTrade.priceClp),
+            priceCurrency: "clp", // convention-ok: the exchange's trades are priced in pesos
+            feeAmount: String(m.exchangeTrade.feeClp),
+            feeCurrency: "clp", // convention-ok: as above
+            createdAt: `${m.date}T12:00:00Z`,
+          });
         }
         for (const p of m.contributionPeriods ?? []) insPeriod.run(mid, p);
       } else {

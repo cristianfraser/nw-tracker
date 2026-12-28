@@ -4,7 +4,7 @@ import { InputError } from "./inputError.js";
 import { NoDataYetError } from "./noDataYet.js";
 import { reportRuntimeError } from "./runtimeErrors.js";
 import { SeriesNotSyncedError } from "./seriesNotSynced.js";
-import { ForeignCashCostUnknownError, TaxLotCostUnknownError } from "./taxLots.js";
+import { CoinCostUnknownError, ForeignCashCostUnknownError, TaxLotCostUnknownError } from "./taxLots.js";
 import { usageRoutePattern } from "./usageLog.js";
 
 /**
@@ -59,7 +59,7 @@ export function terminalErrorHandler(
   // A sale of shares whose purchase is not on file, or foreign currency used whose cost nobody stated: the figure waits for that purchase, said, never recorded.
   if (err instanceof TaxLotCostUnknownError) {
     console.error(`[api] ${routeErrorSite(req)}: ${msg}`);
-    if (!res.headersSent) res.status(409).json({ error: msg, code: "cost_basis_unknown", account: err.accountName, date: err.date, units: err.units, ...(err instanceof ForeignCashCostUnknownError ? { currency: err.currency, ...(err.waits ? { waits: true } : {}) } : {}) });
+    if (!res.headersSent) res.status(409).json({ error: msg, code: "cost_basis_unknown", account: err.accountName, date: err.date, units: err.units, ...(err instanceof ForeignCashCostUnknownError ? { currency: err.currency, ...(err.waits ? { waits: true } : {}) } : {}), ...(err instanceof CoinCostUnknownError ? { coins: true } : {}) });
     return;
   }
   if (isClientError(err)) {

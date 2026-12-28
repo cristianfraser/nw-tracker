@@ -14,10 +14,16 @@ export const CRYPTO_MOVEMENT_KINDS = [
   "swap_out",
   "swap_in",
   "coin_out",
+  "coin_in",
   "send_fee",
   "round_trip_return",
 ] as const;
 export type CryptoMovementKind = (typeof CRYPTO_MOVEMENT_KINDS)[number];
+
+/** Records the kind of a coin movement just written, in its transaction. */
+export function recordCryptoMovementKind(movementId: number, kind: CryptoMovementKind): void {
+  db.prepare(`INSERT INTO crypto_movement_kinds (movement_id, kind) VALUES (?, ?)`).run(movementId, kind);
+}
 
 /** Stored kinds for the given movements; throws when one has none. */
 export function loadCryptoMovementKinds(movementIds: readonly number[]): Map<number, CryptoMovementKind> {
@@ -72,6 +78,6 @@ export function recordHandEnteredCryptoMovementKind(movementId: number): CryptoM
         `a fee that removes coin (cash_fee), coin back (savings_earnings) or coin sent or spent (withdrawal); a trade is the exchange's to import`
     );
   }
-  db.prepare(`INSERT INTO crypto_movement_kinds (movement_id, kind) VALUES (?, ?)`).run(row.id, kind);
+  recordCryptoMovementKind(row.id, kind);
   return kind;
 }

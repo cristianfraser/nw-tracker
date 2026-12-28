@@ -66,6 +66,7 @@ describe("runSourcesPoll, full profile", () => {
       "import:fintual-emails --apply",
       "import:fintual-acciones --apply",
       "import:dj1929-broker-files --apply --waiting",
+      "import:buda-history --apply",
       "import:fintual-wallet --apply",
       "import:racional-emails --apply",
       "fetch:holiday-calendars",
