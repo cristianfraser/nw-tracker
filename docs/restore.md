@@ -148,3 +148,24 @@ supervised trial; `ingest/src/runner/runGates.ts`).
 What happened after the newest snapshot (up to a day). Most of it the next polls fetch again:
 mail streams restart from their cursors in `cfraser/` (restored), bank listings re-list the open
 month. Hand edits made in the app since the snapshot are gone.
+
+## Undoing a failed deploy by hand
+
+Only when `scripts/server-deploy.sh --undo` cannot (it says why in `cfraser/deploy.log`). The snapshot, the old commit and
+the client build are in `cfraser/.deploy-undo`; fill the three lines from it:
+
+```bash
+cd ~/Projects/nw-tracker
+SNAP=<snapshot>; OLD=<old>; BUILD=<build>
+launchctl bootout gui/$(id -u)/com.user.nw-tracker-server
+lsof server/data/nw-tracker.db   # must print nothing: any other process still has the database open
+sqlite3 server/data/nw-tracker.db 'PRAGMA wal_checkpoint(TRUNCATE);'
+mv server/data/nw-tracker.db server/data/nw-tracker.failed-deploy-by-hand.db
+rm -f server/data/nw-tracker.db-wal server/data/nw-tracker.db-shm
+cp "$SNAP" server/data/nw-tracker.db
+git reset --hard "$OLD" && npm ci && ln -sfh "builds/$BUILD" client/dist
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.user.nw-tracker-server.plist
+rm cfraser/.deploy-undo
+```
+
+The database and the code go back together: old code on the migrated database does not start.
