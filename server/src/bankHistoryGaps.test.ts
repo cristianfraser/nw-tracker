@@ -27,6 +27,7 @@ import { listedLedgerMovements } from "./latestMovements.js";
 import { minorAmountSql } from "./moneySql.js";
 import { FLOW_KIND_HISTORY_GAP } from "./movementFlowType.js";
 import { importCheckingPartialMovements } from "./checkingPartialMovementsImport.js";
+import { dropHistoryNoticesOfGoneAccounts } from "./test/goneAccountNotices.js";
 import { recordSyntheticRetiroTransfer } from "./fintualSyntheticRetiros.js";
 import { matchRetiroCredits } from "./fintualWithdrawalPairing.js";
 import { insertMovement } from "./movementWrites.js";
@@ -43,7 +44,10 @@ const TAG = "VITEST HISTORYGAP";
 
 const inRollback = (fn: () => void) => () => {
   try {
-    rolledBack(fn);
+    rolledBack(() => {
+      dropHistoryNoticesOfGoneAccounts();
+      fn();
+    });
   } finally {
     clearAggregationCache();
   }

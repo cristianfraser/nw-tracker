@@ -13,6 +13,7 @@ import { buildDashboardCcUpcomingPayments } from "../dashboardCcUpcomingPayments
 import { db } from "../db.js";
 import { linkedCreditCardClpForCashCardByDates } from "../linkedCreditCards.js";
 import { CREDIT_CARD_GROUP_SLUG } from "../navTreeModel.js";
+import { dropHistoryNoticesOfGoneAccounts } from "../test/goneAccountNotices.js";
 import { deleteTempCardMaster } from "../test/tempCardMaster.js";
 import { parsedStatements } from "../test/parsedStatementRecords.js";
 import { confirmOneCard, confirmTwoCards, withCardSplitQuestions } from "./cardAccountSplit.js";
@@ -56,6 +57,7 @@ afterEach(() => {
     if (id != null) deleteTempCardMaster(id);
   }
   db.prepare(`DELETE FROM app_messages WHERE condition_key = ?`).run(KEY);
+  dropHistoryNoticesOfGoneAccounts();
   vi.useRealTimers();
   clearAggregationCache();
 });
