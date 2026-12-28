@@ -156,7 +156,7 @@ export function mergedSpans(spans: readonly StatementGapSpanDto[]): StatementGap
   return out;
 }
 
-/** «2020-02», or «2020-02 to 2020-05». */
+/** «2090-02», or «2090-02 to 2090-05». */
 export function missingMonthsText(g: { first_missing_month: string; last_missing_month: string }): string {
   return g.first_missing_month === g.last_missing_month ? g.first_missing_month : `${g.first_missing_month} to ${g.last_missing_month}`;
 }
