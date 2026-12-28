@@ -19,6 +19,8 @@ import { dropHistoryNoticesOfGoneAccounts } from "../test/goneAccountNotices.js"
 import { deleteTempCardMaster } from "../test/tempCardMaster.js";
 import { parsedStatements } from "../test/parsedStatementRecords.js";
 import { cardOwedUnknownWhy } from "./cardDebtKnown.js";
+import { APP_EVIDENCE } from "../flows/movementEvidence.js";
+import { deleteMovements, insertMovement } from "../movementWrites.js";
 import { buildCcGlanceForAccount } from "../ccGlance.js";
 import { buildDashboardCcUpcomingPayments } from "../dashboardCcUpcomingPayments.js";
 import { cardStatementGaps, cardStatementGapSpans, cardStatementGapsOf, type GapStatement } from "./cardStatementGaps.js";
@@ -215,16 +217,32 @@ it("shows no open month, payment to come or plan balance of a card whose stateme
   importAll([cuota("2025-01", "2024-12", 1), cuota("2025-02", "2025-01", 2), cuota("2025-03", "2025-02", 3)]);
   const shown = (today: string) => {
     at(today);
+    const page = creditCardInstallmentsResponse(card());
     return {
       unknown: cardOwedUnknownWhy(card(), today) != null,
       glance: buildCcGlanceForAccount(card()) != null,
       upcoming: JSON.stringify(buildDashboardCcUpcomingPayments()).includes(`"account_id":${card()},`),
-      plans: creditCardInstallmentsResponse(card()).totals.total_remaining_principal != null,
+      plans: page.totals.total_remaining_principal != null || page.totals.next_calendar_month_total != null,
+      last: [page.months, page.billing_detail_by_month!, page.facturaciones!].map((rows) => rows.map((r) => ("month" in r ? r.month : r.billing_month)).sort().at(-1)! > "2025-03"),
     };
   };
-  expect(shown("2025-04-10")).toEqual({ unknown: false, glance: true, upcoming: true, plans: true });
+  expect(shown("2025-04-10")).toEqual({ unknown: false, glance: true, upcoming: true, plans: true, last: [true, true, true] });
+  const walked = ["2025-02-10", "2025-03-22"].map((d) => ccOwedByCurrencyAtYmd(card(), d)!.owed);
   // The last cuota's month has passed too: that the ones since the last statement were paid is on no document.
-  expect(shown("2025-08-15")).toEqual({ unknown: true, glance: false, upcoming: false, plans: false });
+  expect(shown("2025-08-15")).toEqual({ unknown: true, glance: false, upcoming: false, plans: false, last: [false, false, false] });
+  // Every day up to the last statement keeps its value, and the debt leaving the totals is no gain.
+  expect(["2025-02-10", "2025-03-22"].map((d) => ccOwedByCurrencyAtYmd(card(), d)!.owed)).toEqual(walked);
+  const payer = db.prepare(`SELECT a.id FROM accounts a JOIN asset_groups g ON g.id = a.asset_group_id WHERE g.slug LIKE '%cuenta_corriente' AND a.cash_currency IS NULL ORDER BY a.id LIMIT 1`).pluck().get() as number;
+  // The last bill paid from the bank, which no statement prints.
+  const payment = insertMovement({ fromAccountId: payer, toAccountId: card(), amount: 4000, currency: "clp", occurredOn: "2025-04-08", evidence: APP_EVIDENCE });
+  try {
+    clearAggregationCache();
+    const { points } = groupDailySeriesResponse(CREDIT_CARD_GROUP_SLUG, "clp", 600, true)!;
+    for (const d of ["2025-03-23", "2025-04-08"]) expect(points.find((p) => p.as_of_date === d)!.pl ?? 0).toBeCloseTo(0, 0);
+    expect(cardOwedUnknownWhy(card(), "2025-08-15")).toMatchObject({ after: "2025-03-22" });
+  } finally {
+    deleteMovements([payment]);
+  }
 });
 
 describe("who hears of a gap", () => {

@@ -1,5 +1,5 @@
 import type { StatementGapSpanDto } from "nw-tracker-contracts/dto/creditCard";
-import { cardDebtKnownThrough } from "./cards/cardDebtKnown.js";
+import { cardDebtKnownThrough, statementsStopped } from "./cards/cardDebtKnown.js";
 import { cardStatementGapSpans } from "./cards/cardStatementGaps.js";
 import { cardBillingCurrency } from "./cards/cardCurrencies.js";
 import { markJsonResponseCacheable } from "./jsonResponse.js";
@@ -265,12 +265,15 @@ function buildCreditCardInstallmentsResponse(
   const bundle = billingDetailCacheForAccount(accountId);
 
   const statement_gaps = cardStatementGapSpans([accountId]);
+  // The months from where its statements stopped are the plans' schedule and an open month carried on, on no document.
+  const stopped = statementsStopped(accountId);
+  const known = (month: string): boolean => stopped == null || month < stopped.first_missing_month;
   if (bundle.payload != null) {
     // The cuota payload (months, totals, debt after, active purchases) is plan amounts: frame
     // amounts by definition, each plan row stating the frame.
-    const db = bundle.payload;
-    const billingDetail = bundle.detail;
-    const facturaciones = bundle.facturaciones;
+    const db = { ...bundle.payload, months: bundle.payload.months.filter((m) => known(m.month)) };
+    const billingDetail = bundle.detail.filter((d) => known(d.billing_month));
+    const facturaciones = bundle.facturaciones.filter((f) => known(f.billing_month));
     const served = servedFacturaciones(accountId, facturaciones);
     const currencyOf = planCurrencyReader(accountId);
     const proxy = buildInstallmentProxy(
@@ -308,7 +311,7 @@ function buildCreditCardInstallmentsResponse(
       months: db.months,
       by_currency: installmentMonthsByCurrency(accountId, db.months),
       // What the plans still owe assumes the cuotas billed since the last statement were paid: not known with the debt.
-      totals: cardDebtKnownThrough(accountId) == null ? db.totals : { ...db.totals, total_remaining_principal: null },
+      totals: cardDebtKnownThrough(accountId) == null ? db.totals : { ...db.totals, total_remaining_principal: null, next_calendar_month: null, next_calendar_month_total: null },
       installment_history_months: db.installment_history_months,
       billing_detail_by_month: overlayBillingDetailMonthLines(billingDetail, lines),
       facturaciones: served.rows,
@@ -327,8 +330,8 @@ function buildCreditCardInstallmentsResponse(
       billing.length > 0
         ? [...billing].sort((a, b) => b.as_of_date.localeCompare(a.as_of_date))[0]!.cupo_utilizado_frame
         : 0;
-    const billingDetail = bundle.detail;
-    const served = servedFacturaciones(accountId, bundle.facturaciones);
+    const billingDetail = bundle.detail.filter((d) => known(d.billing_month));
+    const served = servedFacturaciones(accountId, bundle.facturaciones.filter((f) => known(f.billing_month)));
     // No plan ledger: the «deuda en cuotas» line has nothing to walk, but the owed walk still
     // gives the «saldo total» line, and the table shows what the chart draws, as on a card
     // with plans.
