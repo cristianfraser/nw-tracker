@@ -113,3 +113,22 @@ export function applyInstrumentRegistrationPlan(plan: InstrumentRegistrationPlan
   }
   return failures;
 }
+
+/**
+ * What `register:market-symbols --apply` tells the app's messages about the tickers it could not write: a
+ * notification when one in use still has no row, since every reader of it throws; else a log, because the row on
+ * file still stands. Null when nothing was left. Call it after the write.
+ */
+export function registrationLeftoverMessage(
+  failures: readonly PlanFailure[]
+): { kind: "notification" | "log"; title: string; body: string } | null {
+  if (failures.length === 0) return null;
+  const missing = new Set(unregisteredTickersInUse());
+  const lines = failures.map((f) => `${f.ticker} (${f.provider}): ${f.error}`);
+  const unregistered = failures.some((f) => missing.has(f.ticker));
+  return {
+    kind: unregistered ? "notification" : "log",
+    title: unregistered ? "Instruments in use are not registered" : "Instruments could not be checked again",
+    body: `${lines.join("\n")}\nA ticker in use is asked again every hour. By hand: npm run register:market-symbols -w nw-tracker-server -- --apply`,
+  };
+}

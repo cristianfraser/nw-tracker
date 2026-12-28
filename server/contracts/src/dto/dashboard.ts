@@ -183,11 +183,13 @@ export interface NavCardValueDto {
 
 /**
  * One period's flow-adjusted return cell in the unit. Only the `total` cell carries
- * `on_deposits` (P/L acumulado ÷ net deposits, the pre-compounding framing).
+ * `on_deposits` (P/L acumulado ÷ net deposits, the pre-compounding framing). Only the `day` cell
+ * carries `regular_session`, the % without off-hours trades, and only when a row is priced off-hours.
  */
 export interface NavPctCell {
   value: number | null;
   on_deposits?: number | null;
+  regular_session?: number | null;
 }
 
 export type NavPctByPeriod = Record<"day" | "month" | "year" | "total", NavPctCell>;

@@ -3,7 +3,7 @@
 ALTER TABLE flow_categories ADD COLUMN set_by TEXT NOT NULL DEFAULT 'automatic' CHECK (set_by IN ('automatic', 'person'));
 
 -- The rows on file never said. Only what the app itself files on a bank line, with no other sign of a person,
--- is taken as its own: none on a line printed as a transfer, internal transfer, deposits beside its automatic link.
+-- is taken as its own: none on a line printed as a transfer (the hook keeps only those the app must have written), internal transfer, deposits beside its automatic link.
 UPDATE flow_categories SET set_by = 'person'
   WHERE EXISTS (SELECT 1 FROM flow_notes n WHERE n.flow_id = flow_categories.flow_id AND n.notes <> '')
     -- What was spent of a withdrawal taken in cash is filed by a person alone (`cashWithdrawals.ts`).

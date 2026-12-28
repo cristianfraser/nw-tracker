@@ -298,12 +298,16 @@ export function buildGroupGlance(inp: GroupGlanceInputs): GroupGlanceDto {
     };
     return { day: figure("day"), month: figure("month"), year: figure("year") };
   };
+  // A card's day folds off-hours trades in; a row draws them on a line of their own, so its day is
+  // the regular session's, as an account row's is.
   const cardPeriodFigures = (variant: NavCardMetricsDto["child"]) =>
     periodFigures((k) => ({
-      pl: variant[k].delta_period,
+      pl: variant[k].off_hours_delta === undefined ? variant[k].delta_period : variant[k].regular_session_delta,
       deposits: variant[k].deposits_period,
       off_hours: variant[k].off_hours_delta,
     }));
+  const cardRowDayPct = ({ day }: NavCardMetricsDto["row_pct"]) =>
+    finiteOrNull(day.regular_session === undefined ? day.value : day.regular_session);
   const rowById = new Map(inp.rows.map((r) => [r.account_id, r]));
   const requireRow = (id: number): GroupGlanceAccountRow => {
     const r = rowById.get(id);
@@ -663,7 +667,7 @@ export function buildGroupGlance(inp: GroupGlanceInputs): GroupGlanceDto {
       color_rgb: node.color_rgb,
       value: money(value),
       share: shareOf(value, held),
-      day_pct: c ? finiteOrNull(c.row_pct.day.value) : null,
+      day_pct: c ? cardRowDayPct(c.row_pct) : null,
       month_pct: c ? finiteOrNull(c.row_pct.month.value) : null,
       year_pct: c ? finiteOrNull(c.row_pct.year.value) : null,
       total_pl: c ? moneyOrNull(c.child.month.delta_total) : null,
@@ -857,7 +861,7 @@ export function buildGroupGlance(inp: GroupGlanceInputs): GroupGlanceDto {
     color_rgb: inp.chartNode.color_rgb,
     value: money(groupValue),
     share: shareBase > 0 ? 1 : null,
-    day_pct: cash ? null : finiteOrNull(card.parent_pct.day.value),
+    day_pct: cash ? null : cardRowDayPct(card.parent_pct),
     month_pct: cash ? null : finiteOrNull(card.parent_pct.month.value),
     year_pct: cash ? null : finiteOrNull(card.parent_pct.year.value),
     total_pl: cash ? null : moneyOrNull(card.parent.month.delta_total),

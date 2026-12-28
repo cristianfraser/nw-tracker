@@ -108,6 +108,8 @@ export function GroupInfoPage() {
   const surfaceId = (key: string) => (portfolioGroup ? `group.${portfolioGroup}.${key}` : null);
   const valuationPrefs = useSurfacePrefs(surfaceId("valuation"), "day", "3y");
   const perfPrefs = useSurfacePrefs(surfaceId("combos"), "month", "3y");
+  // «Valor por posición» has its own Período; its Rango is the P/L chart's, so the pair spans the same days.
+  const { period: positionsPeriod, setPeriod: setPositionsPeriod } = useSurfacePrefs(surfaceId("positions"), "month", "3y");
   const positionsPercent = useSurfacePercentMode(surfaceId("positions"));
   // The glance page in its cash form (decided on the server, known from the nav tree before any
   // payload): a group of the cash bucket. Every other non-basket group here is an investment group.
@@ -115,6 +117,7 @@ export function GroupInfoPage() {
   const glancePage = !navMatchNode?.basket;
   const valuationIsDaily = valuationPrefs.period === "day";
   const perfIsDaily = perfPrefs.period === "day";
+  const positionsIsDaily = glancePage && positionsPeriod === "day";
 
   const linkedCardNavChildren = useMemo(
     () => resolveLinkedCardNavChildren(navMatchNode, sidebarNav?.main),
@@ -198,17 +201,20 @@ export function GroupInfoPage() {
     timeRangeToDays(valuationPrefs.range),
     valuationIsDaily && dailyGroup !== ""
   );
+  // One daily series for the pair: they share the Rango, whichever of them is in Diario.
   const perfDailySeries = useHeldDailySeries("group.perfDaily", 
     { portfolioGroup: dailyGroup || undefined },
     displayUnit,
     timeRangeToDays(perfPrefs.range),
-    perfIsDaily && dailyGroup !== "",
+    (perfIsDaily || positionsIsDaily) && dailyGroup !== "",
     { perfLevels: true }
   );
   const valuationDailyPending = dailyPayloadPending(valuationIsDaily && !groupHasNoAccounts, dailySeries);
   const perfDailyPending = dailyPayloadPending(perfIsDaily && !groupHasNoAccounts, perfDailySeries);
+  const positionsDailyPending = dailyPayloadPending(positionsIsDaily && !groupHasNoAccounts, perfDailySeries);
   const valuationDailyLoading = valuationIsDaily && !groupHasNoAccounts && dailySeries.loading;
   const perfDailyLoading = perfIsDaily && !groupHasNoAccounts && perfDailySeries.loading;
+  const positionsDailyLoading = positionsIsDaily && !groupHasNoAccounts && perfDailySeries.loading;
   const dailyValuationBlock = useMemo(() => {
     if (!valuationIsDaily || valuationDailyPending) return null;
     const daily = dailySeries.data;
@@ -258,12 +264,12 @@ export function GroupInfoPage() {
   }, [perfIsDaily, perfDailyPending, perfDailySeries.data, displayGroupPerf, groupedToggleOn]);
 
   // «Valor por posición» (a cash page's «Saldo por cuenta»): the grouped block's child lines
-  // stacked, at the pair's period (the P/L combo's surface). Day: the perf daily payload's bucket
+  // stacked, at its own period. Day: the pair's daily payload's bucket
   // lines mapped onto the monthly grouped block's metadata, as the valuation chart does.
   const positionsBlock = useMemo((): TimeseriesBlock | null => {
     if (!glancePage) return null;
-    if (perfIsDaily) {
-      if (perfDailyPending) return null;
+    if (positionsIsDaily) {
+      if (positionsDailyPending) return null;
       const daily = perfDailySeries.data;
       if (!daily) return null;
       const bucketBlock = ts?.nav_grouped_blocks?.grouped;
@@ -273,26 +279,26 @@ export function GroupInfoPage() {
       return buildDailyValuationBlock(daily, ts?.accounts_in_group ?? null);
     }
     if (!displayValuationBlock) return null;
-    return perfPrefs.period === "year" ? rollupTimeseriesBlockYearEnd(displayValuationBlock) : displayValuationBlock;
+    return positionsPeriod === "year" ? rollupTimeseriesBlockYearEnd(displayValuationBlock) : displayValuationBlock;
   }, [
     glancePage,
-    perfIsDaily,
-    perfDailyPending,
+    positionsIsDaily,
+    positionsDailyPending,
     perfDailySeries.data,
     ts?.nav_grouped_blocks,
     ts?.accounts_in_group,
     displayValuationBlock,
-    perfPrefs.period,
+    positionsPeriod,
   ]);
   const positionsProportional = useMemo(() => {
     if (!glancePage) return null;
-    if (!perfIsDaily) return displayProportional;
-    if (perfDailyPending) return null;
+    if (!positionsIsDaily) return displayProportional;
+    if (positionsDailyPending) return null;
     const daily = perfDailySeries.data;
     if (!daily) return null;
     if (daily.grouped_proportional?.series.length) return daily.grouped_proportional;
     return daily.proportional ?? null;
-  }, [glancePage, perfIsDaily, perfDailyPending, perfDailySeries.data, displayProportional]);
+  }, [glancePage, positionsIsDaily, positionsDailyPending, perfDailySeries.data, displayProportional]);
 
   const chartColorSlug = (chartCtx?.chartColorSlug ?? portfolioGroup) as AssetGroupSlug | "crypto";
   const pieAllocationSlug = (chartCtx?.pieAllocationSlug ?? portfolioGroup) as AssetGroupSlug;
@@ -312,7 +318,7 @@ export function GroupInfoPage() {
   // Each chart is formatted in the unit of the payload it draws (a held one keeps its own).
   const valuationUnit = valuationIsDaily ? (dailySeries.data?.unit ?? ts.unit) : ts.unit;
   const perfUnit = perfIsDaily ? (perfDailySeries.data?.unit ?? ts.unit) : (groupPerfRaw?.unit ?? ts.unit);
-  const positionsUnit = perfIsDaily ? (perfDailySeries.data?.unit ?? ts.unit) : ts.unit;
+  const positionsUnit = positionsIsDaily ? (perfDailySeries.data?.unit ?? ts.unit) : ts.unit;
 
   // What each chart reads together, on the charts' slow clock under live prices
   // (`liveChartCadence.ts`), as on the dashboard; the controls and colour functions keep their
@@ -321,6 +327,7 @@ export function GroupInfoPage() {
   // payload must never wait behind this one's.
   const valuationLoading = contentLoading || valuationDailyLoading;
   const perfLoading = contentLoading || perfDailyLoading;
+  const positionsLoading = contentLoading || positionsDailyLoading;
   const valuationBlockNow = (valuationIsDaily ? dailyValuationBlock : charts.valuationBlockForChart) ?? EMPTY_VALUATION_BLOCK;
   const valuationLive = useMemo(
     () => ({ block: valuationBlockNow, unit: valuationUnit }),
@@ -355,8 +362,8 @@ export function GroupInfoPage() {
   );
   const positionsChart = useLiveChartValue(
     positionsLive,
-    `${portfolioGroup}|${perfPrefs.period}|${perfPrefs.range}|${positionsUnit}|${positionsBlock?.points.length ? "points" : "empty"}|${positionsProportional ? "shares" : "none"}`,
-    !perfLoading
+    `${portfolioGroup}|${positionsPeriod}|${perfPrefs.range}|${positionsUnit}|${positionsBlock?.points.length ? "points" : "empty"}|${positionsProportional ? "shares" : "none"}`,
+    !positionsLoading
   );
   const valueMapChart = useLiveChartValue(valueMap, `${portfolioGroup}|${valueMap.unit}|${valueMap.root ? "root" : (valueMap.empty ?? "none")}`, !navCtxLoading);
   // The band draws the group's own total and its aportes only (the children are the pair's).
@@ -401,9 +408,8 @@ export function GroupInfoPage() {
     ),
     [valuationPrefs.period, valuationPrefs.setPeriod, valuationPrefs.range, valuationPrefs.setRange]
   );
-  // The pair's shared Período / Rango sits on the P/L title row, or on the positions
-  // chart's beside its % toggle when the P/L chart is not drawn.
-  const pairControls = useMemo(
+  // The P/L chart's Período and the pair's shared Rango.
+  const perfControls = useMemo(
     () => (
       <SurfaceControls
         period={perfPrefs.period}
@@ -437,13 +443,29 @@ export function GroupInfoPage() {
         </span>
       </span>
     );
-    return plShown ? percentToggle : (
+    // The shared Rango is on the P/L title row, or here when the P/L chart is not drawn.
+    return (
       <>
         {percentToggle}
-        {pairControls}
+        <SurfaceControls
+          period={positionsPeriod}
+          onPeriodChange={setPositionsPeriod}
+          range={plShown ? undefined : perfPrefs.range}
+          onRangeChange={plShown ? undefined : perfPrefs.setRange}
+        />
       </>
     );
-  }, [positionsPercentOn, setPositionsPercent, percentToggleTitle, percentToggleLabel, plShown, pairControls]);
+  }, [
+    positionsPercentOn,
+    setPositionsPercent,
+    percentToggleTitle,
+    percentToggleLabel,
+    plShown,
+    positionsPeriod,
+    setPositionsPeriod,
+    perfPrefs.range,
+    perfPrefs.setRange,
+  ]);
 
   const title = navMatchNode ? resolveNavTreeLabel(navMatchNode) : "";
   const err = error instanceof Error ? error.message : error ? t("common.loadFailed") : null;
@@ -523,7 +545,7 @@ export function GroupInfoPage() {
               displayUnit={perfChart.unit}
               xAxisGranularity={perfGranularity}
               timeRange={perfPrefs.range}
-              controls={pairControls}
+              controls={perfControls}
               barSeries={perfChart.barSeries}
               groupTotalStroke={charts.groupTotalStroke}
               loading={perfLoading}
@@ -622,10 +644,10 @@ export function GroupInfoPage() {
             <ProportionalAreaChart
               title={positionsTitle}
               block={positionsChart.proportional}
-              xAxisGranularity={perfGranularity}
+              xAxisGranularity={positionsPeriod}
               timeRange={perfPrefs.range}
               controls={positionsControls}
-              loading={perfLoading}
+              loading={positionsLoading}
               hideLegend
               colorFor={shareColor}
             />
@@ -634,10 +656,10 @@ export function GroupInfoPage() {
               title={positionsTitle}
               block={positionsChart.block}
               displayUnit={positionsChart.unit}
-              xAxisGranularity={perfGranularity}
+              xAxisGranularity={positionsPeriod}
               timeRange={perfPrefs.range}
               controls={positionsControls}
-              loading={perfLoading}
+              loading={positionsLoading}
               colorFor={lineColor}
               hideDeposits={cashPage}
             />
@@ -648,7 +670,7 @@ export function GroupInfoPage() {
             <GroupPlCombo
               title={t("accountDetail.positionGlance.plMonthlyTitle")}
               titleAs="h2"
-              controls={pairControls}
+              controls={perfControls}
               points={perfChart.points}
               displayUnit={perfChart.unit}
               xAxisGranularity={perfGranularity}

@@ -4,6 +4,7 @@ import {
   applyInstrumentRegistrationPlan,
   planInstrumentRegistration,
   providerForTicker,
+  registrationLeftoverMessage,
   type DescribeFn,
 } from "./instrumentRegistrationPlan.js";
 import { marketSymbol, registerInstrument, type InstrumentFacts } from "./marketSymbols.js";
@@ -86,5 +87,14 @@ describe("planInstrumentRegistration", () => {
     expect(refused.map((f) => f.ticker)).toEqual([B]);
     expect(marketSymbol(A)).toBeNull();
     expect(marketSymbol(B)).toBeNull();
+  });
+
+  it("says what a provider left: a notification for a ticker with no row, a log for a row that stands", () => {
+    const failure = (ticker: string) => ({ ticker, provider: "yahoo", error: "could not ask Yahoo" });
+    expect(registrationLeftoverMessage([])).toBeNull();
+    registerInstrument(B, facts(), "yahoo");
+    expect(registrationLeftoverMessage([failure(B)])).toMatchObject({ kind: "log", body: expect.stringContaining(B) as string });
+    useInAccounts(A);
+    expect(registrationLeftoverMessage([failure(A), failure(B)])).toMatchObject({ kind: "notification" });
   });
 });

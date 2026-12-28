@@ -8,6 +8,7 @@ import { checkingGastosMovementPurchaseKey } from "./flowsCheckingGastos.js";
 import { rolledBack } from "./ingestReceiver.js";
 import { insertMovement } from "./movementWrites.js";
 import { APP_EVIDENCE } from "./flows/movementEvidence.js";
+import { keepClearedCategoriesAPersons } from "./migrationHooks/flowCategorySetBy592.js";
 
 describe("who filed a category", () => {
   it("migration 592 takes as the app's own only what it files by itself, with no other sign of a person", () => {
@@ -31,6 +32,25 @@ describe("who filed a category", () => {
     `);
     dbi.exec(readFileSync(new URL("../migrations/592_flow_category_set_by.sql", import.meta.url), "utf8").replace(/--[^\n]*/g, ""));
     expect(dbi.prepare(`SELECT flow_id FROM flow_categories WHERE set_by = 'automatic' ORDER BY flow_id`).pluck().all()).toEqual([1, 3, 5, 10]);
+  });
+
+  it("migration 592 takes an empty category as a person's unless the app must have written it", () => {
+    const dbi = new Database(":memory:");
+    dbi.exec(`
+      CREATE TABLE cc_expense_generic_unique_merchants (merchant_key TEXT);
+      INSERT INTO cc_expense_generic_unique_merchants VALUES ('GIRO VITEST');
+      CREATE TABLE flow_categories (flow_id INTEGER, portion TEXT, piece_seq INTEGER, category_id INTEGER, set_by TEXT);
+      CREATE TABLE flow_evidence (flow_id INTEGER, source_table TEXT, stated_description TEXT);
+      INSERT INTO flow_categories VALUES (1, 'gastos', -1, NULL, 'automatic'), (2, 'gastos', -1, NULL, 'automatic'),
+        (3, 'gastos', -1, NULL, 'automatic'), (3, 'deposit', -1, NULL, 'automatic'),
+        (4, 'gastos', -1, 7, 'person'), (4, 'deposit', -1, NULL, 'automatic'), (5, 'gastos', -1, NULL, 'automatic'), (6, 'gastos', -1, 7, 'automatic');
+      INSERT INTO flow_evidence VALUES (1, 'movements', 'Transf. Internet a otro Bancos'), (2, 'movements', 'Transf a Vitest Persona'),
+        (3, 'movements', 'Transferencia'), (4, 'movements', 'Transferencia a terceros'), (5, 'movements', 'Giro Vitest'), (6, 'movements', 'Compra');
+    `);
+    keepClearedCategoriesAPersons(dbi);
+    // 2 names somebody, 3 is empty on both halves: a person cleared them.
+    expect(dbi.prepare(`SELECT DISTINCT flow_id FROM flow_categories WHERE set_by = 'person' ORDER BY flow_id`).pluck().all()).toEqual([2, 3, 4]);
+    expect(dbi.prepare(`SELECT set_by FROM flow_categories WHERE flow_id = 4 AND portion = 'deposit'`).pluck().get()).toBe("automatic");
   });
 
   it("migration 596 drops the deposits the app filed by reading, whatever the bank printed, and makes none a person's", () => {

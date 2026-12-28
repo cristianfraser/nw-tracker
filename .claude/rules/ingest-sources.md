@@ -418,6 +418,8 @@ paths:
   - Mercado Libre's mails print no order number: the purchase id is in their links, so its archive must keep links
     (`ArchiveSpec.link`). A purchase is one shipment, and one from several sellers closes on the first delivered
     package.
+  - Amazon's mails print no tracking number or carrier, and a shipped mail names no shipment: one order is one shipment, found by being the order's only one. A split order is a conflict on purpose, not a guess.
+  - **A new shipment stream's first read is 45 days, not the mailbox's history** (`SHIPMENT_FIRST_READ_DAYS`): Amazon has no mail that closes a shipment, so an order it read from before that would stay listed until a person closes it (one past the 90-day window is on file and never listed). Amazon sends no «Delivered» mail; a carrier read closes it.
   - Senders nothing reads are step notices on purpose, with no ignore list: a sender is named while it writes, until a
     source reads it.
   - A new store or carrier needs its row (`purchase_stores`, `shipment_carriers`) and its contract slug: a test holds

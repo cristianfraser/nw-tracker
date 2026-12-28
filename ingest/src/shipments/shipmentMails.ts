@@ -28,6 +28,12 @@
  *   id is only in their links (`my_purchases/<id>`, `purchaseId=<id>`), and it is the order. One
  *   shipment per purchase: a purchase from several sellers comes as several packages, each with its
  *   own delivered mail, but the order mail names none of them, so the first delivered mail closes it.
+ * - **Amazon** (store `amazon`, two senders): `auto-confirm@amazon.com`'s «Ordered: "<item>"» /
+ *   «Ordered 3 items: <categories>» is the order (its «Arriving <Month> <d>» is Amazon's estimate);
+ *   `shipment-tracking@amazon.com`'s «Shipped: …» is one shipment of it, with its own «Arriving» day.
+ *   Neither prints a tracking number or carrier: the number is read from Amazon's tracking page, a
+ *   later step. One order mail makes one shipment; a shipped mail finds it by its only shipment, so
+ *   an order split into several packages stops at the server (no single shipment is named).
  */
 import {
   addDaysIso,
@@ -42,6 +48,7 @@ import {
 } from "nw-tracker-contracts";
 import type { MailStreamSpec } from "../email/mailCursor.js";
 import type { ArchivedMail } from "../email/mailFetcher.js";
+import { decodeEntities } from "../payments/paymentReceiptMails.js";
 
 export type ShipmentMailSource = {
   slug: string;
@@ -465,6 +472,54 @@ export function decodeMercadoLibreShipment(mail: ArchivedMail): PurchaseShipment
   };
 }
 
+// ─── Amazon ──────────────────────────────────────────────────────────────────
+
+const AMAZON_ORDER_SUBJECT = /^Ordered(?::| \d+ items?:) /;
+const AMAZON_SHIPPED_SUBJECT = /^Shipped: /;
+const ENGLISH_MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+
+function englishMonth(mail: ArchivedMail, name: string): number {
+  const i = ENGLISH_MONTHS.indexOf(name.toLowerCase());
+  if (i < 0) fail(mail, `«${name}» is not a month`);
+  return i + 1;
+}
+
+/** «Arriving January 8» (a day) or «Arriving January 8 - January 12» / «… 8 - 12» (a range), no year. */
+function amazonArrival(mail: ArchivedMail, t: string): DeliveryDate {
+  const m = /\bArriving:? ([A-Z][a-z]+) (\d{1,2})(?: ?[-–] ?(?:([A-Z][a-z]+) )?(\d{1,2}))?(?!\d)/.exec(t);
+  if (!m) fail(mail, "no «Arriving <month> <day>»");
+  const from = { day: Number(m[2]), month: englishMonth(mail, m[1]!) };
+  if (m[4] == null) return readDeliveryDate({ kind: "yearless", date: from }, mailDay(mail));
+  return readDeliveryDate({ kind: "range", from, to: { day: Number(m[4]), month: m[3] ? englishMonth(mail, m[3]) : from.month } }, mailDay(mail));
+}
+
+/** What the subject says is in it: the quoted item (cut by Amazon, «…»), or «3 items: <categories>». */
+function amazonLabel(mail: ArchivedMail, subject: string): string {
+  const printed = subject.replace(/^(?:Ordered|Shipped): ?|^Ordered (?=\d+ items?:)/, "").replace(/^"(.*)"$/, "$1").trim();
+  if (!printed) fail(mail, "no item named in the subject");
+  return printed.slice(0, 200);
+}
+
+/** Amazon's order confirmation and shipping mails, one shipment per order (see the header). */
+export function decodeAmazonShipment(mail: ArchivedMail): PurchaseShipmentsPayload | null {
+  const subject = subjectOf(mail);
+  const order = AMAZON_ORDER_SUBJECT.test(subject);
+  const shipped = AMAZON_SHIPPED_SUBJECT.test(subject);
+  if (!order && !shipped) return null;
+  const t = decodeEntities(mail.text).replace(/\s+/g, " ");
+  const ref = need({ ...mail, text: t }, /Order #[^\d]{0,4}(\d{3}-\d{7}-\d{7})/, "order number")[1]!;
+  return {
+    store: "amazon",
+    source: "store_mail",
+    order_ref: ref,
+    order_key: orderKeyOf(ref),
+    ordered_on: order ? mailDay(mail) : null,
+    sent_at_chile: mail.sent_at_chile,
+    shipments: [{ shipment_ref: order ? "1" : null, label: amazonLabel(mail, subject), date: amazonArrival(mail, t), carrier: null, carrier_printed: null, tracking_ref: null }],
+    status: shipped ? "shipped" : null,
+  };
+}
+
 export const SHIPMENT_MAIL_SOURCES: readonly ShipmentMailSource[] = [
   { slug: "micoca_cola", from: "contacto@micoca-cola.cl", wantSubject: (s) => MICOCA_ORDER_SUBJECT.test(s.replace(/\s+/g, " ")), decode: decodeMiCocaColaShipment },
   {
@@ -498,6 +553,8 @@ export const SHIPMENT_MAIL_SOURCES: readonly ShipmentMailSource[] = [
     decode: decodeMercadoLibreShipment,
     link: (href) => ML_PURCHASE_LINK.test(href),
   },
+  { slug: "amazon_order", from: "auto-confirm@amazon.com", wantSubject: (s) => AMAZON_ORDER_SUBJECT.test(s.replace(/\s+/g, " ").trim()), decode: decodeAmazonShipment },
+  { slug: "amazon_shipment", from: "shipment-tracking@amazon.com", wantSubject: (s) => AMAZON_SHIPPED_SUBJECT.test(s.replace(/\s+/g, " ").trim()), decode: decodeAmazonShipment },
 ];
 
 /** What a shipment mailer's mails are searched and staged by. */
@@ -509,7 +566,14 @@ export const shipmentArchiveSpec = (source: ShipmentMailSource) => ({
   ...(source.link ? { link: source.link } : {}),
 });
 
+/**
+ * How far back a shipment stream's first read goes (and its normal window). A purchase older than
+ * this is long delivered, and with no mail that closes it (Amazon's) it would stay open for good,
+ * so the first read of a new stream must not take the mailbox's whole history.
+ */
+export const SHIPMENT_FIRST_READ_DAYS = 45;
+
 /** The mail stream a shipment mailer is read as (`shipment-mails/<slug>`). */
 export function shipmentStreamSpec(source: ShipmentMailSource, bootstrapDays: number): MailStreamSpec {
-  return { ...shipmentArchiveSpec(source), stream: `shipment-mails/${source.slug}`, bootstrapDays };
+  return { ...shipmentArchiveSpec(source), stream: `shipment-mails/${source.slug}`, bootstrapDays, fullHistoryDays: SHIPMENT_FIRST_READ_DAYS };
 }
