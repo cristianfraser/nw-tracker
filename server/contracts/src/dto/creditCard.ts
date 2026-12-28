@@ -15,8 +15,11 @@ export interface StatementGapSpanDto {
   to: string;
 }
 
-/** Why a card's debt after `after` is not known: the card that may have replaced it, or the months with no statement. */
-export type CardOwedUnknownDto = { after: string } & ({ newer_last4: string } | { first_missing_month: string; last_missing_month: string });
+/**
+ * Why a card's debt is not known: after `after`, the card that may have replaced it, or the months with no statement; on
+ * every day, no statement of the card at all.
+ */
+export type CardOwedUnknownDto = ({ after: string } & ({ newer_last4: string } | { first_missing_month: string; last_missing_month: string })) | { no_statement: true };
 
 export interface CcBillingDetailMonthDto {
   billing_month: string;

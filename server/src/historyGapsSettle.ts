@@ -1,6 +1,7 @@
 /** Every account's missing history at once (`historyGapCondition.ts` says what it is): at boot and each night. */
 import { settleAccountEarlyHistory } from "./accountEarlyHistorySettle.js";
 import { resolveAppMessages } from "./appMessages.js";
+import { cardAnchorsMissing } from "./cards/billingLedger.js";
 import { settleCardStatementGaps } from "./cards/cardStatementGapsSettle.js";
 import { upsertCreditCardValuationsFromLedger } from "./ccCreditCardValuations.js";
 import { listCreditCardMasterAccountIds } from "./creditCardTree.js";
@@ -11,8 +12,8 @@ import { hasMissingHistory, historyGapsConditionKey, reportHistoryGaps } from ".
 export function settleHistoryGaps(): number {
   return db.transaction(() => {
     const cards = listCreditCardMasterAccountIds();
-    // A gap found here (a database from before there were any) has its points still to write.
-    for (const id of cards) if (settleCardStatementGaps(id)) upsertCreditCardValuationsFromLedger(id);
+    // A gap found here (a database from before there were any) has its points still to write, and so may a card with no plan.
+    for (const id of cards) if (settleCardStatementGaps(id) || cardAnchorsMissing(id)) upsertCreditCardValuationsFromLedger(id);
     settleAccountEarlyHistory();
     const accounts = db
       .prepare(

@@ -2301,6 +2301,8 @@
     },
     "owedUnknown": {
       "rowMark": "debt unknown",
+      "noStatementTitle": "What this card owes is not known",
+      "noStatementHint": "No statement of this card is on file, so what it owes is not known and counts in no total. Importing one fills it.",
       "title": "What this card owes after {{day}} is not known",
       "hint": "Card ·{{newer}} may have replaced this one and taken its last bill and its cuotas with it, and each still has its own account. Until you say on the Activity page whether they are one card, what this card owes after {{day}} counts in no total.",
       "statementHint": "This card's {{first}} statement is not on file, so what it owes after {{day}} is not known and counts in no total until a later statement states it. Importing the missing one fills it.",

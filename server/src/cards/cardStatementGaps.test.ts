@@ -184,7 +184,7 @@ describe("what the card owes in a gap", () => {
     expect(cardStatementGaps(card())).toMatchObject([{ first_missing_month: "2025-03", last_missing_month: "2025-04", next_month: "2025-05" }]);
     expect([owed(), accountTodayValue(card())!.value_clp]).toEqual([full, today]);
     expect(buildDashboardAccountRow(card(), "clp")).not.toHaveProperty("owed_unknown");
-    expect(ccGroupLanesResponse(CREDIT_CARD_GROUP_SLUG, "clp")).not.toHaveProperty("owed_unknown");
+    expect(ccGroupLanesResponse(CREDIT_CARD_GROUP_SLUG, "clp").owed_unknown ?? []).not.toContainEqual(expect.objectContaining({ account_id: card() }));
     // The missing ones arrive: nothing of the gap stays.
     importAll(all);
     expect(owed()).toEqual(full);

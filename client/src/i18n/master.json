@@ -6759,6 +6759,11 @@
     },
     "owedUnknown": {
       "rowMark": { "en": "debt unknown", "es": "deuda desconocida" },
+      "noStatementTitle": { "en": "What this card owes is not known", "es": "No se sabe cuánto se debe en esta tarjeta" },
+      "noStatementHint": {
+        "en": "No statement of this card is on file, so what it owes is not known and counts in no total. Importing one fills it.",
+        "es": "Ningún estado de cuenta de esta tarjeta está registrado, así que no se sabe cuánto se debe y no cuenta en ningún total. Importar uno lo completa."
+      },
       "title": { "en": "What this card owes after {{day}} is not known", "es": "No se sabe cuánto se debe en esta tarjeta después del {{day}}" },
       "hint": {
         "en": "Card ·{{newer}} may have replaced this one and taken its last bill and its cuotas with it, and each still has its own account. Until you say on the Activity page whether they are one card, what this card owes after {{day}} counts in no total.",

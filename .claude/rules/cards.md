@@ -412,9 +412,12 @@ paths:
   (`closedBillingMonthsFromStatements`). A card waits for a secondary currency only once a statement in it was imported.
 - **Two different closes of one currency in one calendar month throw** (`assertOneStatementPerFacturacion`), on write
   and on read. Merging them would lose a facturación. Rows with the same close are copies of one statement.
-- **The CMR card (retired) has no plans, so nothing recomputes its month-end values** (`hasBillingLedger`). They were
-  written once by a script as the running sum of its lines, since its payments settle the same period's purchases, which
-  the billing detail does not model. Do not re-derive them.
+- **A card's month ends come from its statements, plans or not** (`cardHasBillingLedger`); with no statement at all its
+  debt reads «unknown», never zero.
+- **The CMR card (retired) keeps month-end values nothing recomputes**: they are the only ones with no anchor beside
+  them (`cc_owed_anchors`), which is how the ledger knows them. They were written once by a script as the running sum
+  of its lines, since its payments settle the same period's purchases, which the billing detail does not model. Do not
+  re-derive them.
 - Lonestar (dollars) and Euronova (euros) are fictional banks of the demo. They are the test of every rule that must not
   assume pesos: `ccLonestarUsdCard.test.ts`, `ccFrameCardsEndToEnd.test.ts`, `ccWalkFromOpening.test.ts`.
 

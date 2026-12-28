@@ -24,6 +24,7 @@ import { chileCalendarTodayYmd } from "../chileDate.js";
 import { db } from "../db.js";
 import { dbStateMemo } from "../dbStateMemo.js";
 
+import { cardHasBillingLedger } from "./billingLedger.js";
 import { openReplacement } from "./cardReplacements.js";
 import { planCount } from "./purchases.js";
 import { cardPlanCurrencies } from "./cardCurrencies.js";
@@ -70,7 +71,7 @@ function lastImportedStatementBillingMonth(accountId: number): string | null {
 
 /**
  * The card stopped billing: detalle por mes shows no synthetic open months after it. Uses the
- * valuation tail when present; otherwise a card with no outstanding plan whose last month on file
+ * valuation tail of a card that had plans; otherwise a card with no outstanding plan whose last month on file
  * (statement or open bucket) is more than one facturación before today's, and nothing owed live.
  */
 export function cardStoppedBilling(accountId: number): boolean {
@@ -82,7 +83,9 @@ export function cardStoppedBilling(accountId: number): boolean {
     // settled (e.g. a superseded card) must fall through to the tail heuristic — otherwise
     // the open-month rollforward resurrects the last pre-settlement statement balance.
     if (planCount(accountId) > 0 && liveOutstandingInAnyStream(accountId) > 0) return false;
-    if (accountInactiveByValuationTail(accountId)) return true;
+    // A card with no plan falls to nothing owed each time it is paid in full: its statements say whether it goes on,
+    // unless its values were written apart from them.
+    if ((planCount(accountId) > 0 || !cardHasBillingLedger(accountId)) && accountInactiveByValuationTail(accountId)) return true;
 
     const lastStatementMonth = lastImportedStatementBillingMonth(accountId);
     if (!lastStatementMonth) return false;
