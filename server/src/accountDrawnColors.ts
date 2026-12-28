@@ -5,8 +5,9 @@
  *
  * - The rank is the account's in its whole bucket (Brokerage with its groups, …), so it is drawn the same on each page.
  * - It is by the last month's end, so that a day's move does not swap two accounts at the cut; an
- *   account with nothing then counts with today's stored value (no live quote: these are kept with database state).
- *   A debt counts by its size. History is drawn by the same rank: a sold position is quiet in old charts too.
+ *   account with nothing then counts with its value of the last closed day (`orderingCloseYmd`: today's reads live
+ *   prices, and every payload with a colour would depend on them). A debt counts by its size.
+ * - History is drawn by the same rank: a sold position is quiet in old charts too.
  * - A colour stored without its default (`default_color_rgb`) may be a person's choice and is never muted.
  */
 import { mutedToneOf } from "nw-tracker-contracts/defaultPalette";
@@ -16,7 +17,7 @@ import { accountsUnder, type ColorTreeAccount, groupHueRgb, loadColorTree, prett
 import { db } from "./db.js";
 import { dbStateMemo } from "./dbStateMemo.js";
 import { onDefaultColor } from "./defaultColors.js";
-import { priorMonthEndYmd } from "./periodAnchorDates.js";
+import { orderingCloseYmd, priorMonthEndYmd } from "./periodAnchorDates.js";
 
 /** A bucket of up to this many accounts with value is readable as it is. */
 const ROOMY_ACCOUNTS = 6;
@@ -32,8 +33,8 @@ export function storedAccountColorRgb(accountId: number): string {
 }
 
 function rankSize(accountId: number, today: string): number {
-  const at = (ymd: string) => Math.abs(accountMarkClpAtYmd(accountId, ymd, { settled: true })?.value_clp ?? 0);
-  return at(priorMonthEndYmd(today)) || at(today);
+  const at = (ymd: string) => Math.abs(accountMarkClpAtYmd(accountId, ymd)?.value_clp ?? 0);
+  return at(priorMonthEndYmd(today)) || at(orderingCloseYmd());
 }
 
 const mutable = (a: ColorTreeAccount): boolean => a.color_rgb === null || onDefaultColor(a);

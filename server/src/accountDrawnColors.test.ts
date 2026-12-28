@@ -2,11 +2,13 @@ import { mutedToneOf } from "nw-tracker-contracts/defaultPalette";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { accountColorFields, accountRowColorFields, getAccountColorRgb, storedAccountColorRgb } from "./accountDrawnColors.js";
 import { removeAccountPlacement } from "./accountPlacement.js";
+import { chileCalendarTodayYmd } from "./chileDate.js";
 import { groupHueRgb, loadColorTree } from "./colorTree.js";
 import { db } from "./db.js";
 import { updateAccountColorRgb } from "./entityColors.js";
 import { createImportedAccount } from "./importedAccounts.js";
 import { getNavChartGroupNodeBySlug } from "./navTree.js";
+import { orderingCloseYmd } from "./periodAnchorDates.js";
 import { listPortfolioGroupAccountsForApi } from "./portfolioGroupAccountsApi.js";
 import { applyRecolor, recolorPreview } from "./recolorDefaults.js";
 
@@ -49,6 +51,19 @@ describe("the colour an account is drawn in", () => {
     }
     expect(accountColorFields(at(0))).toEqual({ color_rgb: storedAccountColorRgb(at(0)) });
     expect(accountRowColorFields(at(9), null)).toEqual({ color_rgb: null });
+  });
+
+  it("ranks an account with nothing at the last month's end by the last closed day, and never by today", () => {
+    const young = at(10);
+    const mark = db.prepare(`INSERT INTO valuations (account_id, as_of_date, value) VALUES (?, ?, 9e13)`);
+    mark.run(young, chileCalendarTodayYmd());
+    expect(getAccountColorRgb(young)).toBe(groupTone(young));
+    mark.run(young, orderingCloseYmd());
+    // On the first of a month the last closed day is the month's end itself: the same answer.
+    expect(getAccountColorRgb(young)).toBe(storedAccountColorRgb(young));
+    // It takes the place of the smallest of the eight.
+    expect(getAccountColorRgb(at(7))).toBe(groupTone(at(7)));
+    db.prepare(`DELETE FROM valuations WHERE account_id = ?`).run(young);
   });
 
   it("is the same in the tree and in an account list, with the stored one beside it", async () => {
