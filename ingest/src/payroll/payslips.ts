@@ -7,22 +7,29 @@ import path from "node:path";
 import { parsedPayrollIndexSchema, type ClPayslip, type EmploymentPayslipsPayload, type ParsedPayrollRowContract } from "nw-tracker-contracts";
 import { parseJsonWith } from "nw-tracker-contracts/formats/json";
 import { resolveCfraserDir } from "../paths.js";
+import { PENDING_LIMIT_DAYS, pendingPastLimit } from "../pendingLimit.js";
 
 /** One payslip as the parser writes it (the shape the Python parser's output is validated against). */
 export type ParsedPayrollRow = ParsedPayrollRowContract;
 
-export type PayrollParseIndex = { parser_version?: string; rows?: ParsedPayrollRow[]; failures?: unknown[] | number; waiting?: string[] };
+export type PayrollParseIndex = { parser_version?: string; rows?: ParsedPayrollRow[]; failures?: unknown[] | number; waiting?: { document: string; since: string }[] };
 
 export function payrollParseIndexPath(): string {
   return path.join(resolveCfraserDir(), "payroll-parsing-output", "all.json");
 }
 
-/** Reads the parser's index; throws when it is missing, recorded failures, or holds no payslip. None (null) while only copies whose payslip has not arrived are there. */
-export function readPayrollParseIndex(file = payrollParseIndexPath()): { parser_version: string; rows: ParsedPayrollRow[] } | null {
+/** Reads the parser's index; throws when it is missing, recorded failures, holds no payslip, or a copy has waited for its payslip past the limit. None (null) while only copies whose payslip has not arrived are there. */
+export function readPayrollParseIndex(file = payrollParseIndexPath(), now = new Date()): { parser_version: string; rows: ParsedPayrollRow[] } | null {
   if (!fs.existsSync(file)) throw new Error(`missing ${file} — run npm run parse:payroll-liquidaciones -w nw-tracker-ingest first`);
   const raw: PayrollParseIndex = parseJsonWith(parsedPayrollIndexSchema, fs.readFileSync(file, "utf8"), `payroll parse index ${file}`);
   const failures = Array.isArray(raw.failures) ? raw.failures.length : (raw.failures ?? 0);
   if (failures > 0) throw new Error(`${file} records ${failures} failure(s) — fix them and re-run parse:payroll-liquidaciones`);
+  const overdue = (raw.waiting ?? []).filter((w) => pendingPastLimit(w.since, now));
+  if (overdue.length > 0) {
+    throw new Error(
+      `${overdue.map((w) => w.document).join(", ")}: a copy whose payslip is not on file after ${PENDING_LIMIT_DAYS} days — bring the month's payslip, or remove the copy`
+    );
+  }
   if (!raw.rows?.length && raw.waiting?.length) return null;
   if (!raw.rows?.length) throw new Error(`no parsed payslips in ${file}`);
   return { parser_version: raw.parser_version ?? "unknown", rows: raw.rows };

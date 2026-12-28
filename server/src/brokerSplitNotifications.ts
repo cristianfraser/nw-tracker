@@ -5,14 +5,15 @@
  * source of one: Yahoo listed none for SOXX on its ex-date — once the counts check out:
  * - the ratio is after ÷ before, a whole N:1 or 1:N;
  * - the ledger holds, at that broker, exactly the "before" count the day before.
- * A notice that states more shares than the ledger holds waits {@link SPLIT_NOTICE_WAIT_DAYS} days from the day it was
- * first read, for the mails of the earlier purchases: only then is it a conflict.
+ * A notice that states more shares than the ledger holds waits {@link PENDING_LIMIT_DAYS} days from the day it was
+ * first read, for the mails of the earlier purchases (a first read of a mailbox takes weeks), named in the broker's
+ * mail notice meanwhile: only then is it a conflict.
  * The ex-date is the Chile day the notice was sent. A notice already recorded (from any source,
  * within a week) is a duplicate. The counts of a notice that checked out are kept
  * (`equity_split_notices`): the ledger that later stops agreeing with them is a condition
  * (`splitNoticeCondition.ts`), whichever import or person moved it, and the notice sent again is a duplicate, not a conflict.
  */
-import { addDaysIso } from "nw-tracker-contracts";
+import { addDaysIso, PENDING_LIMIT_DAYS } from "nw-tracker-contracts";
 import type { BrokerNotification, BrokerNotificationPlanRow } from "nw-tracker-contracts";
 import { equityTickerForAccount } from "./accountEquityTicker.js";
 import { invalidateMarketDataAggregations } from "./cacheRegistry.js";
@@ -29,15 +30,12 @@ import { MATCH_WINDOWS } from "./matching/windows.js";
 /** A split within this many days of one on record is the same split (`recordEquitySplit`'s rule). */
 const SAME_SPLIT_WINDOW_DAYS = MATCH_WINDOWS.same_split.daysAfter;
 
-/** The mails of a broker arrive in batches of any order when an installation is filled; a week of polls brings them all. */
-export const SPLIT_NOTICE_WAIT_DAYS = 7;
-
 /** Whether the earlier trades a notice needs may still arrive: it was first read this recently. */
 function earlierTradesMayArrive(messageId: string, apply: boolean): boolean {
   const today = chileCalendarTodayYmd();
   if (apply) db.prepare(`INSERT OR IGNORE INTO equity_split_notices_waiting (message_id, first_read_on) VALUES (?, ?)`).run(messageId, today);
   const first = db.prepare(`SELECT first_read_on FROM equity_split_notices_waiting WHERE message_id = ?`).pluck().get(messageId) as string | undefined;
-  return first == null || today <= addDaysIso(first, SPLIT_NOTICE_WAIT_DAYS);
+  return first == null || today <= addDaysIso(first, PENDING_LIMIT_DAYS);
 }
 
 /** Share counts print 8 decimals: they agree to this. */

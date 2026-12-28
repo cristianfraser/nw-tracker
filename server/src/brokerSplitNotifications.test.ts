@@ -123,14 +123,14 @@ describe("Racional split notices", () => {
     expect(listEquitySplits(TICKER)).toEqual([]);
   });
 
-  it("waits a week for the earlier purchase a notice counts, books once it arrives, and is a conflict after", () => {
+  it("waits for the earlier purchase a notice counts, books once it arrives, and is a conflict after", () => {
     vi.useFakeTimers({ toFake: ["Date"], now: new Date("2025-04-09T15:00:00.000Z") });
     try {
       const early = notice("2.5", "7.5");
       expect(apply(early)).toMatchObject([{ state: "manual", code: "position_history_missing" }]);
-      vi.setSystemTime(new Date("2025-04-16T15:00:00.000Z"));
+      vi.setSystemTime(new Date("2025-05-24T15:00:00.000Z"));
       expect(apply(early)).toMatchObject([{ state: "manual", code: "position_history_missing" }]);
-      vi.setSystemTime(new Date("2025-04-17T15:00:00.000Z"));
+      vi.setSystemTime(new Date("2025-05-25T15:00:00.000Z"));
       expect(apply(early)).toMatchObject([{ state: "conflict" }]);
       expect(listEquitySplits(TICKER)).toEqual([]);
       db.prepare(

@@ -47,7 +47,7 @@ export const parsedPayrollIndexSchema = z.looseObject({
   parser_version: z.string().optional(),
   rows: z.array(parsedPayrollRowSchema).optional(),
   failures: z.union([z.array(z.unknown()), z.number()]).optional(),
-  waiting: z.array(z.string()).optional(),
+  waiting: z.array(z.object({ document: z.string(), since: z.string() })).optional(),
 });
 
 const parsedCartolaMovementSchema = z.looseObject({
