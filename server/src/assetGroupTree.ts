@@ -158,7 +158,7 @@ const LIST_BY_BUCKET_IDS = `
  * that run (the seeded buckets, or an order somebody chose) keeps its place, and no two existing buckets trade places.
  */
 function placeForNewChild(parentId: number, slug: string): number {
-  const siblings = db.prepare(`SELECT id, slug, sort_order FROM asset_groups WHERE parent_id = ? ORDER BY sort_order, id`).all(parentId) as {
+  const siblings = db.prepare(`SELECT id, slug, sort_order FROM asset_groups WHERE parent_id = ? ORDER BY sort_order, slug`).all(parentId) as {
     id: number;
     slug: string;
     sort_order: number;
@@ -172,7 +172,9 @@ function placeForNewChild(parentId: number, slug: string): number {
   }
   const next = run.find((g) => g.slug > slug);
   if (next == null) return last + 1;
-  db.prepare(`UPDATE asset_groups SET sort_order = sort_order + 1 WHERE parent_id = ? AND sort_order >= ?`).run(parentId, next.sort_order);
+  // By row, not by number: a bucket before it may have the same one.
+  const moveDown = db.prepare(`UPDATE asset_groups SET sort_order = sort_order + 1 WHERE id = ?`);
+  for (const g of siblings.slice(siblings.indexOf(next))) moveDown.run(g.id);
   return next.sort_order;
 }
 
