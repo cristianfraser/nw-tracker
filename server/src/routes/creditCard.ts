@@ -19,6 +19,7 @@ import {
   parseCreditCardConfigPatch,
 } from "../ccAccountConfig.js";
 import { confirmOneCard, confirmTwoCards } from "../cards/cardAccountSplit.js";
+import { cardClosingDto, markCardClosed } from "../cards/cardClosedByHand.js";
 import { loadCreditCardBillingConfig } from "../cards/config.js";
 import {
   accountImportSpecs,
@@ -41,6 +42,7 @@ import { accountIdFromReq, answeringUnavailable, parseBody } from "./shared.js";
 import {
   annulledPurchaseCreateSchema,
   cardAccountsJoinSchema,
+  cardClosedPutSchema,
   ccPurchasePatchSchema,
   lineCuotasSchema,
   statementAcceptanceSchema,
@@ -298,6 +300,13 @@ app.patch("/api/accounts/:id/credit-card-config", writeHandler((req, res) => {
   });
 }));
 
+
+app.put("/api/accounts/:id/card-closed", writeHandler((req, res) => {
+  const id = cardIdFromReq(req);
+  if (!isCreditCardAccountId(id)) throw new InputError("not a credit-card account", 404);
+  markCardClosed(id, parseBody(cardClosedPutSchema, req).closed_on);
+  res.json({ card_closing: cardClosingDto(id) });
+}));
 
 app.post("/api/credit-cards/join", writeHandler((req, res) => {
   const { older_last4, newer_last4 } = parseBody(cardAccountsJoinSchema, req);

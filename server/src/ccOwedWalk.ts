@@ -37,7 +37,7 @@ import {
 } from "./ccBillingBalances.js";
 import { assertPesoValuationAnchors, cardOpeningEve, ccHasNativeOwedAnchors, ccOwedOnFileAtYmd, type CcOwedByCurrencyMark } from "./ccOwedOnFile.js";
 import { streamDebtPaymentsForAccount } from "./ccFacturacionStreamRate.js";
-import { cardOwedUnknownOn } from "./cards/cardDebtKnown.js";
+import { cardOwedUnknownOn, owedLessSettled } from "./cards/cardDebtKnown.js";
 import { cardCurrencyUnknownOn } from "./cards/cardStatementGaps.js";
 import { cardBillingCurrency, cardStreams } from "./cards/cardCurrencies.js";
 import { cacheKeyCcBillingPart } from "./cacheFamilies.js";
@@ -72,7 +72,7 @@ const ANCHOR_CURRENCY_ORDER_SQL = `CASE WHEN currency = @frame THEN 0 WHEN curre
  * take the billing balance there (`creditCardBillingBalanceTotalClpAsOf`), which the walk from zero
  * does not reproduce (the home copy's cards move on the days before their first anchor). Null too on a day
  * whose debt is not known (`cards/cardDebtKnown.ts`); a currency other than the frame's with no statement for the day
- * is left out.
+ * is left out, and one known to be settled by then is zero whatever the anchors after it say.
  */
 export function ccOwedByCurrencyAtYmd(
   accountId: number,
@@ -81,7 +81,7 @@ export function ccOwedByCurrencyAtYmd(
 ): CcOwedByCurrencyMark | null {
   if (cardOwedUnknownOn(accountId, asOfYmd)) return null;
   const mark = ccOwedOnFileAtYmd(accountId, asOfYmd, opts);
-  return mark && { ...mark, owed: knownOwed(accountId, asOfYmd, mark.owed) };
+  return mark && { ...mark, owed: owedLessSettled(accountId, asOfYmd, knownOwed(accountId, asOfYmd, mark.owed)) };
 }
 
 /** What is owed on `ymd` less the currencies whose statement of that day is missing (`cards/cardStatementGaps.ts`). */
@@ -374,7 +374,7 @@ function buildRevaluation(accountId: number, unit: CurrencyCode, today: string):
       for (const c of new Set([...Object.keys(a.owed), ...Object.keys(adj)])) {
         owed[c] = fromMinorIn(roundToMinorIn(ccOwedIn(a.owed, c), c) + (adj[c] ?? 0), c);
       }
-      owedByDay.push({ day: d, owed });
+      owedByDay.push({ day: d, owed: owedLessSettled(accountId, d, owed) });
     }
   }
   for (let i = 1; i < owedByDay.length; i++) {

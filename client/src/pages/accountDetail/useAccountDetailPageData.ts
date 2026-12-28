@@ -1,4 +1,5 @@
 import type { CashOpeningBalanceDto, PositionOpeningHoldingDto } from "nw-tracker-contracts/dto/accounts";
+import type { CardClosingDto } from "nw-tracker-contracts/dto/creditCard";
 import type { AccountHistoryMarks } from "../../components/account/AccountHistoryNotice";
 import { useMemo } from "react";
 import { useParams } from "react-router-dom";
@@ -66,6 +67,8 @@ export type AccountDetailPageData = {
   historyMarks: AccountHistoryMarks | null;
   /** A card whose debt is not known (`DashboardAccountRow.owed_unknown`). */
   owedUnknown: AccountHistoryMarks["owed_unknown"] | null;
+  /** A card marked as closed by hand, or that may be (`DashboardAccountRow.card_closing`). */
+  cardClosing: CardClosingDto | null;
   /** The checking page's head (server `checking_glance`): undefined while the bundle is not in, null on any other account. */
   checkingGlance: CheckingGlanceDto | null | undefined;
   /** The property / mortgage page (server `depto_glance`): undefined while the bundle is not in, null on any other account or a loan with no ledger rows. */
@@ -239,6 +242,7 @@ export function useAccountDetailPageData(): AccountDetailPageData {
     openingBalance,
     historyMarks,
     owedUnknown: bundleRow?.owed_unknown ?? null,
+    cardClosing: bundleRow?.card_closing ?? null,
     checkingGlance,
     deptoGlance,
     monthlyPerf,

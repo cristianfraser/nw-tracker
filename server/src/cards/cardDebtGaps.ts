@@ -10,18 +10,21 @@ import { chileCalendarTodayYmd } from "../chileDate.js";
 import { listCreditCardMasterAccountIds } from "../creditCardTree.js";
 import { linkedCreditCardMasterIds } from "../linkedCreditCards.js";
 import { nodeNetsLinkedCards } from "../nodeValue.js";
-import { cardDebtKnownThrough } from "./cardDebtKnown.js";
+import { cardDebtUnknownSince, cardOwesNothingFrom } from "./cardDebtKnown.js";
 import { cardStatementGaps, mergedSpans } from "./cardStatementGaps.js";
 
 /** The days the debt of one of `cardIds` is not known, whole or in one currency, through today; spans do not touch. */
 export function cardDebtGapSpans(cardIds: readonly number[]): StatementGapSpanDto[] {
-  const today = chileCalendarTodayYmd();
   return mergedSpans(
     cardIds.flatMap((id) => {
-      const through = cardDebtKnownThrough(id);
+      const since = cardDebtUnknownSince(id);
+      const nothingFrom = cardOwesNothingFrom(id)?.on;
       return [
-        ...cardStatementGaps(id).filter((g) => g.known_from > g.from_day).map((g) => ({ from: g.from_day, to: addDaysIso(g.known_from, -1) })),
-        ...(through != null && through < today ? [{ from: addDaysIso(through, 1), to: today }] : []),
+        ...cardStatementGaps(id)
+          .filter((g) => g.known_from > g.from_day)
+          .map((g) => ({ from: g.from_day, to: addDaysIso(nothingFrom != null && nothingFrom < g.known_from ? nothingFrom : g.known_from, -1) }))
+          .filter((s) => s.from <= s.to),
+        ...(since != null ? [since] : []),
       ];
     })
   );

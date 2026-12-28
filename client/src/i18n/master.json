@@ -6778,6 +6778,25 @@
         "es": "Los estados de cuenta de {{first}} a {{last}} de esta tarjeta no están registrados, así que no se sabe cuánto se debe después del {{day}} y no cuenta en ningún total hasta que uno posterior lo diga. Importar los que faltan lo completa."
       }
     },
+    "cardClosing": {
+      "question": {
+        "en": "Was this card closed? From the day you give, it owes nothing. You can undo it.",
+        "es": "¿Esta tarjeta se cerró? Desde el día que indiques no debe nada. Se puede deshacer."
+      },
+      "markedOn": { "en": "Marked as closed on {{day}}", "es": "Marcada como cerrada el {{day}}" },
+      "markedHint": {
+        "en": "Its statements stopped while it owed. By your mark, it owes nothing from {{day}}.",
+        "es": "Sus estados de cuenta dejaron de llegar cuando aún debía. Por tu marca, no debe nada desde el {{day}}."
+      },
+      "contradictedHint": {
+        "en": "A document of this card has a statement, a charge or a payment of {{later}}, after {{day}}. The document counts and the mark does not: undo it, or give the day the card was really closed.",
+        "es": "Un documento de esta tarjeta tiene un estado de cuenta, un cargo o un pago del {{later}}, posterior al {{day}}. Cuenta el documento y no la marca: deshazla o indica el día en que la tarjeta se cerró de verdad."
+      },
+      "day": { "en": "Day it was closed", "es": "Día en que se cerró" },
+      "dayRequired": { "en": "Give the day the card was closed.", "es": "Indica el día en que se cerró la tarjeta." },
+      "mark": { "en": "Mark as closed", "es": "Marcar como cerrada" },
+      "undo": { "en": "Undo", "es": "Deshacer" }
+    },
     "historyMissing": {
       "earlyHint": {
         "en": "The first document on file of this account starts on {{day}}, and documents of other accounts show it moved money before that. Its own movements of that time are not on file; importing its older statements adds them.",

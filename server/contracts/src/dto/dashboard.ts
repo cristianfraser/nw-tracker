@@ -1,6 +1,6 @@
 import type { DTO_SCHEMA_VERSIONS } from "./schemaVersions.js";
 import type { AccountPositionSnapshot, FxConversionWarning, DisplayUnitCode } from "./core.js";
-import type { CardOwedUnknownDto, CcFacturadoBarSegments, StatementGapSpanDto } from "./creditCard.js";
+import type { CardClosingDto, CardOwedUnknownDto, CcFacturadoBarSegments, StatementGapSpanDto } from "./creditCard.js";
 import type { OffHoursSession } from "./market.js";
 import type { ValuationIncompleteBlockDto } from "./valuationIncomplete.js";
 
@@ -72,6 +72,8 @@ export interface DashboardAccountRow {
    * otherwise. Why (`cards/cardDebtKnown.ts`): another card may have replaced it, or statements of it are missing.
    */
   owed_unknown?: CardOwedUnknownDto;
+  /** A card a person marked as closed, or may. Absent otherwise. */
+  card_closing?: CardClosingDto;
   /** True when any linked global sync source is currently stale. */
   sync_stale?: boolean;
   /** Set when today's value is an off-hours trade's price (the off-hours setting); absent otherwise. */

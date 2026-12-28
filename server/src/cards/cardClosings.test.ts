@@ -1,0 +1,295 @@
+/** What ends the debt of a card whose statements stopped while it owed: one payment of all of it, or a person's word. Invented cards. */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cardClosedPutSchema } from "nw-tracker-contracts/requests/creditCard";
+import { accountTodayValue } from "../accountTodayValue.js";
+import { hasOpenAppMessage } from "../appMessages.js";
+import { clearAggregationCache } from "../cacheRegistry.js";
+import { resolveMasterAccountIdForImportCardLast4 } from "../ccConsolidatedCards.js";
+import { ccInstallmentDebtDailyFrame } from "../ccInstallmentDebtDaily.js";
+import { recordManualCardPayment } from "../ccManualPayments.js";
+import { ccOwedByCurrencyAtYmd } from "../ccOwedWalk.js";
+import { importCardStatements } from "../ccParsedStatementsApply.js";
+import { creditCardInstallmentsResponse } from "../creditCardInstallments.js";
+import { buildDashboardAccountRow } from "../dashboardAccounts.js";
+import { db } from "../db.js";
+import { demoWriteAllowedByPolicy } from "../demoWritePolicy.js";
+import { toMinorIn } from "../displayUnits.js";
+import { InputError } from "../inputError.js";
+import { linkedCreditCardClpForCashCardAsOf } from "../linkedCreditCards.js";
+import { parsedStatements } from "../test/parsedStatementRecords.js";
+import { deleteTempCardMaster } from "../test/tempCardMaster.js";
+import { cardClosedContradictedKey, cardClosingDto, markCardClosed, settleCardClosings } from "./cardClosedByHand.js";
+import { cardDebtGapSpans } from "./cardDebtGaps.js";
+import { cardHasOpenCycle, cardOwedUnknownWhy } from "./cardDebtKnown.js";
+import { cardIdleSettled } from "./idleSettled.js";
+
+const [CARD, OTHER] = ["7746", "7747"];
+const TODAY = "2026-07-15";
+let checking = 0;
+
+type Extra = Record<string, string>;
+const dmy = (ym: string) => `22/${ym.slice(5)}/${ym.slice(0, 4)}`;
+/** A statement of `month` that bills `billed` pesos. */
+function bill(month: string, before: string, billed: number, last4 = CARD, extra: Extra = {}) {
+  const key = `vitest-closings|${last4}|${month}|${extra.currency ?? "clp"}`;
+  return parsedStatements([
+    {
+      card_group: "A", source_pdf: `${month}-22 estado de cuenta tarjeta ${last4}.pdf`, statement_date: dmy(month), period_from: dmy(before), period_to: dmy(month),
+      card_last4: last4, card_product: "MASTER", parser_layout: "wide_master_simple", transaction_date: `10/${month.slice(5)}/${month.slice(0, 4)}`, merchant: "VITEST CLOSINGS",
+      dedupe_key: key, canonical_row_id: key, currency: "clp", amount_clp: String(billed), installment_flag: "false",
+      statement_monto_facturado: String(billed), statement_deuda_total: String(billed), ...extra,
+    },
+  ])[0]!;
+}
+const usdBill = (month: string, before: string, billed: number) =>
+  bill(month, before, 0, CARD, {
+    card_group: "INTL", source_pdf: `${month}-22 estado de cuenta USD tarjeta ${CARD}.pdf`, parser_layout: "international_usd", currency: "usd", amount_usd: String(billed), amount_clp: "",
+    statement_monto_facturado: String(billed), statement_deuda_total: String(billed),
+  });
+const JAN = () => bill("2026-01", "2025-12", 50000);
+const FEB = () => bill("2026-02", "2026-01", 70000);
+
+const put = (...statements: ReturnType<typeof bill>[]) => {
+  db.transaction(() => importCardStatements(statements))();
+  clearAggregationCache();
+};
+const card = (last4 = CARD) => resolveMasterAccountIdForImportCardLast4(last4)!;
+/** A debit of the checking account whose text pays a card and names none; the import of a cartola pairs card payments after it. */
+function debit(day: string, amount: number, text = "Traspaso Internet a T. Crédito"): void {
+  db.prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, ?, 'clp', ?, ?)`).run(checking, -amount, day, `vitest|${text}|${day}`);
+  settleCardClosings();
+  clearAggregationCache();
+}
+/** A transfer to the card that no document of it lists. */
+function transfer(day: string, amount: number, currency = "clp"): void {
+  db.prepare(
+    `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, note, flow_kind) VALUES (?, ?, ?, ?, ?, 'vitest-closings', 'pago_tarjeta')`
+  ).run(checking, card(), toMinorIn(amount, currency), currency, day);
+  settleCardClosings();
+  clearAggregationCache();
+}
+const at = (today: string) => {
+  vi.setSystemTime(new Date(`${today}T15:00:00Z`));
+  clearAggregationCache();
+};
+const owed = (day: string) => ccOwedByCurrencyAtYmd(card(), day)?.owed ?? null;
+const unknown = () => cardOwedUnknownWhy(card(), TODAY) != null;
+const mark = (day: string | null) => {
+  markCardClosed(card(), day);
+  clearAggregationCache();
+};
+const statusOf = (fn: () => void): number | null => {
+  try {
+    fn();
+    return null;
+  } catch (e) {
+    if (e instanceof InputError) return e.status;
+    throw e;
+  }
+};
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(`${TODAY}T15:00:00Z`) });
+  const leaf = db.prepare(`SELECT id FROM asset_groups WHERE slug = 'cash_eqs__cuenta_corriente'`).get() as { id: number };
+  checking = Number(
+    db.prepare(`INSERT INTO accounts (asset_group_id, name, notes, import_key) VALUES (?, 'Vitest · closings checking', 'vitest-closings', 'vitest-closings')`).run(leaf.id).lastInsertRowid
+  );
+  clearAggregationCache();
+});
+afterEach(() => {
+  for (const id of [CARD, OTHER].map((c) => resolveMasterAccountIdForImportCardLast4(c))) {
+    if (id == null) continue;
+    db.prepare(`DELETE FROM cc_manual_payments WHERE card_account_id = ?`).run(id);
+    db.prepare(`DELETE FROM movements WHERE to_account_id = ?`).run(id);
+    for (const table of ["app_messages", "condition_facts"]) db.prepare(`DELETE FROM ${table} WHERE condition_key LIKE '%:' || ? OR condition_key LIKE '%:' || ? || ':%'`).run(id, id);
+    deleteTempCardMaster(id);
+  }
+  db.prepare(`DELETE FROM movements WHERE account_id = ? OR from_account_id = ?`).run(checking, checking);
+  db.prepare(`DELETE FROM accounts WHERE id = ?`).run(checking);
+  vi.useRealTimers();
+  clearAggregationCache();
+});
+
+/** What the card's surfaces show today of a card that owes nothing since `day`. */
+function expectSettledFrom(day: string): void {
+  const id = card();
+  expect(unknown()).toBe(false);
+  expect(owed(day)!.clp).toBe(0);
+  expect(owed(TODAY)!.clp).toBe(0);
+  expect(accountTodayValue(id)!.value_clp).toBe(0);
+  const row = buildDashboardAccountRow(id, "clp")!;
+  expect(row).not.toHaveProperty("owed_unknown");
+  expect(row.current_value).toBe(0);
+  expect(cardHasOpenCycle(id)).toBe(false);
+  expect(cardIdleSettled(id)).toBe(true);
+}
+
+describe("a payment of all the card owed after its last statement", () => {
+  it("settles it from its own day, whichever arrived first", () => {
+    const read = () => {
+      expectSettledFrom("2026-03-05");
+      expect(owed("2026-03-04")).toEqual({ clp: 70000 });
+      expect(cardDebtGapSpans([card()])).toEqual([]);
+      return {
+        settled: db.prepare(`SELECT currency, paid_on FROM card_paid_in_full WHERE account_id = ?`).all(card()),
+        anchors: db.prepare(`SELECT as_of_date, currency, amount FROM cc_owed_anchors WHERE account_id = ? ORDER BY as_of_date`).all(card()),
+        values: db.prepare(`SELECT as_of_date, value FROM valuations WHERE account_id = ? ORDER BY as_of_date`).all(card()),
+      };
+    };
+    put(JAN(), FEB());
+    expect(unknown()).toBe(true);
+    const linked = linkedCreditCardClpForCashCardAsOf(TODAY);
+    debit("2026-03-05", 70000);
+    const paymentLast = read();
+    expect(linkedCreditCardClpForCashCardAsOf(TODAY)).toBe(linked);
+    deleteTempCardMaster(card());
+    put(JAN(), FEB());
+    expect(read()).toEqual(paymentLast);
+  });
+
+  it("settles it when a transfer names the card, and when a hand entry plants its line", () => {
+    put(JAN(), FEB());
+    transfer("2026-03-05", 70000);
+    expectSettledFrom("2026-03-05");
+    db.prepare(`DELETE FROM movements WHERE to_account_id = ?`).run(card());
+    settleCardClosings();
+    clearAggregationCache();
+    expect(unknown()).toBe(true);
+    recordManualCardPayment({ from_account_id: checking, card_account_id: card(), amount: 70000, currency: "clp", paid_on: "2026-03-05" });
+    clearAggregationCache();
+    expect(unknown()).toBe(false);
+    expect(owed("2026-03-05")).toEqual({ clp: 0 });
+  });
+
+  it.each<[string, () => void]>([
+    ["a partial payment", () => debit("2026-03-05", 30000)],
+    ["two payments of the amount", () => (debit("2026-03-05", 70000), debit("2026-04-05", 70000))],
+    ["a payment and a transfer of the amount", () => (debit("2026-03-05", 70000), transfer("2026-03-20", 70000))],
+    ["a payment of before its last close", () => debit("2026-02-15", 70000)],
+    ["a debit that does not say it pays a card", () => debit("2026-03-05", 70000, "Transferencia a tercero")],
+    ["the amount beside another transfer to the card", () => (debit("2026-03-05", 70000), transfer("2026-03-20", 10000))],
+  ])("leaves it unknown: %s", (_name, pay) => {
+    put(JAN(), FEB());
+    pay();
+    expect(unknown()).toBe(true);
+    expect(owed(TODAY)).toBeNull();
+  });
+
+  it("leaves it unknown while another card's bill is of the amount, whichever arrived first", () => {
+    put(JAN(), FEB());
+    debit("2026-03-05", 70000);
+    expect(unknown()).toBe(false);
+    put(bill("2026-02", "2026-01", 70000, OTHER));
+    expect(unknown()).toBe(true);
+    // A transfer names the card, so no other one can claim it.
+    db.prepare(`DELETE FROM movements WHERE account_id = ?`).run(checking);
+    transfer("2026-03-05", 70000);
+    expect(unknown()).toBe(false);
+  });
+
+  it("needs every currency it owed paid", () => {
+    put(JAN(), FEB(), usdBill("2026-02", "2026-01", 25));
+    debit("2026-03-05", 70000);
+    expect(unknown()).toBe(true);
+    transfer("2026-03-10", 25, "usd");
+    expect(unknown()).toBe(false);
+    expect(owed("2026-03-04")).toEqual({ clp: 70000, usd: 25 });
+    expect(owed("2026-03-09")).toEqual({ clp: 0, usd: 25 });
+    expect(owed("2026-03-10")).toEqual({ clp: 0, usd: 0 });
+  });
+
+  it("stops counting when a later statement says the card went on", () => {
+    put(JAN(), FEB());
+    debit("2026-03-05", 70000);
+    expect(unknown()).toBe(false);
+    put(bill("2026-06", "2026-05", 20000));
+    expect(owed(TODAY)).toEqual({ clp: 20000 });
+    expect(db.prepare(`SELECT 1 FROM card_paid_in_full WHERE account_id = ?`).get(card())).toBeUndefined();
+  });
+});
+
+describe("a card a person marks as closed", () => {
+  it("owes nothing from that day, is unknown before it, and is unknown again when undone", () => {
+    put(JAN(), FEB());
+    expect(cardClosingDto(card())).toEqual({ closed_on: null, contradicted_on: null });
+    mark("2026-05-10");
+    expectSettledFrom("2026-05-10");
+    expect(owed("2026-02-22")).not.toBeNull();
+    expect(owed("2026-05-09")).toBeNull();
+    expect(cardDebtGapSpans([card()])).toEqual([{ from: "2026-02-23", to: "2026-05-09" }]);
+    expect(buildDashboardAccountRow(card(), "clp")).toMatchObject({ card_closing: { closed_on: "2026-05-10", contradicted_on: null } });
+    mark(null);
+    expect(unknown()).toBe(true);
+    expect(owed(TODAY)).toBeNull();
+    expect(cardClosingDto(card())).toEqual({ closed_on: null, contradicted_on: null });
+  });
+
+  it("shows no cuota left of its plans on any later day", () => {
+    const cuota = (month: string, before: string, n: number) =>
+      bill(month, before, 5000, CARD, {
+        dedupe_key: `vitest-closings|plan|${month}`, canonical_row_id: `vitest-closings|plan|${month}`, transaction_date: "10/01/2026", merchant: "VITEST CUOTAS", amount_clp: "5000",
+        installment_flag: "true", nro_cuota_current: String(n), nro_cuota_total: "12", valor_cuota_mensual_clp: "5000", monto_total_a_pagar_clp: "60000", statement_deuda_total: String(60000 - 5000 * (n - 1)),
+      });
+    put(cuota("2026-01", "2025-12", 1), cuota("2026-02", "2026-01", 2));
+    expect(unknown()).toBe(true);
+    // The bill alone is not all it owed.
+    debit("2026-03-05", 5000);
+    expect(unknown()).toBe(true);
+    mark("2026-03-20");
+    expectSettledFrom("2026-03-20");
+    expect(ccInstallmentDebtDailyFrame(card(), ["2026-03-19", "2026-03-31", "2026-05-31", TODAY])).toEqual([null, 0, 0, 0]);
+    const page = creditCardInstallmentsResponse(card());
+    expect(page.purchases).toEqual([]);
+    expect(page.totals.total_remaining_principal).toBe(0);
+    expect(page.cupo!.used).toBe(0);
+    expect(page.months.every((m) => m.month < "2026-03")).toBe(true);
+    // As the months pass, nothing of the plan comes back.
+    at("2027-02-15");
+    expect(owed("2027-01-31")!.clp).toBe(0);
+    expect(accountTodayValue(card())!.value_clp).toBe(0);
+  });
+
+  it("gives way to a later statement, tells the person until the mark is moved or undone", () => {
+    put(JAN(), FEB());
+    mark("2026-03-10");
+    const key = cardClosedContradictedKey(card());
+    put(bill("2026-06", "2026-05", 20000));
+    expect(owed(TODAY)).toEqual({ clp: 20000 });
+    expect(cardClosingDto(card())).toMatchObject({ closed_on: "2026-03-10" });
+    expect(cardClosingDto(card())!.contradicted_on).not.toBeNull();
+    expect(hasOpenAppMessage(key)).toBe(true);
+    mark("2026-07-01");
+    expect(hasOpenAppMessage(key)).toBe(false);
+    expect(owed(TODAY)).toEqual({ clp: 0 });
+    mark(null);
+    expect(owed(TODAY)).toEqual({ clp: 20000 });
+  });
+
+  it("ends the condition when the mark is undone", () => {
+    put(JAN(), FEB());
+    mark("2026-03-10");
+    put(bill("2026-06", "2026-05", 20000));
+    expect(hasOpenAppMessage(cardClosedContradictedKey(card()))).toBe(true);
+    mark(null);
+    expect(hasOpenAppMessage(cardClosedContradictedKey(card()))).toBe(false);
+  });
+
+  it("stays when a later statement bills nothing", () => {
+    put(JAN(), FEB());
+    mark("2026-03-10");
+    put(bill("2026-06", "2026-05", 0));
+    expect(cardClosingDto(card())).toEqual({ closed_on: "2026-03-10", contradicted_on: null });
+    expect(owed(TODAY)!.clp).toBe(0);
+  });
+
+  it("is refused for a day the documents contradict, a day to come and a card whose debt is known", () => {
+    put(JAN(), FEB());
+    expect(statusOf(() => mark("2026-02-01"))).toBe(400);
+    expect(statusOf(() => mark("2026-07-16"))).toBe(400);
+    debit("2026-03-05", 70000);
+    expect(statusOf(() => mark("2026-05-10"))).toBe(409);
+    expect(cardClosingDto(card())).toBeNull();
+    expect(cardClosedPutSchema.safeParse({ closed_on: "10/05/2026" }).success).toBe(false);
+    expect(demoWriteAllowedByPolicy("PUT", "/api/accounts/1/card-closed")).toBe(false);
+  });
+});

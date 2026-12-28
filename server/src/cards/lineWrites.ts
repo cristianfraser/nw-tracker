@@ -23,6 +23,7 @@ import { db } from "../db.js";
 import { cardBillingCurrency } from "./cardCurrencies.js";
 import { resettleCardBankCupo } from "../ccBankCupoConditions.js";
 import { settleCardHistoryGaps } from "../historyGapCondition.js";
+import { settleCardClosings } from "./cardClosedByHand.js";
 import { dropPlantedPaymentsBilled, reportCardPaymentTies } from "./cardPaymentTies.js";
 import { billingMonthForPlantedPayment, billingMonthForPlantedPurchase } from "./facturacion.js";
 import { recomputeCcBillingMonthBalances } from "../ccBillingMonthBalancesRecompute.js";
@@ -82,6 +83,8 @@ export const CARD_LINE_WRITE_FRAME: CardLineWriteFrame = {
     // takes its months from that snapshot.
     recomputeCcBillingMonthBalances(accountId);
     upsertCreditCardValuationsFromLedger(accountId, { affectedEvidenceFromYmd: evidenceFromYmd });
+    // What a card owed after its last bill is read from the points just written.
+    settleCardClosings();
     // A plan or a statement just landed may be the cuota purchase that paid another card's
     // facturado (or the facturado's close): link them, and plant the paid card's PAGO when no feed
     // of its own will show it.

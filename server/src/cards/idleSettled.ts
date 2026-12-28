@@ -7,6 +7,7 @@ import { ccOwedOnFileAtYmd } from "../ccOwedOnFile.js";
 import { chileCalendarTodayYmd } from "../chileDate.js";
 import { dbStateMemo } from "../dbStateMemo.js";
 import { roundToCurrency } from "../displayUnits.js";
+import { cardOwesNothingFrom } from "./cardDebtKnown.js";
 import { cardStoppedBilling } from "./lifecycle.js";
 
 /**
@@ -32,12 +33,13 @@ export function cardOwesNothingToday(accountId: number): boolean {
  * The card stopped billing ({@link cardStoppedBilling}) and owes nothing today in any currency
  * (`cardOwesNothingToday`): it leaves the Pasivos sidebar nav (`liabilityTree.ts`), like a retired
  * card, and stays a member of its group. A card that stopped billing by the statement-age rule but
- * still owes (a revolving balance), is in credit, or whose owed figure is unknown stays. Sidebar
+ * still owes (a revolving balance), is in credit, or whose owed figure is unknown stays. A card whose statements stopped
+ * while it owed leaves once a payment or a person's word settles it (`cardOwesNothingFrom`). Sidebar
  * only: the chart tree (`getNavChartGroupNodeBySlug`), the chart rule (`CARD_CHART_INACTIVE`) and
  * the control panel's tree keep it.
  */
 export function cardIdleSettled(accountId: number): boolean {
   return dbStateMemo("card_lifecycle_idle_settled", accountId, () =>
-    cardStoppedBilling(accountId) && cardOwesNothingToday(accountId)
+    cardOwesNothingFrom(accountId) != null || (cardStoppedBilling(accountId) && cardOwesNothingToday(accountId))
   );
 }

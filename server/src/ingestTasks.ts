@@ -3,6 +3,7 @@
  * run inside the server — the one process that writes the database. Each answers with whether
  * the run's step passes and its report.
  */
+import { settleCardClosings } from "./cards/cardClosedByHand.js";
 import { recheckCardPaymentTies } from "./cards/cardPaymentTies.js";
 import { describeForeignCardPayments, pairForeignCardPayments } from "./foreignCardPayments.js";
 import { ingestNoticeConditionKey, utilityBillOutcomeAlarms, type IngestKeyedNotices, type IngestTaskName, type IngestTaskResult, type UtilityBillSettlement } from "nw-tracker-contracts";
@@ -55,6 +56,8 @@ type TaskOutcome = Omit<IngestTaskResult, "task">;
 function ccPaymentMirrors(o: TaskOptions): TaskOutcome {
   const report = describeForeignCardPayments(pairForeignCardPayments({ dryRun: o.dry_run }));
   const candidates = listCcPaymentMirrorCandidates();
+  // The debits just imported may be what settled a card whose statements stopped.
+  if (!o.dry_run) settleCardClosings();
   if (candidates.length === 0) return { ok: true, report: [...report, "No CC payment mirror candidates."] };
   const auto = candidates.filter((c) => !c.blocked);
   for (const c of candidates) {
@@ -76,6 +79,7 @@ function ccPaymentMirrors(o: TaskOptions): TaskOutcome {
       statement_id: c.evidence.statement_id,
     }))
   );
+  settleCardClosings();
   report.push(`\nConverted ${converted.length} pago_tarjeta transfer(s).`);
   return { ok: true, report };
 }

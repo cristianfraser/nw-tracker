@@ -2308,6 +2308,16 @@
       "statementHint": "El estado de cuenta de {{first}} de esta tarjeta no está registrado, así que no se sabe cuánto se debe después del {{day}} y no cuenta en ningún total hasta que uno posterior lo diga. Importar el que falta lo completa.",
       "statementsHint": "Los estados de cuenta de {{first}} a {{last}} de esta tarjeta no están registrados, así que no se sabe cuánto se debe después del {{day}} y no cuenta en ningún total hasta que uno posterior lo diga. Importar los que faltan lo completa."
     },
+    "cardClosing": {
+      "question": "¿Esta tarjeta se cerró? Desde el día que indiques no debe nada. Se puede deshacer.",
+      "markedOn": "Marcada como cerrada el {{day}}",
+      "markedHint": "Sus estados de cuenta dejaron de llegar cuando aún debía. Por tu marca, no debe nada desde el {{day}}.",
+      "contradictedHint": "Un documento de esta tarjeta tiene un estado de cuenta, un cargo o un pago del {{later}}, posterior al {{day}}. Cuenta el documento y no la marca: deshazla o indica el día en que la tarjeta se cerró de verdad.",
+      "day": "Día en que se cerró",
+      "dayRequired": "Indica el día en que se cerró la tarjeta.",
+      "mark": "Marcar como cerrada",
+      "undo": "Deshacer"
+    },
     "historyMissing": {
       "earlyHint": "El primer documento registrado de esta cuenta parte el {{day}}, y documentos de otras cuentas muestran que movía dinero antes. Sus propios movimientos de ese tiempo no están registrados; importar sus documentos más antiguos los agrega.",
       "rowMark": "historia incompleta",

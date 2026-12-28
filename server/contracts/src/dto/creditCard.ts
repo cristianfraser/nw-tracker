@@ -21,6 +21,12 @@ export interface StatementGapSpanDto {
  */
 export type CardOwedUnknownDto = ({ after: string } & ({ newer_last4: string } | { first_missing_month: string; last_missing_month: string })) | { no_statement: true };
 
+/**
+ * What a person said of a card whose statements stopped while it owed (`cards/cardClosedByHand.ts`): the day it was closed,
+ * null while nobody did and it may be said; and the day of a later document that says it went on, which counts instead.
+ */
+export type CardClosingDto = { closed_on: string | null; contradicted_on: string | null };
+
 export interface CcBillingDetailMonthDto {
   billing_month: string;
   as_of_date: string;

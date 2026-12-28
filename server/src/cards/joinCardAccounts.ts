@@ -12,6 +12,7 @@
  * Whatever has no place on the joined card (statements of both for one time, two rows one card can have once)
  * throws and nothing is written. Every column that names an account is moved, read from the schema.
  */
+import { cardClosedContradictedKey } from "./cardClosedByHand.js";
 import { cardPaymentTieKey } from "./cardPaymentTies.js";
 import { cardRelistTieKey } from "./renamedRelistings.js";
 import Database from "better-sqlite3";
@@ -119,6 +120,8 @@ function dropDerived(accountId: number): void {
   resolveAppMessages(cardPaymentTieKey(accountId));
   resolveAppMessages(cardRelistTieKey(accountId));
   resolveAppMessages(historyGapsConditionKey(accountId));
+  resolveAppMessages(cardClosedContradictedKey(accountId));
+  db.prepare(`DELETE FROM card_paid_in_full WHERE account_id = ?`).run(accountId);
   db.prepare(`DELETE FROM card_statement_gaps WHERE account_id = ?`).run(accountId);
   db.prepare(`DELETE FROM account_early_history WHERE account_id = ?`).run(accountId);
   db.prepare(`DELETE FROM late_document_notifications WHERE account_id = ?`).run(accountId);
@@ -252,6 +255,8 @@ function join(a: number, b: number): number {
     joinName(kept, gone);
     db.prepare(`DELETE FROM valuations WHERE account_id = ?`).run(gone);
     for (const id of [kept, gone]) dropDerived(id);
+    // The older plastic's closing is not the card's: it went on as the newer one, whose own mark moves.
+    db.prepare(`DELETE FROM card_closed_marks WHERE account_id = ?`).run(kept);
     joinConfig(kept, gone);
     joinOpenBuckets(kept, gone);
     const plans = joinPlans(kept, gone);

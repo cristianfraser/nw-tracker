@@ -234,7 +234,8 @@ paths:
 - Cuota purchases still waiting for their count have no schedule, so they are not in «Upcoming payments».
 - **A card has stopped billing only after a full cycle with nothing on file** (`cardStoppedBilling`). Right after a
   close, an idle card has no open bucket, and the bill just closed is the one being paid.
-- **A card leaves the sidebar when it is retired, or when it stopped billing and owes nothing** (`cardIdleSettled`). It
+- **A card leaves the sidebar when it is retired, or when it stopped billing and owes nothing** (`cardIdleSettled`),
+  a card a payment or a person's word settled included. It
   stays in its group's totals, charts and ledger. An idle card also stays a leaf of the chart tree, so the group's chart
   buckets do not change the day it goes idle; a retired one does not.
   - «Owes nothing» is a finding from the owed walk. A card in credit, or with no walk, stays. Never ask the displayed
@@ -386,6 +387,10 @@ paths:
     A card that owed nothing stays at zero, since no statement is what is expected of it, and a recent bank reading of
     its cupo counts as an answer. Its open month and payments to come go too: ask `cardHasOpenCycle`, not
     `cardStoppedBilling`, before showing them.
+  - **Two things end that, and both are read through `cardOwesNothingFrom`**: the one payment on file of all it owed
+    (`cardPaidInFull.ts`), and a person's «closed on» (`cardClosedByHand.ts`), which any later document of the card beats.
+    A debit names no card, so it settles one only when no other card can claim it, and it is never paired without a card
+    document. Neither writes an anchor or a stamp: a zero on file would outlive the payment or the mark.
   - **A total without a card's debt is marked wherever it is shown** (`cards/cardDebtGaps.ts`): a new chart or table
     that sums or nets a card sends `card_debt_gaps` or `card_debt`. The debt leaving and returning is a flow, never P/L.
 - **Closing the `card-account-split` notice by hand settles nothing**: it states a fact, so it stays listed with its
