@@ -304,12 +304,23 @@ function purgeContradictedDailyStamps(
   return stale;
 }
 
+const selectAnchorDays = db.prepare(`SELECT DISTINCT as_of_date FROM cc_owed_anchors WHERE account_id = ? ORDER BY as_of_date`).pluck();
+
 /**
- * Deletes the points from `fromYmd` on that lie after the card's last month-end point: months a plan
- * was thought to go on billing, until a statement that arrived later said it had ended. Nothing
- * rewrites them, so they would stay as anchors a card imported in order never has. Points that all say nothing is
- * owed stay: they are a settled card's tail (`accountValuationTailInactive.ts`), and wrong about nothing.
+ * Deletes the month-end points this module wrote (each has its anchor) that the card's ledger no longer derives: months a
+ * plan was thought to go on billing, or a statement to belong to, until a document that arrived later said otherwise.
+ * Nothing rewrites them, so they would stay as anchors a card imported in order never has. The day a gap ends has its
+ * point whatever the day (`restateAnchorsAfterGaps`), and today's is this run's stamp.
  */
+function purgePointsNoLongerDerived(accountId: number, pts: readonly { as_of_date: string }[]): void {
+  const derived = new Set([...pts.map((p) => p.as_of_date), ...cardStatementGaps(accountId).map((g) => g.known_from), chileCalendarTodayYmd()]);
+  for (const day of selectAnchorDays.all(accountId) as string[]) {
+    if (derived.has(day) || !isMonthEndIso(day)) continue;
+    for (const table of ["valuations", "cc_owed_anchors"]) db.prepare(`DELETE FROM ${table} WHERE account_id = ? AND as_of_date = ?`).run(accountId, day);
+  }
+}
+
+/** Deletes the daily stamps from `fromYmd` on after the card's last month-end point, unless none owes anything. */
 function purgePointsPastLedgerEnd(accountId: number, fromYmd: string, lastPointYmd: string): void {
   const past = `as_of_date > ? AND as_of_date >= ?`;
   const owes = db.prepare(`SELECT 1 FROM cc_owed_anchors WHERE account_id = ? AND ${past} AND amount <> 0`).get(accountId, lastPointYmd, fromYmd);
@@ -381,6 +392,7 @@ export function upsertCreditCardValuationsFromLedger(
   }
   const pts = ccLedgerStatementClosingPointsNative(accountId);
   if (!pts || pts.length === 0) return 0;
+  purgePointsNoLongerDerived(accountId, pts);
   if (opts?.affectedEvidenceFromYmd) purgePointsPastLedgerEnd(accountId, opts.affectedEvidenceFromYmd, pts.at(-1)!.as_of_date);
   // The anchors are per currency (`cc_owed_anchors`); `valuations` keeps the pesos they are worth
   // on their date, for the readers of stored values (group charts, the liabilities overview).

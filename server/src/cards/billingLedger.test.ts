@@ -94,3 +94,18 @@ it("reads unknown with its reason, not zero, for a card with no document", () =>
   expect(row).toMatchObject({ owed_unknown: { no_statement: true } });
   expect(row!.current_value ?? null).toBeNull();
 });
+
+it("drops a month end it wrote and no longer derives, owed or not, and none it did not write", () => {
+  const card = importOne();
+  const points = () => db.prepare(`SELECT as_of_date, value FROM valuations WHERE account_id = ? ORDER BY as_of_date`).all(card);
+  const before = points();
+  for (const [day, amount] of [["2025-10-31", 0], ["2026-06-30", 0], ["2026-07-31", 5]] as const) {
+    db.prepare(`INSERT INTO cc_owed_anchors (account_id, as_of_date, currency, amount) VALUES (?, ?, 'clp', ?)`).run(card, day, amount);
+    db.prepare(`INSERT INTO valuations (account_id, as_of_date, value, currency) VALUES (?, ?, ?, 'clp')`).run(card, day, -amount);
+  }
+  upsertCreditCardValuationsFromLedger(card);
+  expect(points()).toEqual(before);
+  db.prepare(`INSERT INTO valuations (account_id, as_of_date, value, currency) VALUES (?, '2025-10-31', 7, 'clp')`).run(card);
+  upsertCreditCardValuationsFromLedger(card);
+  expect(points()).toEqual([{ as_of_date: "2025-10-31", value: 7 }, ...before]);
+});
