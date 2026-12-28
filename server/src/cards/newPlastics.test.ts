@@ -242,7 +242,8 @@ describe("importCardStatements", () => {
     importAll([newer]);
     const newerAlone = identity();
     expect(newerAlone.import_key).not.toBe(together.import_key);
-    expect(newerAlone.color_rgb).not.toBe(together.color_rgb);
+    // On some other default, so that the re-key shows it deals the colour again.
+    db.prepare(`UPDATE accounts SET color_rgb = '1,1,1', default_color_rgb = '1,1,1' WHERE import_key = ?`).run(newerAlone.import_key);
     importAll([...OLD, newer]);
     expect(identity()).toEqual(together);
   });

@@ -107,12 +107,13 @@ describe("a Fintual goal a mail names before anything else knows it", () => {
       expect(fundGoalsNotEstimated(2097)).toEqual([{ accountId: goal, accountName: GOAL, firstDay: "2097-03-09" }]);
       expect(fundGoalsNotEstimated(2096)).toEqual([]);
       const color = () => db.prepare(`SELECT color_rgb FROM accounts WHERE id = ?`).pluck().get(goal);
-      const colorByName = color();
+      // On some other default, so that the re-key shows it deals the colour again.
+      db.prepare(`UPDATE accounts SET color_rgb = '1,1,1', default_color_rgb = '1,1,1' WHERE id = ?`).run(goal);
       const declared = declareFintualGoal({ goalId: GOAL_ID, name: "Vitest meta añeja", fundName: "Vitest Fund", publicSerie: 990511, apvRegime: null, categorySlug: "fintual_risky_norris", rnProxy: false });
       expect(declared).toMatchObject({ accountId: goal, importKey: `import:fintual|goal=${GOAL_ID}`, created: true });
       // Its colour is the one of a goal declared from the start.
       const colorDeclared = color();
-      expect(colorDeclared).not.toBe(colorByName);
+      expect(colorDeclared).not.toBe("1,1,1");
       expect(assignDefaultAccountColor(db, goal)).toBe(colorDeclared);
       expect((counts() as { accounts: number }).accounts).toBe(accounts);
       expect(accountWithRoleOptional("fintual_goal", GOAL_ID)).toBe(goal);
