@@ -139,6 +139,11 @@ paths:
   printed rendering of a branch is its own key.
 - **An unknown branch is never guessed**: the receipt waits as `pending_branch` until the bank's
   line of any receipt of that branch teaches it, a closed month's included (`groceryReceiptCardLines.ts`).
+- **A learned name is derived from every receipt and line on file, never kept from the first one**
+  (`relearnGroceryBranches`): unclear or contradicting evidence takes it back, with the lines planted under it. A wrong
+  name is money: the feed recognises a planted line by it, and would add the purchase a second time.
+- **A purchase the statement of its closed month does not bill is annulled**, as the settlement of a planted line does,
+  also when the receipt comes after the statement.
 - **A receipt and its line are paired at read, never stored by line id** (`groceryReceiptCardCharges.ts`): a statement
   import replaces the ids.
 

@@ -10,7 +10,7 @@
  * The steps that are not about which row a document line ends on run as the merge runs them: the
  * reconcile gate, the headers, the JSON closes a PDF takes over, the feed-close and
  * one-statement-per-facturación gates, the plan ledger and its manual-plan reconcile, the one-shot
- * lines a plan supersedes, the traspaso links, the grocery branches, the bucket passes. The rows:
+ * lines a plan supersedes, the traspaso links, the bucket passes. The rows:
  *
  *  - `keep`: the row on file is restated by its document line in place (`CardLinePlan.restate`); a
  *    row a dedupe or fuzzy hit keeps (the document repeats a line on file, maybe on another
@@ -64,7 +64,6 @@ import {
   type CardLinePiecesDropped,
 } from "../ccCrossImportDedupe.js";
 import { relinkCcTraspasoDeudaLinksForAccount } from "../ccTraspasoDeudaLinks.js";
-import { learnGroceryBranchesFromCardLines } from "../groceryBranchLearning.js";
 import { patchCcLineOriginCardOnDedupeHit } from "../ccExpenseLineDedupe.js";
 import { applyAdditionalCardNoCuentaForLine } from "../ccAdditionalCardExpenseMatch.js";
 import {
@@ -145,7 +144,6 @@ export type StatementLinePlanApplyResult = {
   unverified_lines: CardStatementUnverifiedLines[];
   ledger: ReturnType<typeof mergeInstallmentLedgerFromStatements>;
   manual_installment_reconcile: ReturnType<typeof reconcileManualInstallmentPurchasesAfterStatementImport>;
-  grocery_branch_learning: ReturnType<typeof learnGroceryBranchesFromCardLines>;
   bucket: ReturnType<typeof runBucketPasses>;
   categories_restored: number;
 };
@@ -522,7 +520,6 @@ function applyInSession(
   }
 
   relinkCcTraspasoDeudaLinksForAccount(accountId);
-  const grocery = learnGroceryBranchesFromCardLines(accountId);
   const bucket = runBucketPasses(accountId);
   note(ledger.earliestNewPurchaseDate);
   if (dated.length > 0) noteCardLineEvidence(accountId, dated.reduce((a, b) => (b < a ? b : a)));
@@ -545,7 +542,6 @@ function applyInSession(
     pieces_dropped: piecesDropped,
     ledger,
     manual_installment_reconcile: manual,
-    grocery_branch_learning: grocery,
     bucket,
     categories_restored: categoriesRestored,
   };
@@ -605,7 +601,6 @@ export type StatementDocumentsImportResult = {
   pieces_dropped: CardLinePiecesDropped[];
   manual_installment_reconcile: ReturnType<typeof reconcileManualInstallmentPurchasesAfterStatementImport>;
   /** Grocery receipts flagged `pending_branch` on this card that the lines just written paired with. */
-  grocery_branch_learning: ReturnType<typeof learnGroceryBranchesFromCardLines>;
   bucket: ReturnType<typeof runBucketPasses>;
   /** (close, currency) pairs where an incoming PDF took over the JSON-written statement. */
   json_closes_superseded_by_pdf: string[];
@@ -772,7 +767,6 @@ function importResult(
     pieces_dropped: a?.pieces_dropped ?? [],
     manual_installment_reconcile: a?.manual_installment_reconcile ?? emptyManualReconcile(),
     json_closes_superseded_by_pdf: jsonClosesSuperseded,
-    grocery_branch_learning: a?.grocery_branch_learning ?? { learned: [], ambiguous: [] },
     bucket: a?.bucket ?? {
       statements_not_coming: { settled: [], annulled: [], moved: [], folded_onto_plan: [], removed_without_pair: [] },
       refused_plan_merges: [],

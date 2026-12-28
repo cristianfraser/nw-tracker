@@ -33,6 +33,7 @@ type Statement = { what: "statement"; month: 9 | 10 };
 type Doc = Payment | Statement;
 
 const dayOf = (p: Payment): string => new Date(Date.UTC(2026, 8, 1 + p.day)).toISOString().slice(0, 10);
+const amountOf = (p: Payment): number => AMOUNTS[p.amount]!;
 const later = (iso: string, days: number): string => new Date(Date.parse(iso) + days * 86_400_000).toISOString().slice(0, 10);
 
 function line(id: string, iso: string, merchant: string, amount: number): CardCanonicalLine {
@@ -366,7 +367,7 @@ describe("a card's payments and statements, in any order", () => {
       .filter((ps) => ps.every((a, i) => ps.slice(i + 1).every((b) => a.amount !== b.amount || Math.abs(a.day - b.day) > 10)))
       .chain((ps) => {
         const payments = ps.map((p) => receipt(p.day, p));
-        const docs = [september, october, ...payments.flatMap((_, i) => [{ receipt: i }, { debit: i }])];
+        const docs: (Statement | { receipt: number } | { debit: number })[] = [september, october, ...payments.flatMap((_, i) => [{ receipt: i }, { debit: i }])];
         return fc.record({ payments: fc.constant(payments), docs: fc.constant(docs), order: fc.shuffledSubarray(docs, { minLength: docs.length }) });
       });
     fc.assert(
@@ -377,11 +378,10 @@ describe("a card's payments and statements, in any order", () => {
               if ("what" in d) importStatementDocuments(card, [statementOf(d, payments)]);
               else if ("receipt" in d) {
                 const p = payments[d.receipt]!;
-                applyPaymentReceipt({ kind: "clp", paid_from_account_id: payer, paid_on: dayOf(p), amount_clp: AMOUNTS[p.amount]!, amount_usd: null, card_last4: LAST4 }, `<vitest-order-any-${d.receipt}@test>`);
+                applyPaymentReceipt({ kind: "clp", paid_from_account_id: payer, paid_on: dayOf(p), amount_clp: amountOf(p), amount_usd: null, card_last4: LAST4 }, `<vitest-order-any-${d.receipt}@test>`);
               } else {
                 const p = payments[d.debit]!;
-                // A listing read the day before settles nothing after it, so a receipt with no debit yet is written.
-                importCheckingPartialMovements(payer, [{ occurred_on: lastPostingDayOf(dayOf(p)), amount_clp: -AMOUNTS[p.amount]!, description: "VITEST PAGO TARJETA", document_no: "" }], READ_AFTER_ROWS);
+                importCheckingPartialMovements(payer, [{ occurred_on: lastPostingDayOf(dayOf(p)), amount_clp: -amountOf(p), description: "VITEST PAGO TARJETA", document_no: "" }], READ_AFTER_ROWS);
               }
               convertMirrors();
             }

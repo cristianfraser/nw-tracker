@@ -53,7 +53,6 @@ import { applyWebPasteInstallmentFirstDueNudges, type CcInstallmentFirstDueNudge
 import type { RecurringPendingResult } from "../ccRecurringPendingLines.js";
 import { createImportBatch, type ImportBatchKind } from "../importBatches.js";
 import { settleWaitingReceiptCardLines } from "../groceryReceiptCardLines.js";
-import type { GroceryBranchLearningResult } from "../groceryBranchLearning.js";
 import { isPlantingBatchKind, recordPlantedPaymentLine, type PlantedPaymentMatchResult } from "../ccPlantedPayments.js";
 import { isPlantedChargeSource, type PlantedSamePurchase } from "../ccPlantedCharges.js";
 import { accountProfileOptional } from "../accountProfile.js";
@@ -210,7 +209,6 @@ export function insertLines(
       retired_flows_taken_back: [] as RetiredCardLineAdoption[],
       inserted_flows: [] as CcImportFlowItem[],
       skipped_flows: [] as SkippedCcImportFlowItem[],
-      grocery_branch_learning: { learned: [], ambiguous: [] } as GroceryBranchLearningResult,
       planted_payments: { replaced: [], confirmed_in_place: [], ambiguous: [] } as PlantedPaymentMatchResult,
       installment_first_due_nudges: [] as CcInstallmentFirstDueNudge[],
       refused_plan_merges: [] as RefusedPlanMerge[],
@@ -337,7 +335,6 @@ export function insertLines(
       statements_not_coming: merged.bucket.statements_not_coming,
       planted_payments: merged.settled.planted_payments,
       recurring_pending: merged.settled.recurring_pending,
-      grocery_branch_learning: merged.grocery_branch_learning,
       listing_plan: listingPlanReport,
       parse_errors: parsed.errors,
     });
@@ -358,7 +355,6 @@ export function insertLines(
       statements_not_coming: merged.bucket.statements_not_coming,
       planted_payments: merged.settled.planted_payments,
       recurring_pending: merged.settled.recurring_pending,
-      grocery_branch_learning: merged.grocery_branch_learning,
       listing_plan: listingPlanReport,
       /** The plan's outcome per row, in the listing's order (the writers that need to know what became of their row). */
       listing_plan_outcomes: listingPlan.plan.rows,

@@ -89,9 +89,10 @@ paths:
     the receipt is applied). A movement another receipt stands for is never a candidate, and several unclaimed ones are
     `ambiguous`: of two equal payments a day apart with one movement on file, both receipts once took it and the second
     payment was lost. What receipts re-dated before the table existed is unclaimed.
-  - **A claimed debit whose card statement is missing while a later one is on file becomes the payment**
-    (`cards/receiptDebitPayments.ts`): no statement will pair it. The claim keeps what the receipt paid, since the
-    later statement may be the last to arrive; a claim from before migration 598 has none and stays a debit.
+  - **A claimed debit becomes the payment at once** (`cards/receiptDebitPayments.ts`), as if the receipt had come first,
+    or when its card's first statement creates the account: the claim keeps what the receipt paid for that. Never one
+    something else explains (`cardPaymentDebitConflict`). Who announced a payment is read from its claim, which every
+    order leaves, never from `santander_synthetic_cc_payment_transfers`, which only the receipt-first order writes in full.
   - **A payment already on file as a transfer to the receipt's card is that payment** (`paymentTransfersOnFile`): the
     mirror converter may have taken its debit first, under a statement header's day. The receipt then writes nothing
     new and does not wait: it moves the transfer to the payment day, a converted pair included. Only a hand-entered

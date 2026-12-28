@@ -5,29 +5,27 @@
  * when the printed branch («SUC:» header) maps to the bank's exact merchant string for that
  * store — the dedupe key the feed/statement will print. The map has two sources: the registry
  * (`cc-cards.json` `boleta_sucursal_merchants`, hand-declared) and `grocery_branch_merchants`
- * (migration 184), which this module LEARNS. A receipt at a branch neither source names is
- * flagged on its row (`card_line_status = 'pending_branch'` + the card master it would have
- * written to) — no line written, nothing guessed, and the import step does not fail — and the
- * first line the bank itself writes on that card for the same day and the same pesos, from the
- * paste textarea, the nightly feed or the statement PDF, IS that purchase. The pairing runs
- * inside the listing merge and the statement import (`mergeListingStatements`, `importStatementDocuments`) and in the
- * pass that settles the card's receipts (`groceryReceiptCardLines.ts`), which also asks it of the receipts of closed
- * months: it stores (chain, branch) → the line's merchant (statement convention, the
- * trailing « (T)» stripped), so every other receipt at that store carries its own line.
+ * (migration 184), which this module LEARNS.
  *
- * Refusals are explicit, never guesses: two same-day-same-amount lines, or two pending
- * receipts claiming the same day and amount, leave the receipt pending and are reported as
- * ambiguous; a learned merchant that disagrees with the registry throws. Lines the receipt
- * importer wrote itself (`<chain>-boleta|…` raw lines) are never candidates — they are not
- * bank evidence — and a line one receipt already learned from is not offered to another.
+ * **What is learned is a function of the receipts and lines on file, never of which came first**
+ * ({@link relearnGroceryBranches}, run whenever either changed, `groceryReceiptCardLines.ts`). A receipt says what
+ * the bank calls its store when the only purchase of its pesos on its card, from its day to
+ * `MATCH_WINDOWS.planted_charge` days later, is one of its own day, and no other receipt of the chain is of that day
+ * and those pesos. A statement's wording goes before a listing's, which can print the acquirer's legal name. A branch
+ * whose receipts say two names, or whose only receipt stopped being clear, has none: its receipts wait
+ * (`card_line_status = 'pending_branch'`), nothing guessed and no write refused. One nothing on file speaks of any
+ * more keeps the name it has.
  *
- * Leaf module by design (db + the date parser only): the funnel imports it, so it must import
- * nothing that leads back to the funnel.
+ * Lines the receipt importer wrote itself (`<chain>-boleta|…` raw lines) are never evidence.
+ *
+ * Leaf module by design: the funnel imports it, so it must import nothing that leads back to the funnel.
  */
 import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
 import { db } from "./db.js";
 import { findLines } from "./cards/purchases.js";
-import { parseDdMmYyToIso, stripBciTerminalSuffix } from "nw-tracker-contracts";
+import { dayWithinWindow, parseDdMmYyToIso, stripBciTerminalSuffix } from "nw-tracker-contracts";
+import { isStatementSourceKind } from "./ccStatementSourceKind.js";
+import { MATCH_WINDOWS } from "./matching/windows.js";
 
 export type GroceryCardLineStatus = "created" | "covered" | "pending_branch" | "matched";
 
@@ -44,27 +42,22 @@ export function bankMerchantForBranchMap(merchant: string): string {
 const selectLearned = db.prepare(
   `SELECT merchant, source FROM grocery_branch_merchants WHERE store_chain = ? AND branch = ?`
 );
-const insertLearned = db.prepare(
+const upsertLearned = db.prepare(
   `INSERT INTO grocery_branch_merchants
      (store_chain, branch, merchant, source, learned_receipt_id, learned_statement_line_id)
-   VALUES (?, ?, ?, 'learned', ?, ?)`
+   VALUES (?, ?, ?, 'learned', ?, ?)
+   ON CONFLICT (store_chain, branch) DO UPDATE SET
+     merchant = excluded.merchant, learned_receipt_id = excluded.learned_receipt_id, learned_statement_line_id = excluded.learned_statement_line_id`
 );
-const selectStatus = db.prepare(`SELECT card_line_status FROM grocery_receipts WHERE id = ?`);
+const deleteLearned = db.prepare(`DELETE FROM grocery_branch_merchants WHERE store_chain = ? AND branch = ? AND source = 'learned'`);
 const updateStatus = db.prepare(
   `UPDATE grocery_receipts SET card_line_status = ?, card_line_account_id = ? WHERE id = ?`
 );
-const selectPending = db.prepare(
-  `SELECT id AS receipt_id, store_chain, branch, card_line_account_id,
-          substr(purchased_at, 1, 10) AS purchase_ymd, card_paid_clp
+const selectPaidByCard = db.prepare(
+  `SELECT id AS receipt_id, branch, card_line_account_id, substr(purchased_at, 1, 10) AS purchase_ymd, card_paid_clp
    FROM grocery_receipts
-   WHERE card_line_account_id = ? AND card_line_status = 'pending_branch'
-   ORDER BY purchased_at, id`
-);
-const selectTwin = db.prepare(
-  `SELECT 1 FROM grocery_receipts WHERE store_chain = ? AND substr(purchased_at, 1, 10) = ? AND card_paid_clp = ? AND id <> ? LIMIT 1`
-);
-const selectLearnedLineIds = db.prepare(
-  `SELECT learned_statement_line_id AS id FROM grocery_branch_merchants WHERE learned_statement_line_id IS NOT NULL`
+   WHERE store_chain = ? AND card_paid_clp > 0 AND card_line_account_id IS NOT NULL
+   ORDER BY purchased_at, receipt_key`
 );
 
 /**
@@ -92,18 +85,12 @@ export function learnedBranchMerchant(chain: string, branch: string): { merchant
   return (selectLearned.get(chain, branch) as { merchant: string; source: string } | undefined) ?? null;
 }
 
-export function receiptCardLineStatus(receiptId: number): GroceryCardLineStatus | null {
-  const row = selectStatus.get(receiptId) as { card_line_status: GroceryCardLineStatus | null } | undefined;
-  return row?.card_line_status ?? null;
-}
-
 export function markReceiptCardLine(receiptId: number, status: GroceryCardLineStatus, accountId: number): void {
   updateStatus.run(status, accountId, receiptId);
 }
 
-export type PendingBranchReceipt = {
+type PaidReceipt = {
   receipt_id: number;
-  store_chain: string;
   branch: string;
   card_line_account_id: number;
   /** YYYY-MM-DD of the printed local purchase datetime. */
@@ -111,97 +98,80 @@ export type PendingBranchReceipt = {
   card_paid_clp: number;
 };
 
-export function listPendingBranchReceipts(accountId: number): PendingBranchReceipt[] {
-  return selectPending.all(accountId) as PendingBranchReceipt[];
-}
-
-export type BranchLearnOutcome =
-  | { status: "learned"; merchant: string; statement_line_id: number }
-  | { status: "no_candidate" }
-  | { status: "ambiguous"; candidate_line_ids: number[] };
-
-type CandidateLine = {
-  id: number;
-  merchant: string | null;
-  transaction_date: string | null;
-  posting_date: string | null;
+/** A line of a card as receipts are held against it. */
+export type ReceiptCandidateLine = {
+  line_id: number;
+  merchant: string;
+  day: string;
+  amount: number;
+  installment: boolean;
+  on_statement: boolean;
+  /** Written from a receipt of the chain and still in its words: no document of the bank's. */
+  own: boolean;
   raw_line: string | null;
 };
 
-function lineYmd(row: CandidateLine): string | null {
-  return (
-    parseDdMmYyToIso(String(row.transaction_date ?? "")) ??
-    parseDdMmYyToIso(String(row.posting_date ?? ""))
-  );
-}
-
-/**
- * Pair one receipt with the bank's line for its day and pesos on its card. Exactly one candidate
- * learns the branch and marks the receipt matched; zero or several leave it as it is, and so does another
- * receipt of the chain for that day and amount (one line cannot say which store it was).
- */
-export function learnBranchForPendingReceipt(receipt: PendingBranchReceipt): BranchLearnOutcome {
-  if (!(receipt.card_paid_clp > 0)) return { status: "no_candidate" };
-  if (selectTwin.get(receipt.store_chain, receipt.purchase_ymd, receipt.card_paid_clp, receipt.receipt_id) != null) return { status: "ambiguous", candidate_line_ids: [] };
-  const ownPrefix = `${receiptCardLineRawLinePrefix(receipt.store_chain)}|`;
-  const learnedLineIds = new Set((selectLearnedLineIds.all() as { id: number }[]).map((r) => r.id));
-  const rows: CandidateLine[] = findLines({
-    accountId: receipt.card_line_account_id,
-    installmentFlag: 0,
-    currency: HOME_CURRENCY, // a grocery receipt's card payment is pesos by source
-    amount: receipt.card_paid_clp,
-    excludeLineIds: learnedLineIds,
-    order: "line",
-  }).map((l) => ({ id: l.line_id, merchant: l.merchant, transaction_date: l.transaction_date, posting_date: l.posting_date, raw_line: l.raw_line }));
-  const candidates = rows.filter(
-    (r) =>
-      !String(r.raw_line ?? "").startsWith(ownPrefix) &&
-      String(r.merchant ?? "").trim() !== "" &&
-      lineYmd(r) === receipt.purchase_ymd
-  );
-  if (candidates.length === 0) return { status: "no_candidate" };
-  if (candidates.length > 1) return { status: "ambiguous", candidate_line_ids: candidates.map((c) => c.id) };
-  const line = candidates[0]!;
-  const merchant = bankMerchantForBranchMap(String(line.merchant));
-  const existing = learnedBranchMerchant(receipt.store_chain, receipt.branch);
-  if (existing && existing.merchant !== merchant) {
-    throw new Error(
-      `Branch «${receipt.branch}» (${receipt.store_chain}) is already mapped to «${existing.merchant}» ` +
-        `but statement line ${line.id} for receipt ${receipt.receipt_id} prints «${merchant}»`
-    );
+/** The dated peso charges of a card by amount, cuota purchases included. */
+export function receiptCandidateLines(chain: string, accountId: number): Map<number, ReceiptCandidateLine[]> {
+  const ownPrefix = `${receiptCardLineRawLinePrefix(chain)}|`;
+  const out = new Map<number, ReceiptCandidateLine[]>();
+  // A grocery receipt's card payment is pesos by source.
+  for (const l of findLines({ accountId, currency: HOME_CURRENCY, amountSign: "positive", order: "line" })) {
+    const day = parseDdMmYyToIso(String(l.transaction_date ?? "")) ?? parseDdMmYyToIso(String(l.posting_date ?? ""));
+    if (day == null || l.amount == null) continue;
+    const line = {
+      line_id: l.line_id,
+      merchant: bankMerchantForBranchMap(String(l.merchant ?? "")),
+      day,
+      amount: l.amount,
+      installment: l.installment_flag !== 0,
+      on_statement: isStatementSourceKind(l.source_kind),
+      own: String(l.raw_line ?? "").startsWith(ownPrefix),
+      raw_line: l.raw_line,
+    };
+    out.set(l.amount, [...(out.get(l.amount) ?? []), line]);
   }
-  db.transaction(() => {
-    if (!existing) insertLearned.run(receipt.store_chain, receipt.branch, merchant, receipt.receipt_id, line.id);
-    updateStatus.run("matched", receipt.card_line_account_id, receipt.receipt_id);
-  })();
-  return { status: "learned", merchant, statement_line_id: line.id };
+  return out;
 }
 
-export type GroceryBranchLearningResult = {
-  learned: { receipt_id: number; branch: string; merchant: string; statement_line_id: number }[];
-  ambiguous: { receipt_id: number; branch: string; candidate_line_ids: number[] }[];
-};
+/** What a receipt's day and pesos say its store is called; null when nothing on file speaks of it, `ambiguous` when it cannot say which. */
+function namedBy(r: PaidReceipt, twin: boolean, lines: readonly ReceiptCandidateLine[]): ReceiptCandidateLine | "ambiguous" | null {
+  const near = lines.filter((l) => !l.own && !l.installment && l.merchant !== "" && dayWithinWindow(r.purchase_ymd, l.day, MATCH_WINDOWS.planted_charge));
+  const sameDay = near.filter((l) => l.day === r.purchase_ymd);
+  if (sameDay.length === 0) return null;
+  return twin || new Set(near.map((l) => l.merchant)).size > 1 ? "ambiguous" : sameDay[0]!;
+}
 
 /**
- * The card-write hook: every pending receipt on this card master gets one pairing attempt
- * against the lines now in the ledger. Two pending receipts sharing a day and amount are both
- * left pending.
+ * Brings the learned names of the chain's branches to what the receipts and lines on file say now (the module's header).
+ * `declared` branches are the registry's: nothing is learned of them.
  */
-export function learnGroceryBranchesFromCardLines(accountId: number): GroceryBranchLearningResult {
-  const result: GroceryBranchLearningResult = { learned: [], ambiguous: [] };
-  const pending = listPendingBranchReceipts(accountId);
-  for (const r of pending) {
-    const outcome = learnBranchForPendingReceipt(r);
-    if (outcome.status === "learned") {
-      result.learned.push({
-        receipt_id: r.receipt_id,
-        branch: r.branch,
-        merchant: outcome.merchant,
-        statement_line_id: outcome.statement_line_id,
-      });
-    } else if (outcome.status === "ambiguous") {
-      result.ambiguous.push({ receipt_id: r.receipt_id, branch: r.branch, candidate_line_ids: outcome.candidate_line_ids });
+export function relearnGroceryBranches(chain: string, declared: Readonly<Record<string, string>>): void {
+  const receipts = selectPaidByCard.all(chain) as PaidReceipt[];
+  const linesOf = new Map<number, Map<number, ReceiptCandidateLine[]>>();
+  const twinKey = (r: PaidReceipt) => `${r.purchase_ymd}|${r.card_paid_clp}`;
+  const alike = new Map<string, number>();
+  for (const r of receipts) alike.set(twinKey(r), (alike.get(twinKey(r)) ?? 0) + 1);
+
+  const said = new Map<string, { receipt_id: number; line: ReceiptCandidateLine | "ambiguous" }[]>();
+  for (const r of receipts) {
+    if (declared[r.branch] != null) continue;
+    let lines = linesOf.get(r.card_line_account_id);
+    if (!lines) linesOf.set(r.card_line_account_id, (lines = receiptCandidateLines(chain, r.card_line_account_id)));
+    const line = namedBy(r, alike.get(twinKey(r))! > 1, lines.get(r.card_paid_clp) ?? []);
+    if (line != null) said.set(r.branch, [...(said.get(r.branch) ?? []), { receipt_id: r.receipt_id, line }]);
+  }
+  for (const [branch, evidence] of said) {
+    const existing = learnedBranchMerchant(chain, branch);
+    if (existing && existing.source !== "learned") continue;
+    const clear = evidence.flatMap((e) => (e.line === "ambiguous" ? [] : [{ receipt_id: e.receipt_id, line: e.line }]));
+    const billed = clear.filter((e) => e.line.on_statement);
+    const votes = billed.length > 0 ? billed : clear;
+    if (new Set(votes.map((v) => v.line.merchant)).size !== 1) {
+      if (existing) deleteLearned.run(chain, branch);
+      continue;
     }
+    const first = votes[0]!;
+    if (existing?.merchant !== first.line.merchant) upsertLearned.run(chain, branch, first.line.merchant, first.receipt_id, first.line.line_id);
   }
-  return result;
 }
