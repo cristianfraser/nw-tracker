@@ -68,10 +68,10 @@ export function InvestmentGroupPage({
   valuationChart: ReactNode;
   /** The value map (always the map, its own día / mes / año row). */
   valueMap: ReactNode;
-  /** «Valor por posición» (stacked value, or the share view); carries the pair's shared
-   *  Período / Rango in its title row when there is no «P/L mensual» beside it. */
+  /** «Valor por posición» (stacked value, or the share view) with its own Período; carries the
+   *  pair's shared Rango in its title row when there is no «P/L mensual» beside it. */
   positionsChart: ReactNode;
-  /** «P/L mensual», whose title row carries the pair's shared Período / Rango; null when the loaded bundle says the group has no P/L. Not drawn on a cash page. */
+  /** «P/L mensual», whose title row carries its own Período and the pair's shared Rango; null when the loaded bundle says the group has no P/L. Not drawn on a cash page. */
   plChart: ReactNode | null;
   /** A child row's dot colour (the charts' colour maps). */
   colorForRow: (row: GroupGlanceRowDto) => string;

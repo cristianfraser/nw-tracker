@@ -79,6 +79,8 @@ export type NavCardPctDto = {
   value: number | null;
   /** Total cell only: the one-step P/L acumulado ÷ net deposits beside the compounded Total. */
   on_deposits?: number | null;
+  /** Day cell only: the regular session's %, without off-hours trades; absent when no row is priced off-hours. */
+  regular_session?: number | null;
 };
 
 export type NavCardValueDto = {
@@ -382,17 +384,32 @@ export function rowPctForRows(rows: readonly CardMetricsAccountRow[], unit: TsUn
   });
   // The close a return counts: the row's value less what it leaves out (`valuationIncomplete.ts`).
   const close = (r: CardMetricsAccountRow) => returnCloseOfRow(r);
+  const regularClose = (r: CardMetricsAccountRow) => {
+    const c = close(r);
+    return c == null ? null : c - (r.off_hours_delta ?? 0);
+  };
   return {
-    day: cell(
+    day: {
       // The card's day is one figure, off-hours trades included: it closes at the shown value.
-      rows.map((r) => ({
-        delta: dayDeltaWithOffHours(r),
-        prior: r.prior_day_close,
-        flow: r.deposits_day,
-        close: close(r),
-      })),
-      true
-    ),
+      ...cell(
+        rows.map((r) => ({
+          delta: dayDeltaWithOffHours(r),
+          prior: r.prior_day_close,
+          flow: r.deposits_day,
+          close: close(r),
+        })),
+        true
+      ),
+      ...(rows.some((r) => r.off_hours_delta !== undefined)
+        ? {
+            regular_session: groupPctFromLegs(
+              rows.map((r) => ({ delta: r.delta_day, prior: r.prior_day_close, flow: r.deposits_day, close: regularClose(r) })),
+              true,
+              unit
+            ),
+          }
+        : {}),
+    },
     month: cell(
       rows.map((r) => ({ delta: r.delta_month, prior: r.prior_month_close, flow: r.deposits_month, close: close(r) })),
       true

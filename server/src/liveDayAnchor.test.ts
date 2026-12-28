@@ -3,7 +3,7 @@ import { accountHoldingQtyAt, accountValueAt, accountValueInUnitFromClp } from "
 import { accountTodayValue, todayValueInUnit } from "./accountTodayValue.js";
 import { clearAggregationCache, publishLiveInputChange } from "./cacheRegistry.js";
 import { chileCalendarAddDays, dateAtTimeZoneWallClock } from "./chileDate.js";
-import { buildDashboardAccountRow } from "./dashboardAccounts.js";
+import { buildDashboardAccountRow, buildDashboardNavContext } from "./dashboardAccounts.js";
 import { buildDashboardPageBundle } from "./dashboardPageBundle.js";
 import { db } from "./db.js";
 import { netDepositFlowBetween } from "./flowsDeposits.js";
@@ -14,6 +14,7 @@ import { isChileBusinessDay, priorChileBusinessDayYmd } from "./marketHolidays.j
 import { forgetOffHoursPricesSettingForTest, offHoursLiveInputKey, setOffHoursPricesSetting } from "./offHoursPrices.js";
 import { snapshotTables } from "./test/snapshotTables.js";
 import { declareTestInstrument } from "./test/instrumentFixtures.js";
+import type { GroupGlanceRowDto } from "nw-tracker-contracts/dto/groups";
 import type { TsUnit } from "./rates.js";
 import { NYSE, nextMarketSessionYmd, priorMarketSessionYmd } from "./marketSession.js";
 
@@ -121,7 +122,7 @@ describe("the live day of a NYSE account", () => {
     expect(liveDayAnchorYmd(cash.id)).toBe(chileCalendarAddDays(sessionN, -1));
   });
 
-  it("with off-hours prices shown, «Día» stays the regular session's and the post-market trade is its own figure", () => {
+  it("with off-hours prices shown, «Día» stays the regular session's and the post-market trade is its own figure", async () => {
     const close = (db.prepare(`SELECT close FROM equity_daily WHERE ticker = ? AND trade_date = ?`).get(ticker, sessionN) as { close: number }).close;
     const tradedAt = ny(sessionN, 17, 30);
     vi.setSystemTime(ny(sessionN, 18, 0));
@@ -154,6 +155,30 @@ describe("the live day of a NYSE account", () => {
       expect(row!.day_change!.pct!, unit).toBeGreaterThan(row!.pct_day!);
     }
     expect(shares).toBeGreaterThan(0);
+
+    // A group page's rows: the total and every group row show the session's day, as their accounts do.
+    const ctx = await buildDashboardNavContext("clp", "brokerage_acciones");
+    const g = ctx.group_glance!;
+    const dayOf = (r: GroupGlanceRowDto) => r.period_figures!.day;
+    const sum = (rows: readonly GroupGlanceRowDto[], pick: (r: GroupGlanceRowDto) => number) => rows.reduce((s, r) => s + pick(r), 0);
+    let groupsOffHours = 0;
+    const check = (row: GroupGlanceRowDto, members: readonly GroupGlanceRowDto[]) => {
+      if (members.length === 0) return;
+      expect(dayOf(row).pl?.value ?? 0, row.label).toBeCloseTo(sum(members, (m) => dayOf(m).pl?.value ?? 0), 2);
+      expect(dayOf(row).off_hours?.value ?? 0, row.label).toBeCloseTo(sum(members, (m) => dayOf(m).off_hours?.value ?? 0), 2);
+      if (dayOf(row).off_hours) groupsOffHours++;
+      for (const m of members) check(m, m.members);
+    };
+    check(g.total, g.rows);
+    expect(groupsOffHours).toBeGreaterThan(0);
+    // The total's % is that day's too; the page's card keeps the one figure with both parts.
+    const pct = ctx.card_metrics_by_slug.brokerage_acciones!.parent_pct.day;
+    expect(g.total.day_pct).toBe(pct.regular_session);
+    expect(g.day.pct).toBe(pct.value);
+    expect(g.total.day_pct!).toBeLessThan(g.day.pct!);
+    const close0 = g.total.value.value - dayOf(g.total).off_hours!.value;
+    const pl0 = dayOf(g.total).pl!.value;
+    expect(g.total.day_pct!).toBeCloseTo(pl0 / (close0 - pl0 - dayOf(g.total).deposits!.value), 4);
   });
 
   it("before the open, the home bundle builds in every unit: headline, buckets, value map and rows agree to the coin", async () => {
