@@ -7,7 +7,8 @@
  * - A trade is named `order-<id>` or `quick-<id>`: the two count apart, and neither may be the id the site's panel shows. The
  *   server knows a trade on file by its facts (`exchangeHistoryRecognition.ts`).
  * - An order's `total_exchanged` is without its commission: the documentation's sale of 3.625.000 pesos has one of 19.937,5,
- *   0,55 % of it. The balances check it with the rest (`feeReadings.ts`).
+ *   0,55 % of it. An example proves little, so one with a commission is an event only while the balance of the
+ *   commission's currency closes (`feeReadings.ts`).
  * - What the app cannot state (another coin, a sale for bitcoin, a commission where none is expected) fails, never left out.
  */
 import { addDecimals, compareDecimals, decimalTextSchema, divideDecimals, subtractDecimals, type ExchangeAccountHistoryPayload, type ExchangeEvent } from "nw-tracker-contracts";
@@ -86,8 +87,8 @@ const chileSecond = (instant: string): string => CHILE_CLOCK.format(new Date(ins
 const isZero = (amount: string): boolean => compareDecimals(amount, "0") === 0;
 const PESOS = "clp"; // convention-ok: the wallet of the exchange is in pesos
 
-/** An event with what it did to the balances; `question`: the open question its fee depends on, none when it has no fee. */
-type Stated = { what: string; moves: BalanceMove[]; question: FeeQuestion | null; event: (readings: FeeVerdict["readings"]) => ExchangeEvent };
+/** An event with what it did to the balances. `fee`: what must hold before it is stated, none without one: its open question answered, or its currency's balance closed. */
+type Stated = { what: string; moves: BalanceMove[]; fee: { currency: string; question: FeeQuestion | null } | null; event: (readings: FeeVerdict["readings"]) => ExchangeEvent };
 
 function readingOf(readings: FeeVerdict["readings"], question: FeeQuestion, fee: string) {
   const reading = readings[question];
@@ -132,7 +133,7 @@ function orderStated(o: Order): Stated {
   return {
     what: where,
     moves,
-    question: null,
+    fee: isZero(fee) ? null : { currency: o.paid_fee.currency, question: null },
     event: () => {
       const feeInQuote = o.paid_fee.currency === quote;
       if (!bid && !feeInQuote && !isZero(fee)) throw new Error(`${where}: a sale with its commission in ${o.paid_fee.currency} is not read yet`);
@@ -159,7 +160,7 @@ function quickOrderStated(q: QuickOrder): Stated {
   return {
     what: where,
     moves: [{ side: "out", ...gives, ...(isZero(fee) ? {} : { fee: { question, amount: fee } }) }, { side: "in", ...gets }],
-    question: isZero(fee) ? null : question,
+    fee: isZero(fee) ? null : { currency: q.fee.currency, question },
     event: (readings) => {
       const { net, total } = splitFee(gives.amount, fee, readingOf(readings, question, fee));
       const trade = { id: `quick-${q.id}`, side: sideOf(bid, quote), coin: coinOf(base, where), quote, fee, feeCurrency: feeCurrencyOf(q.fee.currency, where), at: chileSecond(q.created_at) } as const;
@@ -183,7 +184,7 @@ function transferStated(t: Transfer): Stated {
   return {
     what: where,
     moves: [{ side: t.side === "deposit" ? "in" : "out", currency: t.currency, amount, ...(isZero(fee) ? {} : { fee: { question: "withdrawal", amount: fee } }) }],
-    question: isZero(fee) ? null : "withdrawal",
+    fee: isZero(fee) ? null : { currency: t.currency, question: "withdrawal" },
     event: (readings) => {
       if (t.currency === PESOS) {
         const pesos = Number(amount);
@@ -206,7 +207,7 @@ export type BudaApiHistory = {
   rejected: number;
   /** Kept back by Buda, which may never settle. */
   retained: string[];
-  /** Settled, and not stated: no balance says how their fee reads. */
+  /** Settled, and not stated: no balance proves how their fee reads. */
   unread: string[];
   fees: FeeVerdict;
 };
@@ -264,8 +265,11 @@ export function budaApiHistory(account: BudaAccount, confirmed?: FeeVerdict["rea
   const unread: string[] = [];
   const events: ExchangeEvent[] = [];
   for (const s of stated) {
-    if (s.question === null || fees.readings[s.question] !== undefined) events.push(s.event(fees.readings));
-    else if (fees.waiting.includes(s.question)) pending.push(`${s.what} (its fee waits for the balance to stand still)`);
+    const check = fees.checks.find((c) => c.currency === s.fee?.currency);
+    const question = s.fee?.question;
+    const proven = s.fee === null || (question ? fees.readings[question] !== undefined : check !== undefined && !check.moving && check.closes.length > 0);
+    if (proven) events.push(s.event(fees.readings));
+    else if (question ? fees.waiting.includes(question) : check?.moving) pending.push(`${s.what} (its fee waits for the balance to stand still)`);
     else unread.push(s.what);
   }
   return { payload: events.length === 0 ? null : budaPayload(events), pending, rejected, retained, unread, fees };

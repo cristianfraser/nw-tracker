@@ -80,8 +80,9 @@ describe("migration 495: an installation from before it that has no switches sto
     }
   };
 
-  it("has every source on once a run has reported there, and nothing where none has", () => {
-    expect(migrated(`INSERT INTO ingest_runs (status) VALUES ('lost'), ('failed')`)).toEqual(SOURCE_IDS.map((source) => ({ source, enabled: 1 })));
+  // Buda is a later source: the next run's report states it.
+  it("has every source of its time on once a run has reported there, and nothing where none has", () => {
+    expect(migrated(`INSERT INTO ingest_runs (status) VALUES ('lost'), ('failed')`)).toEqual(SOURCE_IDS.filter((source) => source !== "buda").map((source) => ({ source, enabled: 1 })));
     expect(migrated("")).toEqual([]);
     expect(migrated(`INSERT INTO ingest_runs (status) VALUES ('requested'), ('lost')`)).toEqual([]);
   });

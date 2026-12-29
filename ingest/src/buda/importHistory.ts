@@ -100,6 +100,11 @@ export async function sendBudaHistory(payload: ExchangeAccountHistoryPayload, o:
     out(`${d.differing.length} event(s) on file differ from the history and were left as they are:`);
     for (const t of d.differing) out(`  ${t.day} ${t.trade_id ?? "send"}: on file ${t.on_file}; the history says ${t.stated}`);
   }
+  const [left] = gapNotices(d.gaps);
+  if (left) {
+    out(`Left open, ${d.gaps.unclear.length} of them not written because a row on file may be it:`);
+    for (const item of left.facts ?? [left.text]) out(`  ${item}`);
+  }
   out(o.apply ? "Written." : "Report only — nothing written. Re-run with --apply.");
   return {
     exitCode: 0,

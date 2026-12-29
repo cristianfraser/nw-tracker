@@ -26,18 +26,16 @@ type Gaps = ExchangeAccountHistoryApplyDetails["gaps"];
 /** What the files' history leaves open too, its own import already says (`import:buda-history`). */
 export function gapsNotInFiles(gaps: Gaps, files: ExchangeAccountHistoryPayload | null): Gaps {
   const said = [...(files?.events ?? [])];
-  const isNew = (type: string, day: string, coin: string, amount: string): boolean => {
-    const at = said.findIndex((e) => {
-      if (e.type !== type || e.type === "trade" || e.day !== day) return false;
-      return "units" in e ? e.coin === coin && compareDecimals(e.units, amount) === 0 : e.currency === coin && String(e.amount) === amount;
-    });
+  const isNew = (type: "coin_send" | "coin_receive", day: string, coin: string, amount: string): boolean => {
+    const at = said.findIndex((e) => (e.type === "coin_send" || e.type === "coin_receive") && e.type === type && e.day === day && e.coin === coin && compareDecimals(e.units, amount) === 0);
     if (at >= 0) said.splice(at, 1);
     return at < 0;
   };
   return {
     sends_without_fee: gaps.sends_without_fee.filter((g) => isNew("coin_send", g.day, g.coin, g.units)),
     receives_without_cost: gaps.receives_without_cost.filter((g) => isNew("coin_receive", g.day, g.coin, g.units)),
-    unclear: gaps.unclear.filter((g) => isNew(g.type, g.day, g.asset, g.amount)),
+    // Judged by route: a send with its fee stated may be unclear where the files' own is not.
+    unclear: gaps.unclear,
   };
 }
 
@@ -92,12 +90,16 @@ export async function importBudaApi(o: {
         : await sendBudaHistory(history.payload, { apply: o.apply, send: o.send ?? sendApiHistory(new Date()), print: out, noticesOf: (gaps) => gapNotices(gapsNotInFiles(gaps, files), BUDA_API_GAP_SUBJECT) });
     const logged = [...(sent.result.logged ?? []), ...(history.retained.length > 0 ? [`${history.retained.length} Buda move(s) retained by the exchange, left out`] : [])];
     const result = { ...sent.result, ...(logged.length > 0 ? { logged } : {}) };
-    if (history.unread.length === 0) return { ...sent, result };
-    const problem =
-      `${history.unread.length} Buda event(s) not sent: no balance says whether their fee is inside the amount or on top of it ` +
-      `(${history.unread.slice(0, 5).join(", ")}${history.unread.length > 5 ? "…" : ""}). ingest/src/buda/feeReadings.ts says what settles it.`;
-    out(`FAILED — ${problem}`);
-    return { ...sent, exitCode: 1, result: { ...result, problems: [...(sent.result.problems ?? []), problem] } };
+    const problems: string[] = [];
+    if (history.unread.length > 0) problems.push(
+      `${history.unread.length} Buda event(s) not sent: no balance proves whether their fee is inside the amount or on top of it ` +
+      `(${history.unread.slice(0, 5).join(", ")}${history.unread.length > 5 ? "…" : ""}). ingest/src/buda/feeReadings.ts says what settles it.`
+    );
+    const open = history.fees.checks.filter((c) => !c.moving && c.closes.length === 0).map((c) => c.currency.toUpperCase());
+    if (open.length > 0) problems.push(`What Buda's API states does not make the balance of ${open.join(", ")}: something is missing or read wrong. npm run fetch:buda -w nw-tracker-ingest prints by how much.`);
+    if (problems.length === 0) return { ...sent, result };
+    for (const p of problems) out(`FAILED — ${p}`);
+    return { ...sent, exitCode: 1, result: { ...result, problems: [...(sent.result.problems ?? []), ...problems] } };
   } catch (err) {
     const problem = clean(err instanceof Error ? err.message : String(err));
     out(`FAILED — ${problem}`);

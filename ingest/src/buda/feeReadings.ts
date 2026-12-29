@@ -8,7 +8,7 @@
  *
  * So nothing is assumed: the account's own balance decides. For each currency, everything that came in less everything
  * that left must be the balance the exchange states, and the fees tell the readings apart. A question no balance answers
- * leaves its events out, and the step fails naming them.
+ * leaves its events out, and the step fails naming them; so does a currency whose balance no reading makes.
  *
  * One withdrawal settles «withdrawal» for good with four figures: the API's `amount` and `fee`, the coins its transaction
  * (`tx_hash`) paid to the target address, and how much the balance fell. Received = amount and fall = amount + fee is

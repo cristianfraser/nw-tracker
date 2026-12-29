@@ -268,10 +268,21 @@ describe("how a fee reads", () => {
   it("sends the rest and fails, naming the event, when no reading makes the balance", async () => {
     const r = await send("0.5");
     expect(r.exitCode).toBe(1);
-    expect(r.events).toHaveLength(7);
+    // The withdrawal, and the two orders with their commission in the same coin.
+    expect(r.events).toHaveLength(5);
     expect(sent(r.events)).toBeUndefined();
-    expect(failure(r)).toMatch(/1 Buda event\(s\) not sent.*withdrawal of eth 2/);
+    expect(failure(r)).toMatch(/3 Buda event\(s\) not sent.*withdrawal of eth 2/);
+    expect(failure(r)).toMatch(/does not make the balance of ETH/);
     expect(r.text).toMatch(/ETH: the history and the balance differ by/);
+  });
+
+  it("fails when a currency with no open question does not close, and holds the orders whose commission is in it", async () => {
+    const r = await run(exchange({ lists: { reserved_price_orders: [] }, balances: { CLP: "165829.0", BTC: "0", ETH: "0.4832" } }));
+    // The commission of 480 read as inside the total would be 480 more; the bitcoin of the swap came from nowhere.
+    expect(r.exitCode).toBe(1);
+    expect(failure(r)).toMatch(/balance of BTC, CLP/);
+    expect(failure(r)).toMatch(/1 Buda event\(s\) not sent.*Buda order 12/);
+    expect(r.events.some((e) => e.type === "trade" && e.trade_id === "order-12")).toBe(false);
   });
 
   it("waits, without failing, while the balance moves", async () => {
@@ -320,9 +331,10 @@ describe("what the API's history leaves open", () => {
     expect((await run(exchange(), { gaps, files })).notices).toMatchObject([{ subject: "api-buda", facts: ["2031-05-12 received 0.19 ETH"] }]);
   });
 
-  it("names a trade a row on file may be", async () => {
-    const r = await run(exchange(), { gaps: { ...NO_GAPS, unclear: [{ day: "2031-05-04", type: "trade", asset: "eth", amount: "0.496" }] } });
+  it("names a trade a row on file may be, in a dry run too", async () => {
+    const r = await run(exchange(), { apply: false, gaps: { ...NO_GAPS, unclear: [{ day: "2031-05-04", type: "trade", asset: "eth", amount: "0.496" }] } });
     expect(r.notices?.[0]?.facts).toEqual(["not written, a row on file may be it: 2031-05-04 traded 0.496 ETH"]);
+    expect(r.text).toMatch(/1 of them not written.*\n.*2031-05-04 traded 0\.496 ETH/);
   });
 });
 
