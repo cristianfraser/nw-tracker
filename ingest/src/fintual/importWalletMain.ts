@@ -48,7 +48,7 @@ import { noteStepFailure } from "../stepFailure.js";
 import { reportStepResult } from "../stepResult.js";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
 import { fintualWalletListCents } from "nw-tracker-contracts";
-import { listedTradesWanted } from "../brokers/mailsWaiting.js";
+import { listedTradesWanted, recordListedTradesWanted } from "../brokers/mailsWaiting.js";
 import {
   balanceEnvelope,
   cashInterestsEnvelope,
@@ -135,9 +135,9 @@ async function main(): Promise<number> {
   // and only dollar verdicts are in `cash.verdicts`: a peso difference never asks for it.
   const { read, compare } = walletListUse({ verdicts: [...cash.verdicts, ...(holdings ?? [])], force: forceReconcile, stored: from.stored, tradesWanted: listedTradesWanted() });
   if (read) {
-    const written = await reconcileWalletList(compare);
-    if (written == null) failed = true;
-    else if (written > 0) {
+    const list = await readAndSendWalletList(compare);
+    if (list.failed) failed = true;
+    if (list.written > 0) {
       const again = await sendWalletBalance();
       if (again == null || again.pesoFailed) failed = true;
       if ((await sendHoldings()) == null) failed = true;
@@ -147,8 +147,10 @@ async function main(): Promise<number> {
   return problems.length > 0 || failed ? 1 : 0;
 }
 
+type WalletListRead = NonNullable<Awaited<ReturnType<typeof readWalletList>>>;
+
 /** Send the list's executed trades: which ticker each is, for the trade mails that print a company name; false when they could not be sent. */
-async function sendListedTrades(read: NonNullable<Awaited<ReturnType<typeof readWalletList>>>): Promise<boolean> {
+async function sendListedTrades(read: WalletListRead): Promise<boolean> {
   try {
     const { payload, source } = listedTradesEnvelope(read);
     await ingestClient().send(brokerListedTradesKind, payload, source, { dryRun: !apply });
@@ -158,15 +160,19 @@ async function sendListedTrades(read: NonNullable<Awaited<ReturnType<typeof read
   }
   sent("wallet-list");
   console.log(`Fintual wallet list: ${read.value.trades.length} executed trade(s)`);
-  if (apply && listedTradesWanted()) reportStepResult({ listed_trades_sent: true });
+  if (apply && listedTradesWanted()) {
+    // Before the mails go again, which say whether it is still wanted: with no import of them, no poll reads the list for ever.
+    recordListedTradesWanted(false);
+    reportStepResult({ listed_trades_sent: true });
+  }
   return true;
 }
 
 /**
- * Read the wallet's whole list, send its trades and, with `compare`, send it with the balance it adds up to; the movements written or restated,
- * or null when the list could not be read, did not add up, or could not be sent.
+ * Read the wallet's whole list, send its trades and, with `compare`, hold the ledger to it. Neither send holds back the
+ * other. `written`: the movements written or restated.
  */
-async function reconcileWalletList(compare: boolean): Promise<number | null> {
+async function readAndSendWalletList(compare: boolean): Promise<{ written: number; failed: boolean }> {
   let read;
   try {
     // With --holdings the shares Fintual states ride along, so the server may book a symbol's trades the
@@ -176,15 +182,20 @@ async function reconcileWalletList(compare: boolean): Promise<number | null> {
     );
   } catch (err) {
     notRead("Fintual wallet list", err);
-    return null;
+    return { written: 0, failed: true };
   }
   if (read === null) {
     notKept("Fintual wallet list");
-    return 0;
+    return { written: 0, failed: false };
   }
-  if (!(await sendListedTrades(read))) return null;
+  const tradesSent = await sendListedTrades(read);
+  const written = compare ? await compareWalletList(read) : 0;
+  return { written: written ?? 0, failed: !tradesSent || written === null };
+}
+
+/** Send the list with the balance it adds up to; the movements written or restated, or null when it did not add up or could not be sent. */
+async function compareWalletList(read: WalletListRead): Promise<number | null> {
   const list = read.value.compare;
-  if (!compare) return 0;
   if ("failed" in list) {
     notRead("Fintual wallet list", list.failed);
     return null;
