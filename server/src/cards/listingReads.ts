@@ -74,11 +74,16 @@ export function droppedOn(accountId: number, p: { currency: string; purchase_dat
 
 type Listed = { id: number; currency: string; purchase_date: string; annulled_on: string; basis: string; listed_at: string };
 
-/** Dates each annulment an older listing showed by the listings and closes on record now. */
+/**
+ * Dates each annulment an older listing showed by the listings and closes on record now. Its day moves back to an earlier
+ * proof, and on only when a listing showed the purchase after it: a later proof alone says that the listing which dated it
+ * is from before this record.
+ */
 export function redateListedAnnulments(accountId: number): void {
   for (const a of selListed.all(accountId) as Listed[]) {
     const drop = droppedOn(accountId, a, a.listed_at);
-    if (drop == null || (drop.day === a.annulled_on && drop.basis === a.basis)) continue;
+    if (drop == null || (drop.day > a.annulled_on && chileDayOf(a.listed_at) < a.annulled_on)) continue;
+    if (drop.day === a.annulled_on && drop.basis === a.basis) continue;
     updDrop.run(drop.day, drop.basis, a.id);
     noteCardLineWritten(accountId);
   }

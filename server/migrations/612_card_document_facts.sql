@@ -17,13 +17,7 @@ CREATE TABLE card_listing_reads (
   PRIMARY KEY (account_id, currency, read_on)
 );
 
--- The days on record before this table. Midnight, so that a listing of the same day is not taken for an older one.
-INSERT INTO card_listing_reads (account_id, currency, read_on, last_read_at)
-SELECT s.account_id, l.currency, g.listed_on, MIN(g.listed_on || 'T00:00:00.000Z')
-FROM card_line_last_listed g JOIN cc_statement_lines l ON l.id = g.line_id JOIN cc_statements s ON s.id = l.statement_id
-GROUP BY s.account_id, l.currency, g.listed_on;
-
--- The instant of that last listing, for the lines listed since: two listings of one day are told apart.
+-- The instant of a line's last listing, for the lines listed since: two listings of one day are told apart.
 ALTER TABLE card_line_last_listed ADD COLUMN listed_at TEXT;
 
 -- The last listing that showed a purchase now annulled. An older listing that arrives later may show it after that, or may be
@@ -33,4 +27,5 @@ CREATE TABLE card_annulment_last_listed (
   listed_at TEXT NOT NULL
 );
 
--- The hook (`migrationHooks/cardDocumentFacts612.ts`) installs the change triggers of the first table.
+-- The hook (`migrationHooks/cardDocumentFacts612.ts`) installs the change triggers of the first table and fills the second
+-- from the listings on file.
