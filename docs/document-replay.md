@@ -64,7 +64,7 @@ end unless `--keep` is given.
 |---|---|---|
 | Fintual | the certificates and cartolas, its mails, and since readings are kept (built 2026-12-26) the positions, the wallet (one reading a day for a month, then one a month) and the last two catalogs | what the site stated before that; the goals, which the server reads itself |
 | AFP UNO | since then the account of each read; since 2026-12-29 the certificates of every read, fewer once others state all they do (`certificateRetention.ts`); every período once the whole history was read by hand (below) | without that read: certificates of a day with no account kept, and so the history before the last twelve months |
-| Buda's API | since 2026-12-29 the last two reads, each the whole history | nothing the last read stated |
+| Buda's API | since 2026-12-29 the last two reads, each the whole history, and an older one while Buda refuses them a list it gave that one | nothing the last read stated; the orders of a market Buda no longer lists |
 | AFC | certificate, cartolas, and since then the balance the site states | the commission the app reckons between two cartolas |
 | MetLife | the portal's answers of every read, receipt mails while cached | nothing it has read, but a loan is entered by hand: until it is, its readings only wait for it |
 | Fund names without a ticker | since then the answers of each lookup | earlier lookups |

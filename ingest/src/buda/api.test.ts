@@ -482,7 +482,7 @@ describe("the kept readings of fetch:buda", () => {
         seen.push(...sent, CREDENTIALS.secret);
         const body = (await (await x.deps.fetch(url, init)).json()) as Item;
         const nonce = Number(new Headers(init.headers).get("X-SBTC-NONCE"));
-        return new Response(JSON.stringify({ ...body, debug: { said: `GET ${sent.join(" ")} ${CREDENTIALS.secret}`, nonce } }));
+        return new Response(JSON.stringify({ ...body, debug: { said: `GET ${sent.join(" ")} ${CREDENTIALS.secret}`, nonce, [sent.join(" ")]: 1 } }));
       },
     };
     const r = await run({ ...x, deps: echo });
@@ -516,6 +516,31 @@ describe("the kept readings of fetch:buda", () => {
     const r = await run(silent(), { stored: true });
     expect(r.events).toHaveLength(10);
     expect(r.text).toContain("as read 2031-05-20T15:00");
+  });
+
+  it("keep the last one with a list Buda stopped giving, send the list from it, and drop it once the list is back", async () => {
+    const withoutDeposits = () => exchange({ respond: (p) => (p === "currencies/clp/deposits" ? new Response("", { status: 403 }) : null) });
+    const first = await run(exchange(), { now: at(20) });
+    for (const day of [21, 22, 23]) await run(withoutDeposits(), { now: at(day) });
+    expect(kept().map((n) => n.slice(8, 18))).toEqual(["2031-05-20", "2031-05-22", "2031-05-23"]);
+    const r = await run(silent(), { stored: true });
+    expect(r.events).toEqual(first.events);
+    expect(r.text).toContain("as read 2031-05-23T15:00");
+    expect(r.text).toMatch(/currencies\/clp\/deposits.*as read 2031-05-20T15:00/);
+    // A normal run says what the site gave it, and no more.
+    expect((await run(withoutDeposits(), { now: at(24) })).events.length).toBeLessThan(first.events.length);
+    await run(exchange(), { now: at(25) });
+    expect(kept().map((n) => n.slice(8, 18))).toEqual(["2031-05-24", "2031-05-25"]);
+  });
+
+  it("go past an empty file, and stop at one of another shape instead of sending an older one unsaid", async () => {
+    await run(exchange(), { now: at(20) });
+    fs.writeFileSync(path.join(readingsDir(), "account-2031-05-21T15-00-00-000Z.jsonl"), "");
+    expect((await run(silent(), { stored: true })).text).toContain("as read 2031-05-20T15:00");
+    // The bare body, without the status it came with.
+    RawReading.live(BUDA_READING, at(22)).store("balances", {}, { balances: [] });
+    const r = await run(silent(), { stored: true });
+    expect(r).toMatchObject({ exitCode: 1, sent: [] });
   });
 
   it("fail the read when an answer cannot be kept, asking no more", async () => {

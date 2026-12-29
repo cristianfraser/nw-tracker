@@ -16,6 +16,7 @@ import path from "node:path";
 import { parseJsonWith } from "nw-tracker-contracts/formats/json";
 import { planSnapshotRetention } from "nw-tracker-contracts/formats/snapshotRetention";
 import { z } from "zod";
+import { log } from "./log.js";
 import { AnswerNotKeptError, createAnswerFile, resolveReadingsDir } from "./paths.js";
 import { redactUrlsIn } from "./redactUrl.js";
 import { maskTokens } from "./trace.js";
@@ -134,11 +135,16 @@ export class RawReading {
 
 /** The stored readings of one kind, newest first. */
 export function* storedReadings(kind: ReadingKind): Generator<RawReading> {
-  for (const name of filesOf(kind).reverse()) yield RawReading.fromFile(path.join(resolveReadingsDir(kind.source), name));
+  for (const name of filesOf(kind).reverse()) {
+    const file = path.join(resolveReadingsDir(kind.source), name);
+    // A power cut can leave the name without its bytes: there is no answer in it, and the others stand.
+    if (fs.statSync(file).size === 0) log(`${name} is empty: left out`);
+    else yield RawReading.fromFile(file);
+  }
 }
 
-/** Deletes what `keep` no longer holds. Called once the server took the newest, so what goes was not the last one it can be sent. */
-export function pruneReadings(kind: ReadingKind, now: Date): void {
+/** Deletes what `keep` no longer holds. Called once the server took the newest, so what goes was not the last one it can be sent. `inUse`: names to leave all the same. */
+export function pruneReadings(kind: ReadingKind, now: Date, inUse: ReadonlySet<string> = new Set()): void {
   if (kind.keep === "all") return;
   const names = filesOf(kind);
   let gone: string[];
@@ -148,7 +154,7 @@ export function pruneReadings(kind: ReadingKind, now: Date): void {
     const pruned = new Set(planSnapshotRetention(names.map(asSnapshot), now.toISOString().slice(0, 10), DAILY_DAYS).prune);
     gone = names.filter((name) => pruned.has(asSnapshot(name)));
   } else gone = names.slice(0, -kind.keep.newest);
-  for (const name of gone) fs.rmSync(path.join(resolveReadingsDir(kind.source), name), { force: true });
+  for (const name of gone) if (!inUse.has(name)) fs.rmSync(path.join(resolveReadingsDir(kind.source), name), { force: true });
 }
 
 export type Read<T> = { value: T; read_at: string };
