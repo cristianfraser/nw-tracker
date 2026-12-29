@@ -97,6 +97,11 @@ export interface FlowsOverviewRow {
   /** income − expenses. */
   savings: number;
   /**
+   * expenses less what they would be with every refund counted on the day its money came: a refund linked to its
+   * purchases lowers spending where they are. Below zero where the purchase is, above where the money came.
+   */
+  refunds_moved: number;
+  /**
    * Net deposits of the accounts outside Checking accounts (a linked mortgage deposit keeps only
    * its amortización), plus the payslips' savings deductions into the accounts only payroll funds.
    */
@@ -121,13 +126,13 @@ export interface FlowsOverviewRow {
    * day's change of its rate. The checking accounts' own P/L, which `pl` leaves out.
    */
   cash_fx: number;
-  /** cash_change − (savings − deposits + card_spent − card_paid + cash_fx). */
+  /** cash_change − (savings + refunds_moved − deposits + card_spent − card_paid + cash_fx). */
   cash_unexplained: number;
   /** Market P/L of the deposit accounts outside checking. */
   pl: number;
   /** deposits + contributions_outside_payslip + pl. */
   investments_change: number;
-  /** savings + contributions_outside_payslip + pl + cash_fx. */
+  /** savings + refunds_moved + contributions_outside_payslip + pl + cash_fx. */
   net_worth_change: number;
   /**
    * Income a declared income regime is still expected to pay in the month in progress (the
@@ -637,6 +642,17 @@ export interface FlowCcExpenseLineRow {
    * row offers it for one confirm (server `cardRefundLinks.ts`).
    */
   refund_suggestion?: RefundablePurchase & { amount: Money };
+  /** A refund a person linked: the purchases it pays back and how much goes to each. */
+  refund_purchases?: RefundedPurchase[];
+  /**
+   * This row is a part of a linked refund, counted where its purchase is, or (`rest`) what stays in the refund's own
+   * month. `seq` tells the parts of one refund apart, `received_on` is the day the money came, `whole` the whole refund.
+   */
+  refund_part?: { seq: number; received_on: string; whole: Money; rest?: true };
+  /** A linked refund in its purchase's category: the row does not change it. */
+  category_from_purchase?: true;
+  /** A purchase linked refunds paid back: the day and the part of each, and whether nothing is left of its cost. */
+  refunded?: { refunds: { received_on: string; amount: Money }[]; whole: boolean };
   /** A card line the bank charged as financing (section 3), as the card's P/L counts it. */
   is_financing_cost?: true;
   /** Deducted from a payslip before the pay reached the account: the Expenses page shows it only when asked. */
@@ -668,9 +684,9 @@ export interface FlowCcExpenseLineRow {
   can_annul?: boolean;
   /** The row may break it into pieces. */
   can_edit_pieces?: boolean;
-  /** The row may name the purchase this card credit refunds, or undo the name. */
+  /** The row may name the purchases this refund pays back, or undo it. */
   can_link_refund?: boolean;
-  /** The purchase this card credit was linked to is no line any more: the row offers to undo the link. */
+  /** A purchase this refund was linked to is no line any more, or nothing is left of it to pay back. */
   refund_link_broken?: true;
 }
 
@@ -967,31 +983,46 @@ export interface FacturacionLineTotals {
   abonos: Money;
 }
 
-/** A purchase a card credit can name, with what the credit's row shows of it once it does. */
+/** A purchase a refund can name. */
 export interface RefundablePurchase {
-  line_id: number;
-  purchase_key: string;
+  /** The purchase as a link names it. */
+  flow_id: number;
   purchase_date: string;
   name: ShownName;
-  category_slug: string;
 }
 
-/** One purchase a card credit may refund (`GET /api/flows/expenses/refund-candidates`). */
-export interface CardRefundCandidate extends RefundablePurchase {
+/** A purchase a refund pays back, and its part of the refund (in the refund's currency). */
+export interface RefundedPurchase extends RefundablePurchase {
+  amount: Money;
+  /** The person said how much; absent, the app dealt it. */
+  stated?: true;
+}
+
+/** One purchase a refund may pay back (`GET /api/flows/expenses/refund-candidates`). */
+export interface RefundCandidate extends RefundablePurchase {
   amount: Money;
   converted: LineConverted | null;
-  /** Under the credit's own merchant (listed first). */
+  /** What other refunds left of its cost, in the refund's currency: the most this one can pay back. */
+  refundable: Money;
+  /** The card or account that paid it. */
+  origin_label: string;
+  /** Under the credit's own merchant. */
   merchant_match: boolean;
 }
 
 /**
- * `GET /api/flows/expenses/refund-candidates?unit=&account_id=&line_id=`: the purchases a card credit
- * may refund — the same card, the credit's currency, worth at least the credit, bought up to 120 days
- * before it; the merchant's own first, then the newest (server `cardRefundLinks.ts`).
+ * `GET /api/flows/expenses/refund-candidates?unit=&source=&account_id=&line_id=&q=`: the purchases a refund
+ * may pay back. A card credit's are its own card's, in its currency; a deposit's any card's or account's. Without
+ * `q` the recent ones, with it every purchase up to the refund's day it matches (server `cardRefundLinkWrites.ts`).
  */
-export interface CardRefundCandidatesResponse {
+export interface RefundCandidatesResponse {
   unit: DisplayUnitCode;
-  candidates: CardRefundCandidate[];
+  /** The purchases the refund names now, each with its part. */
+  linked: (RefundCandidate & { part: Money; stated?: true })[];
+  /** The others. */
+  candidates: RefundCandidate[];
+  /** More purchases fit than the list holds. */
+  more: boolean;
 }
 
 /** One page of a paged expense-lines list. */

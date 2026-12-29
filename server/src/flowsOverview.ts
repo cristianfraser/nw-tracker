@@ -14,6 +14,9 @@
  * - expenses: gasto del mes of the installment mode; a mortgage-linked payment counts only its
  *   carrying (interés + seguros); refunds count negatively;
  * - savings = income − expenses;
+ * - refunds_moved = expenses − what they would be with every refund counted on the day its money came: a refund a
+ *   person linked to its purchases lowers spending where the purchases are (`refundPlacement.ts`), its money
+ *   moved cash or a card's debt when it arrived. Below zero where the purchase is, above where the money came;
  * - deposits: net deposits of every account NOT under Checking accounts (a transfer between two
  *   such accounts nets to zero; money back into checking is negative; the linked mortgage deposit
  *   keeps only its amortización), plus the payslips' savings deductions into the accounts only
@@ -32,13 +35,13 @@
  *   × the day's change of its rate into the unit), the card's revaluation rule on the asset side
  *   (`flowsOverviewCash.ts`): in pesos the dollar checking accounts at the sell rate, in dollars
  *   the peso ones. It is the checking accounts' own P/L, which `pl` leaves out by design;
- * - cash_unexplained = cash_change − (savings − deposits + card_spent − card_paid + cash_fx): what
+ * - cash_unexplained = cash_change − (savings + refunds_moved − deposits + card_spent − card_paid + cash_fx): what
  *   the other legs do not account for (the spread between a dollar flow's mid rate and the sell
  *   rate the dollars are held at, a movement in no leg). Shown, never forced to zero;
  * - pl: market P/L of the deposit accounts outside checking (`flowsPl.ts`), with the
  *   property's mortgage carrying added back (it is in expenses already);
  * - investments_change = deposits + contributions_outside_payslip + pl;
- * - net_worth_change = savings + contributions_outside_payslip + pl + cash_fx;
+ * - net_worth_change = savings + refunds_moved + contributions_outside_payslip + pl + cash_fx;
  * - projected_income / projected_expenses / projected_deposits: what a declared income regime is
  *   still expected to pay in the month in progress (`incomeProjection.ts`: the simulated payslip's
  *   net pay until it lands, its deductions until the payslip is on file; projected deposits are its
@@ -100,6 +103,7 @@ import { loadPayslipSavingsLines, type PayslipSavingsLine } from "./payslipExpen
 import { currentMonthIncomeProjection, type IncomeProjection } from "./incomeProjection.js";
 import type { SimulatedPayslipSegment } from "./simulatedPayslip.js";
 import { compareSameDay } from "./sameDayOrder.js";
+import { spendingLines } from "./refundPlacement.js";
 
 export type FlowsOverviewRow = {
   /** YYYY-MM (month rows) or YYYY-MM-DD (day rows). */
@@ -110,6 +114,8 @@ export type FlowsOverviewRow = {
   expenses: number;
   /** income − expenses. */
   savings: number;
+  /** expenses less what they would be with every linked refund on the day its money came (see the module comment). */
+  refunds_moved: number;
   /** Deposits of the accounts outside Checking accounts, the payslips' savings deductions included. */
   deposits: number;
   /** Credited to the payroll-funded accounts beyond the payslips' deductions (see the module comment). */
@@ -124,12 +130,12 @@ export type FlowsOverviewRow = {
   cash_change: number;
   /** The fx result on the checking accounts' holdings in another currency than the unit (see the module comment). */
   cash_fx: number;
-  /** cash_change − (savings − deposits + card_spent − card_paid + cash_fx). */
+  /** cash_change − (savings + refunds_moved − deposits + card_spent − card_paid + cash_fx). */
   cash_unexplained: number;
   pl: number;
   /** deposits + contributions_outside_payslip + pl. */
   investments_change: number;
-  /** savings + contributions_outside_payslip + pl + cash_fx. */
+  /** savings + refunds_moved + contributions_outside_payslip + pl + cash_fx. */
   net_worth_change: number;
   /** Income still expected in the month in progress (see the module comment); 0 elsewhere. */
   projected_income: number;
@@ -246,6 +252,7 @@ type Bucket = {
   projectedExpenses: number;
   projectedDeposits: number;
   expenses: number;
+  refundsMoved: number;
   deposits: number;
   contributionsOutsidePayslip: number;
   cardSpent: number;
@@ -256,7 +263,7 @@ type Bucket = {
 };
 
 function emptyBucket(): Bucket {
-  return { income: 0, projectedIncome: 0, projectedExpenses: 0, projectedDeposits: 0, expenses: 0, deposits: 0, contributionsOutsidePayslip: 0, cardSpent: 0, cardPaid: 0, cashChange: 0, cashFx: 0, pl: 0 };
+  return { income: 0, projectedIncome: 0, projectedExpenses: 0, projectedDeposits: 0, expenses: 0, refundsMoved: 0, deposits: 0, contributionsOutsidePayslip: 0, cardSpent: 0, cardPaid: 0, cashChange: 0, cashFx: 0, pl: 0 };
 }
 
 function bucketMap(): { map: Map<string, Bucket>; touch: (key: string) => Bucket } {
@@ -303,6 +310,29 @@ function lineGastosParts(
   }
   if (!countsTowardGastosMes(ln, mode)) return null;
   return { gasto: amount, card: onCard ? amount : 0 };
+}
+
+/**
+ * What the linked refunds add to `refunds_moved`: each one's parts where they count, less the whole refund where its
+ * money came. `keyOf` null = a line the rows leave out, as in the expenses.
+ */
+function eachRefundMoved(
+  lines: readonly FlowCcExpenseLineRow[],
+  mode: CcInstallmentGastosMode,
+  unit: GastosUnit,
+  keyOf: (line: FlowCcExpenseLineRow) => string | null,
+  add: (key: string, amount: number) => void
+): void {
+  const count = (line: FlowCcExpenseLineRow, sign: number) => {
+    const parts = gastosSumMonthForLine(line, mode) ? lineGastosParts(line, mode, unit) : null;
+    const key = parts && keyOf(line);
+    if (key) add(key, sign * parts.gasto);
+  };
+  for (const ln of lines) {
+    if (!ln.spending_lines) continue;
+    count(ln, -1);
+    for (const part of ln.spending_lines) count(part, 1);
+  }
 }
 
 /**
@@ -689,6 +719,7 @@ export function buildFlowsIncomeAggregates(
 export function derivedFlowsOverviewFields(p: {
   income: number;
   expenses: number;
+  refunds_moved: number;
   deposits: number;
   contributions_outside_payslip: number;
   card_spent: number;
@@ -707,6 +738,7 @@ export function derivedFlowsOverviewFields(p: {
     income: p.income,
     expenses: p.expenses,
     savings,
+    refunds_moved: p.refunds_moved,
     deposits: p.deposits,
     contributions_outside_payslip: p.contributions_outside_payslip,
     card_spent: p.card_spent,
@@ -714,10 +746,10 @@ export function derivedFlowsOverviewFields(p: {
     card_net: p.card_spent - p.card_paid,
     cash_change: p.cash_change,
     cash_fx: p.cash_fx,
-    cash_unexplained: p.cash_change - (savings - p.deposits + p.card_spent - p.card_paid + p.cash_fx),
+    cash_unexplained: p.cash_change - (savings + p.refunds_moved - p.deposits + p.card_spent - p.card_paid + p.cash_fx),
     pl: p.pl,
     investments_change: p.deposits + p.contributions_outside_payslip + p.pl,
-    net_worth_change: savings + p.contributions_outside_payslip + p.pl + p.cash_fx,
+    net_worth_change: savings + p.refunds_moved + p.contributions_outside_payslip + p.pl + p.cash_fx,
     projected_income: p.projected_income,
     projected_expenses: p.projected_expenses,
     projected_deposits: p.projected_deposits,
@@ -736,6 +768,7 @@ function rowFromBucket(periodKey: string, asOfDate: string, b: Bucket, unit: Gas
     ...derivedFlowsOverviewFields({
       income: round(b.income),
       expenses: round(b.expenses),
+      refunds_moved: round(b.refundsMoved),
       deposits: round(b.deposits),
       contributions_outside_payslip: round(b.contributionsOutsidePayslip),
       card_spent: round(b.cardSpent),
@@ -805,7 +838,11 @@ export function aggregateFlowsOverviewMonths(
     }
   }
 
-  const latestGastosMonth = latestNonEmptyGastosMonth(inputs.gastosByMonth);
+  // The month a linked refund's money came is in, though its spending went to another month.
+  const latestGastosMonth = [
+    latestNonEmptyGastosMonth(inputs.gastosByMonth),
+    ...inputs.lines.flatMap((l) => (l.spending_lines ? [l.expense_month] : [])),
+  ].reduce((latest, ym) => (ym != null && (latest == null || ym > latest) ? ym : latest), null);
   for (const row of inputs.gastosByMonth) {
     if (latestGastosMonth != null && row.period_month > latestGastosMonth) continue;
     touch(row.period_month).expenses += row.gastos_mes;
@@ -829,6 +866,13 @@ export function aggregateFlowsOverviewMonths(
     const parts = lineGastosParts(ln, installmentMode, unit);
     if (parts && parts.card !== 0) touch(month).cardSpent += parts.card;
   }
+  eachRefundMoved(
+    inputs.lines,
+    installmentMode,
+    unit,
+    (ln) => gastosSumMonthForLine(ln, installmentMode),
+    (month, amount) => (touch(month).refundsMoved += amount)
+  );
 
   addDeposits(inputs.deposits, inputs.checkingAccountIds, touch, (d) => d.slice(0, 7));
   subtractMortgageCarrying(
@@ -870,9 +914,11 @@ export function aggregateFlowsOverviewMonths(
 
 /**
  * The calendar day a gastos line lands on: one-shots on the day the money moved (`purchase_on`
- * for card lines, `occurred_on` otherwise), cuotas on their facturación's pay-by.
+ * for card lines, `occurred_on` otherwise), cuotas on their facturación's pay-by, a linked refund's
+ * part with the line it counts with.
  */
 function gastosDayForLine(line: FlowCcExpenseLineRow, payByIso: Record<string, string> | undefined): string | null {
+  if (line.share_of) return gastosDayForLine(line.share_of.line, payByIso);
   if (line.line_role === "installment_cuota") {
     return payByIso?.[`${line.account_id}|${line.billing_month}`] ?? null;
   }
@@ -925,16 +971,23 @@ export function aggregateFlowsOverviewDays(
   // On the day the pay reached the account, like the payslip's expense lines.
   for (const ln of inputs.payslipSavings) addPayslipSavings(touch(ln.occurred_on.slice(0, 10)), ln, unit);
 
-  for (const ln of inputs.lines) {
-    if (!gastosSumMonthForLine(ln, installmentMode)) continue;
-    const parts = lineGastosParts(ln, installmentMode, unit);
-    if (!parts) continue;
-    const day = gastosDayForLine(ln, inputs.cuotaPayByIso);
-    if (!day) continue;
-    const b = touch(day);
-    b.expenses += parts.gasto;
-    b.cardSpent += parts.card;
-  }
+  const eachCounted = (lines: readonly FlowCcExpenseLineRow[], add: (b: Bucket, parts: { gasto: number; card: number }) => void) => {
+    for (const ln of lines) {
+      const parts = gastosSumMonthForLine(ln, installmentMode) ? lineGastosParts(ln, installmentMode, unit) : null;
+      const day = parts && gastosDayForLine(ln, inputs.cuotaPayByIso);
+      if (day) add(touch(day), parts);
+    }
+  };
+  eachCounted(spendingLines(inputs.lines), (b, parts) => (b.expenses += parts.gasto));
+  // What the cards charged moves with the money: a linked refund on its own day.
+  eachCounted(inputs.lines, (b, parts) => (b.cardSpent += parts.card));
+  eachRefundMoved(
+    inputs.lines,
+    installmentMode,
+    unit,
+    (ln) => gastosDayForLine(ln, inputs.cuotaPayByIso),
+    (day, amount) => (touch(day).refundsMoved += amount)
+  );
 
   addDeposits(inputs.deposits, inputs.checkingAccountIds, touch, (d) => d.slice(0, 10));
   subtractMortgageCarrying(
@@ -969,12 +1022,13 @@ export function aggregateFlowsOverviewDays(
 /** Σ of rows (unrounded beyond the rows' own rounding); the derived fields re-derived from the sums. */
 export function flowsOverviewTotals(rows: readonly FlowsOverviewRow[]): FlowsOverviewTotals {
   const t = {
-    income: 0, expenses: 0, deposits: 0, contributions_outside_payslip: 0, card_spent: 0, card_paid: 0, cash_change: 0, cash_fx: 0, pl: 0,
+    income: 0, expenses: 0, refunds_moved: 0, deposits: 0, contributions_outside_payslip: 0, card_spent: 0, card_paid: 0, cash_change: 0, cash_fx: 0, pl: 0,
     projected_income: 0, projected_expenses: 0, projected_deposits: 0,
   };
   for (const row of rows) {
     t.income += row.income;
     t.expenses += row.expenses;
+    t.refunds_moved += row.refunds_moved;
     t.deposits += row.deposits;
     t.contributions_outside_payslip += row.contributions_outside_payslip;
     t.card_spent += row.card_spent;

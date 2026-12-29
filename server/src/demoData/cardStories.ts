@@ -3,7 +3,7 @@
  * through the app's own user-side writers once the documents are on file:
  *
  * - **A partial refund linked to its purchase** (`UsLife.usCardReturns`): the store's credit prints
- *   no reference to the purchase, so the user names it (`linkCardRefund`, `card_refund_links`);
+ *   no reference to the purchase, so the user names it (`linkRefund`, `card_refund_links`);
  *   the expense row then reads «Reembolso · <purchase>».
  * - **A purchase the bank voided before billing it** (`UsLife.usCardAnnulment`): listed in the US
  *   card's open cycle a few days before `today` and marked «Anulada por el banco» today
@@ -13,8 +13,9 @@
 import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import type { CcListingParseResult } from "../ccWebPasteParse.js";
 import { markAnnulledPurchaseManually } from "../ccAnnulledPurchaseManual.js";
-import { linkCardRefund } from "../cardRefundLinkWrites.js";
+import { linkRefund } from "../cardRefundLinkWrites.js";
 import { findLines } from "../cards/purchases.js";
+import { rowFlowId } from "../flows/flowAdoption.js";
 import { type CardDef, type Ymd } from "./person.js";
 import type { Acct, Ledger } from "./simulate.js";
 
@@ -73,7 +74,7 @@ export function linkDemoCardRefunds(ledger: Ledger, ids: Map<Acct, number>): num
     const accountId = ids.get(`card:${card.key}` as Acct)!;
     const purchaseLineId = cardLineId(accountId, r.merchant, "usd", r.usd, "returned purchase");
     const lineId = cardLineId(accountId, r.merchant, "usd", -r.refund.usd, "its refund");
-    linkCardRefund({ accountId, lineId, purchaseLineId });
+    linkRefund({ source: "cc", accountId, lineId }, [{ flow_id: rowFlowId("cc_statement_lines", purchaseLineId)!, amount: null }]);
     linked++;
   }
   return linked;

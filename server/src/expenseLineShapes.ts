@@ -12,7 +12,7 @@ import { lineAmount } from "./lineMoney.js";
  * builder fields beside its money). Its sign is its money's (`lineAmount`), the same in every unit.
  */
 /** The fields the shape rules read: a line before the wire seam names it (`name` is the wire's). */
-export type ShapeLine = Omit<FlowCcExpenseLineRow, "amount" | "converted" | "value_clp" | "name" | "name_detail" | "refund_of" | "refund_suggestion"> & { amount?: Money };
+export type ShapeLine = Omit<FlowCcExpenseLineRow, "amount" | "converted" | "value_clp" | "name" | "name_detail" | "refund_of" | "refund_suggestion" | "refund_purchases"> & { amount?: Money };
 
 /**
  * The gastos rules a line's shape is read from, passed in by the pipeline (`flowsExpenses.ts`):
@@ -20,8 +20,8 @@ export type ShapeLine = Omit<FlowCcExpenseLineRow, "amount" | "converted" | "val
  */
 export type ExpenseLineShapeRules = {
   isGastosRefundLine: (line: ShapeLine) => boolean;
-  /** A card credit the user can name (or un-name) the purchase of (`cardRefundLinks.ts`). */
-  isLinkableCardRefund: (line: ShapeLine) => boolean;
+  /** A refund the user can name (or un-name) the purchases of (`cardRefundLinks.ts`). */
+  isLinkableRefund: (line: ShapeLine) => boolean;
   /** The card's billing frame (`cardBillingCurrency`): a line in it can become a plan. */
   cardBillingCurrency: (accountId: number) => string;
 };
@@ -91,7 +91,7 @@ export function withExpenseLineShapes<L extends ShapeLine>(
         isPlainCardPurchase(line) &&
         (line.cuota_purchase_kind != null || line.web_paste === true) &&
         lineAmount(line).currency === rules.cardBillingCurrency(line.account_id),
-      can_link_refund: rules.isLinkableCardRefund(line),
+      can_link_refund: rules.isLinkableRefund(line),
       can_edit_installment:
         line.source === "cc" && line.installment_source === "manual" && line.installment_purchase_id != null,
       can_edit_pieces:

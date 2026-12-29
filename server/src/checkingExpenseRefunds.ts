@@ -160,8 +160,13 @@ export function markCheckingExpenseRefund(movementId: number, categorySlug = "un
   ).run(movementFlowId(movementId), categoryIdFor(categorySlug));
 }
 
+/** The credit is no refund any more, so it pays back no purchase either: its links go with the mark. */
 export function unmarkCheckingExpenseRefund(movementId: number): void {
-  db.prepare(`DELETE FROM flow_refunds WHERE flow_id = ?`).run(movementFlowId(movementId));
+  const flowId = movementFlowId(movementId);
+  db.transaction(() => {
+    db.prepare(`DELETE FROM flow_refunds WHERE flow_id = ?`).run(flowId);
+    db.prepare(`DELETE FROM card_refund_links WHERE flow_id = ?`).run(flowId);
+  })();
 }
 
 export function setCheckingExpenseRefundCategory(movementId: number, categorySlug: string): void {

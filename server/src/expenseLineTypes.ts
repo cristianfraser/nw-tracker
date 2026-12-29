@@ -51,6 +51,15 @@ export type ExpenseLinkLabel = {
  */
 export type CategoryRuleLinkDto = CategoryRuleLink & { label: string; specific_default: boolean };
 
+/** A purchase a person said a refund pays back, and how much of the refund goes to it. */
+export type RefundedPurchaseRef = NonNullable<FlowCcExpenseLineRow["refund_of"]> & {
+  flow_id: number;
+  /** In the refund's currency. */
+  amount: Money;
+  /** The person said how much; else the app dealt it. */
+  stated?: true;
+};
+
 export type NotaDeCreditoRole =
   | "annulled_purchase"
   | "matched_nota"
@@ -341,19 +350,31 @@ export type FlowCcExpenseLineRow = {
    * only candidate whose merchant is the credit's): the row offers it for one confirm.
    */
   refund_suggestion?: {
-    line_id: number;
-    purchase_key: string;
-    category_slug: string;
+    flow_id: number;
     purchase_date: string;
     amount: Money;
     merchant: string | null;
     display_merchant?: string;
     payment_name?: ExpenseLinePaymentName;
   };
-  /** The row may name the purchase this card credit refunds, or undo the name (server line shapes). */
+  /** The row may name the purchases this refund pays back, or undo it (server line shapes). */
   can_link_refund?: boolean;
-  /** The purchase this credit was linked to is no line any more (`cardRefundLinks.ts`): the row offers to undo the link. */
+  /** A purchase this refund was linked to is no line any more, or nothing is left to pay back of it (`refundPlacement.ts`). */
   refund_link_broken?: true;
+  /** A refund: the purchases a person said it pays back, and how much of each. */
+  refund_purchases?: RefundedPurchaseRef[];
+  /** A linked refund's part, counted where its purchase is (or, `rest`, what stays in its own month): when the money came and the whole refund. */
+  refund_part?: { seq: number; received_on: string; whole: Money; rest?: true };
+  /** Its category is its purchase's, whatever was filed on the refund. */
+  category_from_purchase?: true;
+  /** A purchase refunds pay back: each one's day and part, and whether nothing is left of its cost. */
+  refunded?: { refunds: { received_on: string; amount: Money }[]; whole: boolean };
+  /** Server-only: a linked refund's lines as spending counts them (`spendingLines`). Never sent. */
+  spending_lines?: FlowCcExpenseLineRow[];
+  /** Server-only, on those: the line it counts with, and its share of what that line is worth. Never sent. */
+  share_of?: { line: FlowCcExpenseLineRow; factor: number };
+  /** Server-only, on a financed purchase's «Por cuota» slices: the key of the purchase they slice. Never sent. */
+  slice_of_purchase_key?: string;
   /**
    * A card line the bank charged as the cost of financing (section 3: intereses, comisiones,
    * impuestos, administración) — the lines the card's P/L counts ({@link markFinancingCostLines}).
@@ -429,6 +450,13 @@ type ExpenseLineStepField =
   | "installment_total"
   | "refund_suggestion"
   | "refund_link_broken"
+  | "refund_purchases"
+  | "refund_part"
+  | "category_from_purchase"
+  | "refunded"
+  | "spending_lines"
+  | "share_of"
+  | "slice_of_purchase_key"
   | ExpenseLineShapeField;
 
 /** The fields the last step («line shapes», `expenseLineShapes.ts`) sets. */
@@ -498,7 +526,7 @@ export type ExpenseLineScoped = ExpenseLineRuled & Adds<"gastos_scope">;
 /** «refund links»: a refund carries its purchase as the purchase finally reads. */
 export type ExpenseLineRefundLinked = ExpenseLineScoped & Adds<"refund_of">;
 /** «facturado financing projection»: a financed purchase's slices name the card that bills them. */
-export type ExpenseLineProjected = ExpenseLineRefundLinked & Adds<"billing_account_id">;
+export type ExpenseLineProjected = ExpenseLineRefundLinked & Adds<"billing_account_id" | "slice_of_purchase_key">;
 /** «financing cost lines». */
 export type ExpenseLineCosted = ExpenseLineProjected & Adds<"is_financing_cost">;
 /** «flow ids». */
@@ -507,10 +535,20 @@ export type ExpenseLineWithFlow = ExpenseLineCosted & Adds<"flow_id">;
 export type ExpenseLineWithMoney = ExpenseLineWithFlow & Required<Adds<"amount" | "values">>;
 /** «card billing values»: every card line states its value in its card's frame. */
 export type ExpenseLineBilled = ExpenseLineWithMoney & Adds<"installment_total">;
-/** «card refund links». */
-export type ExpenseLineCardRefundLinked = ExpenseLineBilled & Adds<"refund_suggestion" | "refund_link_broken">;
-/** «line shapes», the last step: the finished line ({@link FlowCcExpenseLineRow} with its money). */
-export type ExpenseLineShaped = ExpenseLineCardRefundLinked & Adds<ExpenseLineShapeField>;
+/** «line shapes». */
+export type ExpenseLineShaped = ExpenseLineBilled & Adds<ExpenseLineShapeField>;
+/** «refund purchases», the last step: the finished line ({@link FlowCcExpenseLineRow} with its money). */
+export type ExpenseLineFinished = ExpenseLineShaped &
+  Adds<
+    | "refund_suggestion"
+    | "refund_link_broken"
+    | "refund_purchases"
+    | "refund_part"
+    | "category_from_purchase"
+    | "refunded"
+    | "spending_lines"
+    | "share_of"
+  >;
 
 export type FlowCcExpenseMonthRow = {
   period_month: string;

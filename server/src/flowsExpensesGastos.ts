@@ -37,6 +37,7 @@ export { countsTowardGastosMes, isGastosRefundLine };
 import { isHomeCurrency, roundToCurrency } from "./displayUnits.js";
 import type { FlowCcExpenseLineRow as WireExpenseLine, LineUnitValue, Money } from "nw-tracker-contracts/dto/flows";
 import { lineValueIn } from "./lineMoney.js";
+import { spendingLines } from "./refundPlacement.js";
 
 /** The display unit a gastos view is built in: any core currency code. */
 export type GastosUnit = string;
@@ -45,9 +46,11 @@ export type GastosUnit = string;
  * A finished expense line as the gastos views read it: wire or server-side (the server's carries
  * the builder fields beside its money). Its value in a unit is `values[unit]` (`lineValueIn`).
  */
-export type GastosLine = Omit<WireExpenseLine, "amount" | "converted" | "value_clp" | "name" | "name_detail" | "refund_of" | "refund_suggestion"> & {
+export type GastosLine = Omit<WireExpenseLine, "amount" | "converted" | "value_clp" | "name" | "name_detail" | "refund_of" | "refund_suggestion" | "refund_purchases"> & {
   amount?: Money;
   values?: Record<string, LineUnitValue>;
+  spending_lines?: readonly GastosLine[];
+  share_of?: { line: GastosLine; factor: number };
 };
 
 /** Which level the chart groups spend by: at «category» a subcategory folds into its parent. */
@@ -179,7 +182,7 @@ export function aggregateGastosFromLines(
     byMonthCategory.set(month, catBucket);
   };
 
-  for (const ln of lines) {
+  for (const ln of spendingLines(lines)) {
     const sumMonth = gastosSumMonthForLine(ln, mode);
     const amount = expenseLineGastosAmount(ln, unit);
 
@@ -261,17 +264,18 @@ export function aggregateGastosFromLines(
   };
 }
 
-/** Lines with each category replaced by the one it is stacked under at the level. */
+/** The lines as spending counts them (`spendingLines`), each category replaced by the one it is stacked under at the level. */
 export function linesAtCategoryLevel<L extends GastosLine>(
   lines: readonly L[],
   categories: readonly Pick<CcExpenseCategoryRow, "slug" | "parent_slug">[],
   level: CcExpenseCategoryLevel
 ): readonly L[] {
-  if (level === "subcategory") return lines;
+  const spending = spendingLines(lines);
+  if (level === "subcategory") return spending;
   const parentOf = new Map(
     categories.filter((c) => c.parent_slug != null).map((c) => [c.slug, c.parent_slug!])
   );
-  return lines.map((l) => {
+  return spending.map((l) => {
     const slug = parentOf.get(l.category_slug);
     return slug == null ? l : { ...l, category_slug: slug };
   });

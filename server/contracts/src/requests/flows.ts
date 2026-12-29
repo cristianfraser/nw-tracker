@@ -167,14 +167,18 @@ export type PurchaseBigGroupPut = z.input<typeof purchaseBigGroupPutSchema>;
 export const bigGroupLabelSchema = z.object({ label: requiredText("label required") });
 export type BigGroupLabel = z.input<typeof bigGroupLabelSchema>;
 
-/** `PUT /api/flows/expenses/refund-links`: a card credit and the purchase line it refunds. */
+/**
+ * `PUT /api/flows/expenses/refund-links`: every purchase a refund pays back (it replaces the ones it named).
+ * `amount` is the part of the refund that goes to the purchase, in the refund's currency; null = the app deals it.
+ */
 export const refundLinkPutSchema = z.object({
+  source: z.enum(["cc", "checking"]),
   account_id: rowIdSchema,
   line_id: rowIdSchema,
-  purchase_line_id: z
-    .number()
-    .int()
-    .refine((n) => n !== 0, { message: "purchase_line_id must be a non-zero integer" }),
+  purchases: z
+    .array(z.object({ flow_id: rowIdSchema, amount: z.number().positive().nullable() }))
+    .min(1)
+    .max(50),
 });
 export type RefundLinkPut = z.input<typeof refundLinkPutSchema>;
 

@@ -135,7 +135,7 @@ import { annulledPurchaseLineId, annulledPurchaseRowsForAccount } from "./ccAnnu
 import { resolvePurchaseKeyForGastosLine } from "./ccExpensePurchaseKey.js";
 import { withExpenseLineShapes } from "./expenseLineShapes.js";
 import { isGastosRefundLine } from "./gastosMesCounting.js";
-import { isLinkableCardRefund, withCardRefundLinks } from "./cardRefundLinks.js";
+import { isLinkableRefund, withRefundPurchases } from "./cardRefundLinks.js";
 
 export { listCreditCardMasterAccountIds };
 
@@ -151,10 +151,10 @@ export type {
 } from "./expenseLineTypes.js";
 import type {
   ExpenseLineBilled,
-  ExpenseLineCardRefundLinked,
   ExpenseLineCosted,
   ExpenseLineCounterparted,
   ExpenseLineDepositLinked,
+  ExpenseLineFinished,
   ExpenseLineGrouped,
   ExpenseLineKeyed,
   ExpenseLineNamed,
@@ -1117,7 +1117,7 @@ function expenseLineSteps<In>(): ExpenseLineStepChain<In, In> {
  * - the subscription category before the specific rules (which drop the bank-name marker);
  * - the facturado-financing projection on the categorized lines, the financing-cost stamp last
  *   (it drops the internal kind marker);
- * - the card refunds the user linked to a purchase once the lines have their flows and money.
+ * - the refunds a person linked to their purchases last, on finished lines (their parts copy them).
  *
  * The steps up to the purchase notes are their own chain: the deposit-link sync reads those lines.
  */
@@ -1148,12 +1148,12 @@ const EXPENSE_LINE_STEP_CHAIN = STEPS_THROUGH_PURCHASE_NOTES
   .then<ExpenseLineWithFlow>("flow ids", (lines) => withExpenseLineFlowIds(lines))
   .then<ExpenseLineWithMoney>("line money", withLineMoney)
   .then<ExpenseLineBilled>("card billing values", withCardBillingValues)
-  .then<ExpenseLineCardRefundLinked>("card refund links", (lines) => withCardRefundLinks(lines))
   .then<ExpenseLineShaped>("line shapes", (lines) =>
-    withExpenseLineShapes(lines, { isGastosRefundLine, isLinkableCardRefund, cardBillingCurrency })
-  );
+    withExpenseLineShapes(lines, { isGastosRefundLine, isLinkableRefund, cardBillingCurrency })
+  )
+  .then<ExpenseLineFinished>("refund purchases", (lines) => withRefundPurchases(lines));
 
-export const EXPENSE_LINE_STEPS: ExpenseLineSteps<FlowCcExpenseLineRowDraft, ExpenseLineShaped> =
+export const EXPENSE_LINE_STEPS: ExpenseLineSteps<FlowCcExpenseLineRowDraft, ExpenseLineFinished> =
   EXPENSE_LINE_STEP_CHAIN.steps;
 
 /**

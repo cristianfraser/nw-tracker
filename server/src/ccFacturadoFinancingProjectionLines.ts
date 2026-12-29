@@ -181,6 +181,8 @@ function makeProjectedLine(
     merchant: string | null;
     merchantKey: string;
     purchaseKey: string;
+    /** The purchase the line slices; null for gap lines. */
+    sliceOfPurchaseKey: string | null;
     expenseDepositLinks?: ExpenseDepositLinkDto[];
   }
 ): ExpenseLineProjected {
@@ -213,6 +215,7 @@ function makeProjectedLine(
     nota_credito_role: undefined,
     category_statement_line_id: overrides.categoryStatementLineId,
     purchase_key: overrides.purchaseKey,
+    ...(overrides.sliceOfPurchaseKey != null ? { slice_of_purchase_key: overrides.sliceOfPurchaseKey } : {}),
     purchase_notes: "",
     expense_deposit_links: overrides.expenseDepositLinks,
   };
@@ -426,6 +429,7 @@ export function applyCcFacturadoFinancingProjection(
             gastos_scope: "split_only",
             category_statement_line_id: srcCategoryAnchorId,
             purchase_key: `${PROJECTION_KEY_PREFIX}-rest:${link.id}:${src.purchase_key}`,
+            slice_of_purchase_key: src.purchase_key,
             expense_deposit_links: [
               { ...mortgageLink, payment_clp: carryRest + amortRest, carrying_clp: carryRest, amortization_clp: amortRest },
             ],
@@ -450,6 +454,7 @@ export function applyCcFacturadoFinancingProjection(
               merchant: src.merchant,
               merchantKey: src.merchant_key,
               purchaseKey: `${PROJECTION_KEY_PREFIX}:${link.id}:${src.purchase_key}:${m}`,
+              sliceOfPurchaseKey: src.purchase_key,
               expenseDepositLinks: [
                 {
                   ...mortgageLink,
@@ -483,6 +488,7 @@ export function applyCcFacturadoFinancingProjection(
           gastos_scope: "split_only",
           category_statement_line_id: srcCategoryAnchorId,
           purchase_key: `${PROJECTION_KEY_PREFIX}-rest:${link.id}:${src.purchase_key}`,
+          slice_of_purchase_key: src.purchase_key,
         });
       }
       const slices = splitEvenlyInCoins(financed, n, frame);
@@ -502,6 +508,7 @@ export function applyCcFacturadoFinancingProjection(
             merchant: src.merchant,
             merchantKey: src.merchant_key,
             purchaseKey: `${PROJECTION_KEY_PREFIX}:${link.id}:${src.purchase_key}:${m}`,
+            sliceOfPurchaseKey: src.purchase_key,
           })
         );
       });
@@ -528,6 +535,7 @@ export function applyCcFacturadoFinancingProjection(
             merchant: anchor.merchant,
             merchantKey: anchor.merchant_key,
             purchaseKey: `${PROJECTION_KEY_PREFIX}-gap:${link.id}:${m}`,
+            sliceOfPurchaseKey: null,
           })
         );
       });

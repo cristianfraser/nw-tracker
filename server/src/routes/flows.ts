@@ -62,7 +62,7 @@ import { buildFlowsIncomeAggregates, buildFlowsOverviewPayload, cacheKeyFlowsOve
 import { DAILY_SERIES_MAX_DAYS } from "../dailySeries.js";
 import { listPropertyAccounts } from "../accountRoles.js";
 import { assignFlowExpenseLineCategory } from "../expenseAssignmentWrites.js";
-import { cardRefundCandidatesResponse, linkCardRefund, unlinkCardRefund } from "../cardRefundLinkWrites.js";
+import { linkRefund, refundCandidatesResponse, unlinkRefund, type RefundLineRef } from "../cardRefundLinkWrites.js";
 import { getExpenseLinePieces, replaceExpenseLinePieces, type ExpenseLinePieceSource } from "../expenseLinePieces.js";
 import { createManualExpense, deleteManualExpense, updateManualExpense } from "../flowsManualExpenses.js";
 import { resolveCcExpensePurchaseKey } from "../ccExpenseCategories.js";
@@ -668,27 +668,24 @@ function positiveIntParam(name: string, raw: unknown): number {
   return n;
 }
 
+function refundLineParams(query: Record<string, unknown>): RefundLineRef {
+  const { source } = query;
+  if (source !== "cc" && source !== "checking") throw new InputError(`source must be cc or checking, got ${String(source)}`);
+  return { source, accountId: positiveIntParam("account_id", query.account_id), lineId: positiveIntParam("line_id", query.line_id) };
+}
+
 app.get("/api/flows/expenses/refund-candidates", writeHandler((req, res) => {
   const unit = requestDisplayUnit(req.query, { surface: "/api/flows/expenses/refund-candidates" });
-  res.json(
-    cardRefundCandidatesResponse(
-      positiveIntParam("account_id", req.query.account_id),
-      positiveIntParam("line_id", req.query.line_id),
-      unit
-    )
-  );
+  res.json(refundCandidatesResponse(refundLineParams(req.query), unit, String(req.query.q ?? "")));
 }));
 
 app.put("/api/flows/expenses/refund-links", linkSyncingWrite((req, res) => {
-  const body = parseBody(refundLinkPutSchema, req);
-  res.json(linkCardRefund({ accountId: body.account_id, lineId: body.line_id, purchaseLineId: body.purchase_line_id }));
+  const { source, account_id, line_id, purchases } = parseBody(refundLinkPutSchema, req);
+  res.json(linkRefund({ source, accountId: account_id, lineId: line_id }, purchases));
 }));
 
 app.delete("/api/flows/expenses/refund-links", linkSyncingWrite((req, res) => {
-  unlinkCardRefund({
-    accountId: positiveIntParam("account_id", req.query.account_id),
-    lineId: positiveIntParam("line_id", req.query.line_id),
-  });
+  unlinkRefund(refundLineParams(req.query));
   res.status(204).send();
 }));
 

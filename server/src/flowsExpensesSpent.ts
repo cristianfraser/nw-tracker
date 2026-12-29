@@ -48,6 +48,7 @@ import { REAL_ESTATE_AMORTIZATION_CC_EXPENSE_SLUG } from "./expenseDepositLinks.
 import { closeDateForBillingMonth } from "./cards/facturacion.js";
 import { movementOn } from "./expenseLineDay.js";
 import { compareSameDay } from "./sameDayOrder.js";
+import { spendingLines } from "./refundPlacement.js";
 import type { FlowCcExpenseLineRow } from "./expenseLineTypes.js";
 
 /** Months the page shows in its matrix, calendar and month stepper (through the current one). */
@@ -101,6 +102,7 @@ export function spentDayContextFromDb(today: string): SpentDayContext {
  *   statement date). A cuota a future close bills is not spent yet.
  * - A card credit on the day it reached the ledger (`movementOn`, the «Últimos movimientos» rule),
  *   never its printed date, which banks often set to the purchase's day.
+ * - A linked refund's part on the day of the purchase line it pays back (`refundPlacement.ts`).
  * - Everything else on its purchase day (a checking movement's own day).
  */
 export function spentDayOfLine(
@@ -120,12 +122,15 @@ export function spentDayOfLine(
     | "first_seen_on"
     | "posting_on"
     | "annulment"
+    | "share_of"
   > & { amount?: Money },
   mode: CcInstallmentGastosMode,
   ctx: SpentDayContext
 ): string | null {
   if (ln.nota_credito_role === "annulled_purchase" || ln.nota_credito_role === "matched_nota") return null;
   if (!gastosSumMonthForLine(ln, mode)) return null;
+  // A linked refund's part is spent when the line it counts with is.
+  if (ln.share_of) return spentDayOfLine(ln.share_of.line, mode, ctx);
   if (ln.line_role === "installment_cuota") {
     if (ln.source !== "cc") throw new Error(`a ${ln.source} line is an installment cuota`);
     return ctx.closeOf(ln.billing_account_id ?? ln.account_id, ln.billing_month);
@@ -136,7 +141,7 @@ export function spentDayOfLine(
 /** One line placed on its day, with what it adds there. */
 type SpentEntry<L> = {
   line: L;
-  /** The line's index in the input. */
+  /** The line's index among the input's spending lines. */
   index: number;
   day: string;
   /** Gasto-del-mes share (0 for a line that is spend but does not count, or is in an excluded big group). */
@@ -160,7 +165,7 @@ function spentEntries<L extends GastosLine>(
   includeFuture = false
 ): SpentEntry<L>[] {
   const out: SpentEntry<L>[] = [];
-  lines.forEach((ln, index) => {
+  spendingLines(lines).forEach((ln, index) => {
     if (!opts.includePreTax && isPreTaxExpenseLine(ln)) return;
     const day = spentDayOfLine(ln, opts.mode, ctx);
     if (day == null || (day > ctx.today && !includeFuture)) return;
@@ -397,7 +402,8 @@ export function selectSpentLines<L extends GastosLine>(
     throw new ExpensesSpentRequestError(`day ${sel.day} is not in month ${sel.month}`);
   }
   // Fold the category for the filter only; the listed line keeps its own leaf category.
-  const folded = linesAtCategoryLevel(lines, categories, opts.level);
+  const spending = spendingLines(lines);
+  const folded = linesAtCategoryLevel(spending, categories, opts.level);
   const byDay = new Map<string, { total: number; lines: L[] }>();
   let total = 0;
   const entries = spentEntries(folded, opts, ctx);
@@ -412,7 +418,7 @@ export function selectSpentLines<L extends GastosLine>(
       if (share.length === 0) return;
       value = share.reduce((sum, [, v]) => sum + v, 0);
     }
-    const original = lines[e.index]!;
+    const original = spending[e.index]!;
     const d = byDay.get(e.day) ?? { total: 0, lines: [] };
     d.total += value;
     d.lines.push(original);

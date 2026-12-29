@@ -25,6 +25,7 @@ import { listCreditCardMasterAccountIds } from "./creditCardTree.js";
 import type { FlowCcExpenseLineRow } from "./flowsExpenses.js";
 import { cachedFlowsExpenseLines, syncFlowsInputsWithLiveUsdRates } from "./flowsMortgageCarrying.js";
 import { linePesos } from "./lineMoney.js";
+import { spendingLines } from "./refundPlacement.js";
 import { toWireExpenseLines } from "./wireExpenseLine.js";
 
 /** A request the selector cannot serve: 400 for a malformed one, 404 for a card or facturación that is not there. */
@@ -268,6 +269,7 @@ export function selectExpenseLines(
   if (selector.kind === "facturacion") {
     return flowLinesForFacturacionMonth(lines, selector.account_id, facturacionRow(selector.account_id, selector.billing_month));
   }
+  const spending = selector.kind === "big_group" ? spendingLines(lines) : lines;
   const keep = (ln: FlowCcExpenseLineRow): boolean => {
     switch (selector.kind) {
       case "uncategorized":
@@ -278,7 +280,7 @@ export function selectExpenseLines(
         return ln.big_group_slug === selector.slug;
     }
   };
-  return lines.filter((ln) => (selector.include_pre_tax || ln.pre_tax !== true) && keep(ln));
+  return spending.filter((ln) => (selector.include_pre_tax || ln.pre_tax !== true) && keep(ln));
 }
 
 function selectorCacheKey(selector: FlowsExpenseLinesSelector): string {

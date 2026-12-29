@@ -1,6 +1,7 @@
 import { MOVEMENT_CLP_LEG_SQL } from "./movementAmounts.js";
 import { db } from "./db.js";
 import { movementFlowId } from "./flows/flowIdentity.js";
+import { unmarkCheckingExpenseRefund } from "./checkingExpenseRefunds.js";
 import { isCheckingCredit } from "./checkingCartolaLoaders.js";
 import { movementDescription } from "./bankRowFacts.js";
 import { restOfLinkedCredits } from "./handReturnLinks.js";
@@ -145,7 +146,7 @@ function requireSavingsDeposit(movementId: number) {
 
 /** The mark is the classification, so it goes whole: a kind or a refund left behind would still say someone else paid. */
 function forgetOutsideDeposit(movementId: number): void {
-  db.prepare(`DELETE FROM flow_refunds WHERE flow_id = ?`).run(movementFlowId(movementId));
+  unmarkCheckingExpenseRefund(movementId);
   deleteCheckingIncomeMovementOverride(movementId);
 }
 
