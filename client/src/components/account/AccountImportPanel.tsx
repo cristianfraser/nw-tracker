@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
 import type { DepositCertificateUploadAnswer } from "nw-tracker-contracts/depositCertificateUpload";
+import type { PensionCertificateUploadAnswer } from "nw-tracker-contracts/pensionCertificateUpload";
 import { api } from "../../api";
 import { formatCcExpenseLineAmount } from "../../format";
 import { formatImportDollars } from "../../formatNative";
@@ -82,13 +83,16 @@ type MultiFileSlot = {
   hint?: string;
   submitLabel: string;
   fields: { name: string; label: string; accept: string }[];
+  /** Sent only with every file chosen. */
+  needsAll?: boolean;
   onSubmit: (files: Record<string, File | undefined>) => Promise<Record<string, unknown>>;
 };
 
 export type ImportSlot = TextSlot | FileSlot | MultiFileSlot;
 
 type Props = {
-  accountId: number;
+  /** Null where accounts are added. */
+  accountId: number | null;
   slots: ImportSlot[];
 };
 
@@ -210,6 +214,41 @@ function DepositCertificateResult({ answer }: { answer: DepositCertificateUpload
   );
 }
 
+/** The one import whose answer names an AFP. */
+function isPensionCertificatesAnswer(data: Record<string, unknown>): data is PensionCertificateUploadAnswer {
+  return typeof data.afp === "string" && (data.status === "applied" || data.status === "duplicate" || data.status === "refused");
+}
+
+function PensionCertificatesResult({ answer }: { answer: PensionCertificateUploadAnswer }) {
+  const { t } = useTranslation();
+  if (answer.status === "refused") return <p className="error">{t("accountDetail.import.pensionCertificatesRefused", { afp: answer.afp, reasons: answer.reasons.join("; ") })}</p>;
+  const { afp, from_period: from, to_period: to } = answer;
+  if (answer.status === "duplicate") return <p className={styles.ok}>{t("accountDetail.import.pensionCertificatesDuplicate", { afp, from, to })}</p>;
+  return (
+    <>
+      <p className={styles.ok}>{t("accountDetail.import.pensionCertificatesApplied", { afp, from, to, rows: answer.rows_added })}</p>
+      <p className="muted">{t("accountDetail.import.pensionCertificatesUnchecked")}</p>
+      {answer.rows_waiting > 0 && <p className="muted">{t("accountDetail.import.pensionCertificatesWaiting", { rows: answer.rows_waiting })}</p>}
+    </>
+  );
+}
+
+/** The form an AFP's certificates go in; `accountId` null where accounts are added. */
+export function pensionCertificatesSlot(accountId: number | null, t: (key: string) => string): ImportSlot {
+  return {
+    kind: "multi-file",
+    label: t("accountDetail.import.pensionCertificates"),
+    hint: t("accountDetail.import.pensionCertificatesHint"),
+    submitLabel: t("accountDetail.import.submit"),
+    needsAll: true,
+    fields: [
+      { name: "contributions", label: t("accountDetail.import.pensionContributionsPdf"), accept: ".pdf" },
+      { name: "movements", label: t("accountDetail.import.pensionMovementsPdf"), accept: ".pdf" },
+    ],
+    onSubmit: (files) => api.importPensionCertificatesPdf(accountId, files),
+  };
+}
+
 /**
  * Renders the import result as a two-group bulleted list (inserted / skipped flows) when the
  * response carries per-flow arrays (checking recent/cartola, cuenta vista and CC paste/PDF
@@ -221,6 +260,7 @@ export function ImportResultView({ data }: { data: Record<string, unknown> }) {
   const inserted = flowArray(data, "inserted_flows");
   const skipped = flowArray(data, "skipped_flows") as SkippedImportFlowItem[] | null;
   const extras = summaryExtraParts(data, t);
+  if (isPensionCertificatesAnswer(data)) return <PensionCertificatesResult answer={data} />;
   if (isDepositCertificateAnswer(data)) return <DepositCertificateResult answer={data} />;
   if (!inserted && !skipped) {
     const parts = [...summaryCountParts(data, t), ...extras];
@@ -372,7 +412,7 @@ export function AccountImportPanel({
                   </label>
                 ))}
                 <Button
-                  disabled={busy || !Object.values(fileMap).some(Boolean)}
+                  disabled={busy || !(slot.needsAll ? slot.fields.every((f) => fileMap[f.name]) : Object.values(fileMap).some(Boolean))}
                   onClick={() => run(() => slot.onSubmit(fileMap))}
                 >
                   {busy ? t("accountDetail.import.busy") : slot.submitLabel}
@@ -397,6 +437,7 @@ export function useAccountImportSlots(
     supports_checking_cartola_xlsx?: boolean;
     supports_cuenta_vista_web_paste?: boolean;
     supports_deposit_certificate_pdf?: boolean;
+    supports_pension_certificates_pdf?: boolean;
   } | null,
   t: (key: string) => string
 ): ImportSlot[] {
@@ -464,5 +505,6 @@ export function useAccountImportSlots(
       onSubmit: (file) => api.importDepositCertificatePdf(accountId, file),
     });
   }
+  if (specs.supports_pension_certificates_pdf) slots.push(pensionCertificatesSlot(accountId, t));
   return slots;
 }

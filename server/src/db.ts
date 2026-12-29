@@ -244,6 +244,8 @@ const POST_MIGRATION_HOOKS: Record<string, (dbi: DatabaseType) => void> = {
   "605_card_closings.sql": runCardClosings605,
   "606_crypto_coins_received.sql": runCryptoCoinsReceived606,
   "607_restated_deposit_arrivals.sql": runRestatedDepositArrivals607,
+  // The `pension_manager_change` flow kind joined the trigger's kind map.
+  "611_pension_account_stays.sql": (dbi) => void reinstallMovementFlowInsertTrigger(dbi, "migration 611"),
 };
 
 /**

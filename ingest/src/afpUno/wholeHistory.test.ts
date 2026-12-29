@@ -7,7 +7,8 @@ import type { IngestClient } from "nw-tracker-contracts";
 import { RawReading, storedReadings } from "../rawReadings.js";
 import { ALL_ATOMS } from "../runner/atoms.js";
 import { runStepEnv } from "../runner/runRequest.js";
-import { ACCOUNT_READING, BALANCE_ANSWER, homeOf, keptCertificates, keptReads, MOVEMENTS_ANSWER, storedSends, type Home } from "./account.js";
+import { ACCOUNT_READING, BALANCE_ANSWER, homeOf, keptCertificates, keptReads, MOVEMENTS_ANSWER, pairsWithoutAccount, storedSends, type Home } from "./account.js";
+import { issuedAt } from "../pensionCertificates/certificatePairs.js";
 import { keptWholeHistory, sendWholeHistory, storeWholeHistory, unservedPeriods, wholeHistoryRefusal, type AskCertificate } from "./wholeHistory.js";
 
 // An invented member of a fund with an invented code, in two funds over the years.
@@ -33,12 +34,14 @@ const mmyyyy = (p: string) => `${p.slice(5)}-${p.slice(0, 4)}`;
 const contributionsText = (periods: readonly (readonly [string, string])[] = PERIODS) => `CERTIFICADO COTIZACIONES
 Folio de Certificación Nº: 1A2B3C
 12 de mayo de 2030
+AFP UNO, certifica que a la fecha, el Sr. : PERSONA DE PRUEBA R.U.T.: 11.111.111-1
 comprendido entre 05/1981 y 05/2030.
 ${periods.map(([p, fund]) => `   ${mmyyyy(p)}    COTIZACION NORMAL     12/05/2030      1.000     10,00     100,00   22.222.222-2    ${fund}`).join("\n")}
 `;
 const movementsText = (periods: readonly (readonly [string, string])[] = PERIODS) => `CERTIFICADO DE MOVIMIENTOS CUENTA
 Folio de Certificación Nº: 9F8E7D
 Santiago, 12 de Mayo de 2030
+AFP UNO, certifica que el afiliado PERSONA DE PRUEBA, RUT: 11.111.111-1. Registra en su CUENTA OBLIGATORIA
 Período Informado : Desde 05/1981
  : Hasta 05/2030
 ${periods.map(([p, fund]) => ` ${mmyyyy(p)}   Abono   110101 Cotizacion Normal   1.000   10,00   100,00   22.222.222-2   ${fund}`).join("\n")}
@@ -134,7 +137,7 @@ it("lists every período the site names and does not serve, and ends as failed",
   expect(sent).toHaveLength(2);
 });
 
-it("a replay sends it first and from its own account, then what was read after it", async () => {
+it("a replay sends it first and from its own account, then what was read after it, with an account or without", async () => {
   const pair = (day: string) => {
     for (const name of ["cotizaciones", "movimientos"]) fs.writeFileSync(path.join(certs, `${day}-${name}.pdf`), "");
   };
@@ -143,7 +146,12 @@ it("a replay sends it first and from its own account, then what was read after i
   pair("2030-04-10");
   readAccount(new Date("2030-04-10T20:00:00.000Z"));
   await storeWholeHistory(certs, AT, readAccount(), site());
-  const plan = () => storedSends([...storedReadings(ACCOUNT_READING)], { ofDays: keptCertificates(certs), whole: keptReads(certs, "whole").pairs });
+  const plan = () => {
+    const readings = [...storedReadings(ACCOUNT_READING)];
+    const kept = { ofDays: keptCertificates(certs), reads: [], whole: keptReads(certs, "whole").pairs };
+    const alone = pairsWithoutAccount(readings, kept).map((p) => ({ ...p, at: issuedAt(path.basename(p.movements).slice(0, 10)), wholeLife: false }));
+    return storedSends(readings, { ...kept, unread: alone });
+  };
   expect(plan()).toMatchObject({ sends: [{ at: AT, certificates: { whole: true } }], unread: [] });
   const later = [new Date("2030-05-13T03:30:00.000Z"), new Date("2030-06-11T02:30:00.000Z"), new Date("2030-06-20T02:30:00.000Z")];
   for (const at of later) readAccount(at);
@@ -151,8 +159,9 @@ it("a replay sends it first and from its own account, then what was read after i
   pair("2030-06-10");
   pair("2030-06-15");
   const { sends, unread } = plan();
-  expect(sends.map((s) => [s.at.toISOString(), s.certificates?.whole ?? null])).toEqual([[AT.toISOString(), true], [later[0]!.toISOString(), false], [later[1]!.toISOString(), false], [later[2]!.toISOString(), null]]);
-  expect(unread).toEqual(["2030-06-15"]);
+  expect(sends.map((s) => [s.at.toISOString(), s.certificates?.whole ?? null])).toEqual([[AT.toISOString(), true], [later[0]!.toISOString(), false], [later[1]!.toISOString(), false], ["2030-06-15T16:00:00.000Z", false], [later[2]!.toISOString(), null]]);
+  expect(sends.map((s) => s.home === null)).toEqual([false, false, false, true, false]);
+  expect(unread).toEqual([]);
 });
 
 it("is refused to a scheduled run, which never asks for it, and beside the options that say otherwise", () => {

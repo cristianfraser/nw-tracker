@@ -50,6 +50,11 @@
       "nw-compiled": "./src/groceryReceiptUploads.js",
       "default": "./src/groceryReceiptUploads.ts"
     },
+    "./pensionCertificateUpload": {
+      "types": "./src/pensionCertificateUpload.ts",
+      "nw-compiled": "./src/pensionCertificateUpload.js",
+      "default": "./src/pensionCertificateUpload.ts"
+    },
     "./depositCertificateUpload": {
       "types": "./src/depositCertificateUpload.ts",
       "nw-compiled": "./src/depositCertificateUpload.js",

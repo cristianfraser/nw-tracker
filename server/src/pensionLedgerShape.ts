@@ -13,34 +13,23 @@
  * - Money that changed fund or fund manager is not a row of these: `pensionCertificateRows.ts` takes it
  *   out first, and it is written as a transfer between the two accounts.
  */
-import { addCalendarMonths, type PensionMovement } from "nw-tracker-contracts";
+import { addCalendarMonths, knownMovementCodes, UNO_MOVEMENT_CODES, type PensionMovement } from "nw-tracker-contracts";
 
-export const CONTRIBUTION_CODE = "110101";
-export const INSURANCE_CODE = "111138";
-export const WITHDRAWAL_CODES: ReadonlySet<string> = new Set(["122774", "122974", "122874"]);
-export const WITHDRAWAL_PROVISION_CODES: ReadonlySet<string> = new Set([
-  "112777",
-  "122776",
-  "112877",
-  "122876",
-  "112977",
-  "122976",
-]);
+const CODES = UNO_MOVEMENT_CODES;
+export const CONTRIBUTION_CODE = CODES.contribution;
+export const INSURANCE_CODE = CODES.insurance;
+export const WITHDRAWAL_CODES: ReadonlySet<string> = new Set(CODES.withdrawals);
+export const WITHDRAWAL_PROVISION_CODES: ReadonlySet<string> = new Set(CODES.withdrawal_provisions);
 /** The whole balance reaching a fund manager from another, and leaving it for another. */
-export const ARRIVAL_CODE = "110710";
-export const DEPARTURE_CODE = "120700";
+export const ARRIVAL_CODE = CODES.arrival;
+export const DEPARTURE_CODE = CODES.departure;
 const TRANSFER_CODES: ReadonlySet<string> = new Set([ARRIVAL_CODE, DEPARTURE_CODE]);
 
 /**
- * Every code seen on a real certificate that is no move between funds (contributions, commissions and
- * their reversals, insurance, returns, rezagos). The managers publish no table of codes: one outside it,
- * found as a debit in a fund and a credit of the same pesos in another, is a change of fund.
+ * Every known code that is no move between funds. One outside them, found as a debit in a fund and a credit of
+ * the same pesos in another, is a change of fund.
  */
-export const SINGLE_FUND_CODES: ReadonlySet<string> = new Set([
-  CONTRIBUTION_CODE, INSURANCE_CODE, ...WITHDRAWAL_CODES, ...WITHDRAWAL_PROVISION_CODES,
-  "110194", "110250", "110350", "110351", "110850", "110974", "111200", "111201", "111274", "111275", "111290", "111291", "111415",
-  "120506", "120524", "120806", "120976",
-]);
+export const SINGLE_FUND_CODES: ReadonlySet<string> = new Set([...knownMovementCodes(CODES)].filter((c) => !TRANSFER_CODES.has(c)));
 
 export const CUOTA_TOLERANCE = 0.005;
 

@@ -1,5 +1,6 @@
 import { db } from "./db.js";
 import { listAfpFundAccounts } from "./afpAccounts.js";
+import { afpDisplaySeriesKey, isAfpWholeHistorySeriesKey } from "./afpUnoSeries.js";
 import { fintualGoals } from "./fintualGoals.js";
 import { equityQuoteCurrency } from "./equityQuote.js";
 import { buildFxCoverageWithConversionWarnings, type FxCoverage } from "./fxCoverage.js";
@@ -21,7 +22,7 @@ const MAX_POINTS = 25_000;
 const EQUITY_TICKER_ORDER = ["SPY", "VEA", "BTC-USD", "ETH-USD"] as const;
 
 function fundSeriesOrder(): string[] {
-  return [...fintualGoals().map((g) => g.seriesKey), ...listAfpFundAccounts().map((a) => a.seriesKey), "afc_cic"];
+  return [...fintualGoals().map((g) => g.seriesKey), ...listAfpFundAccounts().map((a) => afpDisplaySeriesKey(a.afp, a.fund)), "afc_cic"];
 }
 
 function sortEquityTickers(tickers: string[]): string[] {
@@ -161,9 +162,10 @@ export function getMarketSeriesPayload(unit: DisplayUnitCode = "clp"): {
     .all() as EqR[];
   // The rates page shows peso fund series: a series quoted in another currency (a 401(k)'s dollar
   // fund) is not one of its series yet, as an index level is not an equity price above.
-  const fuRows = db
-    .prepare(`SELECT series_key, day, unit_value FROM fund_unit_daily WHERE currency = 'clp' ORDER BY series_key, day ASC`)
-    .all() as FuR[];
+  // Nor is the price of one account through several pension managers, which nobody publishes.
+  const fuRows = (
+    db.prepare(`SELECT series_key, day, unit_value FROM fund_unit_daily WHERE currency = 'clp' ORDER BY series_key, day ASC`).all() as FuR[]
+  ).filter((r) => !isAfpWholeHistorySeriesKey(r.series_key));
 
   const equityTickers = sortEquityTickers(eqRows.map((r) => r.ticker));
   const fundKeys = sortFundSeriesKeys(fuRows.map((r) => r.series_key));

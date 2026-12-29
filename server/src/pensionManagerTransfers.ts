@@ -145,6 +145,9 @@ function arrivalOpenings(): (OpenRow & { movement_id: number })[] {
     .all() as (OpenRow & { movement_id: number })[];
 }
 
+/** The openings that count an account's arrivals. */
+export const arrivalOpeningIds = (accountId: number): number[] => arrivalOpenings().filter((o) => o.account_id === accountId).map((o) => o.movement_id);
+
 type SideOfDay = Pick<MoveSide, "occurred_on" | "cuotas">;
 
 /** Two sides of one account and day are told apart by their cuotas; a read that lists two alike is refused (`pensionCertificateRows.ts`). */

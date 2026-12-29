@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { RawReading, storedReadings } from "../rawReadings.js";
 import { ACCOUNT_READING, BALANCE_ANSWER, certificateFile, keptCertificates, keptReads, MOVEMENTS_ANSWER, storedSends, type CertificateScope } from "./account.js";
 import { pruneCertificates } from "./certificateRetention.js";
-import { parseContributionsCertificate, parseMovementsCertificate } from "./certificates.js";
+import { parseContributionsCertificate, parseMovementsCertificate } from "../pensionCertificates/certificates.js";
 
 // An invented member of a fund with an invented code.
 let root: string;
@@ -29,12 +29,14 @@ const row = (r: Row) => ({ m: month(r.month), cuotas: r.cuotas ?? "10,00" });
 const contributions = (from: number, to: number, rows: readonly Row[]) => `CERTIFICADO COTIZACIONES
 Folio de Certificación Nº: 1A2B3C
 12 de mayo de 2030
+AFP UNO, certifica que a la fecha, el Sr. : PERSONA DE PRUEBA R.U.T.: 11.111.111-1
 comprendido entre ${month(from, "/")} y ${month(to, "/")}.
 ${rows.map(row).map((r) => `   ${r.m}    COTIZACION NORMAL     12/05/2030      1.000     ${r.cuotas}     100,00   22.222.222-2    G1`).join("\n")}
 `;
 const movements = (from: number, to: number, rows: readonly Row[]) => `CERTIFICADO DE MOVIMIENTOS CUENTA
 Folio de Certificación Nº: 9F8E7D
 Santiago, 12 de Mayo de 2030
+AFP UNO, certifica que el afiliado PERSONA DE PRUEBA, RUT: 11.111.111-1. Registra en su CUENTA OBLIGATORIA
 Período Informado : Desde ${month(from, "/")}
  : Hasta ${month(to, "/")}
 ${rows.map(row).map((r) => ` ${r.m}   Abono   110101 Cotizacion Normal   1.000   ${r.cuotas}   100,00   22.222.222-2   G1`).join("\n")}

@@ -15,6 +15,7 @@ import { ACCOUNT_READING, BALANCE_ANSWER, certificateFile, certificateRead, MOVE
 
 const ingestDir = path.join(resolveRepoRoot(), "ingest");
 const FUND = "G1";
+const ISSUER = "AFP UNO, certifica que el afiliado PERSONA DE PRUEBA";
 const MOVEMENTS = { codigo: "0", movimientoPortalList: [] };
 const BALANCE = { respuestaTraerDetalleSaldos: { cuentaDetalleSaldo: [{ cuenta: "CCO", fondo: [{ saldo: 3000, saldoCuota: 30, tipo: FUND, valorCuota: 100 }] }] } };
 
@@ -62,17 +63,22 @@ const accounts = () => names("afp-uno-readings");
 const pairsOf = (scope: CertificateScope) => [...new Set(certificates().flatMap((n) => (certificateRead(n)?.scope === scope ? [certificateRead(n)!.at.toISOString()] : [])))];
 
 /** `from`–`to` in months before this one, with a row for each month but this. */
-type Certificate = { from: number; rows?: number };
-function texts({ from, rows = from }: Certificate): { cotizaciones: string; movimientos: string } {
+/** `issued`: days ago. `joined`: the month the member joined the system, in months before this one. */
+type Certificate = { from: number; rows?: number; issued?: number; joined?: number };
+const MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+function texts({ from, rows = from, issued = 0, joined }: Certificate): { cotizaciones: string; movimientos: string } {
   const month = (back: number, sep: string) => {
     const d = new Date();
     const m = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - back, 1));
     return `${String(m.getUTCMonth() + 1).padStart(2, "0")}${sep}${m.getUTCFullYear()}`;
   };
+  const day = new Date(Date.now() - issued * 86_400_000);
+  const issuedOn = `${day.getUTCDate()} de ${MONTHS[day.getUTCMonth()]} de ${day.getUTCFullYear()}`;
+  const joining = joined === undefined ? "" : `Fecha Afiliación al Sistema : 01/${month(joined, "/")}\n`;
   const back = Array.from({ length: rows }, (_, i) => month(rows - i, "-"));
   return {
-    cotizaciones: `CERTIFICADO COTIZACIONES\nFolio de Certificación Nº: 1A2B3C\n12 de mayo de 2030\ncomprendido entre ${month(from, "/")} y ${month(0, "/")}.\n${back.map((m) => `   ${m}    COTIZACION NORMAL     12/05/2030      1.000     10,00     100,00   22.222.222-2    ${FUND}`).join("\n")}\n`,
-    movimientos: `CERTIFICADO DE MOVIMIENTOS CUENTA\nFolio de Certificación Nº: 9F8E7D\nSantiago, 12 de Mayo de 2030\nPeríodo Informado : Desde ${month(from, "/")}\n : Hasta ${month(0, "/")}\n${back.map((m) => ` ${m}   Abono   110101 Cotizacion Normal   1.000   10,00   100,00   22.222.222-2   ${FUND}`).join("\n")}\n`,
+    cotizaciones: `CERTIFICADO COTIZACIONES\nFolio de Certificación Nº: 1A2B3C\n${issuedOn}\n${ISSUER} R.U.T.: 11.111.111-1\ncomprendido entre ${month(from, "/")} y ${month(0, "/")}.\n${back.map((m) => `   ${m}    COTIZACION NORMAL     12/05/2030      1.000     10,00     100,00   22.222.222-2    ${FUND}`).join("\n")}\n`,
+    movimientos: `CERTIFICADO DE MOVIMIENTOS CUENTA\nFolio de Certificación Nº: 9F8E7D\nSantiago, ${issuedOn}\n${ISSUER} RUT: 11.111.111-1. Registra en su cuenta\n${joining}Período Informado : Desde ${month(from, "/")}\n : Hasta ${month(0, "/")}\n${back.map((m) => ` ${m}   Abono   110101 Cotizacion Normal   1.000   10,00   100,00   22.222.222-2   ${FUND}`).join("\n")}\n`,
   };
 }
 
@@ -200,4 +206,53 @@ it("--stored sends nothing after a whole history the server did not judge: a yea
   expect((await run(null, "--stored", "--apply")).code).toBe(1);
   expect(sent.map((s) => s.kind)).toEqual(["pension_account.balance", "pension_account.certificates"]);
   expect(certificates()).toHaveLength(4);
+}, 60_000);
+
+/** An account of a day, as a read that needed no certificates left it. */
+function accountOnly(daysAgo: number): void {
+  const at = earlier("read", daysAgo, { from: 12 });
+  for (const name of ["cotizaciones", "movimientos"] as const) fs.rmSync(path.join(root, "afp-uno-certs", certificateFile("read", new Date(at), name)));
+}
+
+/** A pair with no reading of its day, under names that say nothing. */
+function handed(certificate: Certificate): string[] {
+  fs.mkdirSync(path.join(root, "afp-uno-certs"), { recursive: true });
+  const text = texts(certificate);
+  return (["cotizaciones", "movimientos"] as const).map((name, i) => {
+    const file = `Certificado (${certificate.issued}-${i}).pdf`;
+    fs.writeFileSync(path.join(root, "afp-uno-certs", file), `%PDF-\n${text[name]}`);
+    return file;
+  });
+}
+
+it("--stored sends a whole life of any name first, then what is newer, with an account or without", async () => {
+  earlier("read", 60, { from: 12 });
+  handed({ from: 100, rows: 90, joined: 95, issued: 40 });
+  handed({ from: 12, issued: 20 });
+  const last = earlier("read", 2, { from: 12 });
+  const { code, out } = await run(null, "--stored", "--apply");
+  expect(code, out).toBe(0);
+  const day = (daysAgo: number) => new Date(Date.now() - daysAgo * 86_400_000).toISOString().slice(0, 10);
+  expect(sent.map((s) => [s.kind.split(".")[1], s.at.slice(0, 10)])).toEqual([["certificates", day(40)], ["certificates", day(20)], ["balance", last.slice(0, 10)], ["certificates", last.slice(0, 10)]]);
+  expect(certificates()).toHaveLength(8);
+}, 60_000);
+
+it("--stored fails when the account after certificates alone is not what the ledger reaches", async () => {
+  accountOnly(2);
+  const before = await run(null, "--stored", "--apply");
+  expect(before.code, before.out).toBe(0);
+  handed({ from: 100, rows: 90, joined: 95, issued: 40 });
+  const { code, out } = await run(null, "--stored", "--apply");
+  expect(sent.slice(-2).map((s) => s.kind.split(".")[1])).toEqual(["certificates", "balance"]);
+  expect([code, out]).toEqual([1, expect.stringMatching(/PROBLEM: the ledger lacks movements/)]);
+}, 60_000);
+
+it("a read older than a whole life of any name counts for no other, for nothing sends it", async () => {
+  // The two repeat each other; only the newer one, which goes after the whole life, is sent.
+  const [unsent, repeated] = [earlier("read", 60, { from: 12, rows: 8 }), earlier("read", 10, { from: 12, rows: 8 })];
+  handed({ from: 100, rows: 90, joined: 95, issued: 40 });
+  expect((await run({ from: 3 }, "--apply")).code).toBe(0);
+  expect(pairsOf("read")).toContain(repeated);
+  expect(pairsOf("read")).not.toContain(unsent);
+  expect(certificates()).toEqual(expect.arrayContaining(["Certificado (40-0).pdf", "Certificado (40-1).pdf"]));
 }, 60_000);

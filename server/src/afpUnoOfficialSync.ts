@@ -13,7 +13,8 @@
  */
 import { assertFundSeriesClp } from "./fundUnitDaily.js";
 import { listFollowedAfpFundAccounts } from "./afpAccounts.js";
-import { afpDisplaySeriesKey, type AfpFund } from "./afpUnoSeries.js";
+import { afpDisplaySeriesKey, afpWholeHistorySeriesKey, type AfpFund } from "./afpUnoSeries.js";
+import { copyToWholeHistory } from "./afpWholeHistorySeries.js";
 import { afpDisplayDayForOfficialDay, buildAfpDisplaySeries, type DisplayFundUnit, type OfficialFundUnit } from "./afpDisplayFrame.js";
 import { chileCalendarAddDays, type ChileWallClock } from "./chileDate.js";
 import { fetchUnoFundAHistory, UNO_API_FIRST_DAY } from "./afpUnoApi.js";
@@ -240,6 +241,7 @@ function applyFetchedOfficialRows(
       (r) => r.day >= fromDay
     );
     const written = upsertAfpDisplayRows(afpDisplaySeriesKey(f.afp, f.fund), f.afp, display, opts.dryRun);
+    if (!opts.dryRun) copyToWholeHistory(f);
     return {
       ...f,
       official_restated: official.restated.filter((r) => r.afp === f.afp && r.fund === f.fund),
@@ -267,12 +269,13 @@ export function backfillAfpDisplay(f: AfpFund, held: boolean, todayYmd: string):
   const [first, end] = [missing[0], missing.at(-1)];
   if (!first || !end) return null;
   upsertAfpDisplayRows(seriesKey, f.afp, missing, false);
+  copyToWholeHistory(f);
   return { days: missing.length, from: first.day, to: end.day };
 }
 
 /** Ends a fund's display series on the day its last units were sold: what is in transit keeps the pesos that left. */
 export function endAfpDisplay(f: AfpFund, soldOn: string): void {
-  db.prepare(`DELETE FROM fund_unit_daily WHERE series_key = ? AND day > ?`).run(afpDisplaySeriesKey(f.afp, f.fund), soldOn);
+  db.prepare(`DELETE FROM fund_unit_daily WHERE series_key IN (?, ?) AND day > ?`).run(afpDisplaySeriesKey(f.afp, f.fund), afpWholeHistorySeriesKey(f.afp, f.fund), soldOn);
 }
 
 /**

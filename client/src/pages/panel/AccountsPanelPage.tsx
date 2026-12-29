@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { PageGridTile } from "../../components/layout/PageGridTile";
+import { AccountImportPanel, pensionCertificatesSlot } from "../../components/account/AccountImportPanel";
 import { AddAccountForm } from "../../components/panel/AddAccountForm";
 import { AddPropertyForm } from "../../components/panel/AddPropertyForm";
 import { AccountExcludeFromTotalsToggle } from "../../components/panel/AccountExcludeFromTotalsToggle";
@@ -213,6 +214,11 @@ export function AccountsPanelPage() {
       <PageGridTile id="add-property">
         <h2 className="flow-section-title">{t("panelAccounts.addProperty.title")}</h2>
         <AddPropertyForm />
+      </PageGridTile>
+
+      <PageGridTile id="add-pension">
+        <h2 className="flow-section-title">{t("panelAccounts.addPensionTitle")}</h2>
+        <AccountImportPanel accountId={null} slots={[pensionCertificatesSlot(null, t)]} />
       </PageGridTile>
 
       <PageGridTile id="accounts">

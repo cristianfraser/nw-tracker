@@ -62,6 +62,7 @@ const ROW_ID_REFERENCES: Record<string, string> = {
   transfer_notice_movements: "the movement a transfer mail wrote",
   pension_manager_transfer_matches: "the two sides of a pension transfer the matcher made, to judge it again (structured state of that row, migration 550)",
   pension_arrival_openings: "an opening balance that is an arrival from an earlier manager, to judge it again (structured state of that row, migration 565)",
+  pension_account_stays: "the change of manager that began a stay of a pension account's whole life (structured state of that row, migration 611)",
   automatic_mirror_rules: "the rule that paired an automatic transfer (structured state of that row, migration 525)",
   movement_mirror_merge_links: "the deposit link a converted pair replaced, for its undo (structured state of that row, migration 525)",
 };

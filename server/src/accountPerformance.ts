@@ -35,6 +35,7 @@ import {
 import { accountBucketKindSlug } from "./accountBucket.js";
 import { accountProfileOptional } from "./accountProfile.js";
 import { isCuotaLedgerKindSlug } from "./cuotaLedgerAccounts.js";
+import { FLOW_KIND_PENSION_MANAGER_CHANGE } from "./movementFlowType.js";
 import { listMovementRowsForAccount, unitsDeltaForAccountMovement } from "./movementTransfer.js";
 import { BROKERAGE_SHARE_UNITS_FLOW_KINDS } from "./shareUnitsFlowKinds.js";
 import {
@@ -465,6 +466,8 @@ function positiveUnitsInflows(
   const out: { occurred_on: string; units: number }[] = [];
   for (const r of listMovementRowsForAccount(accountId)) {
     if (flowKinds && !(r.flow_kind != null && flowKinds.includes(r.flow_kind))) continue;
+    // The same money in another manager's units: nothing came in.
+    if (r.flow_kind === FLOW_KIND_PENSION_MANAGER_CHANGE) continue;
     const units = unitsDeltaForAccountMovement(r, accountId);
     if (units > 0) out.push({ occurred_on: r.occurred_on, units });
   }

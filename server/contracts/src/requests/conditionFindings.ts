@@ -77,6 +77,7 @@ export const TRIAGE_FAMILY_SPECS = [
   { prefix: "broker-fund-name:", tier: "none", reason: "a company name no ticker is certain for: only the person can say which it is, and the condition itself takes the answer" },
   { prefix: "broker-fund-name-contradicted:", tier: "none", reason: "the broker prints a name beside another ticker than the one on file: only the person can say which is right, and the condition itself takes the answer" },
   { prefix: "pension-transfer:", tier: "none", reason: "one side of a change of AFP whose other side is on no certificate: only the person knows which account it was, and the message says how to enter it" },
+  { prefix: "pension-history:", tier: "none", reason: "an account that opens with a balance because no document proves the years before: only the person can bring the certificates, and the message says which" },
   { prefix: "pension-pair-contradicted:", tier: "none", reason: "a transfer between two AFP that the person filed something on and newer documents contradict: only the person can say which is right, and the message says how to settle it" },
   { prefix: "retiro-unlisted:", tier: "none", reason: "only the person can see at the bank whether the money came and which credits are it; the message says how" },
   { prefix: "deposit-unlisted:", tier: "none", reason: "only the person can see at the bank which debit paid the deposit; the message says how to settle it" },

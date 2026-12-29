@@ -63,6 +63,8 @@ export const FLOW_KINDS = [
   def("asset_sell", "internal"),
   def("fund_switch", "internal"),
   def("stock_split", "internal"),
+  /** A pension account's units of one manager become another's: no money, `pensionAccountStays.ts`. */
+  def("pension_manager_change", "internal"),
   /** Shares a position held before its first document on file: units, and money only when a person states the cost. */
   def("opening_units", "internal"),
   // An option contract expiring or being assigned: contracts leave the ledger, no money moves.
@@ -124,6 +126,7 @@ export const LEGACY_FLOW_KIND_MAP = {
     carga_tarjeta: "card_load",
     afp_fund_switch: "fund_switch",
     stock_split: "stock_split",
+    pension_manager_change: "pension_manager_change",
     opening_units: "opening_units",
     // An option premium is a trade against USD cash (sold = asset_sell, bought = asset_buy); an
     // expiry or an assignment settles the contracts with no money.

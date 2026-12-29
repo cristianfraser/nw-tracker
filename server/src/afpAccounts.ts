@@ -4,7 +4,7 @@
  * `afpUnoSeries.ts`). A manager's documents create its accounts; nothing here lists managers or funds.
  */
 import { afpAccountImportKey } from "./accountIdentityKeys.js";
-import { afpDisplaySeriesKey, parseAfpDisplaySeriesKey, type AfpFund } from "./afpUnoSeries.js";
+import { afpDisplaySeriesKey, afpWholeHistorySeriesKey, parseAfpDisplaySeriesKey, type AfpFund } from "./afpUnoSeries.js";
 import { cuotaLedgerDisplayTicker } from "./cuotaLedgerAccounts.js";
 import { db } from "./db.js";
 import { createImportedAccount } from "./importedAccounts.js";
@@ -18,7 +18,7 @@ export function findAfpAccountId(f: AfpFund): number | null {
     | { id: number; fund_series_key: string | null }
     | undefined;
   if (!row) return null;
-  if (row.fund_series_key !== seriesKey) {
+  if (row.fund_series_key !== seriesKey && row.fund_series_key !== afpWholeHistorySeriesKey(f.afp, f.fund)) {
     throw new Error(`AFP: account ${row.id} (${importKey}) has fund_series_key ${row.fund_series_key ?? "NULL"}, expected ${seriesKey}`);
   }
   return row.id;
@@ -50,6 +50,7 @@ export function ensureAfpAccount(f: AfpFund): number {
   });
 }
 
+/** `seriesKey` prices the account: the fund's own series, or the account's when it holds a whole history. */
 export type AfpFundAccount = AfpFund & { accountId: number; seriesKey: string };
 
 /** Every account priced by an AFP fund's display series, imported or not, by id. */

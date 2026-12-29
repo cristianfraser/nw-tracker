@@ -28,6 +28,9 @@ const MOVEMENTS = `     CERTIFICADO DE MOVIMIENTOS CUENTA
                                                                                        Folio de Certificación Nº: 9F8E7D6C5B
                                                                                            Santiago, 30 de Septiembre de 2030
 
+AFP UNO, certifica que el afiliado Sr(a). PERSONA DE PRUEBA, RUT
+11.111.111-1. Registra en su           CUENTA OBLIGATORIA, los siguientes movimientos,
+
 Período Informado                                            : Desde                09/2029
                                                              : Hasta                09/2030
 

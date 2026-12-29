@@ -10,10 +10,12 @@ import {
   FEEDER_SOURCE_SWITCHES_PATH,
   GROCERY_RECEIPTS_FEEDER_PATH,
   JOB_HEARTBEAT_INTERVAL_MS,
+  PENSION_CERTIFICATES_FEEDER_PATH,
   depositCertificateUploadRequestSchema,
   feederParseRequestSchema,
   groceryReceiptUploadRequestSchema,
   ingestRunPoll,
+  pensionCertificateUploadRequestSchema,
   ingestRunRequestSchema,
   type CardStatementPdfIssuer,
   type DepositCertificateUploadAnswer,
@@ -24,6 +26,8 @@ import {
   type IngestPollKind,
   type IngestRunCompletion,
   type MailDueAnswer,
+  type PensionCertificateUploadAnswer,
+  type PensionCertificateUploadRequest,
   type IngestRunRequest,
   type LiderState,
   type SantanderState,
@@ -68,6 +72,8 @@ export type FeederDeps = {
   groceryReceipts?: GroceryReceiptsDeps;
   /** A deposit certificate uploaded in the app (`POST /deposit-certificates`, `termDeposits/certificateUpload.ts`); absent = 404. */
   depositCertificate?: (content: Buffer) => Promise<DepositCertificateUploadAnswer>;
+  /** An AFP's two certificates uploaded in the app (`POST /pension-certificates`, `pensionCertificates/upload.ts`); absent = 404. */
+  pensionCertificates?: (request: PensionCertificateUploadRequest) => Promise<PensionCertificateUploadAnswer>;
   /** The mail probe (`POST /mail/due`): which mail commands are due now; absent = 404. */
   mailDue?: () => Promise<MailDueAnswer>;
   /** What is due from the stored state alone, answered when the probe fails (`MailDueAnswer.probe_error`). */
@@ -103,17 +109,17 @@ function sendUploadError(res: http.ServerResponse, err: unknown): void {
   else send(res, 500, { error: err instanceof Error ? err.message : String(err) });
 }
 
-/** Answer `POST /deposit-certificates`. */
-async function handleDepositCertificate(upload: FeederDeps["depositCertificate"], req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+/** Answer a `POST` whose body is a document read and imported while the server waits; `upload` absent = 404. */
+async function handleDocumentUpload<T>(upload: ((request: T) => Promise<object>) | undefined, schema: { parse: (body: unknown) => T }, req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
   if (!upload) return send(res, 404, { error: "not found" });
-  let content: Buffer;
+  let request: T;
   try {
-    content = Buffer.from(depositCertificateUploadRequestSchema.parse(await readJson(req, UPLOAD_MAX_BYTES)).content_base64, "base64");
+    request = schema.parse(await readJson(req, UPLOAD_MAX_BYTES));
   } catch (err) {
     return send(res, 400, { error: "invalid upload", message: err instanceof Error ? err.message : String(err) });
   }
   try {
-    send(res, 200, await upload(content));
+    send(res, 200, await upload(request));
   } catch (err) {
     sendUploadError(res, err);
   }
@@ -259,7 +265,11 @@ export function createFeederServer(deps: FeederDeps): { server: http.Server; cur
       if (req.method === "GET" && url.pathname === "/health") return send(res, 200, { ok: true, running: current });
       if (req.method === "GET" && url.pathname === FEEDER_SOURCE_SWITCHES_PATH) return send(res, 200, deps.sourceSwitches());
       if (await handleGroceryReceipts(deps.groceryReceipts, req, res, url.pathname)) return;
-      if (req.method === "POST" && url.pathname === DEPOSIT_CERTIFICATES_FEEDER_PATH) return handleDepositCertificate(deps.depositCertificate, req, res);
+      if (req.method === "POST" && url.pathname === DEPOSIT_CERTIFICATES_FEEDER_PATH) {
+        const { depositCertificate } = deps;
+        return handleDocumentUpload(depositCertificate && ((r: { content_base64: string }) => depositCertificate(Buffer.from(r.content_base64, "base64"))), depositCertificateUploadRequestSchema, req, res);
+      }
+      if (req.method === "POST" && url.pathname === PENSION_CERTIFICATES_FEEDER_PATH) return handleDocumentUpload(deps.pensionCertificates, pensionCertificateUploadRequestSchema, req, res);
       if (req.method === "POST" && url.pathname === FEEDER_MAIL_DUE_PATH) {
         const mailDue = deps.mailDue;
         if (!mailDue) return send(res, 404, { error: "not found" });

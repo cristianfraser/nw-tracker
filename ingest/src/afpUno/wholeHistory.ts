@@ -19,9 +19,9 @@ import {
   recentPeriods,
   yyyymmToPeriod,
   type Home,
-  type StoredSend,
+  type AccountSend,
 } from "./account.js";
-import { parseContributionsCertificate, parseMovementsCertificate, pdfLayoutText } from "./certificates.js";
+import { parseContributionsCertificate, parseMovementsCertificate, pdfLayoutText } from "../pensionCertificates/certificates.js";
 import { sendStoredRead } from "./send.js";
 
 /** The month the AFP system began: a movements certificate from here holds everything. */
@@ -38,7 +38,7 @@ export function wholeHistoryRefusal(args: readonly string[], jobId: number | und
 }
 
 /** The newest whole history on disk with the account of its read, or null when there is none. */
-export function keptWholeHistory(dir: string): StoredSend | null {
+export function keptWholeHistory(dir: string): AccountSend | null {
   const { pairs, halves } = keptReads(dir, "whole");
   for (const name of halves) log(`AFP UNO: ${name} is left out: the other certificate of its read is not kept`);
   const readings = [...storedReadings(ACCOUNT_READING)];
@@ -99,7 +99,7 @@ export function unservedPeriods(home: Home, contributionsText: string, movements
 }
 
 /** Says what the kept certificates cover, sends them (a dry run without `apply`) and returns the exit status. */
-export async function sendWholeHistory(kept: StoredSend, opts: Pick<Parameters<typeof sendStoredRead>[1], "apply" | "client" | "textOf">): Promise<number> {
+export async function sendWholeHistory(kept: AccountSend, opts: Pick<Parameters<typeof sendStoredRead>[1], "apply" | "client" | "textOf">): Promise<number> {
   const { certificates, home } = kept;
   if (!certificates) throw new Error("AFP UNO: a whole history without its certificates");
   const text = (file: string) => (opts.textOf ?? pdfLayoutText)(fs.readFileSync(file));

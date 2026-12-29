@@ -38,6 +38,7 @@ import { movementWrite } from "../movementWrites.js";
 import { requestFeederParse } from "../ingestFeeder.js";
 import { uploadFields, uploadSingle } from "../uploadMiddleware.js";
 import { uploadDepositCertificate } from "../depositCertificateUpload.js";
+import { uploadPensionCertificates } from "../pensionCertificateUpload.js";
 import { accountIdFromReq, answeringUnavailable, parseBody } from "./shared.js";
 import {
   annulledPurchaseCreateSchema,
@@ -269,6 +270,32 @@ app.post(
   writeHandler(answeringUnavailable(async (req, res) => {
     if (!req.file) throw new InputError("file is required");
     res.json(await uploadDepositCertificate(accountIdFromReq(req), req.file.buffer));
+  }))
+);
+
+const pensionCertificateFiles = uploadFields([
+  { name: "contributions", maxCount: 1 },
+  { name: "movements", maxCount: 1 },
+]) as unknown as express.RequestHandler;
+
+const pensionCertificatesOf = (req: express.Request): (Buffer | undefined)[] => {
+  const files = req.files as Record<string, { buffer: Buffer }[]> | undefined;
+  return ["contributions", "movements"].map((name) => files?.[name]?.[0]?.buffer);
+};
+
+app.post(
+  "/api/accounts/:id/imports/pension-certificates-pdf",
+  pensionCertificateFiles,
+  writeHandler(answeringUnavailable(async (req, res) => {
+    res.json(await uploadPensionCertificates(accountIdFromReq(req), pensionCertificatesOf(req)));
+  }))
+);
+
+app.post(
+  "/api/imports/pension-certificates-pdf",
+  pensionCertificateFiles,
+  writeHandler(answeringUnavailable(async (req, res) => {
+    res.json(await uploadPensionCertificates(null, pensionCertificatesOf(req)));
   }))
 );
 

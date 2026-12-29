@@ -28,8 +28,8 @@
  *
  * The home page's two answers are kept as received (`cfraser/afp-uno-readings/`, `account.ts`), before
  * anything reads them; never the headers. `--stored` sends what is kept, oldest first: each
- * read's certificates with its account, then the newest account. Certificates from before the answers were
- * kept (2026-12-26) have no account to go with and are left out.
+ * read's certificates with its account, then the newest account. Certificates of any name with no account of their
+ * read are told by their text; they go alone once a pair of the whole life did, else they are left out (`storedSends`).
  *
  * `--whole-history` (`wholeHistory.ts`) asks for both certificates in full, whatever the ledger holds, and keeps
  * them (`afp-uno-certs/whole-<instant>-*.pdf`) before the server sees them, with or without `--apply`. Kept
@@ -68,16 +68,14 @@ import {
   homeOf,
   homeSoFar,
   isBalanceAnswer,
-  keptCertificates,
-  keptReads,
   MOVEMENTS_ANSWER,
   movementsOf,
   recentPeriods,
-  storedSends,
   type Home,
 } from "./account.js";
-import { pdfLayoutText } from "./certificates.js";
+import { pdfLayoutText } from "../pensionCertificates/certificates.js";
 import { pruneCertificates } from "./certificateRetention.js";
+import { keptSends } from "./keptSends.js";
 import { tryLogin } from "./login.js";
 import { printBalance, printDetails, reportOtherAccounts, sendBalance, sendCertificates, sendStoredRead } from "./send.js";
 import { FIRST_PERIOD, keptWholeHistory, sendWholeHistory, storeWholeHistory, wholeHistoryRefusal } from "./wholeHistory.js";
@@ -279,32 +277,31 @@ async function main(): Promise<number> {
 
 /** Sends what earlier reads kept (`--stored`): nothing is fetched, moved or deleted. */
 async function sendStored(): Promise<number> {
-  const [whole, reads] = [keptReads(certsDir(), "whole"), keptReads(certsDir(), "read")];
-  const { sends, unread } = storedSends([...storedReadings(ACCOUNT_READING)], { ofDays: keptCertificates(certsDir()), reads: reads.pairs, whole: whole.pairs });
-  for (const name of [...whole.halves, ...reads.halves]) log(`AFP UNO: ${name} is left out: the other certificate of its read is not kept`);
-  for (const when of unread) log(`AFP UNO: the certificates of ${when} are left out: no reading of the account is kept from then`);
+  const { sends, leftOut } = keptSends(certsDir(), [...storedReadings(ACCOUNT_READING)]);
+  for (const why of leftOut) log(`AFP UNO: left out, ${why}`);
   if (sends.length === 0) {
-    log("AFP UNO: no reading of the account is kept");
-    reportStepResult({ nothing_to_do: "no reading of the account is kept" });
+    log("AFP UNO: nothing that can be sent is kept");
+    reportStepResult({ nothing_to_do: "nothing that can be sent is kept" });
     return 0;
   }
   let failed = false;
   let failedForGood = false;
+  const unchecked = sends.some((s) => s.home === null);
   for (const send of sends) {
     try {
       // Of a day's read, the next one's certificates may settle them; nothing later lists what a whole history does.
-      failed = (await sendStoredRead(send, { apply })).length > 0;
+      failed = (await sendStoredRead(send, { apply, checks: apply && unchecked && send === sends.at(-1) })).length > 0;
       if (send.certificates?.whole) failedForGood ||= failed;
     } catch (err) {
       // One that does not parse stays on disk, and must not hide the reads after it.
       console.log(`AFP UNO: FAILED — ${describeIngestFailure(err)}`);
       failedForGood = true;
-      // The server takes no whole history once a year's certificates opened the ledger: those wait for it.
+      // A year's certificates would open the ledger without it, and what is then filed on the opening keeps the whole history out.
       if (send.certificates?.whole) break;
     }
   }
-  const newest = sends.at(-1);
-  return (newest && reportOtherAccounts(newest.home)) || failed || failedForGood ? 1 : 0;
+  const newest = sends.findLast((s) => s.home !== null)?.home;
+  return (newest && reportOtherAccounts(newest)) || failed || failedForGood ? 1 : 0;
 }
 
 /** `--whole-history`: kept once, and sent from the files, in the run that read them too. */

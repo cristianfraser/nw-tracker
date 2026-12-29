@@ -59,6 +59,7 @@ import { accountProfileOptional, type AccountProfile } from "./accountProfile.js
 import { getMergedDisplayDepositInflowEventsForAccount, getStateContributionInflowEventsForAccount } from "./accountDeposits.js";
 import { accountValueAt } from "./accountValue.js";
 import { parseAfpDisplaySeriesKey } from "./afpUnoSeries.js";
+import { pensionStays, presentUnitsPerUnit } from "./afpWholeHistorySeries.js";
 import { BROKERAGE_SHARE_UNITS_FLOW_KINDS } from "./brokerageFlowMovement.js";
 import { chileWallClockAt } from "./chileDate.js";
 import { loadCryptoTaxLotEvents } from "./cryptoTaxLotEvents.js";
@@ -824,7 +825,8 @@ export function buildPositionGlanceForAccount(
   const px = holdingPriceAt(holding, today, { now });
   if (!px) throw new Error(`Account ${accountId}: no unit price today`);
   if (px.currency !== quote) throw new Error(`Account ${accountId}: priced in ${px.currency}, quoted in ${quote}`);
-  const closes = unitPriceSeries(holding, px.as_of);
+  const inPresentUnits = presentUnitsPerUnit(pensionStays(accountId));
+  const closes = unitPriceSeries(holding, px.as_of).map((c) => ({ ...c, price: c.price / inPresentUnits(c.date) }));
 
   const { currency: lotCurrency, events } = parts.lots();
   const { openLots } = realizeTaxLots(

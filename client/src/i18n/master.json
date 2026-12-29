@@ -3178,6 +3178,10 @@
       "en": "New account",
       "es": "Nueva cuenta"
     },
+    "addPensionTitle": {
+      "en": "New AFP account",
+      "es": "Nueva cuenta de AFP"
+    },
     "recolor": {
       "open": { "en": "New default colors…", "es": "Nuevos colores por defecto…" },
       "title": { "en": "New default colors", "es": "Nuevos colores por defecto" },
@@ -5816,6 +5820,42 @@
         "en": "The certificate of {{year}} is on file but was not imported: {{reason}}. No need to upload it again: the nightly import retries it.",
         "es": "El certificado de {{year}} quedó guardado pero no se importó: {{reason}}. No hace falta subirlo de nuevo: la importación nocturna lo reintenta."
       },
+      "pensionCertificates": {
+        "en": "AFP certificates (both PDFs)",
+        "es": "Certificados de la AFP (los dos PDF)"
+      },
+      "pensionCertificatesHint": {
+        "en": "Your AFP's contributions certificate and its movements certificate of the mandatory account, asked for on its site for all periods, from before you joined the pension system. With both, the account holds its whole history, the years at earlier AFPs included. AFP UNO's can be read; AFP Modelo's movements certificate not yet.",
+        "es": "El certificado de cotizaciones de tu AFP y el de movimientos de la cuenta obligatoria, pedidos en su sitio por todos los períodos, desde antes de tu afiliación al sistema. Con los dos, la cuenta queda con toda su historia, incluidos los años en AFP anteriores. Se leen los de AFP UNO; el de movimientos de AFP Modelo todavía no."
+      },
+      "pensionContributionsPdf": {
+        "en": "Contributions certificate",
+        "es": "Certificado de cotizaciones"
+      },
+      "pensionMovementsPdf": {
+        "en": "Movements certificate",
+        "es": "Certificado de movimientos"
+      },
+      "pensionCertificatesApplied": {
+        "en": "{{afp}} certificates of {{from}} to {{to}} imported · rows added: {{rows}}",
+        "es": "Certificados de {{afp}} de {{from}} a {{to}} importados · filas agregadas: {{rows}}"
+      },
+      "pensionCertificatesWaiting": {
+        "en": "{{rows}} rows wait for a unit value that is not published yet. Upload the same files again in a few days.",
+        "es": "{{rows}} filas esperan un valor cuota que aún no se publica. Vuelve a subir los mismos archivos en unos días."
+      },
+      "pensionCertificatesUnchecked": {
+        "en": "The certificates state no balance, so the total was not checked against your AFP's. Compare the account's units with the ones its site shows.",
+        "es": "Los certificados no traen el saldo, así que el total no se comparó con el de tu AFP. Compara las cuotas de la cuenta con las que muestra su sitio."
+      },
+      "pensionCertificatesDuplicate": {
+        "en": "The {{afp}} certificates of {{from}} to {{to}} were already imported.",
+        "es": "Los certificados de {{afp}} de {{from}} a {{to}} ya estaban importados."
+      },
+      "pensionCertificatesRefused": {
+        "en": "The {{afp}} certificates were not imported and nothing was changed: {{reasons}}.",
+        "es": "Los certificados de {{afp}} no se importaron y nada cambió: {{reasons}}."
+      },
       "resultInsertedFlows": {
         "en": "Inserted flows ({{n}})",
         "es": "Flujos insertados ({{n}})"
@@ -7941,6 +7981,7 @@
         "carga_tarjeta": { "en": "Top-up from card", "es": "Carga desde tarjeta" },
         "afp_fund_switch": { "en": "Pension fund switch", "es": "Traspaso AFP" },
         "stock_split": { "en": "Stock split", "es": "División de acciones" },
+        "pension_manager_change": { "en": "Change of pension manager", "es": "Cambio de AFP" },
         "history_gap": { "en": "Missing history", "es": "Historia faltante" },
         "opening_units": { "en": "Shares held before the documents", "es": "Tenencia anterior a los documentos" },
         "opening_balance": { "en": "Balance held before the documents", "es": "Saldo anterior a los documentos" }

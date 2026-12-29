@@ -8,8 +8,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { RawReading } from "../rawReadings.js";
-import { certificateRead, homeOf, type CertificateScope } from "./account.js";
-import { parseContributionsCertificate, parseMovementsCertificate, pdfLayoutText, type CertificateHeader } from "./certificates.js";
+import { certificateRead, type CertificateScope } from "./account.js";
+import { keptSends } from "./keptSends.js";
+import { parseContributionsCertificate, parseMovementsCertificate, pdfLayoutText, type CertificateHeader } from "../pensionCertificates/certificates.js";
 
 /** The certificates of one read, one of them alone when the site did not serve the other. `states`: null for what cannot be read. */
 type Kept = { scope: CertificateScope; at: Date; files: string[]; states: ReadonlySet<string> | null };
@@ -64,11 +65,9 @@ export function pruneCertificates(dir: string, readings: readonly RawReading[], 
     byRead.set(key, known);
   }
   const kept: Kept[] = [...byRead.values()].sort((a, b) => a.at.getTime() - b.at.getTime()).map((k) => ({ ...k, states: statesOf(k.files, textOf) }));
-  const withAccount = new Set(readings.filter((r) => homeOf(r) !== null).map((r) => r.at.getTime()));
-  const complete = (k: Kept) => k.files.length === 2 && withAccount.has(k.at.getTime());
-  // Of the whole histories `storedSends` sends the newest, and no read before it.
-  const history = kept.findLast((k) => k.scope === "whole" && complete(k));
-  const canBeSent = (k: Kept) => complete(k) && (history === undefined || k === history || (k.scope === "read" && k.at > history.at));
+  // With its account: what goes without one may wait for a proof it does not carry.
+  const sent = new Set(keptSends(dir, readings, textOf).sends.flatMap((s) => (s.home && s.certificates ? [s.certificates.contributions] : [])));
+  const canBeSent = (k: Kept) => k.files.some((f) => sent.has(f));
   const nightly = kept.filter((k) => k.scope === "read");
   const newest = nightly.at(-1);
   const older = nightly.slice(0, -1);

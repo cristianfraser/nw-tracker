@@ -14,7 +14,8 @@ import {
 } from "nw-tracker-contracts";
 import { chileDayOf } from "nw-tracker-contracts/formats/dates";
 import type { RawReading, ReadingKind } from "../rawReadings.js";
-import { movementsByFund, parseContributionsCertificate, parseMovementsCertificate } from "./certificates.js";
+import type { RecognisedPair } from "../pensionCertificates/certificatePairs.js";
+import { movementsByFund, parseContributionsCertificate, parseMovementsCertificate } from "../pensionCertificates/certificates.js";
 
 /** Kept whole: a night's file is a few kilobytes, and a certificate is read with the account of its day. */
 export const ACCOUNT_READING: ReadingKind = { source: "afp-uno", kind: "account", keep: "all" };
@@ -120,10 +121,12 @@ export function recentPeriods(at: Date): { from: string; to: string } {
   return { from: monthsBack(to, CERTIFICATE_PERIODS), to };
 }
 
+const MANAGER = "uno";
+
 /** What both kinds state of the account. */
 function statedAccount(home: Home, at: Date): PensionAccountBalancePayload {
   return {
-    manager: "uno",
+    manager: MANAGER,
     product: "mandatory",
     read_at: at.toISOString(),
     holdings: home.funds.map((f) => ({ fund: f.tipo, cuotas: f.saldoCuota, valor_cuota: f.valorCuota, pesos: f.saldo })),
@@ -154,13 +157,23 @@ export type CertificateTexts = { contributions: string; movements: string };
  * uncut, also for a fund that has a ledger: what was asked for says so, not what the ledger holds that day.
  */
 export function certificatesEnvelope(home: Home, at: Date, texts: CertificateTexts, funds: PensionAccountBalanceApplyDetails["funds"], whole = false) {
-  const contributions = parseContributionsCertificate(texts.contributions);
+  const { manager, member: _member, ...contributions } = parseContributionsCertificate(texts.contributions);
+  const certificate = parseMovementsCertificate(texts.movements);
+  for (const issuer of [manager, certificate.manager]) if (issuer !== MANAGER) throw new Error(`AFP UNO: a certificate of AFP ${issuer.toUpperCase()}`);
   const named = whole ? funds.map((f) => ({ fund: f.fund, history: "full" as const })) : funds;
-  const movements = movementsByFund(parseMovementsCertificate(texts.movements), named, yyyymmToPeriod(recentPeriods(at).from));
+  const movements = movementsByFund(certificate, named, yyyymmToPeriod(recentPeriods(at).from));
   return {
     payload: pensionAccountCertificatesKind.payload.parse({ ...statedAccount(home, at), contributions, movements }),
     source: source(`afp-uno-${stampOf(at)}`, at),
   };
+}
+
+const DAY_NAME = /^(\d{4}-\d{2}-\d{2})-(?:cotizaciones|movimientos)\.pdf$/;
+
+/** The PDFs of the folder whose name says nothing of their read: put there by a person, or handed in through the app. */
+export function otherFiles(dir: string): string[] {
+  const names = fs.existsSync(dir) ? fs.readdirSync(dir).sort() : [];
+  return names.filter((n) => /\.pdf$/i.test(n) && !DAY_NAME.test(n) && certificateRead(n) === null).map((n) => path.join(dir, n));
 }
 
 export type KeptCertificates = { issuedOn: string; contributions: string; movements: string };
@@ -168,7 +181,7 @@ export type KeptCertificates = { issuedOn: string; contributions: string; moveme
 /** The certificates kept by their day until 2026-12-29 (`<issued>-cotizaciones.pdf` / `-movimientos.pdf`), oldest first; one without the other throws. */
 export function keptCertificates(dir: string): KeptCertificates[] {
   const names = fs.existsSync(dir) ? fs.readdirSync(dir) : [];
-  const days = names.flatMap((n) => /^(\d{4}-\d{2}-\d{2})-(?:cotizaciones|movimientos)\.pdf$/.exec(n)?.[1] ?? []);
+  const days = names.flatMap((n) => DAY_NAME.exec(n)?.[1] ?? []);
   return [...new Set(days)].sort().map((issuedOn) => {
     const file = (name: string) => {
       if (!names.includes(`${issuedOn}-${name}.pdf`)) throw new Error(`AFP UNO: the certificates of ${issuedOn} lack ${issuedOn}-${name}.pdf`);
@@ -211,54 +224,71 @@ export function keptReads(dir: string, scope: CertificateScope): { pairs: KeptRe
   return { pairs, halves };
 }
 
-/** One thing to send: an account and, when its read had them, its certificates. */
-export type StoredSend = { at: Date; home: Home; certificates: { contributions: string; movements: string; whole: boolean } | null };
+/**
+ * One thing to send: an account and, when its read had them, its certificates; or certificates whose read kept no
+ * account (`home` null).
+ */
+export type StoredSend = { at: Date; home: Home | null; certificates: { contributions: string; movements: string; whole: boolean } | null };
+export type AccountSend = StoredSend & { home: Home };
+
+/** The kept certificates with no account of their read: named by their day alone, or by a read whose account is not there. */
+export function pairsWithoutAccount(readings: readonly RawReading[], kept: { ofDays: readonly KeptCertificates[]; reads: readonly KeptRead[]; whole: readonly KeptRead[] }): { contributions: string; movements: string }[] {
+  const accounts = readings.filter((r) => homeOf(r) !== null).map((r) => r.at);
+  const withRead = new Set(accounts.map((at) => at.getTime()));
+  const days = new Set(accounts.map(chileDayOf));
+  return [...kept.ofDays.filter((c) => !days.has(c.issuedOn)), ...[...kept.whole, ...kept.reads].filter((c) => !withRead.has(c.at.getTime()))];
+}
 
 /**
- * What the files left to send, oldest first: the newest whole history and each later pair with the account of its
+ * What the files left to send, oldest first: the newest whole history, each later pair with the account of its
  * own read (a pair named by its day, with one read that day), and last the newest account. What was read before
  * the whole history is on it, and is not sent: a ledger opened by a year's certificates refuses the arrival from
- * an earlier manager that the whole history lists. Certificates with no reading are `unread`: what the account held
- * then is not known, and it is part of what they are sent with.
+ * an earlier manager that the whole history lists. A pair with no account (`unread`) goes alone once a whole life
+ * came before it: its rows join the ones on file, and the next account checks the sum. With no whole life nothing
+ * says what the account held before it, and it is left out.
  */
-export function storedSends(readings: readonly RawReading[], kept: { ofDays?: readonly KeptCertificates[]; reads?: readonly KeptRead[]; whole?: readonly KeptRead[] }) {
-  const { ofDays = [], reads = [], whole = [] } = kept;
+export function storedSends(
+  readings: readonly RawReading[],
+  kept: { ofDays?: readonly KeptCertificates[]; reads?: readonly KeptRead[]; whole?: readonly KeptRead[]; unread?: readonly RecognisedPair[] }
+): { sends: StoredSend[]; unread: string[] } {
+  const { ofDays = [], reads = [], whole = [], unread = [] } = kept;
   const accounts = readings
     .flatMap((r) => {
       const home = homeOf(r);
       return home ? [{ at: r.at, home }] : [];
     })
     .sort((a, b) => a.at.getTime() - b.at.getTime());
-  const sends: StoredSend[] = [];
-  const unread: string[] = [];
-  let since: Date | null = null;
-  for (const h of [...whole].reverse()) {
-    const account = accounts.find((r) => r.at.getTime() === h.at.getTime());
-    if (since !== null) break;
-    if (!account) {
-      unread.push(h.at.toISOString());
-      continue;
-    }
-    sends.push({ ...account, certificates: { contributions: h.contributions, movements: h.movements, whole: true } });
-    since = h.at;
-  }
+  const readAt = (at: Date) => accounts.find((r) => r.at.getTime() === at.getTime());
+  const files = (c: { contributions: string; movements: string }, isWhole: boolean) => ({ contributions: c.contributions, movements: c.movements, whole: isWhole });
+  const wholeRead = [...whole].reverse().flatMap((h) => {
+    const account = readAt(h.at);
+    return account ? [{ ...account, certificates: files(h, true) }] : [];
+  })[0];
+  // One the site stated the balance of is checked to the peso; one with no account only by its own proof.
+  const byText = [...unread].sort((a, b) => b.at.getTime() - a.at.getTime());
+  const ofText = wholeRead ? undefined : byText.find((p) => p.wholeLife);
+  const first: StoredSend | undefined = wholeRead ?? (ofText && { at: ofText.at, home: null, certificates: files(ofText, true) });
+
   const later: StoredSend[] = [];
-  const readAt = new Set(reads.map((r) => r.at.getTime()));
+  const pairedReads = new Set(reads.map((r) => r.at.getTime()));
   for (const c of ofDays) {
     // Not one that another pair was read with: two pairs would be sent as one read.
-    const account = accounts.filter((r) => chileDayOf(r.at) === c.issuedOn && !readAt.has(r.at.getTime())).at(-1);
-    if (since !== null && (account ? account.at <= since : c.issuedOn <= chileDayOf(since))) continue;
-    if (account) later.push({ ...account, certificates: { contributions: c.contributions, movements: c.movements, whole: false } });
-    else unread.push(c.issuedOn);
+    const account = accounts.filter((r) => chileDayOf(r.at) === c.issuedOn && !pairedReads.has(r.at.getTime())).at(-1);
+    if (account) later.push({ ...account, certificates: files(c, false) });
   }
-  for (const { at, contributions, movements } of reads) {
-    if (since !== null && at <= since) continue;
-    const account = accounts.find((r) => r.at.getTime() === at.getTime());
-    if (account) later.push({ ...account, certificates: { contributions, movements, whole: false } });
-    else unread.push(at.toISOString());
+  for (const c of reads) {
+    const account = readAt(c.at);
+    if (account) later.push({ ...account, certificates: files(c, false) });
   }
-  sends.push(...later.sort((a, b) => a.at.getTime() - b.at.getTime()));
-  const newest = accounts.at(-1);
-  if (newest && sends.at(-1)?.at !== newest.at) sends.push({ ...newest, certificates: null });
-  return { sends, unread };
+  const leftOut: string[] = [];
+  for (const c of unread) {
+    if (first) later.push({ at: c.at, home: null, certificates: files(c, false) });
+    else leftOut.push(chileDayOf(c.at));
+  }
+  // A document states its day alone: of the whole history's own day, it says nothing more.
+  const isLater = (s: StoredSend) => first === undefined || (s.home ? s.at > first.at : chileDayOf(s.at) > chileDayOf(first.at));
+  const sends = [...(first ? [first] : []), ...later.filter(isLater).sort((a, b) => a.at.getTime() - b.at.getTime())];
+  const [newest, last] = [accounts.at(-1), sends.at(-1)];
+  if (newest && last?.at !== newest.at && !(last && last.home === null && last.at > newest.at)) sends.push({ ...newest, certificates: null });
+  return { sends, unread: leftOut };
 }
