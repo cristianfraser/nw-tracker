@@ -436,7 +436,22 @@ export function applyPensionAccountCertificates(
   sourceRef: string,
   prices: readonly SpAfpFundUnitRow[] = []
 ): PensionAccountCertificatesApplyDetails {
-  return db.transaction(() => applyCertificates(payload, sourceRef, prices))();
+  // Certificates with no reading of the account are all that says it exists: refused, they leave no account.
+  let refused: PensionAccountCertificatesApplyDetails | null = null;
+  try {
+    return db.transaction(() => {
+      const details = applyCertificates(payload, sourceRef, prices);
+      if (payload.balance_source === "certificate" && !details.applied && details.accounts_created?.length) {
+        refused = details;
+        throw new PlanDisagrees();
+      }
+      return details;
+    })();
+  } catch (err) {
+    if (!(err instanceof PlanDisagrees) || refused === null) throw err;
+    noteSavepointRolledBack();
+    return { ...(refused as PensionAccountCertificatesApplyDetails), funds: [], price_days_added: [], accounts_created: [] };
+  }
 }
 
 /** Whether another manager's official value of the fund was this price on a day of a window. */

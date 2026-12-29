@@ -249,6 +249,9 @@ describe("a pair no reading came with", () => {
       const partial = send(read("2022-11-22", { from: "2022-05", balance_source: "certificate" }));
       expect(partial).toMatchObject({ applied: false, inserted: 0 });
       expect(partial.problems.join()).toMatch(/no reading of the account states its balance.*start in 2022-05/);
+      // Nothing else says the account exists: the refusal leaves none.
+      expect(partial.funds).toEqual([]);
+      expect(kappa()).toBeNull();
       expect(rows()).toEqual([]);
     });
   });
