@@ -1,8 +1,8 @@
 /**
  * What a database holds, as counts by kind: how two document replays, or a replay and the
  * installation its documents came from, are compared (`scripts/document-replay-summary.ts`,
- * ingest's `documentReplay/`). It carries no name, amount, date, ticker or subject, so it can be
- * kept and sent.
+ * ingest's `documentReplay/`). It carries no name, amount, day, ticker or subject, so it can be
+ * kept and sent; the months are only those of trades that wait.
  */
 import crypto from "node:crypto";
 import type Database from "better-sqlite3";
@@ -10,6 +10,7 @@ import { triageFamilyOf } from "nw-tracker-contracts/requests/conditionFindings"
 import { accountKinds } from "./accountKindNames.js";
 import { countAllTables, DEMO_MARKET_TABLES } from "./demoData/demoMarketArtifact.js";
 import type { OwnMoneyPairing } from "./ownMoneyPairing.js";
+import type { WaitingBrokerTrades } from "./waitingBrokerTrades.js";
 
 /**
  * Tables that follow the runs, the clock or the public sources and not the documents: a second run
@@ -34,6 +35,8 @@ export type DocumentReplaySummary = {
   flow_links_by_kind: Record<string, number>;
   /** The owner's own money between two accounts, by family: paired, waiting for a person, or alone. */
   own_money_pairing: OwnMoneyPairing;
+  /** Trades read from a document and not booked, by reason and month. */
+  waiting_trades: WaitingBrokerTrades;
   statements: Record<string, number>;
   /** Open «Needs attention» conditions by family. */
   open_conditions: Record<string, number>;
@@ -64,8 +67,10 @@ function documentTables(db: Database.Database): string[] {
   return [...countAllTables(db).keys()].filter((t) => !NOT_FROM_DOCUMENTS.has(t));
 }
 
-/** `pairing`: `ownMoneyPairing`'s, which reads the app's own database and so is counted apart (`scripts/document-replay-summary.ts`). */
-export function documentReplaySummary(db: Database.Database, pairing: OwnMoneyPairing): DocumentReplaySummary {
+/** The counts made by the app's own rules, which read the app's own database (`scripts/document-replay-summary.ts`). */
+export type CountedByTheApp = Pick<DocumentReplaySummary, "own_money_pairing" | "waiting_trades">;
+
+export function documentReplaySummary(db: Database.Database, counted: CountedByTheApp): DocumentReplaySummary {
   const kinds = accountKinds(db);
   const legs = db
     .prepare(
@@ -83,7 +88,7 @@ export function documentReplaySummary(db: Database.Database, pairing: OwnMoneyPa
     flows_by_kind: grouped(db, "SELECT kind AS label, COUNT(*) AS n FROM flows WHERE retired_on IS NULL GROUP BY 1 ORDER BY 1"),
     flow_evidence_by_source: grouped(db, "SELECT source_kind AS label, COUNT(*) AS n FROM flow_evidence GROUP BY 1 ORDER BY 1"),
     flow_links_by_kind: grouped(db, "SELECT kind AS label, COUNT(*) AS n FROM flow_links GROUP BY 1 ORDER BY 1"),
-    own_money_pairing: pairing,
+    ...counted,
     statements: grouped(db, "SELECT 'card ' || currency AS label, COUNT(*) AS n FROM cc_statements GROUP BY 1 ORDER BY 1"),
     open_conditions: tally(open.map((o) => conditionFamilyLabel(o.key))),
     open_jobs: (db.prepare("SELECT COUNT(*) AS n FROM jobs WHERE status IN ('queued', 'running')").get() as { n: number }).n,

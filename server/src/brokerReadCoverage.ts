@@ -1,3 +1,4 @@
+import { chileDayOf } from "nw-tracker-contracts/formats/dates";
 import { db } from "./db.js";
 
 /**
@@ -10,6 +11,12 @@ export function brokerCleanThrough(broker: "racional"): string | null {
     | { clean_through: string }
     | undefined;
   return row?.clean_through ?? null;
+}
+
+/** Whether the broker's list was read with nothing left to fix on `day` or later. */
+export function brokerReadCleanSince(broker: "racional", day: string): boolean {
+  const readThrough = brokerCleanThrough(broker);
+  return readThrough != null && chileDayOf(new Date(readThrough)) >= day;
 }
 
 /** Moves the coverage forward to `readAt` (never back); returns the coverage after the call. */
