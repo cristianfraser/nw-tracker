@@ -3,6 +3,8 @@
  * box with OK, once per visit of the page, says why — once; where it stood, the view keeps only the
  * quiet words an empty list would have, so it is not left blank after OK. Elsewhere the one red line. A failed background refetch (the query still holds data) opens no box.
  *
+ * What a new install does not have yet (`ApiStatusError.missing`) is no failure: its muted sentence, and no box.
+ *
  * The box words the failure itself: the server's own text is never shown.
  */
 import { useEffect, useState } from "react";
@@ -44,6 +46,8 @@ export function LoadError({
   const { key } = useLocation();
   const queries = useQueryClient().getQueryCache();
 
+  const missing = error instanceof ApiStatusError ? error.missing : null;
+
   // A client-side failure (the server unreachable or outdated) is already worded for the user.
   const sentence =
     message ??
@@ -57,7 +61,7 @@ export function LoadError({
   const [closedOn, setClosedOn] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!boxed || quiet) return;
+    if (!boxed || quiet || missing) return;
     let box = shownOn.get(key);
     if (!box) {
       if (error && queries.getAll().some((q) => q.state.error === error && q.state.data !== undefined)) {
@@ -68,9 +72,17 @@ export function LoadError({
       shownOn.set(key, box);
     }
     void box.then(() => setClosedOn(key));
-  }, [boxed, quiet, key, sentence, t, error, queries]);
+  }, [boxed, quiet, missing, key, sentence, t, error, queries]);
 
   if (boxOnly) return null;
+  if (missing) {
+    return (
+      <>
+        {title === undefined ? null : <PageTitleRow title={title} />}
+        <p className="muted">{t(missing.key, missing.params)}</p>
+      </>
+    );
+  }
   if (boxed) {
     return (
       <>
