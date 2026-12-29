@@ -1,43 +1,72 @@
 /**
- * Every GET route on a brand-new install, before its first import, with the parameters the client's pages send:
- * with nothing stored, with rates only, and with rates and one empty account. A new route is walked without being listed
+ * Every GET route on a brand-new install, with the parameters the client's pages send, from nothing stored to its
+ * first rates, account and movements, and with movements and no rate. A new route is walked without being listed
  * (one that needs a parameter it has no value for here fails the walk). No answer is a 500, and a refusal says
  * what is missing by its `code` or is listed for its route.
  *
  * The server runs in its own process on an in-memory database (`test/emptyInstallServer.ts`), so the walk
  * depends on no other test's rows.
  */
-import { spawn, type ChildProcess } from "node:child_process";
+import { spawn } from "node:child_process";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { chileCalendarTodayYmd } from "./chileDate.js";
+import type { InstallStep } from "./test/emptyInstallServer.js";
 
 const SERVER_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-type Install = { child: ChildProcess; base: string; routes: string[]; account: number | null };
+const WALK_TIMEOUT_MS = 240_000;
 
-async function bootEmptyInstall(args: readonly string[]): Promise<Install> {
-  const child = spawn(process.execPath, ["--import", "tsx", "src/test/emptyInstallServer.ts", ...args], {
+type Install = { base: string; routes: string[]; to: (step: InstallStep) => Promise<number | null>; stop: () => Promise<void> };
+
+/** The server, up on an empty database; `to` moves it one step on and answers the install's account. */
+async function bootEmptyInstall(): Promise<Install> {
+  // A folder that does not exist: the personal files and the syncs' state of the checkout are not a new install's.
+  const none = path.join(os.tmpdir(), `nw-empty-install-${process.pid}`);
+  const child = spawn(process.execPath, ["--import", "tsx", "src/test/emptyInstallServer.ts"], {
     cwd: SERVER_DIR,
-    // Its own environment: none of this run's, so a new machine's.
-    env: { PATH: process.env.PATH, HOME: process.env.HOME, NW_TRACKER_TEST_DB: ":memory:", BACKGROUND_JOBS_ENABLED: "0" },
-    stdio: ["ignore", "pipe", "pipe"],
+    // Its own environment: none of this run's nor of the checkout's `.env`, so a new machine's.
+    env: {
+      PATH: process.env.PATH,
+      HOME: process.env.HOME,
+      NW_TRACKER_TEST_DB: ":memory:",
+      BACKGROUND_JOBS_ENABLED: "0",
+      NW_TRACKER_ROOT_DOTENV: "0",
+      NW_TRACKER_CC_CARDS: path.join(none, "cc-cards.json"),
+      NW_TRACKER_SYNC_FILES_DIR: none,
+      NW_CONDITION_TRIAGE_DIR: path.join(none, "condition-triage"),
+    },
+    // It ends when the channel closes, so none outlives this process however it ends.
+    stdio: ["ignore", "ignore", "pipe", "ipc"],
   });
-  let out = "";
   let errors = "";
-  // A server that never says it is up is killed, so none outlives a test that timed out.
-  const giveUp = setTimeout(() => child.kill(), 180_000);
   child.stderr!.on("data", (d) => (errors = (errors + String(d)).slice(-4000)));
-  const ready = await new Promise<{ port: number; routes: string[]; account: number | null }>((resolve, reject) => {
-    child.stdout!.on("data", (d) => {
-      out += String(d);
-      const line = /^\{"port".*\}$/m.exec(out);
-      // json-ok: the line the script above prints
-      if (line) resolve(JSON.parse(line[0]) as { port: number; routes: string[]; account: number | null });
+  const exited = new Promise<void>((resolve) => child.once("exit", () => resolve()));
+  const answer = <T>() =>
+    new Promise<T>((resolve, reject) => {
+      const onExit = (code: number | null) => reject(new Error(`the empty-install server exited ${code}\n${errors}`));
+      child.once("exit", onExit);
+      child.once("message", (message) => {
+        child.off("exit", onExit);
+        resolve(message as T);
+      });
     });
-    child.on("exit", (code) => reject(new Error(`the empty-install server exited ${code}\n${out.slice(-4000)}\n${errors}`)));
-  }).finally(() => clearTimeout(giveUp));
-  return { child, base: `http://127.0.0.1:${ready.port}`, routes: ready.routes, account: ready.account };
+  const { port, routes } = await answer<{ port: number; routes: string[] }>();
+  return {
+    base: `http://127.0.0.1:${port}`,
+    routes,
+    to: async (step) => {
+      const answered = answer<{ account: number | null }>();
+      child.send(step);
+      return (await answered).account;
+    },
+    stop: async () => {
+      child.kill();
+      await exited;
+    },
+  };
 }
 
 /** A row id no table of a new install holds. */
@@ -127,8 +156,8 @@ const OTHER_PARAMS: Record<string, string> = {
 
 type Answer = { route: string; path: string; status: number; body: string };
 
-async function walk(install: Install): Promise<Answer[]> {
-  const account = install.account ?? NO_ID;
+async function walk(install: Install, accountId: number | null): Promise<Answer[]> {
+  const account = accountId ?? NO_ID;
   const get = async (route: string, p: string): Promise<Answer> => {
     const res = await fetch(`${install.base}${p}`, { signal: AbortSignal.timeout(60_000) });
     return { route, path: p, status: res.status, body: (await res.text()).slice(0, 400) };
@@ -232,23 +261,61 @@ function unexpected(a: Answer, account: number | null): boolean {
   return !(REFUSALS[a.route] ?? []).includes(a.status);
 }
 
-const STATES = {
-  "with nothing stored": ["bare"],
-  "with rates only": ["rates"],
-  "with only last year's rates": ["recent"],
-  "with one empty account": ["rates", "clp_cash"],
-} as const;
-
 describe("every GET route on a new install", () => {
-  for (const [name, args] of Object.entries(STATES)) {
-    // One server at a time, each gone before the next: they are whole servers.
-    it(name, async () => {
-      const install = await bootEmptyInstall(args);
-      try {
-        expect((await walk(install)).filter((a) => unexpected(a, install.account))).toEqual([]);
-      } finally {
-        install.child.kill();
-      }
-    }, 240_000);
-  }
+  let install: Install;
+  beforeAll(async () => {
+    install = await bootEmptyInstall();
+  }, 180_000);
+  afterAll(() => install?.stop());
+
+  const refusedUnexpectedly = async (account: number | null) =>
+    (await walk(install, account)).filter((a) => unexpected(a, account));
+  const taxReturn = async (taxYear: number) => {
+    const res = await fetch(`${install.base}/api/tax-return?tax_year=${taxYear}`);
+    return { status: res.status, body: (await res.json()) as { code?: string; error?: string; rows?: { code: number }[] } };
+  };
+  /** The año tributario of the year the server's documents are dated in. */
+  const taxYear = Number(chileCalendarTodayYmd().slice(0, 4)) - 1;
+
+  // The order an install goes through; each test takes the server on from the one before it.
+  it("with nothing stored", async () => {
+    expect(await refusedUnexpectedly(null)).toEqual([]);
+  }, WALK_TIMEOUT_MS);
+
+  it("with only last year's rates", async () => {
+    expect(await refusedUnexpectedly(await install.to("recent_rates"))).toEqual([]);
+  }, WALK_TIMEOUT_MS);
+
+  it("with rates only", async () => {
+    expect(await refusedUnexpectedly(await install.to("rates"))).toEqual([]);
+  }, WALK_TIMEOUT_MS);
+
+  it("a year with a boleta has its return without a ledger, and another year still has nothing", async () => {
+    await install.to("fee_receipt");
+    const stated = await taxReturn(taxYear);
+    expect(stated.status, stated.body.error).toBe(200);
+    expect(stated.body.rows!.map((r) => r.code)).toContain(547);
+    expect((await taxReturn(taxYear + 1)).body).toMatchObject({ code: "no_data_yet", reason: "ledger" });
+  });
+
+  it("with one empty account", async () => {
+    expect(await refusedUnexpectedly(await install.to("account"))).toEqual([]);
+  }, WALK_TIMEOUT_MS);
+
+  it("with its first movement", async () => {
+    expect(await refusedUnexpectedly(await install.to("movement"))).toEqual([]);
+  }, WALK_TIMEOUT_MS);
+
+  it("a ledger whose year has no closing rate is an error, not an empty install", async () => {
+    await install.to("no_closing_rate");
+    const res = await taxReturn(taxYear);
+    expect(res.status).toBe(500);
+    expect(res.body.code).toBeUndefined();
+    expect(res.body.error).toMatch(/dólar observado/);
+  });
+
+  it("with movements before any rate", async () => {
+    await install.to("dollar_account");
+    expect(await refusedUnexpectedly(await install.to("no_rates"))).toEqual([]);
+  }, WALK_TIMEOUT_MS);
 });
