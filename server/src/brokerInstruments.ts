@@ -137,6 +137,17 @@ export function dividendSymbolsForFundName(broker: BrokerSlugWithPositions, fund
   return [...new Set([...onFile, ...dividendNamesIn(batch).filter((d) => d.name_key === key)].map((d) => d.symbol))];
 }
 
+/** Remembers that a trade of a name was booked with nothing but the dividend mails to say its ticker. */
+export function recordBookedByDividendsAlone(broker: BrokerSlugWithPositions, fundName: string): void {
+  db.prepare(`UPDATE broker_dividend_names SET booked_alone = 1 WHERE broker = ? AND name_key = ?`).run(broker, brokerInstrumentNameKey(fundName));
+}
+
+/** Whether a name's trades rest on the dividend mails that print it beside `symbol` alone. */
+export function bookedByDividendsAlone(broker: BrokerSlugWithPositions, fundName: string, symbol: string): boolean {
+  const rows = db.prepare(`SELECT symbol FROM broker_dividend_names WHERE broker = ? AND name_key = ? AND booked_alone = 1`).all(broker, brokerInstrumentNameKey(fundName)) as { symbol: string }[];
+  return rows.some((r) => symbolKey(r.symbol) === symbolKey(symbol));
+}
+
 /**
  * Where a broker's first buy of a new stock files its account: Brokerage › Acciones, whatever the
  * broker (the user's choice, 2026-11-19). Moving it elsewhere is a panel edit. Null when the bucket

@@ -9,9 +9,9 @@ import type {
 import { brokerNotificationIsBookable, isHomeCurrencyWithdrawalRequest, notificationEventYmd, racionalFetchDecision } from "./brokerNotifications.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { isNamedTrade } from "./brokerBookedTrades.js";
-import { recordDividendNames } from "./brokerInstruments.js";
+import { recordBookedByDividendsAlone, recordDividendNames } from "./brokerInstruments.js";
 import { applyFundNameLookups, carryOverBookedNames, recordFundNameTrade, settleFundNameContradictions, settleFundNameQuestions } from "./brokerFundNames.js";
-import { applyFintualEmailMovementsWithIds, settleAndPlanFintualMails, tickerFromFundName } from "./fintualEmailImport.js";
+import { applyFintualEmailMovementsWithIds, onlyDividendsSayTicker, settleAndPlanFintualMails, tickerFromFundName } from "./fintualEmailImport.js";
 import { recordPaidWithdrawals, stampMailTimes } from "./fintualPaidWithdrawals.js";
 import { judgeOverdueRetiros } from "./fintualSplitRetiros.js";
 import { listOverdueUnconfirmedSyntheticRetiros } from "./fintualSyntheticRetiros.js";
@@ -105,6 +105,10 @@ function applyFintualNotifications(payload: BrokerNotificationsPayload): BrokerN
   // The mail's send time orders the movement within its day (`movement_event_times`): a
   // re-sent mail stamps the movement it matched too, and the earliest mail's time stays.
   const eventTimesStamped = stampMailTimes(planned, applied.movement_ids);
+  // Before the names of the rows just booked are kept, which would say their tickers too.
+  for (const { source, duplicate_of, requires_manual } of planned) {
+    if (duplicate_of == null && requires_manual == null && isNamedTrade(source) && onlyDividendsSayTicker(source.fund_name)) recordBookedByDividendsAlone(broker, source.fund_name);
+  }
   // Again once each row has its mail: a reinvestment just booked by its dividend tells its name too.
   carryOverBookedNames(broker, notifications);
   for (const [index, { source }] of planned.entries()) {

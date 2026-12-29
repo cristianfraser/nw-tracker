@@ -412,6 +412,51 @@ describe("a dividend mail that prints the name beside its ticker", () => {
     expect(asks()).toBe(true);
   });
 
+  it("holds the next trade and asks when a later read prints the name beside the dividend's ticker and another: as when the read came first", () => {
+    send(undefined, [dividend, buy]);
+    catalog("VHBR");
+    expect(contradicted()).toBe(false);
+    catalog("VHBB");
+    expect(contradicted()).toBe(true);
+    expect(question()).toMatchObject({ reason: "broker_contradicts", candidates: [{ symbol: "VHBR" }, { symbol: "VHBB" }] });
+    expect(states(send(undefined, [dividend, buy, sale]))).toEqual(["duplicate", "duplicate", "fund_name_contradicted"]);
+  });
+
+  it("lets the person say it is the dividend's ticker after such a read, once", async () => {
+    send(undefined, [dividend, buy]);
+    catalog("VHBR");
+    catalog("VHBB");
+    await confirmBrokerFundName({ broker: "fintual", name: NAME, symbol: "VHBR" }, noDescribe);
+    expect(states(send(undefined, [dividend, buy, sale]))).toEqual(["duplicate", "duplicate", "new"]);
+    catalog("VHBB");
+    expect(contradicted()).toBe(false);
+  });
+
+  it("asks nothing of a name something else had settled before the dividend mail", () => {
+    send([lookup()], [buy]);
+    catalog("VHBR");
+    catalog("VHBB");
+    expect(states(send(undefined, [dividend, buy, sale]))).toEqual(["new", "duplicate", "new"]);
+    expect(contradicted()).toBe(false);
+  });
+
+  it("books a trade once on the ticker the person gives, when its first row was a second ticker's", async () => {
+    send(undefined, [dividend, buy]);
+    send(undefined, [dividend, other, buy]);
+    const answer = () => confirmBrokerFundName({ broker: "fintual", name: NAME, symbol: "VHBB" }, noDescribe);
+    await expect(answer()).rejects.toThrow(/1 trade\(s\) .* are booked on VHBR: delete them/);
+    const row = db.prepare(`SELECT movement_id AS id FROM movement_event_times WHERE message_id = ?`).get(buy.message_id) as { id: number };
+    db.prepare(`DELETE FROM movements WHERE id = ?`).run(row.id);
+    expect(states(send(undefined, [dividend, other, buy]))[2]).toBe("fund_name_contradicted");
+    await answer();
+    expect(contradicted()).toBe(false);
+    const again = send(undefined, [dividend, other, buy]);
+    expect(states(again)[2]).toBe("new");
+    expect(db.prepare(`SELECT a.equity_ticker AS symbol FROM movement_event_times e JOIN movements m ON m.id = e.movement_id JOIN accounts a ON a.id = m.to_account_id WHERE e.message_id = ?`).all(buy.message_id)).toEqual([{ symbol: "VHBB" }]);
+    expect(send(undefined, [dividend, other, buy]).written).toBe(0);
+    expect(contradicted()).toBe(false);
+  });
+
   it("refuses a purchase of a dividend's amount whose name the broker's read puts elsewhere", () => {
     positions("VHBB");
     const same = paid("VHBR", DAY, { amount: 50 });

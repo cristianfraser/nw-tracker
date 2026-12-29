@@ -100,6 +100,11 @@ export function tickerFromFundName(fundName: string, batch: readonly BrokerNotif
   return new Set(symbols.map(symbolKey)).size === 1 ? requireAt(symbols, 0, "the name's ticker") : null;
 }
 
+/** Whether nothing but the dividend mails says a name's ticker. */
+export function onlyDividendsSayTicker(fundName: string): boolean {
+  return tickerBeforeDividends(fundName) == null && brokerSymbolsForFundName("fintual", fundName).length === 0 && dividendSymbolsForFundName("fintual", fundName).length > 0;
+}
+
 /** A trade whose company name has no ticker yet: its refusal, for the feeder's lookup and the app's question. */
 function unansweredFundName(event: BrokerNotification) {
   const name = event.fund_name;

@@ -27,7 +27,8 @@
  * neither looked up nor asked.
  *
  * **A stored name is never changed by a read.** Other symbols the broker's reads print beside it, any other one
- * its dividend mails print (even with the stored one: a ticker learned from the first is not certain any more), or a trade of it
+ * its dividend mails print (even with the stored one: a ticker learned from the first is not certain any more, nor is one
+ * only a dividend mail said once a read prints several), or a trade of it
  * on file on another ticker, raise `broker-fund-name-contradicted:<broker>:<name>`, and new trades of the
  * name wait meanwhile. A mail that is booked stays the row it is (`brokerBookedTrades.ts`).
  */
@@ -42,7 +43,7 @@ import { listingsOfName } from "nw-tracker-contracts/formats/securityName";
 import { insertAppMessage, openAppMessageKeys, raiseConditionOnce, resolveAppMessages } from "./appMessages.js";
 import { bookedSymbolsByName, isNamedTrade } from "./brokerBookedTrades.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
-import { brokerInstrumentNameKey, brokerSymbolsForFundName, dividendSymbolsForFundName, symbolKey } from "./brokerInstruments.js";
+import { bookedByDividendsAlone, brokerInstrumentNameKey, brokerSymbolsForFundName, dividendSymbolsForFundName, symbolKey } from "./brokerInstruments.js";
 import { notificationChileYmd } from "./brokerNotifications.js";
 import { db } from "./db.js";
 import { InputError } from "./inputError.js";
@@ -101,11 +102,14 @@ function tradesByTicker(rowId: number): { symbol: string; n: number }[] {
     .all(rowId) as { symbol: string; n: number }[];
 }
 
-/** The symbols that say a name is not `symbol`: the broker's reads', unless it is among them, and any other of its dividend mails'. */
+/**
+ * The symbols that say a name is not `symbol`: any other of the broker's dividend mails', and its reads' unless `symbol`
+ * is among them, or then too when only a dividend mail said the ticker.
+ */
 function printedAgainst(broker: Broker, name: string, symbol: string): string[] {
   const read = brokerSymbolsForFundName(broker, name);
-  const dividends = dividendSymbolsForFundName(broker, name).filter((s) => symbolKey(s) !== symbolKey(symbol));
-  return [...new Set([...(listedWith(read, symbol) ? [] : read), ...dividends])];
+  const against = listedWith(read, symbol) && !bookedByDividendsAlone(broker, name, symbol) ? [] : read;
+  return [...new Set([...against, ...dividendSymbolsForFundName(broker, name)])].filter((s) => symbolKey(s) !== symbolKey(symbol));
 }
 
 type Contradiction = { printed: string[]; booked: string[] };
