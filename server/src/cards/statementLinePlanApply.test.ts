@@ -290,6 +290,27 @@ describe("statement-line plan applied", () => {
     expect(r.history).toEqual([]);
   });
 
+  it("two charges alike of one day, one billed at each of two closes, both stay, whichever statement comes first", () => {
+    const june = () => statement([line("2026-06-19", "CAFE DEMO", 1_500, { id: "kra-close" }), line("2026-06-03", "LIBRERIA", 5_000)]);
+    const july = (): CardCanonicalStatement => ({
+      ...statement([line("2026-06-19", "CAFE DEMO", 1_500, { id: "kra-close" }), line("2026-07-01", "CINE", 6_000)]),
+      document: "vitest-keep-rows-apply 2026-07-20 clp.pdf",
+      close: "20/07/2026",
+      period_from: "19/06/2026",
+      period_to: "20/07/2026",
+    });
+    const billed = (order: (() => CardCanonicalStatement)[]) =>
+      rolledBack(() => {
+        for (const st of order) importPlan([st()]);
+        return lineFacts().map((l) => `${l.source_pdf} ${l.transaction_date} ${l.merchant} ${l.amount}`).sort();
+      });
+    const forward = billed([june, july]);
+    expect(forward.filter((l) => l.includes("CAFE DEMO"))).toHaveLength(2);
+    expect(billed([july, june])).toEqual(forward);
+    // A statement read again finds its own line.
+    expect(billed([june, july, june, july])).toEqual(forward);
+  });
+
   const changesNow = () => ({
     total: (db.prepare(`SELECT total_changes() AS n`).get() as { n: number }).n,
     logged: (db.prepare(`SELECT COALESCE(MAX(id), 0) AS n FROM mark_input_changes`).get() as { n: number }).n,

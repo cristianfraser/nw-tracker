@@ -21,9 +21,9 @@
  *
  *  1. a JSON close a PDF takes over gives up its lines; a statement the import replaces (replace keys)
  *     gives up its lines when the import reaches it;
- *  2. each document line in order: a repeat inside its statement, a dedupe-key hit, a plan on file
- *     that is the one-shot line's purchase, a fuzzy duplicate (same day, pesos, merchant) — else
- *     written;
+ *  2. each document line in order: a repeat inside its statement, a dedupe-key hit on a line of the
+ *     same close, a plan on file that is the one-shot line's purchase, a fuzzy duplicate of the same
+ *     close (same day, pesos, merchant) — else written;
  *  3. the one-shot lines a plan (on file or the document's) supersedes go;
  *  3b. a payment the app planted that a statement bills is its line's row, or goes when only the header
  *     states it, whatever bucket holds it (`cardPaymentPairing.ts`, the rule a payment planted after its statement follows); one no
@@ -324,6 +324,8 @@ type LiveLine = PlanLineColumns & {
   /** File id, or a virtual id above every file id for a written document line (in document order). */
   id: number;
   statement_id: number;
+  /** Its statement's close and currency. */
+  close: string;
   dedupe_key: string | null;
   listing: boolean;
   doc: DocLineRef | null;
@@ -367,7 +369,7 @@ export function planCardStatementLines(input: CardStatementLinePlanInput): CardS
       removeWhy.set(l.id, { why: "replaced_statement_line_gone" });
       continue;
     }
-    live.set(l.id, { ...l, listing: listingStatement(l.statement_id), doc: null });
+    live.set(l.id, { ...l, close: l.statement_close, listing: listingStatement(l.statement_id), doc: null });
   }
   /** Written document lines get virtual ids above every row on file, in document order. */
   let nextVirtualId = Math.max(0, ...input.file_lines.map((l) => l.id)) + 1;
@@ -410,8 +412,9 @@ export function planCardStatementLines(input: CardStatementLinePlanInput): CardS
         skips.set(refOf(doc), { doc, why: "repeat_in_statement" });
         return;
       }
-      // In id order: the import's `LIMIT 1` reads the lowest id.
-      const onFile = [...live.values()].filter((l) => !l.listing).sort((a, b) => a.id - b.id);
+      // In id order: the import's `LIMIT 1` reads the lowest id. Only the lines of this close: the same shop,
+      // day and amount billed at another one is another charge (each printed total counts its own).
+      const onFile = [...live.values()].filter((l) => !l.listing && l.close === st.close).sort((a, b) => a.id - b.id);
       if (keys.length > 0) {
         let hit: LiveLine | undefined;
         for (const k of keys) {
@@ -450,6 +453,7 @@ export function planCardStatementLines(input: CardStatementLinePlanInput): CardS
         ...line,
         id,
         statement_id: st.statement_id,
+        close: st.close,
         dedupe_key: keys[keys.length - 1] ?? null,
         listing: false,
         doc,

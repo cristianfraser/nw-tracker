@@ -313,23 +313,16 @@ describe("card statement-line planner", () => {
   });
 
   it("a dedupe hit on a line this import's plan supersedes: the line goes to the plan, nothing is kept", () => {
-    const may = [
-      {
-        ...statement([line("2026-05-10", "TIENDA MUEBLES", 90_000, { id: "kr-x" })]),
-        document: "vitest-keep-rows 2026-05-19 clp.pdf",
-        close: "19/05/2026",
-        period_from: "20/04/2026",
-        period_to: "19/05/2026",
-      },
-    ];
-    replaceStatementLines(accountId, may, { replaceStatementKeys: statementKeysOf(may) });
+    const before = [statement([line("2026-05-10", "TIENDA MUEBLES", 90_000, { id: "kr-x" })])];
+    replaceStatementLines(accountId, before, { replaceStatementKeys: statementKeysOf(before) });
     const oneShot = (db.prepare(`SELECT id FROM cc_statement_lines WHERE parser_row_id = 'kr-x'`).get() as { id: number }).id;
     const cuota = line("2026-05-10", "TIENDA MUEBLES", 30_000, {
       id: "kr-x-cuota",
       installment: { number: 1, count: 3, cuota_amount: 30_000, total_amount: 90_000, interest_rate_text: null, cuota_type: null, plan_id: "vitest-kr-plan-x" },
     });
     const sts = [statement([line("2026-05-10", "TIENDA MUEBLES", 90_000, { id: "kr-x" }), cuota])];
-    const { plan } = planFor(sts);
+    // The statement stays as it is (nothing replaces it), so its line is still on file when the document's is looked up.
+    const plan = planCardStatementLines(loadCardStatementLinePlanInput(accountId, sts, { replaceStatementKeys: new Set() }));
     expect(plan.keep).toEqual([]);
     expect(plan.skip).toEqual([{ doc: doc(sts, 0, 0), why: "dedupe_key", same_as_row: oneShot }]);
     expect(plan.remove).toEqual([{ row: { kind: "line", id: oneShot }, why: "superseded_by_plan", plan_id: expect.any(Number) }]);
