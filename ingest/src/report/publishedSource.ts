@@ -170,7 +170,7 @@ function builtFrom(sentence: Sentence, message: string): boolean {
 // -- What is published ---------------------------------------------------------------------------
 
 /** The public repository, over https or ssh, whatever host name an ssh alias gives it; never a folder of this computer. */
-const PUBLISHED_REMOTE = /^(?:(?:https|ssh|git):\/\/[^/]+\/|(?:[\w.-]+@)?[\w.-]+:)cristianfraser\/nw-tracker(?:\.git)?\/?$/i;
+const PUBLISHED_REMOTE = /^(?:(?:https|ssh|git):\/\/(?:[^/@]+@)?(?:www\.)?github\.com\/|(?:[\w.-]+@)?[\w.-]+:)cristianfraser\/nw-tracker(?:\.git)?\/?$/i;
 
 function git(repoRoot: string, args: readonly string[], input?: string): Buffer {
   return execFileSync("git", ["-c", "core.quotePath=false", ...args], {
@@ -277,11 +277,17 @@ export class PublishedSource {
     return error.code === null ? name : line`${name} [${listed(error.code, LIBRARY_CODES)}]`;
   }
 
-  /** The source's sentence `message` was built from, a gap for each value; the longest one that fits, or null. */
-  sentenceOf(message: string): Shown | null {
+  /**
+   * The source's sentence `message` was built from, a gap for each value; the longest one that fits, or
+   * null. Another error's message in brackets («mail not read from … (…)») is told by its own sentence.
+   */
+  private sentenceOf(message: string): Shown | null {
     for (const reading of readingsOf(message)) {
       const fits = this.sentences.filter((s) => builtFrom(s, reading)).sort((a, b) => lettersIn(b) - lettersIn(a))[0];
-      if (fits !== undefined) return writtenInCode(fits.join(GAP).replace(/\s+/g, " ").trim());
+      if (fits === undefined) continue;
+      const said = writtenInCode(fits.join(GAP).replace(/\s+/g, " ").trim());
+      const inner = this.sentenceOf(/\((.+)\)/s.exec(reading)?.[1] ?? "");
+      return inner === null ? said : line`${said} [in it: ${inner}]`;
     }
     return null;
   }

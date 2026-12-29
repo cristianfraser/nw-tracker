@@ -223,7 +223,17 @@ describe("the problem report", { timeout: 300_000 }, () => {
     const cut = install("cut-off");
     fs.mkdirSync(path.dirname(cut.database));
     for (const suffix of ["", "-wal"]) fs.copyFileSync(`${i.database}${suffix}`, `${cut.database}${suffix}`);
+    // What a killed server leaves: the shared-memory file too, which any reader writes its marks in.
+    const killed = install("killed");
+    fs.mkdirSync(path.dirname(killed.database));
+    for (const suffix of ["", "-wal", "-shm"]) fs.copyFileSync(`${i.database}${suffix}`, `${killed.database}${suffix}`);
     app.close();
+    const data = () => ["", "-wal"].map((suffix) => createHash("sha256").update(fs.readFileSync(`${killed.database}${suffix}`)).digest("hex"));
+    const left = data();
+    expect(sectionOf(reportOf(killed), "Open conditions")).toContain("server-down 1");
+    expect(data()).toEqual(left);
+    expect(fs.readdirSync(path.dirname(killed.database)).sort()).toEqual(["app.db", "app.db-shm", "app.db-wal"]);
+
     const text = reportOf(cut);
     expect(sectionOf(text, "Database")).toContain("Its last writes are not in these figures");
     expect(fs.readdirSync(path.dirname(cut.database)).sort()).toEqual(["app.db", "app.db-wal"]);

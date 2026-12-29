@@ -34,6 +34,7 @@ describe("an error in the words of the published source", () => {
     ["a loan's currency never changes", "a loan's currency never changes"],
     ["Zz Marker.pdf: HTTP 500: the statement does not add up", "the statement does not add up"],
     ["the statement does not add up\n  Zz Marker 12", "the statement does not add up"],
+    ["the bank's page did not open: Zz Marker (no such table: zzmarker)", "the bank's page did not open: «…» [in it: no such table: «…»]"],
     ["spawnSync /Users/zzmarker/bin/x ENOENT", "spawnSync «…» ENOENT"],
     ["UNIQUE constraint failed: flows.zzmarker", "UNIQUE constraint failed: «…»"],
   ])("%s", (message, shown) => {

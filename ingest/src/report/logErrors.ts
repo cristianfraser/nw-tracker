@@ -7,9 +7,9 @@ const STAMP = /^\[(\d{4}-\d{2}-\d{2})[^\]]*\]\s*/;
 /** «TypeError: …», «Error [ERR_X]: …», after whatever the line starts with. */
 const HEADER = /(?:^|[\s:])([\w$]*(?:Error|Exception|Conflict|Expired))(?: ?\[([A-Z][A-Z0-9_]*)\])?(?:: ?(.*))?$/;
 /** What a command prints of an error of which it keeps the message alone (`main.ts`, `santander/run.ts`). */
-const MESSAGE_ALONE = /^(?:FAILED|✗ [^:]+): (.+)$/;
+const MESSAGE_ALONE = /^(?:FAILED(?: [^:]+)?|✗ [^:]+): (.+)$/;
 /** The runner's lines around a step's output (`runner/steps.ts`). */
-const STEP_BEGINS = /^=== (.+?)(?: \(output\))?$/;
+const STEP_BEGINS = /^=== (.+?)(?: \((?:output|started; .+)\))?$/;
 const STEP_ENDS = /^(?:--- ok|\*\*\* FAILED \(\d+\)|\*\*\* TIMED OUT): /;
 const V8_FRAME = /^\s+at /;
 const TRACEBACK = /Traceback \(most recent call last\):\s*$/;

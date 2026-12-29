@@ -33,7 +33,8 @@ function checkout(name: string, url: string, remote = "origin"): string {
   return dir;
 }
 
-describe("what this checkout shares with the published repository", () => {
+// Each test makes several repositories, with a process per git command.
+describe("what this checkout shares with the published repository", { timeout: 60_000 }, () => {
   it("is a file's published text, whatever git was told about the copy on disk", () => {
     const dir = checkout("edited", PUBLISHED);
     write(dir, LEDGER, 'throw new Error("the statement of Zz Marker is wrong");\n');
@@ -62,7 +63,7 @@ describe("what this checkout shares with the published repository", () => {
       expect(source.messageSentence("the statement does not add up"), url).toBe("the statement does not add up");
     }
     // A person's own copy, public or not: its main holds whatever they pushed there.
-    for (const [i, url] of ["git@github.com:zzmarker/nw-tracker.git", "/Users/zzmarker/nw-tracker", "https://example.com/notcristianfraser/nw-tracker.git"].entries()) {
+    for (const [i, url] of ["git@github.com:zzmarker/nw-tracker.git", "/Users/zzmarker/nw-tracker", "https://example.com/notcristianfraser/nw-tracker.git", "https://example.com/cristianfraser/nw-tracker.git"].entries()) {
       const dir = checkout(`own-${i}`, url);
       expect(() => PublishedSource.read(dir), url).toThrow();
     }
