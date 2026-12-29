@@ -1911,6 +1911,7 @@
       "pensionMovementsPdf": "Certificado de movimientos",
       "pensionCertificatesApplied": "Certificados de {{afp}} de {{from}} a {{to}} importados · filas agregadas: {{rows}}",
       "pensionCertificatesWaiting": "{{rows}} filas esperan un valor cuota que aún no se publica. Vuelve a subir los mismos archivos en unos días.",
+      "pensionCertificatesUnchecked": "Los certificados no traen el saldo, así que el total no se comparó con el de tu AFP. Compara las cuotas de la cuenta con las que muestra su sitio.",
       "pensionCertificatesDuplicate": "Los certificados de {{afp}} de {{from}} a {{to}} ya estaban importados.",
       "pensionCertificatesRefused": "Los certificados de {{afp}} no se importaron y nada cambió: {{reasons}}.",
       "resultInsertedFlows": "Flujos insertados ({{n}})",

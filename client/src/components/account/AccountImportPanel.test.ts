@@ -13,6 +13,7 @@ describe("the result of an AFP certificates upload", () => {
     const pair = { afp: "AFP UNO", from_period: "2090-01", to_period: "2093-05" };
     const applied = html({ status: "applied", ...pair, rows_added: 7, rows_waiting: 1, account_ids: [3] });
     expect(applied).toContain("AFP UNO certificates of 2090-01 to 2093-05 imported · rows added: 7");
+    expect(applied).toContain("not checked against your AFP");
     expect(applied).toContain("1 rows wait for a unit value");
     expect(html({ status: "duplicate", ...pair })).toContain("already imported");
     const refused = html({ status: "refused", afp: "AFP UNO", reasons: ["they start late", "another"] });

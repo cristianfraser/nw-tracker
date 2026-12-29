@@ -227,6 +227,7 @@ function PensionCertificatesResult({ answer }: { answer: PensionCertificateUploa
   return (
     <>
       <p className={styles.ok}>{t("accountDetail.import.pensionCertificatesApplied", { afp, from, to, rows: answer.rows_added })}</p>
+      <p className="muted">{t("accountDetail.import.pensionCertificatesUnchecked")}</p>
       {answer.rows_waiting > 0 && <p className="muted">{t("accountDetail.import.pensionCertificatesWaiting", { rows: answer.rows_waiting })}</p>}
     </>
   );

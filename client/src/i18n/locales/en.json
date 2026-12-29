@@ -1911,6 +1911,7 @@
       "pensionMovementsPdf": "Movements certificate",
       "pensionCertificatesApplied": "{{afp}} certificates of {{from}} to {{to}} imported · rows added: {{rows}}",
       "pensionCertificatesWaiting": "{{rows}} rows wait for a unit value that is not published yet. Upload the same files again in a few days.",
+      "pensionCertificatesUnchecked": "The certificates state no balance, so the total was not checked against your AFP's. Compare the account's units with the ones its site shows.",
       "pensionCertificatesDuplicate": "The {{afp}} certificates of {{from}} to {{to}} were already imported.",
       "pensionCertificatesRefused": "The {{afp}} certificates were not imported and nothing was changed: {{reasons}}.",
       "resultInsertedFlows": "Inserted flows ({{n}})",

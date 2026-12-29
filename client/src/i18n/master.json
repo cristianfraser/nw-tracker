@@ -5844,6 +5844,10 @@
         "en": "{{rows}} rows wait for a unit value that is not published yet. Upload the same files again in a few days.",
         "es": "{{rows}} filas esperan un valor cuota que aún no se publica. Vuelve a subir los mismos archivos en unos días."
       },
+      "pensionCertificatesUnchecked": {
+        "en": "The certificates state no balance, so the total was not checked against your AFP's. Compare the account's units with the ones its site shows.",
+        "es": "Los certificados no traen el saldo, así que el total no se comparó con el de tu AFP. Compara las cuotas de la cuenta con las que muestra su sitio."
+      },
       "pensionCertificatesDuplicate": {
         "en": "The {{afp}} certificates of {{from}} to {{to}} were already imported.",
         "es": "Los certificados de {{afp}} de {{from}} a {{to}} ya estaban importados."
