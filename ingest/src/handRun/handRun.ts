@@ -51,6 +51,16 @@ export function handRunSwitchedOff(atoms: readonly Atom[], switchedOff: (atom: A
   return reasons.every((r) => r !== null) ? reasons[0]! : null;
 }
 
+/**
+ * Whether these arguments only report: `--dry-run`, or a command that writes only with `--apply`
+ * (an atom with an `--apply` form and a dry one) run without it. A dry run is not reported at all:
+ * it judged nothing, and a report would store the switches and log a run.
+ */
+export function handRunIsDry(args: readonly string[], atoms: readonly Atom[]): boolean {
+  if (args.includes("--dry-run")) return true;
+  return !args.includes("--apply") && atoms.some((a) => a.forms.apply?.args.includes("--apply") && a.forms.dry !== undefined);
+}
+
 /** The hand run's report: the command as one step (none when a switch left it out), and the switches. */
 export function handRunReport(run: {
   script: string;

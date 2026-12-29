@@ -5,7 +5,7 @@ import { ingestHandRunReportSchema } from "nw-tracker-contracts";
 import { ALL_ATOMS, type Atom } from "../runner/atoms.js";
 import { readIngestScripts } from "../runner/steps.js";
 import { reportKeyedNotices, reportStepResult, STEP_RESULT_ENV } from "../stepResult.js";
-import { handRunAtoms, handRunReport, handRunSwitchedOff, newHandRunResultFile } from "./handRun.js";
+import { handRunAtoms, handRunIsDry, handRunReport, handRunSwitchedOff, newHandRunResultFile } from "./handRun.js";
 
 const atom = (id: string, script: string, firstArg: string | null, source?: Atom["source"]): Atom =>
   ({ id, script, resource: "server", timeoutMs: 1, needs: [], provides: [], ...(source ? { source } : {}), forms: { daily: { polls: ["daily"], label: id, args: firstArg ? [firstArg] : [] } } }) satisfies Atom;
@@ -32,6 +32,17 @@ describe("a command run by hand", () => {
     expect(handRunSwitchedOff([a, b], off(["a"]))).toBeNull();
     expect(handRunSwitchedOff([a, b], off(["a", "b"]))).toBe("afc is switched off (npm run setup)");
     expect(handRunSwitchedOff([], off([]))).toBeNull();
+  });
+
+  it("is dry without --apply where only --apply writes, and so reports nothing", () => {
+    const dry = (script: string, ...args: string[]) => handRunIsDry(args, handRunAtoms(script, args));
+    expect(dry("fetch:buda")).toBe(true);
+    expect(dry("import:buda-history")).toBe(true);
+    expect(dry("fetch:buda", "--apply")).toBe(false);
+    expect(dry("import:santander-movements", "--dry-run")).toBe(true);
+    // A command with no --apply writes by itself.
+    expect(dry("import:santander-movements")).toBe(false);
+    expect(dry("fetch:racional")).toBe(false);
   });
 
   it("reports itself as one step with what the command and its children reported", () => {
