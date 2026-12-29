@@ -3,7 +3,8 @@
  * restate or fold): a re-imported line with no pair, a bucket line the statement does not
  * carry and that cannot be annulled, a line two plans could take. Each is described before it goes
  * — its facts and what the user had filed on it — and carried in every statement import's result;
- * when one carried something the user filed, one notification says so, so an unattended nightly
+ * what a line still on file answers for once the write is done (a cuota's flow is its whole plan's)
+ * is not lost. When something the user filed is, one notification says so, so an unattended nightly
  * import cannot lose it unnoticed.
  */
 import { minorAmountSql } from "../moneySql.js";
@@ -63,6 +64,20 @@ export function cardLineFiledAssignments(lineId: number): CardLineFiledAssignmen
   return filed;
 }
 
+/** The flows each described line answered to: what tells, once it is gone, whether another line holds what was filed. */
+const flowsOfRemoved = new WeakMap<CardLineRemovedWithoutPair, number[]>();
+const selLinesOfFlow = db.prepare(`SELECT id FROM cc_statement_lines WHERE flow_id = ?`);
+
+/** What was filed on a removed line that no line of its flows holds now. Read after the write. */
+function filedAndLost(r: CardLineRemovedWithoutPair): CardLineFiledAssignment[] {
+  if (r.filed.length === 0) return r.filed;
+  const flows = flowsOfRemoved.get(r);
+  if (!flows) throw new Error(`removed card line ${r.line_id}: described elsewhere`);
+  const bearers = flows.flatMap((f) => (selLinesOfFlow.all(f) as { id: number }[]).map((l) => l.id));
+  const held = new Set(bearers.flatMap(cardLineFiledAssignments));
+  return r.filed.filter((f) => !held.has(f));
+}
+
 /** A line about to be removed without a pair, described while it is still on file. */
 export function describeRemovedCardLine(
   lineId: number,
@@ -73,7 +88,7 @@ export function describeRemovedCardLine(
     | { id: number; merchant: string | null; transaction_date: string | null; posting_date: string | null; amount: number; currency: string }
     | undefined;
   if (!l) throw new Error(`removed card line ${lineId}: not on file`);
-  return {
+  const removed: CardLineRemovedWithoutPair = {
     line_id: l.id,
     merchant: l.merchant,
     date: statementLineDateIso(l),
@@ -83,6 +98,9 @@ export function describeRemovedCardLine(
     ambiguity,
     filed: cardLineFiledAssignments(lineId),
   };
+  const { keyed, own } = cardLineFlowIds(lineId);
+  flowsOfRemoved.set(removed, [...new Set([keyed, own].filter((f) => f != null))]);
+  return removed;
 }
 
 /** What each reason says to a person, in the notification. */
@@ -108,10 +126,11 @@ export function removedCardLineReport(r: CardLineRemovedWithoutPair): string {
 export const REMOVED_WITH_FILED_TITLE = "Card lines removed with what was filed on them";
 
 /**
- * One notification for the lines of one import that carried something the user filed; none when
- * no removed line carried anything.
+ * Once the write is done: each line's `filed` keeps what was really lost, and one notification names
+ * the lines that lost something; none when nothing was.
  */
 export function notifyRemovedCardLinesWithFiled(accountId: number, removed: readonly CardLineRemovedWithoutPair[]): void {
+  for (const r of removed) r.filed = filedAndLost(r);
   const filed = removed.filter((r) => r.filed.length > 0);
   if (filed.length === 0) return;
   const lines = filed.map(

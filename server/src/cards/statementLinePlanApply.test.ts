@@ -14,6 +14,7 @@ import { replaceStatementLines, importStatementDocuments, resolveStatementPlanAm
 import { applyLinePlan } from "./lineWrites.js";
 import { annulOpenBucketLines } from "../ccAnnulledPurchases.js";
 import { flowArrival } from "../flows/flowFirstSeen.js";
+import { describeRemovedCardLine, notifyRemovedCardLinesWithFiled } from "./removedCardLines.js";
 import { copiesFoldedReport, FOLDED_APART_TITLE } from "./foldedCardLines.js";
 
 /**
@@ -638,6 +639,22 @@ describe("statement-line plan applied", () => {
 
     const first = () =>
       statement([line("2026-06-01", "LIBRERIA", 5_000, { id: "kra-id-a" }), line("2026-06-02", "CINE", 6_000, { id: "kra-id-b" })]);
+
+    it("a removed line whose flow another line still carries (a plan's cuotas share one) lost nothing: no notification", () => {
+      const [gone, stays] = [bucketLine("2026-06-03", "MUEBLES SUR", 90_000), bucketLine("2026-06-04", "MUEBLES SUR", 90_000)];
+      noteOn(gone, "the new sofa");
+      db.prepare(`UPDATE cc_statement_lines SET flow_id = ? WHERE id = ?`).run(flowOf(gone), stays);
+      const remove = (id: number) => {
+        const described = [describeRemovedCardLine(id, "replaced_statement_line_gone", null)];
+        db.prepare(`DELETE FROM cc_statement_lines WHERE id = ?`).run(id);
+        notifyRemovedCardLinesWithFiled(accountId, described);
+        return described[0]!.filed;
+      };
+      expect(remove(gone)).toEqual([]);
+      expect(notifications()).toEqual([]);
+      expect(remove(stays)).toEqual(["note"]);
+      expect(notifications()).toHaveLength(1);
+    });
 
     it("a re-import whose line changed amount (new parser rows) restates that line in place: id, flow, arrival, note", () => {
       reimport([first()]);
