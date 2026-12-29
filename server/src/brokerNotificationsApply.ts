@@ -9,6 +9,7 @@ import type {
 import { brokerNotificationIsBookable, isHomeCurrencyWithdrawalRequest, notificationEventYmd, racionalFetchDecision } from "./brokerNotifications.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { isNamedTrade } from "./brokerBookedTrades.js";
+import { recordDividendNames } from "./brokerInstruments.js";
 import { applyFundNameLookups, carryOverBookedNames, recordFundNameTrade, settleFundNameContradictions, settleFundNameQuestions } from "./brokerFundNames.js";
 import { applyFintualEmailMovementsWithIds, settleAndPlanFintualMails, tickerFromFundName } from "./fintualEmailImport.js";
 import { recordPaidWithdrawals, stampMailTimes } from "./fintualPaidWithdrawals.js";
@@ -65,7 +66,9 @@ const NOT_MOVEMENTS = new Set<BrokerNotificationsPayload["notifications"][number
 function applyFintualNotifications(payload: BrokerNotificationsPayload): BrokerNotificationsApplyDetails {
   const { broker, notifications } = payload;
   const accountsCreated = ensureBrokerCashAccountsStated(broker, notifications);
-  // Before the plan: a name whose trades are booked is their ticker, and one a lookup settles books in this same send.
+  // Before the plan, so what waited books in this same send: the names its dividend mails print beside a ticker,
+  // those whose trades are booked, and those a lookup settles.
+  recordDividendNames(broker, notifications);
   carryOverBookedNames(broker, notifications);
   const fundNamesResolved = applyFundNameLookups(payload, (name) => tickerFromFundName(name) != null);
   // A requested withdrawal is not a movement: a dollar one is kept until the wire's own mail

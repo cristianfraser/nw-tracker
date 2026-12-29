@@ -146,7 +146,8 @@ paths:
     settle gets a code in the waiting list, or the notice asks for someone for ever.
   - A mail waiting for what the install may get later, or for the ticker of a company name, is imported again by every mail poll
     (`brokers/mailsWaiting.ts`), which then asks the broker nothing. Never count another row only a person settles.
-  - **A company name with no ticker is booked only when a public lookup is certain, else asked in the app**
+  - **A company name with no ticker is booked only when the broker's dividend mails print it beside one ticker or a public
+    lookup is certain, else asked in the app**
     (`brokerFundNames.ts`, whose header states the rule): shares on the wrong holding cannot be undone, so never loosen it to
     a likeness or a pick. The feeder sends what Yahoo states (`fund_name_lookups`) and the server decides. No company goes
     in code or a seed (`FUND_NAME_TICKERS` holds funds only). A read never changes a ticker on file, only contradicts it.

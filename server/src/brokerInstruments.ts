@@ -9,10 +9,13 @@
  *  3. `brokerSymbolForFundName`: a notification that names only the company («… acciones de
  *     Anthropic PBC») resolves to the symbol the broker printed beside that same name.
  *
+ * A dividend mail prints the pair too (`broker_dividend_names`), and is kept apart from the reads: one symbol may
+ * have several names there, one name several symbols, and a read never overwrites it nor hides it.
+ *
  * The name is compared as the broker prints it (case and spacing aside) — the broker's own
  * statement, never a fuzzy match: a share booked against the wrong holding is not recoverable.
  */
-import type { BrokerPositionsApplyDetails, BrokerPositionsPayload } from "nw-tracker-contracts";
+import type { BrokerNotification, BrokerPositionsApplyDetails, BrokerPositionsPayload } from "nw-tracker-contracts";
 import { db } from "./db.js";
 import { marketSymbol, registerInstrument } from "./marketSymbols.js";
 import { describeForImport } from "./priceProviders/importLookups.js";
@@ -29,6 +32,9 @@ export type BrokerPositionRegistration = {
 export function brokerInstrumentNameKey(name: string): string {
   return name.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase();
 }
+
+/** «BRK.B» and «BRK-B» are one share class: brokers and Yahoo spell it differently. */
+export const symbolKey = (symbol: string): string => symbol.trim().toUpperCase().replaceAll(".", "-");
 
 /**
  * Registers every position symbol the instrument registry lacks (Yahoo states its market and
@@ -111,6 +117,24 @@ export function brokerSymbolsForFundName(broker: BrokerSlugWithPositions, fundNa
 export function brokerSymbolForFundName(broker: BrokerSlugWithPositions, fundName: string): string | null {
   const symbols = brokerSymbolsForFundName(broker, fundName);
   return symbols.length === 1 ? requireAt(symbols, 0, "the broker's symbol") : null;
+}
+
+/** The name and ticker each dividend mail of a batch prints together. */
+function dividendNamesIn(batch: readonly BrokerNotification[]): { name_key: string; symbol: string }[] {
+  return batch.flatMap((n) => (n.kind === "dividend" && n.ticker != null && n.fund_name != null ? [{ name_key: brokerInstrumentNameKey(n.fund_name), symbol: n.ticker }] : []));
+}
+
+/** Keeps the pairs a batch's dividend mails print. A set: neither their order nor reading them again changes it. */
+export function recordDividendNames(broker: BrokerSlugWithPositions, batch: readonly BrokerNotification[]): void {
+  const insert = db.prepare(`INSERT OR IGNORE INTO broker_dividend_names (broker, name_key, symbol) VALUES (?, ?, ?)`);
+  for (const { name_key, symbol } of dividendNamesIn(batch)) insert.run(broker, name_key, symbol);
+}
+
+/** Every symbol the broker's dividend mails print beside a name: those on file and, before they are kept, those of `batch`. */
+export function dividendSymbolsForFundName(broker: BrokerSlugWithPositions, fundName: string, batch: readonly BrokerNotification[] = []): string[] {
+  const key = brokerInstrumentNameKey(fundName);
+  const onFile = db.prepare(`SELECT symbol FROM broker_dividend_names WHERE broker = ? AND name_key = ? ORDER BY symbol`).all(broker, key) as { symbol: string }[];
+  return [...new Set([...onFile, ...dividendNamesIn(batch).filter((d) => d.name_key === key)].map((d) => d.symbol))];
 }
 
 /**

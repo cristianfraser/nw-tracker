@@ -90,6 +90,37 @@ describe("brokerEmail", () => {
     });
   });
 
+  it("reads the name a dividend prints beside its ticker, in both templates", () => {
+    const name = (subject: string, snippet: string) => classifyBrokerEmail({ sender: FINTUAL, subject, snippet, date: "2097-10-06T02:00:00Z" }).fund_name;
+    const recent = (printed: string) =>
+      `Recibiste un dividendo de ${printed}. Hola Camila Recibiste un dividendo de VTBBB por US $6,80 y lo asignamos a tu cuenta`;
+    const NEW = "Recibiste un dividendo de VTBBB";
+    expect(name(NEW, recent("Vitest B plc"))).toBe("Vitest B plc");
+    // The name's own full stop is kept, the sentence's is not; entities are read as in a trade's subject.
+    expect(name(NEW, recent("Vitest.com &amp; Co, Inc."))).toBe("Vitest.com & Co, Inc.");
+    const OLD = "Recibiste un dividendo de VTBBB por 6,80 dólares";
+    const old = (printed: string) => `Hola Camila Recibiste un dividendo de ${printed} por US $ 6,80 y lo asignamos a tu cuenta`;
+    const headers = "----==_mimepart_0a Content-Type: text/plain; charset=UTF-8 Content-Transfer-Encoding: quoted-printable ";
+    expect(name(OLD, headers + old("Vitest B plc") + " <p> " + old("Vitest B plc"))).toBe("Vitest B plc");
+    // None printed, only the ticker, two names, and one the transfer encoding cut.
+    expect(name(OLD, "")).toBeNull();
+    expect(name(NEW, "Hola Camila Recibiste un dividendo de VTBBB por US $6,80 y lo asignamos a tu cuenta")).toBeNull();
+    expect(name(OLD, `${old("Vitest B plc")} ${old("Vitest C plc")}`)).toBeNull();
+    expect(name(OLD, old("Vitest Compa=C3=B1ia"))).toBeNull();
+    expect(name(OLD, old("V".repeat(201)))).toBeNull();
+    expect(name(OLD, old("  "))).toBeNull();
+  });
+
+  it("keeps the copy of a dividend mail that prints the name, and never at the cost of its amount", () => {
+    const copy = (snippet: string) =>
+      classifyBrokerEmail({ message_id: "<vitest-div@test>", sender: FINTUAL, subject: "Recibiste un dividendo de VTBBB", snippet, date: "2097-10-06T02:00:00Z" });
+    const amount = "Hola Camila Recibiste un dividendo de VTBBB por US $6,80 y lo asignamos";
+    const kept = (...snippets: string[]) => collapseBrokerEmailEventsByMessageId(snippets.map(copy));
+    const whole = `Recibiste un dividendo de Vitest B plc. ${amount}`;
+    expect(kept(amount, whole)).toMatchObject([{ amount: 6.8, fund_name: "Vitest B plc" }]);
+    expect(kept("Recibiste un dividendo de Vitest B plc. Hola Camila", amount)).toMatchObject([{ amount: 6.8, fund_name: null }]);
+  });
+
   it("parses the «Reinvertimos» DRIP fill: ticker in the subject, the trade in the body", () => {
     const fill = classifyBrokerEmail({
       sender: FINTUAL,

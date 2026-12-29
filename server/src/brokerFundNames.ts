@@ -2,7 +2,10 @@
  * Which ticker a company name in a broker's mail is (`broker_fund_names`): a share trade's mail prints
  * the name alone, and the broker's own reads, which print both, need a signed-in session.
  *
- * **Settled without a person only when certain** ({@link judgeFundNameLookup}), from a public lookup the
+ * **The broker's own dividend mails print the ticker beside the name** (`broker_dividend_names`): one ticker there, and
+ * no other in its reads, is the name's, with no lookup (`tickerFromFundName`). Two are asked, like any doubt below.
+ *
+ * **Otherwise settled without a person only when certain** ({@link judgeFundNameLookup}), from a public lookup the
  * feeder sends with the mails (`fund_name_lookups`). All of it must hold:
  *  - exactly one US listing, over-the-counter ones counted, has the mail's name, spelling aside, and no
  *    other may be a line of the same company (`formats/securityName.ts`);
@@ -12,7 +15,7 @@
  *    widened by {@link PRICE_ROUNDING}. The day's range and not a band around the close: a fill can only
  *    have happened inside it, so nothing has to be chosen. One price at least must be stated, and a
  *    mail sent before New York opened that day is of no trade of that day;
- *  - the broker's own reads do not print the name beside another symbol, or beside several, and no trade
+ *  - the broker's own reads and dividend mails do not print the name beside another symbol, or beside several, and no trade
  *    of the name is on file on another ticker.
  *
  * **Anything else is asked** (`broker-fund-name:<broker>:<name>`), with what the lookup found as
@@ -23,7 +26,8 @@
  * **A name whose trades are on file is the ticker they are on** ({@link carryOverBookedNames}): it is
  * neither looked up nor asked.
  *
- * **A stored name is never changed by a read.** Other symbols the broker prints beside it, or a trade of it
+ * **A stored name is never changed by a read.** Other symbols the broker's reads print beside it, any other one
+ * its dividend mails print (even with the stored one: a ticker learned from the first is not certain any more), or a trade of it
  * on file on another ticker, raise `broker-fund-name-contradicted:<broker>:<name>`, and new trades of the
  * name wait meanwhile. A mail that is booked stays the row it is (`brokerBookedTrades.ts`).
  */
@@ -38,7 +42,7 @@ import { listingsOfName } from "nw-tracker-contracts/formats/securityName";
 import { insertAppMessage, openAppMessageKeys, raiseConditionOnce, resolveAppMessages } from "./appMessages.js";
 import { bookedSymbolsByName, isNamedTrade } from "./brokerBookedTrades.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
-import { brokerInstrumentNameKey, brokerSymbolsForFundName } from "./brokerInstruments.js";
+import { brokerInstrumentNameKey, brokerSymbolsForFundName, dividendSymbolsForFundName, symbolKey } from "./brokerInstruments.js";
 import { notificationChileYmd } from "./brokerNotifications.js";
 import { db } from "./db.js";
 import { InputError } from "./inputError.js";
@@ -83,8 +87,6 @@ export function storedSymbolForFundName(broker: Broker, name: string): string | 
   return storedFundName(broker, name)?.symbol ?? null;
 }
 
-/** «BRK.B» and «BRK-B» are one share class: brokers and Yahoo spell it differently. */
-const symbolKey = (symbol: string): string => symbol.trim().toUpperCase().replaceAll(".", "-");
 const listedWith = (symbols: readonly string[], symbol: string): boolean => symbols.some((s) => symbolKey(s) === symbolKey(symbol));
 const settledKey = (symbols: readonly string[]): string => [...new Set(symbols.map(symbolKey))].sort().join(",");
 
@@ -99,18 +101,19 @@ function tradesByTicker(rowId: number): { symbol: string; n: number }[] {
     .all(rowId) as { symbol: string; n: number }[];
 }
 
-/** The symbols the broker prints beside a name, unless `symbol` is one of them. */
-function printedWithout(broker: Broker, name: string, symbol: string): string[] {
-  const printed = brokerSymbolsForFundName(broker, name);
-  return listedWith(printed, symbol) ? [] : printed;
+/** The symbols that say a name is not `symbol`: the broker's reads', unless it is among them, and any other of its dividend mails'. */
+function printedAgainst(broker: Broker, name: string, symbol: string): string[] {
+  const read = brokerSymbolsForFundName(broker, name);
+  const dividends = dividendSymbolsForFundName(broker, name).filter((s) => symbolKey(s) !== symbolKey(symbol));
+  return [...new Set([...(listedWith(read, symbol) ? [] : read), ...dividends])];
 }
 
 type Contradiction = { printed: string[]; booked: string[] };
 
-/** What on file says a stored name is not `symbol`: the broker's prints without it, and its trades on another ticker. */
+/** What on file says a stored name is not `symbol`: what the broker prints against it, and its trades on another ticker. */
 function othersThan(row: FundNameRow, symbol: string): Contradiction {
   return {
-    printed: printedWithout(row.broker, row.name, symbol),
+    printed: printedAgainst(row.broker, row.name, symbol),
     booked: tradesByTicker(row.id).flatMap((t) => (symbolKey(t.symbol) === symbolKey(symbol) ? [] : [t.symbol])),
   };
 }
@@ -155,9 +158,9 @@ type Verdict =
   | { ask: FundNameQuestionReason; candidates: Candidate[] };
 
 /** Whether a lookup settles which listing a name is; the file's header states the rule. */
-function judgeFundNameLookup(broker: Broker, lookup: BrokerFundNameLookup, trades: readonly NamingTrade[], bookedOn: readonly string[]): Verdict {
+function judgeFundNameLookup(broker: Broker, lookup: BrokerFundNameLookup, trades: readonly NamingTrade[], bookedOn: readonly string[], batch: readonly BrokerNotification[]): Verdict {
   const { name, result } = lookup;
-  const printed = brokerSymbolsForFundName(broker, name);
+  const printed = [...new Set([...brokerSymbolsForFundName(broker, name), ...dividendSymbolsForFundName(broker, name, batch)])];
   const brokers = [...new Set([...printed, ...bookedOn])].map((symbol): Candidate => ({ symbol, name: null, exchange: null }));
   if (result.status === "failed") return { ask: "lookup_failed", candidates: brokers };
   const { exact, alike } = listingsOfName(name, result.listings);
@@ -193,7 +196,7 @@ export function fundNamesTheLookupsSettle(payload: BrokerNotificationsPayload): 
   const booked = bookedSymbolsByName(payload.broker, payload.notifications);
   for (const lookup of payload.fund_name_lookups ?? []) {
     const key = brokerInstrumentNameKey(lookup.name);
-    const verdict = judgeFundNameLookup(payload.broker, lookup, tradesNaming(payload.notifications, lookup.name), booked.get(key)?.symbols ?? []);
+    const verdict = judgeFundNameLookup(payload.broker, lookup, tradesNaming(payload.notifications, lookup.name), booked.get(key)?.symbols ?? [], payload.notifications);
     if ("settled" in verdict) settled.set(key, verdict.settled.symbol);
   }
   return settled;
@@ -229,7 +232,7 @@ export function applyFundNameLookups(payload: BrokerNotificationsPayload, resolv
     if (currency == null || resolves(lookup.name)) continue;
     const key = brokerInstrumentNameKey(lookup.name);
     const name = collapseSpaces(lookup.name);
-    const verdict = judgeFundNameLookup(broker, lookup, trades, booked.get(key)?.symbols ?? []);
+    const verdict = judgeFundNameLookup(broker, lookup, trades, booked.get(key)?.symbols ?? [], notifications);
     if ("ask" in verdict) {
       const standing = storedQuestion(broker, key);
       // What a person has been asked stays as it was found.
@@ -459,7 +462,7 @@ export async function confirmBrokerFundName(
     const row = storedFundName(broker, name);
     refuseUnderTrades(row);
     if (known == null) registerInstrument(symbol, facts, "yahoo");
-    const settledAgainst = row != null ? contradictionKey(othersThan(row, symbol)) : settledKey(printedWithout(broker, name, symbol));
+    const settledAgainst = row != null ? contradictionKey(othersThan(row, symbol)) : settledKey(printedAgainst(broker, name, symbol));
     // What proved a ticker says nothing of another one.
     if (row != null && row.symbol !== symbol) db.prepare(`DELETE FROM broker_fund_names WHERE id = ?`).run(row.id);
     db.prepare(
