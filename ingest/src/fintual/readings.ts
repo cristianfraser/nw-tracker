@@ -7,6 +7,7 @@ import {
   brokerBalancesKind,
   brokerCatalogKind,
   brokerHoldingsKind,
+  brokerListedTradesKind,
   brokerMovementsKind,
   brokerPositionsKind,
   type BrokerBalance,
@@ -14,14 +15,14 @@ import {
   type BrokerPositionsPayload,
 } from "nw-tracker-contracts";
 import { AnswerNotKeptError } from "../paths.js";
-import { pruneReadings, readThroughFile, type Read, type ReadingKind } from "../rawReadings.js";
+import { NotStoredError, pruneReadings, readThroughFile, type Read, type ReadingKind } from "../rawReadings.js";
 import { crawlCatalog, fintualCatalogSearch, type CatalogCrawl } from "./catalog.js";
 import { fintualGql } from "./gql.js";
 import type { FintualGql } from "./gqlRequest.js";
 import { fetchFintualPositions } from "./positions.js";
 import { fetchFintualPesoBalance, fetchFintualWalletBalance } from "./walletBalance.js";
 import { fetchFintualCashInterests } from "./walletInterest.js";
-import { decodeFintualWalletMovements, fetchFintualWalletLists, fintualWalletHasPending } from "./walletMovements.js";
+import { decodeFintualTrades, decodeFintualWalletMovements, fetchFintualWalletLists, fintualWalletPending } from "./walletMovements.js";
 
 type Positions = BrokerPositionsPayload["positions"];
 
@@ -50,10 +51,19 @@ export function readCatalog(from: FintualReadFrom): Promise<Read<CatalogCrawl> |
   return readFintual(CATALOG, from, (gql) => crawlCatalog(fintualCatalogSearch(gql), { concurrency: CATALOG_CONCURRENCY, pauseMs: from.stored ? 0 : CATALOG_PAUSE_MS }));
 }
 
-export type WalletList =
-  /** Something at Fintual that the balance may count and the list does not, or the other way round. */
-  | { pending: string }
-  | { pending: null; movements: BrokerMovement[]; balance: BrokerBalance; holdings: Positions | null };
+/** The list as the server compares it with the ledger. */
+type ComparableList = { movements: BrokerMovement[]; balance: BrokerBalance; holdings: Positions | null };
+
+export type WalletList = {
+  /** The executed trades: read whatever else is pending or cannot be read. */
+  trades: BrokerMovement[];
+  compare:
+    | ComparableList
+    /** Something at Fintual that the balance may count and the list does not, or the other way round. */
+    | { pending: string }
+    /** A list the app does not read yet, or a balance the site did not give. */
+    | { failed: unknown };
+};
 
 /**
  * The wallet's whole list, with the balance it must add up to and, when asked for, the shares, all in one
@@ -62,21 +72,32 @@ export type WalletList =
 export function readWalletList(from: FintualReadFrom, withHoldings: boolean, holdingsNotRead: (err: unknown) => void): Promise<Read<WalletList> | null> {
   return readFintual(daily("wallet-list"), from, async (gql): Promise<WalletList> => {
     const lists = await fetchFintualWalletLists(gql);
-    if (fintualWalletHasPending(lists)) return { pending: "a withdrawal or sale" };
-    const movements = decodeFintualWalletMovements(lists);
-    const balance = await fetchFintualWalletBalance(gql);
-    if ((balance.stated.pending_asset_buys ?? 0) > 0) return { pending: "a buy" };
-    let holdings: Positions | null = null;
-    if (withHoldings) {
-      try {
-        holdings = await fetchFintualPositions(gql);
-      } catch (err) {
-        if (err instanceof AnswerNotKeptError) throw err;
-        holdingsNotRead(err);
-      }
+    const trades = decodeFintualTrades(lists);
+    try {
+      return { trades, compare: await comparableList(gql, lists, withHoldings, holdingsNotRead) };
+    } catch (err) {
+      if (err instanceof AnswerNotKeptError || err instanceof NotStoredError) throw err;
+      return { trades, compare: { failed: err } };
     }
-    return { pending: null, movements, balance, holdings };
   });
+}
+
+async function comparableList(gql: FintualGql, lists: Record<string, unknown>, withHoldings: boolean, holdingsNotRead: (err: unknown) => void): Promise<ComparableList | { pending: string }> {
+  const pending = fintualWalletPending(lists);
+  if (pending !== null) return { pending };
+  const movements = decodeFintualWalletMovements(lists);
+  const balance = await fetchFintualWalletBalance(gql);
+  if ((balance.stated.pending_asset_buys ?? 0) > 0) return { pending: "a buy" };
+  let holdings: Positions | null = null;
+  if (withHoldings) {
+    try {
+      holdings = await fetchFintualPositions(gql);
+    } catch (err) {
+      if (err instanceof AnswerNotKeptError) throw err;
+      holdingsNotRead(err);
+    }
+  }
+  return { movements, balance, holdings };
 }
 
 const sharesBySymbol = (positions: Positions) => positions.map((p) => ({ symbol: p.symbol, shares: p.shares }));
@@ -102,7 +123,7 @@ export const holdingsEnvelope = ({ value, read_at }: Read<Positions>) => ({
   source: source(`fintual-holdings-${read_at}`, read_at),
 });
 
-export const walletListEnvelope = ({ movements, balance, holdings }: Extract<WalletList, { pending: null }>, read_at: string) => ({
+export const walletListEnvelope = ({ movements, balance, holdings }: ComparableList, read_at: string) => ({
   payload: brokerMovementsKind.payload.parse({
     broker: "fintual",
     read_at,
@@ -111,6 +132,15 @@ export const walletListEnvelope = ({ movements, balance, holdings }: Extract<Wal
     ...(holdings ? { holdings: sharesBySymbol(holdings) } : {}),
   }),
   source: source(`fintual-wallet-list-${read_at}`, read_at),
+});
+
+export const listedTradesEnvelope = ({ value, read_at }: Read<WalletList>) => ({
+  payload: brokerListedTradesKind.payload.parse({
+    broker: "fintual",
+    read_at,
+    trades: value.trades.map((t) => ({ list_id: t.movement_id, kind: t.kind, ticker: t.ticker, occurred_on: t.occurred_on, amount: t.amount, currency: t.currency, units: t.units })),
+  }),
+  source: source(`fintual-listed-trades-${read_at}`, read_at),
 });
 
 export const catalogEnvelope = ({ value, read_at }: Read<CatalogCrawl>) => ({

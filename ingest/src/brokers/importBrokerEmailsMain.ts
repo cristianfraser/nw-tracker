@@ -48,7 +48,7 @@ import { describeIngestFailure, ingestClient } from "../serverApi.js";
 import { reportKeyedNotices, reportStepResult } from "../stepResult.js";
 import { brokerImportExitCode, brokerMailReviewNotices, brokerMailReviewSubject, reviewBrokerImport } from "./brokerMailReview.js";
 import { brokerNotificationsFromScan, unclassifiedFromScan } from "./brokerEmail.js";
-import { recordMailsWaiting, rowsWaiting } from "./mailsWaiting.js";
+import { recordListedTradesWanted, recordMailsWaiting, rowsWaiting } from "./mailsWaiting.js";
 import { portfolioSharesNotices, unsizedPurchases } from "../racional/portfolioShares.js";
 import { listStagedRacionalReads } from "../racional/stagedReads.js";
 import { readStagedBrokerEmails } from "./stagedScans.js";
@@ -104,6 +104,7 @@ async function main(): Promise<number> {
   if (apply) {
     const waiting = rowsWaiting(details.planned);
     recordMailsWaiting(broker, waiting);
+    if (broker === "fintual") recordListedTradesWanted(details.listed_trades_wanted === true);
     // A portfolio's purchase is not kept in that state: only the crawl's list can end its wait, so the runner sends the
     // mails again after a list, and the mail poll does not import on every run while the portfolio is held.
     const unsized = unsizedPurchases(details.planned);

@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import type { BrokerNotificationPlanRow } from "nw-tracker-contracts";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { brokersWithMailsWaiting, recordMailsWaiting, rowsWaiting } from "./mailsWaiting.js";
+import { brokersWithMailsWaiting, listedTradesComing, listedTradesWanted, recordListedTradesWanted, recordMailsWaiting, rowsWaiting } from "./mailsWaiting.js";
 
 const row = (over: Partial<BrokerNotificationPlanRow>): BrokerNotificationPlanRow =>
   ({ occurred_on: "2098-03-02", kind: "buy", amount: 10, currency: "usd", legs: null, state: "manual", ...over }) as BrokerNotificationPlanRow;
@@ -33,5 +33,35 @@ describe("broker mails that wait", () => {
     expect([...brokersWithMailsWaiting()]).toEqual(["fintual", "racional"]);
     recordMailsWaiting("fintual", 0);
     expect([...brokersWithMailsWaiting()]).toEqual(["racional"]);
+  });
+
+  it("remembers that Fintual's list is wanted until an import wants it no more", () => {
+    vi.stubEnv("CFRASER_CSV_DIR", fs.mkdtempSync(path.join(os.tmpdir(), "nw-waiting-")));
+    recordListedTradesWanted(false);
+    expect(listedTradesWanted()).toBe(false);
+    recordListedTradesWanted(true);
+    expect(listedTradesWanted()).toBe(true);
+    recordListedTradesWanted(false);
+    expect(listedTradesWanted()).toBe(false);
+  });
+
+  it("expects Fintual's list only where Fintual just answered, and not for long", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nw-waiting-"));
+    vi.stubEnv("CFRASER_CSV_DIR", dir);
+    const now = Date.now();
+    const hour = 60 * 60_000;
+    // Nobody signed in here.
+    expect(listedTradesComing(now)).toBe(false);
+    fs.mkdirSync(path.join(dir, "fintual-readings"));
+    fs.writeFileSync(path.join(dir, "fintual-readings", `positions-${new Date(now).toISOString().replace(/[:.]/g, "-")}.jsonl`), "");
+    expect(listedTradesComing(now + 60_000)).toBe(true);
+    expect(listedTradesComing(now + 3 * hour)).toBe(false);
+    // Wanted for hours with Fintual answering: its list does not come.
+    recordListedTradesWanted(true);
+    expect(listedTradesComing(now + 60_000)).toBe(true);
+    const old = new Date(now - 3 * hour);
+    fs.utimesSync(path.join(dir, ".fintual-listed-trades-wanted"), old, old);
+    recordListedTradesWanted(true);
+    expect(listedTradesComing(now + 60_000)).toBe(false);
   });
 });

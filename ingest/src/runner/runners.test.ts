@@ -611,6 +611,15 @@ describe("manual runs skip the preventive guards", () => {
     }
   });
 
+  it("the hourly and the daily poll send Fintual's mails again after its wallet read sent the list they wait for", async () => {
+    for (const [poll, sends] of [[HOURLY, 1], [NIGHTLY, 2]] as const) {
+      const { x, calls } = fakeRunner({ "import:fintual-wallet": { listed_trades_sent: true } });
+      await runSourcesPoll(x, poll);
+      expect(calls.filter((c) => c === "import:fintual-emails --apply")).toHaveLength(sends);
+      expect(calls.lastIndexOf("import:fintual-emails --apply")).toBeGreaterThan(calls.indexOf("import:fintual-wallet --apply"));
+    }
+  });
+
   it("the daily poll sends Racional's mails again after its list when some waited", async () => {
     for (const [mails_waiting, sends] of [[1, 2], [0, 1]] as const) {
       const { x, calls } = fakeRunner({ "import:racional-emails": { read_brokers: ["racional"], mails_waiting } });

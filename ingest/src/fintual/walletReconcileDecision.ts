@@ -8,3 +8,13 @@
 export function walletListNeeded(verdicts: readonly { status: "ok" | "mismatch"; list_compared: boolean }[]): boolean {
   return verdicts.some((v) => v.status === "mismatch" && !v.list_compared);
 }
+
+/**
+ * What a run does with the list: `compare` it with the ledger (a difference asks for it, or a person's `--reconcile`),
+ * and `read` it, which a trade mail waiting for its name's ticker asks for too. A stored list is asked of no site, so
+ * its trades are always sent.
+ */
+export function walletListUse(o: { verdicts: Parameters<typeof walletListNeeded>[0]; force: boolean; stored: boolean; tradesWanted: boolean }): { read: boolean; compare: boolean } {
+  const compare = o.force || walletListNeeded(o.verdicts);
+  return { compare, read: compare || o.stored || o.tradesWanted };
+}

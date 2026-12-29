@@ -5,6 +5,9 @@
  * **The broker's own dividend mails print the ticker beside the name** (`broker_dividend_names`): one ticker there, and
  * no other in its reads, is the name's, with no lookup (`tickerFromFundName`). Two are asked, like any doubt below.
  *
+ * **The broker's own list of trades states the ticker of the very trade** (`brokerListedTrades.ts`): over what is printed
+ * beside a name, under a person's answer and the ticker a name has on file.
+ *
  * **Otherwise settled without a person only when certain** ({@link judgeFundNameLookup}), from a public lookup the
  * feeder sends with the mails (`fund_name_lookups`). All of it must hold:
  *  - exactly one US listing, over-the-counter ones counted, has the mail's name, spelling aside, and no
@@ -15,8 +18,8 @@
  *    widened by {@link PRICE_ROUNDING}. The day's range and not a band around the close: a fill can only
  *    have happened inside it, so nothing has to be chosen. One price at least must be stated, and a
  *    mail sent before New York opened that day is of no trade of that day;
- *  - the broker's own reads and dividend mails do not print the name beside another symbol, or beside several, and no trade
- *    of the name is on file on another ticker.
+ *  - the broker's own reads, dividend mails and list of trades do not say another symbol, or several, and no trade of the
+ *    name is on file on another ticker.
  *
  * **Anything else is asked** (`broker-fund-name:<broker>:<name>`), with what the lookup found as
  * proposals. The answer ({@link confirmBrokerFundName}) is stored like a settled one and the waiting
@@ -27,10 +30,11 @@
  * neither looked up nor asked.
  *
  * **A stored name is never changed by a read.** Other symbols the broker's reads print beside it, any other one
- * its dividend mails print (even with the stored one: a ticker learned from the first is not certain any more, nor is one
- * only a dividend mail said once a read prints several), or a trade of it
+ * its dividend mails print or its list states (even with the stored one: a ticker learned from the first is not certain any
+ * more, nor is one only a dividend mail or only the list said once a read prints several), or a trade of it
  * on file on another ticker, raise `broker-fund-name-contradicted:<broker>:<name>`, and new trades of the
- * name wait meanwhile. A mail that is booked stays the row it is (`brokerBookedTrades.ts`).
+ * name wait meanwhile, but one the list itself states on the ticker on file. A mail that is booked stays the row it is
+ * (`brokerBookedTrades.ts`).
  */
 import { z } from "zod";
 import type { BrokerCatalogBroker, BrokerFundNameLookup, BrokerNotification, BrokerNotificationsPayload } from "nw-tracker-contracts";
@@ -43,6 +47,7 @@ import { listingsOfName } from "nw-tracker-contracts/formats/securityName";
 import { insertAppMessage, openAppMessageKeys, raiseConditionOnce, resolveAppMessages } from "./appMessages.js";
 import { bookedSymbolsByName, isNamedTrade } from "./brokerBookedTrades.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
+import { bookedByListAlone, listedSymbolsForFundName } from "./brokerListedTrades.js";
 import { bookedByDividendsAlone, brokerInstrumentNameKey, brokerSymbolsForFundName, dividendSymbolsForFundName, symbolKey } from "./brokerInstruments.js";
 import { notificationChileYmd } from "./brokerNotifications.js";
 import { db } from "./db.js";
@@ -103,13 +108,13 @@ function tradesByTicker(rowId: number): { symbol: string; n: number }[] {
 }
 
 /**
- * The symbols that say a name is not `symbol`: any other of the broker's dividend mails', and its reads' unless `symbol`
- * is among them, or then too when only a dividend mail said the ticker.
+ * The symbols that say a name is not `symbol`: any other of the broker's dividend mails' and of its own list of trades, and
+ * its reads' unless `symbol` is among them, or then too when only a dividend mail, or only the list, said the ticker.
  */
 function printedAgainst(broker: Broker, name: string, symbol: string): string[] {
   const read = brokerSymbolsForFundName(broker, name);
-  const against = listedWith(read, symbol) && !bookedByDividendsAlone(broker, name, symbol) ? [] : read;
-  return [...new Set([...against, ...dividendSymbolsForFundName(broker, name)])].filter((s) => symbolKey(s) !== symbolKey(symbol));
+  const against = listedWith(read, symbol) && !bookedByDividendsAlone(broker, name, symbol) && !bookedByListAlone(broker, name, symbol) ? [] : read;
+  return [...new Set([...against, ...dividendSymbolsForFundName(broker, name), ...listedSymbolsForFundName(broker, name)])].filter((s) => symbolKey(s) !== symbolKey(symbol));
 }
 
 type Contradiction = { printed: string[]; booked: string[] };
@@ -164,7 +169,7 @@ type Verdict =
 /** Whether a lookup settles which listing a name is; the file's header states the rule. */
 function judgeFundNameLookup(broker: Broker, lookup: BrokerFundNameLookup, trades: readonly NamingTrade[], bookedOn: readonly string[], batch: readonly BrokerNotification[]): Verdict {
   const { name, result } = lookup;
-  const printed = [...new Set([...brokerSymbolsForFundName(broker, name), ...dividendSymbolsForFundName(broker, name, batch)])];
+  const printed = [...new Set([...brokerSymbolsForFundName(broker, name), ...dividendSymbolsForFundName(broker, name, batch), ...listedSymbolsForFundName(broker, name, batch)])];
   const brokers = [...new Set([...printed, ...bookedOn])].map((symbol): Candidate => ({ symbol, name: null, exchange: null }));
   if (result.status === "failed") return { ask: "lookup_failed", candidates: brokers };
   const { exact, alike } = listingsOfName(name, result.listings);

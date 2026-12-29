@@ -146,12 +146,16 @@ paths:
     settle gets a code in the waiting list, or the notice asks for someone for ever.
   - A mail waiting for what the install may get later, or for the ticker of a company name, is imported again by every mail poll
     (`brokers/mailsWaiting.ts`), which then asks the broker nothing. Never count another row only a person settles.
-  - **A company name with no ticker is booked only when the broker's dividend mails print it beside one ticker or a public
-    lookup is certain, else asked in the app**
+  - **A company name with no ticker is booked only when the broker's own list states that very trade, its dividend mails
+    print the name beside one ticker, or a public lookup is certain, else asked in the app**
     (`brokerFundNames.ts`, whose header states the rule): shares on the wrong holding cannot be undone, so never loosen it to
     a likeness or a pick. The feeder sends what Yahoo states (`fund_name_lookups`) and the server decides. No company goes
     in code or a seed (`FUND_NAME_TICKERS` holds funds only). A read never changes a ticker on file, only contradicts it.
     Yahoo's search returns 7 quotes at most whatever is asked and does not say it cut: a full answer is never proof.
+  - **The broker's list is evidence of a name, never a booker** (`broker.listed_trades`, `brokerListedTrades.ts`): one mail,
+    one listed trade, and every waiting trade of the name on one ticker. It outranks what is printed beside a name, because
+    that speaks of a company and two share classes may print one, but not the ticker on file. A mail's shares are the
+    listed ones rounded, never cut, to its own decimals (4 at least: a printed count drops its last zeros).
   - **A trade mail that is booked stays its row, whatever its name resolves to later** (`brokerBookedTrades.ts`): the
     importer finds a trade by its accounts, so a name that comes to mean another ticker would book the mail twice.
   - **A deposit that checking already lists is that line, made the transfer in place** (`brokerDepositCheckingLines.ts`):
@@ -233,7 +237,12 @@ paths:
   - It never books a withdrawal, whose destination and fee only the wire mails know, and restates one thing on a row on
     file: a buy's shares, when a mail booked them rounded to 4 decimals and the list states the whole fill.
   - An unread kind of movement with rows in it throws, because the list must add up to the balance. Anything pending
-    puts the comparison off to a later run.
+    puts the comparison off to a later run, never the sending of its executed trades; a failure of that sending never
+    puts the comparison off.
+  - The list is also read while a waiting trade mail wants it (`listed_trades_wanted`): the server stops wanting it once a
+    read an hour later than the mail did not settle the name, or every poll would read it for a name only a person knows.
+    Where Fintual just answered, a name is looked up only after that list, or a wrong lookup would be booked before the
+    list says so; after two hours without it the lookup goes ahead (`listedTradesComing`).
   - `--holdings` also lets it book a symbol's trades by their stated shares. The scheduled runs do not pass it yet. `--reconcile` compares the list even when
     everything agrees, and only reports without `--apply`.
 

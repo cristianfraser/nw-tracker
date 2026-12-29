@@ -15,6 +15,7 @@ import { z } from "zod";
 import { safeFileLabel } from "../capture.js";
 import { AnswerNotKeptError } from "../paths.js";
 import { readThroughFile, type ReadingKind } from "../rawReadings.js";
+import { listedTradesComing } from "./mailsWaiting.js";
 
 type Answer = Extract<BrokerFundNameLookup["result"], { status: "answered" }>;
 type Listing = Answer["listings"][number];
@@ -170,15 +171,24 @@ export type SendWithLookups = (mails: BrokerNotificationsPayload, send: SendMail
 /**
  * Sends the mails and, when the server's plan has names to look up, looks them up and sends the mails once
  * more with the answers. After a lookup that failed no other is made: the provider may be refusing them all.
+ *
+ * None is made while the broker's own list of trades is wanted and on its way (`listComing`): it states the very trade,
+ * and a name a lookup had settled wrong would already be booked when it came.
  */
 export async function sendAskingYahoo(
   mails: BrokerNotificationsPayload,
   send: SendMails,
-  lookUp: (name: string, days: readonly string[]) => Promise<BrokerFundNameLookup> = lookUpFundName
+  lookUp: (name: string, days: readonly string[]) => Promise<BrokerFundNameLookup> = lookUpFundName,
+  listComing: () => boolean = listedTradesComing
 ): ReturnType<SendWithLookups> {
   const first = await send(mails);
+  const due = fundNamesToLookUp(first.planned);
+  if (due.size > 0 && first.listed_trades_wanted && listComing()) {
+    console.log("No name is looked up yet: the broker's own list of trades is read first.");
+    return { first, second: null };
+  }
   const lookups: BrokerFundNameLookup[] = [];
-  for (const [name, days] of [...fundNamesToLookUp(first.planned)].slice(0, LOOKUPS_PER_IMPORT)) {
+  for (const [name, days] of [...due].slice(0, LOOKUPS_PER_IMPORT)) {
     const lookup = await lookUp(name, days);
     lookups.push(lookup);
     if (lookup.result.status === "failed") break;

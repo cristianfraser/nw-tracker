@@ -28,12 +28,17 @@
  * check has run notify-only for a while: docs/invariant-checks-plan.md §1.6 item 3). After a write the balance and the shares are read and sent again, so a fixed
  * difference resolves in the same run.
  *
+ * The list is also read while a trade mail waits for the ticker of its company name and the server wants it
+ * (`brokers/mailsWaiting.ts`), whatever agrees or is pending: its executed trades go as `broker.listed_trades`
+ * (`brokerListedTrades.ts` on the server), and the runner sends the mails again (`listed_trades_sent`).
+ *
  * Exit status: non-zero when Fintual's answer cannot be read (an expired cookie, a changed shape),
  * the server is unreachable, or the ledger disagrees with a credit.
  */
 import {
   brokerBalancesKind,
   brokerHoldingsKind,
+  brokerListedTradesKind,
   brokerMovementsKind,
   type BrokerBalancesApplyDetails,
   type BrokerHoldingsApplyDetails,
@@ -43,10 +48,12 @@ import { noteStepFailure } from "../stepFailure.js";
 import { reportStepResult } from "../stepResult.js";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
 import { fintualWalletListCents } from "nw-tracker-contracts";
+import { listedTradesWanted, recordListedTradesWanted } from "../brokers/mailsWaiting.js";
 import {
   balanceEnvelope,
   cashInterestsEnvelope,
   holdingsEnvelope,
+  listedTradesEnvelope,
   pruneFintualReadings,
   readCashInterests,
   readPesoBalance,
@@ -55,7 +62,7 @@ import {
   readWalletList,
   walletListEnvelope,
 } from "./readings.js";
-import { walletListNeeded } from "./walletReconcileDecision.js";
+import { walletListUse } from "./walletReconcileDecision.js";
 
 const apply = process.argv.includes("--apply");
 /** Read and compare the whole list even when the balance agrees (a check by hand; report only without `--apply`). */
@@ -126,10 +133,11 @@ async function main(): Promise<number> {
   // A difference reads the list until one list was compared for it (a difference that stands was
   // already reconciled and reported by the run that compared it). The list is the dollar wallet's,
   // and only dollar verdicts are in `cash.verdicts`: a peso difference never asks for it.
-  if (forceReconcile || walletListNeeded([...cash.verdicts, ...(holdings ?? [])])) {
-    const written = await reconcileWalletList();
-    if (written == null) failed = true;
-    else if (written > 0) {
+  const { read, compare } = walletListUse({ verdicts: [...cash.verdicts, ...(holdings ?? [])], force: forceReconcile, stored: from.stored, tradesWanted: listedTradesWanted() });
+  if (read) {
+    const list = await readAndSendWalletList(compare);
+    if (list.failed) failed = true;
+    if (list.written > 0) {
       const again = await sendWalletBalance();
       if (again == null || again.pesoFailed) failed = true;
       if ((await sendHoldings()) == null) failed = true;
@@ -139,11 +147,32 @@ async function main(): Promise<number> {
   return problems.length > 0 || failed ? 1 : 0;
 }
 
+type WalletListRead = NonNullable<Awaited<ReturnType<typeof readWalletList>>>;
+
+/** Send the list's executed trades: which ticker each is, for the trade mails that print a company name; false when they could not be sent. */
+async function sendListedTrades(read: WalletListRead): Promise<boolean> {
+  try {
+    const { payload, source } = listedTradesEnvelope(read);
+    await ingestClient().send(brokerListedTradesKind, payload, source, { dryRun: !apply });
+  } catch (err) {
+    console.log(`Fintual listed trades NOT sent — ${describeIngestFailure(err)}`);
+    return false;
+  }
+  sent("wallet-list");
+  console.log(`Fintual wallet list: ${read.value.trades.length} executed trade(s)`);
+  if (apply && listedTradesWanted()) {
+    // Before the mails go again, which say whether it is still wanted: with no import of them, no poll reads the list for ever.
+    recordListedTradesWanted(false);
+    reportStepResult({ listed_trades_sent: true });
+  }
+  return true;
+}
+
 /**
- * Read the wallet's whole list and send it with the balance it adds up to; the movements written or restated,
- * or null when the list could not be read, did not add up, or could not be sent.
+ * Read the wallet's whole list, send its trades and, with `compare`, hold the ledger to it. Neither send holds back the
+ * other. `written`: the movements written or restated.
  */
-async function reconcileWalletList(): Promise<number | null> {
+async function readAndSendWalletList(compare: boolean): Promise<{ written: number; failed: boolean }> {
   let read;
   try {
     // With --holdings the shares Fintual states ride along, so the server may book a symbol's trades the
@@ -153,14 +182,25 @@ async function reconcileWalletList(): Promise<number | null> {
     );
   } catch (err) {
     notRead("Fintual wallet list", err);
-    return null;
+    return { written: 0, failed: true };
   }
   if (read === null) {
     notKept("Fintual wallet list");
-    return 0;
+    return { written: 0, failed: false };
   }
-  const list = read.value;
-  if (list.pending !== null) {
+  const tradesSent = await sendListedTrades(read);
+  const written = compare ? await compareWalletList(read) : 0;
+  return { written: written ?? 0, failed: !tradesSent || written === null };
+}
+
+/** Send the list with the balance it adds up to; the movements written or restated, or null when it did not add up or could not be sent. */
+async function compareWalletList(read: WalletListRead): Promise<number | null> {
+  const list = read.value.compare;
+  if ("failed" in list) {
+    notRead("Fintual wallet list", list.failed);
+    return null;
+  }
+  if ("pending" in list) {
     console.log(`Fintual wallet list: ${list.pending} is pending at Fintual — the list is compared on a later run`);
     return 0;
   }
@@ -182,7 +222,6 @@ async function reconcileWalletList(): Promise<number | null> {
     console.log(`Fintual wallet list NOT sent — ${describeIngestFailure(err)}`);
     return null;
   }
-  sent("wallet-list");
   console.log(`Fintual wallet list: ${movements.length} movement(s), adding up to the stated balance`);
   for (const m of details.movements) {
     if (m.state === "duplicate" && apply && !forceReconcile) continue;

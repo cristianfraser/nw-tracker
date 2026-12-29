@@ -60,6 +60,13 @@ export function readingInstant(name: string): Date | null {
   return m && new Date(`${m[2]}-${m[3]}-${m[4]}T${m[5]}:${m[6]}:${m[7]}.${m[8]}Z`);
 }
 
+/** When a source last answered a read that was kept, of any kind; null when none is on file. */
+export function lastReadingAt(source: string): Date | null {
+  const dir = resolveReadingsDir(source);
+  const instants = fs.existsSync(dir) ? fs.readdirSync(dir).flatMap((name) => readingInstant(name)?.getTime() ?? []) : [];
+  return instants.length === 0 ? null : new Date(Math.max(...instants));
+}
+
 /** The files of one kind, oldest first. */
 function filesOf({ source, kind }: ReadingKind): string[] {
   const dir = resolveReadingsDir(source);

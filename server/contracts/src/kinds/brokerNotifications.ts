@@ -296,6 +296,8 @@ export type BrokerNotificationsApplyDetails = {
   accounts_created?: { name: string; import_key: string; account_id: number }[];
   /** Names whose ticker this send's lookups settled (absent when none). */
   fund_names_resolved?: { name: string; symbol: string }[];
+  /** Fintual only: a trade waits for its name's ticker and the broker's own list (`broker.listed_trades`) was not read since: the feeder reads it. */
+  listed_trades_wanted?: true;
   /** Fintual only: movements stamped with their mail's send time (`movement_event_times`). */
   event_times_stamped?: number;
   /** Fintual only: money requested and not landed yet (`pending_arrivals`). */

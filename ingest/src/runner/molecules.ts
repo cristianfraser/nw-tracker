@@ -64,6 +64,16 @@ export async function importBankFeeds(x: StepRunner, imports: readonly BankFeedI
 }
 
 /**
+ * Fintual's wallet read, then its mails once more when the read sent the list of trades a waiting mail's company name
+ * needs (`brokers/mailsWaiting.ts`): they book in the same run.
+ */
+export async function runFintualWallet(x: StepRunner): Promise<StepOutcome> {
+  const r = await runAtom(x, ATOMS.fintualWallet, "apply");
+  if (r.result.listed_trades_sent) await runAtom(x, ATOMS.fintualEmails, "apply");
+  return r;
+}
+
+/**
  * «MetLife read (<mode>)» when the server asked for one (`fetch:metlife --read`, `--dry-run` in a
  * dry run: the server rolls back what it would write), or, when it did not, a `posted` read once
  * this run's receipts step stored a receipt the server had not seen (`receiptsStored`): the server

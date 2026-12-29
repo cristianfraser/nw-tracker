@@ -10,8 +10,9 @@ import { brokerNotificationIsBookable, isHomeCurrencyWithdrawalRequest, notifica
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { isNamedTrade } from "./brokerBookedTrades.js";
 import { recordBookedByDividendsAlone, recordDividendNames } from "./brokerInstruments.js";
+import { listedTradesDue, recordBookedByListAlone, recordListedTradesOfMails } from "./brokerListedTrades.js";
 import { applyFundNameLookups, carryOverBookedNames, recordFundNameTrade, settleFundNameContradictions, settleFundNameQuestions } from "./brokerFundNames.js";
-import { applyFintualEmailMovementsWithIds, onlyDividendsSayTicker, settleAndPlanFintualMails, tickerFromFundName } from "./fintualEmailImport.js";
+import { applyFintualEmailMovementsWithIds, onlyDividendsSayTicker, onlyListSaysTicker, settleAndPlanFintualMails, tickerFromFundName } from "./fintualEmailImport.js";
 import { recordPaidWithdrawals, stampMailTimes } from "./fintualPaidWithdrawals.js";
 import { judgeOverdueRetiros } from "./fintualSplitRetiros.js";
 import { listOverdueUnconfirmedSyntheticRetiros } from "./fintualSyntheticRetiros.js";
@@ -66,11 +67,12 @@ const NOT_MOVEMENTS = new Set<BrokerNotificationsPayload["notifications"][number
 function applyFintualNotifications(payload: BrokerNotificationsPayload): BrokerNotificationsApplyDetails {
   const { broker, notifications } = payload;
   const accountsCreated = ensureBrokerCashAccountsStated(broker, notifications);
-  // Before the plan, so what waited books in this same send: the names its dividend mails print beside a ticker,
-  // those whose trades are booked, and those a lookup settles.
+  // Before the plan, so what waited books in this same send: the names its dividend mails print beside a ticker, the
+  // trades its own list states, the names whose trades are booked, and those a lookup settles.
   recordDividendNames(broker, notifications);
+  recordListedTradesOfMails(broker, notifications);
   carryOverBookedNames(broker, notifications);
-  const fundNamesResolved = applyFundNameLookups(payload, (name) => tickerFromFundName(name) != null);
+  const fundNamesResolved = applyFundNameLookups(payload, (name) => tickerFromFundName(name, notifications) != null);
   // A requested withdrawal is not a movement: a dollar one is kept until the wire's own mail
   // arrives, a peso one is a pending arrival until its paid retiro lands it.
   const { planned, covered } = settleAndPlanFintualMails(notifications.filter((n) => !NOT_MOVEMENTS.has(n.kind)));
@@ -107,7 +109,9 @@ function applyFintualNotifications(payload: BrokerNotificationsPayload): BrokerN
   const eventTimesStamped = stampMailTimes(planned, applied.movement_ids);
   // Before the names of the rows just booked are kept, which would say their tickers too.
   for (const { source, duplicate_of, requires_manual } of planned) {
-    if (duplicate_of == null && requires_manual == null && isNamedTrade(source) && onlyDividendsSayTicker(source.fund_name)) recordBookedByDividendsAlone(broker, source.fund_name);
+    if (duplicate_of != null || requires_manual != null || !isNamedTrade(source)) continue;
+    if (onlyDividendsSayTicker(source.fund_name)) recordBookedByDividendsAlone(broker, source.fund_name);
+    else if (onlyListSaysTicker(source.fund_name)) recordBookedByListAlone(broker, source.fund_name);
   }
   // Again once each row has its mail: a reinvestment just booked by its dividend tells its name too.
   carryOverBookedNames(broker, notifications);
@@ -150,6 +154,7 @@ function applyFintualNotifications(payload: BrokerNotificationsPayload): BrokerN
     usd_withdrawals: usdWithdrawals,
     ...(accountsCreated.length ? { accounts_created: accountsCreated } : {}),
     ...(fundNamesResolved.length ? { fund_names_resolved: fundNamesResolved } : {}),
+    ...(planned.some((p) => (p.code === "fund_name_unanswered" || p.code === "fund_name_contradicted") && listedTradesDue(broker, p.source)) ? { listed_trades_wanted: true as const } : {}),
     event_times_stamped: eventTimesStamped,
     pending_arrivals: pendingArrivals,
   };
