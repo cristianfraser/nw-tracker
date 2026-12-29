@@ -6,12 +6,13 @@ checklist yourself, or tell an AI assistant that can run commands on your Mac:
 > Clone https://github.com/cristianfraser/nw-tracker and install it on this Mac by following its docs/install.md.
 > I'll type my passwords myself.
 
-**Before you start.** It runs on a Mac only, with a Mac user that is an administrator. Read
+**Before you start.** It runs on a Mac only, with a recent macOS and a Mac user that is an administrator. Read
 [what it can read](#what-it-can-read) first: it is made for Chile, and for a short list of banks and funds.
 
 ## Checklist
 
-Type the commands in the Terminal app. "Check" says whether a step is already done: skip it if so. From step 5 on,
+Type the commands in the Terminal app (press Cmd+Space, type `Terminal`, press Return): paste one line, press Return,
+wait until the prompt is back. "Check" says whether a step is already done: skip it if so. Once step 5 is done,
 `scripts/install.sh` does steps 6 to 8 for you and says what is left; `scripts/install.sh --check` only looks and changes
 nothing. Both can be run again at any time.
 
@@ -29,7 +30,7 @@ nothing. Both can be run again at any time.
 | 10 | **Start it** | `curl -s http://127.0.0.1:3001/api/health` answers `"ok":true` | `npm start`, and leave that window open | You, in your own window |
 | 11 | **Open it:** <http://127.0.0.1:3001> in your browser. Only this Mac can open it | | | You |
 
-- In a new terminal window, first type `cd ~/nw-tracker && nvm use`.
+- From step 6 on, in every new terminal window first type `cd ~/nw-tracker && nvm use`.
 - For the setup, have at hand: a Gmail **app password** (not your own password; the setup says how to make one), your
   RUT, and the web password of each site you want read. Every source can be skipped and added later.
 - `npm ci` ends with a count of vulnerabilities and offers `npm audit fix`. Do not run it: it changes the versions the
@@ -45,6 +46,10 @@ It has finished when the terminal says `idle, the next run starts on schedule` a
 `first read of your mail: … months done`. A large mailbox takes several runs, minutes apart, so `idle` beside that
 count means it goes on by itself. Stopping loses nothing: Ctrl+C stops everything, `npm start` goes on.
 
+Nothing runs while the terminal window is closed (closing it stops everything) or while the Mac sleeps. For the first
+import keep the Mac plugged in and awake. A scheduled run that was missed is made when the Mac wakes or at the next
+`npm start`.
+
 ## When something is wrong
 
 - **It does not start:** `scripts/install.sh --check`, then `npm start -- --check`. Each problem comes with the command
@@ -54,7 +59,8 @@ count means it goes on by itself. Stopping loses nothing: Ctrl+C stops everythin
 - **The logs** are `server.log`, `ingest-service.log` and `client-build.log` in `cfraser/`. They hold personal data: do
   not post them.
 
-**Updating:** Ctrl+C in the window of `npm start`, then `git pull`, `scripts/install.sh` and `npm start`.
+**Updating:** press Ctrl+C in the window of `npm start`, then run there:
+`cd ~/nw-tracker && git pull && scripts/install.sh && nvm use && npm start`
 
 README, "Setting up your own tracker", explains each source, where your data is and how to turn on backups.
 
@@ -87,9 +93,10 @@ section is not for you: read `AGENTS.md`. If you cannot tell which, ask.
 `.claude/rules/`. Run no tests and no migrations, edit no file, commit nothing, and create no `.env`: none is needed. Use
 this repository's own documents, not a recipe from elsewhere.
 
-**You run:** steps 5 to 8, that is the clone and `scripts/install.sh`. It says what it installs, and stops with the exact
-command at whatever the person must do. Tell them what it is for, wait until they say it is done, and run it again.
-Homebrew and nvm are installed by the official command: the person runs it, or for nvm you do, once they said yes.
+**You run:** steps 5 to 8, that is the clone and `scripts/install.sh`. The clone needs `git`, so step 1 comes first: where
+`xcode-select -p` fails, have the person do it. Your shell may not load their profile, so judge steps 2 to 8 by the script,
+not by `brew` or `nvm` not being found. It says what it installs, and stops with the exact command at whatever the person
+must do. Tell them what it is for, wait until they say it is done, and run it again. Homebrew and nvm are installed by the official command: the person runs it, or for nvm you do, once they said yes.
 
 **The person does, in their own terminal window and not through you:**
 
@@ -102,7 +109,7 @@ command or a file. If the person offers one, tell them to type it into the setup
 (`cfraser/setup.json`, `cfraser/*-fetch.json`) for them.
 
 **Do not open** `cfraser/`, `server/data/` or the app's pages and other API addresses: they hold the person's finances.
-To see whether it is up, `curl -s http://127.0.0.1:3001/api/health` returns only `ok` and the version. For how the
+To see whether it is up, `curl -s http://127.0.0.1:3001/api/health` returns nothing personal. For how the
 import goes, ask the person what the last line in their terminal says.
 
 **Expect, and do not "fix":** an app that is empty at first; a first import of over an hour; items under "Needs
