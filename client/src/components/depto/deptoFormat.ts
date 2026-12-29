@@ -44,9 +44,9 @@ export function pct0(share: number): string {
 }
 
 /** An axis figure in short notation without its symbol («500k», «1M»): the page names the unit. */
-export function axisCompact(n: number, unit: string): string {
+export function axisCompact(n: number, unit: string, step?: number): string {
   const { before, after } = currencySymbolParts(unit, "bare");
-  return formatCompactMoney(n, unit).replace(before, "").replace(after, "");
+  return formatCompactMoney(n, unit, step).replace(before, "").replace(after, "");
 }
 
 /** Years with one decimal, whole years bare: 12.34 → «12,3», 30 → «30». */

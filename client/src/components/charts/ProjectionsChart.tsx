@@ -130,7 +130,7 @@ export function ProjectionsChart({
             minTickGap={40}
           />
           {/* Recharts picks these ticks, so the gutter is measured from the rendered labels. */}
-          <YAxis {...moneyYAxisProps(displayUnit, compactAxis)} />
+          <YAxis domain={["auto", "auto"]} {...moneyYAxisProps(displayUnit, compactAxis)} />
           {namedLines.map((l) => {
             const style = projectionLineStyle(l.dataKey);
             return (

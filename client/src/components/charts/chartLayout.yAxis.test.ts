@@ -63,11 +63,38 @@ describe("buildNiceYAxis mixed-sign", () => {
     expect(ticks).not.toContain(400_000);
   });
 
-  it("still anchors non-negative series at 0", () => {
-    const { domain, ticks, showZeroReference } = buildNiceYAxis(1_000_000, 250_000_000);
-    expect(domain[0]).toBe(0);
+});
+
+describe("buildNiceYAxis all-positive", () => {
+  it("spans the data, with no zero line, when the range stays clear of 0", () => {
+    const { domain, ticks, showZeroReference } = buildNiceYAxis(31_000_000, 47_000_000);
+    expect(domain).toEqual([30_000_000, 50_000_000]);
+    expect(ticks).toEqual([30_000_000, 35_000_000, 40_000_000, 45_000_000, 50_000_000]);
+    expect(showZeroReference).toBe(false);
+  });
+
+  it("starts at 0 when the chart passes 0, as bars and fills do", () => {
+    const { domain, ticks, showZeroReference } = buildNiceYAxis(0, 47_000_000);
+    expect(domain).toEqual([0, 50_000_000]);
     expect(ticks[0]).toBe(0);
     expect(showZeroReference).toBe(true);
+  });
+
+  it("keeps a flat series inside the plot", () => {
+    const [lo, hi] = buildNiceYAxis(1_000_000, 1_000_000).domain;
+    expect(lo).toBeGreaterThan(0);
+    expect(lo).toBeLessThan(1_000_000);
+    expect(hi).toBeGreaterThan(1_000_000);
+  });
+
+  it("never steps finer than minStep", () => {
+    expect(buildNiceYAxis(100.2, 101.4, { minStep: 1 }).ticks).toEqual([100, 101, 102]);
+  });
+
+  it("gives every tick of a narrow range its own short label", () => {
+    const { ticks } = buildNiceYAxis(250_100_000, 252_300_000);
+    const { tickFormatter } = moneyYAxisProps("clp", true, ticks);
+    expect(new Set(ticks.map(tickFormatter)).size).toBe(ticks.length);
   });
 });
 

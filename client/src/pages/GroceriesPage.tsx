@@ -278,10 +278,9 @@ export function GroceriesPage() {
       })),
     [effectivePriceMode, filteredHistory]
   );
-  // A price axis starts at 0 like every value chart; only the finite prices set the top.
   const yScale = useMemo(() => {
-    const { max } = minMaxForKeys(chartData, ["price"]);
-    return buildNiceYAxis(0, Math.max(0, max));
+    const { min, max } = minMaxForKeys(chartData, ["price"]);
+    return buildNiceYAxis(min, max, { minStep: 1 });
   }, [chartData]);
 
   if (error) {
