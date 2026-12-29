@@ -15,9 +15,8 @@ import { loadMergedDisplayDepositInflowEvents } from "./accountDeposits.js";
 import { accountIdsInPortfolioGroupForTotals } from "./portfolioGroupTree.js";
 import { chileCalendarAddDays, chileCalendarTodayYmd } from "./chileDate.js";
 import { coreCurrencyCodes, roundToCurrency } from "./displayUnits.js";
-import { convertCurrency, hasStoredRates } from "./rates.js";
-import { NoDataYetError, requireLedgerData } from "./noDataYet.js";
-import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
+import { convertCurrency } from "./rates.js";
+import { requireDollarRates, requireLedgerData } from "./noDataYet.js";
 import {
   PROJECTION_INFLATION_BOUNDS,
   PROJECTION_MONEY_BOUNDS,
@@ -471,7 +470,7 @@ function atTodaysStoredRate(amount: number, from: string, unit: TsUnit, today: s
 export function buildProjectionsPayload(unit: TsUnit, params: ProjectionParams) {
   requireLedgerData();
   // The milestones are dollar levels, whatever the unit.
-  if (!hasStoredRates(HOME_CURRENCY, "usd")) throw new NoDataYetError("dollar_rate");
+  requireDollarRates();
   const today = chileCalendarTodayYmd();
   const overview = getDashboardOverviewBlock(unit);
   const historical = overview.points.filter(

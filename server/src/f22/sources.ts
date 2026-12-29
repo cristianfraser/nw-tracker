@@ -28,6 +28,22 @@ export function utaDecember(incomeYear: number): number | null {
   return r ? r.utm_clp * 12 : null;
 }
 
+/**
+ * Whether a document states the year by itself, with no ledger: the filed form, a third party's declaración
+ * jurada, a pay stub or a boleta de honorarios.
+ */
+export function f22YearHasDocument(taxYear: number): boolean {
+  const row = db
+    .prepare(
+      `SELECT EXISTS(SELECT 1 FROM sii_f22_filed WHERE tax_year = @taxYear)
+           OR EXISTS(SELECT 1 FROM sii_informed_dj WHERE tax_year = @taxYear)
+           OR EXISTS(SELECT 1 FROM payroll_work_earnings WHERE substr(period_month, 1, 4) = @incomeYear)
+           OR EXISTS(SELECT 1 FROM sii_issued_fee_receipts WHERE substr(issued_on, 1, 4) = @incomeYear) AS held`
+    )
+    .get({ taxYear, incomeYear: String(taxYear - 1) }) as { held: number };
+  return row.held === 1;
+}
+
 /** The filed return, or null when no form was imported for the year (none filed, or not yet). */
 export function loadFiled(taxYear: number): F22Codes | null {
   const rows = db.prepare(`SELECT code, amount FROM sii_f22_filed WHERE tax_year = ?`).all(taxYear) as {
