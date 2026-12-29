@@ -30,9 +30,22 @@ export function compareDecimals(a: string, b: string): number {
   return d < 0n ? -1 : d > 0n ? 1 : 0;
 }
 
+/** `a + b`. */
+export function addDecimals(a: string, b: string): string {
+  return textOf(scaled(a) + scaled(b));
+}
+
 /** `a − b`; throws when it is below zero. */
 export function subtractDecimals(a: string, b: string): string {
   return textOf(scaled(a) - scaled(b));
+}
+
+/** `a ÷ b` to `places` decimals, half up; throws on a zero `b`. With `b` one it rounds `a`. */
+export function divideDecimals(a: string, b: string, places: number): string {
+  const divisor = scaled(b);
+  if (divisor === 0n) throw new Error(`${a} ÷ 0`);
+  const quotient = (scaled(a) * 10n ** BigInt(places) * 2n + divisor) / (divisor * 2n);
+  return textOf(quotient * 10n ** BigInt(DECIMALS - places));
 }
 
 /** `a × b`, exact; throws when it needs more decimals than are kept. */

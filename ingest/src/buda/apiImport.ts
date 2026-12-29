@@ -1,0 +1,150 @@
+/** The Buda API import, as `fetch:buda` runs it: split from the command so a test can drive it with answers of its own. */
+import { createHash } from "node:crypto";
+import { compareDecimals, divideDecimals, INGEST_RUN_STEP_LINE_MAX, ingestNoticeSubject, lateIsRecent, type ExchangeAccountHistoryApplyDetails, type ExchangeAccountHistoryPayload } from "nw-tracker-contracts";
+import { chileDayOf } from "nw-tracker-contracts/formats/dates";
+import type { KeyedNotice } from "../gapNotice.js";
+import { readKeychainSecretIfPresent } from "../keychain.js";
+import { ClassifiedStepError, stepFailureClassOf } from "../stepFailure.js";
+import { budaReader, redactBuda, type BudaCredentials, type BudaDeps } from "./apiClient.js";
+import { budaApiHistory, readBudaAccount, type BudaApiHistory } from "./apiHistory.js";
+import type { CurrencyCheck } from "./feeReadings.js";
+import { BUDA_KEY_ACCOUNT, BUDA_KEY_COMMAND, BUDA_KEYCHAIN_SERVICE, BUDA_SECRET_ACCOUNT } from "./keychainItems.js";
+import { gapNotices, readBudaFiles, sendApiHistory, sendBudaHistory, type BudaImport, type Send } from "./importHistory.js";
+
+/** Not one that starts as the files' own subject does: each route judges the subjects that start with its own. */
+export const BUDA_API_GAP_SUBJECT = "api-buda";
+
+/** The key and its secret, or null when neither is stored. */
+export function budaCredentials(read: (service: string, account: string) => string | null = readKeychainSecretIfPresent): BudaCredentials | null {
+  const [key, secret] = [read(BUDA_KEYCHAIN_SERVICE, BUDA_KEY_ACCOUNT), read(BUDA_KEYCHAIN_SERVICE, BUDA_SECRET_ACCOUNT)];
+  if (key === null && secret === null) return null;
+  if (key === null || secret === null) {
+    throw new ClassifiedStepError({ class: "needs_owner", kind: "not_set_up" }, `Buda's API ${key === null ? "key" : "secret"} is not in the Keychain, and its ${key === null ? "secret" : "key"} is: run ${BUDA_KEY_COMMAND}`);
+  }
+  return { key, secret };
+}
+
+type Gaps = ExchangeAccountHistoryApplyDetails["gaps"];
+
+/** What the files' history leaves open too, its own import already says (`import:buda-history`). */
+export function gapsNotInFiles(gaps: Gaps, files: ExchangeAccountHistoryPayload | null): Gaps {
+  const said = [...(files?.events ?? [])];
+  const isNew = (type: "coin_send" | "coin_receive", day: string, coin: string, amount: string): boolean => {
+    const at = said.findIndex((e) => (e.type === "coin_send" || e.type === "coin_receive") && e.type === type && e.day === day && e.coin === coin && compareDecimals(e.units, amount) === 0);
+    if (at >= 0) said.splice(at, 1);
+    return at < 0;
+  };
+  return {
+    sends_without_fee: gaps.sends_without_fee.filter((g) => isNew("coin_send", g.day, g.coin, g.units)),
+    receives_without_cost: gaps.receives_without_cost.filter((g) => isNew("coin_receive", g.day, g.coin, g.units)),
+    // Judged by route: a send with its fee stated may be unclear where the files' own is not.
+    unclear: gaps.unclear,
+    fees_unsettled: gaps.fees_unsettled,
+  };
+}
+
+function checkLine(c: CurrencyCheck): string {
+  const name = c.currency.toUpperCase();
+  if (c.moving) return `  ${name}: its balance was moving, so it is not compared`;
+  const [only, ...others] = c.closes;
+  const ways = (w: CurrencyCheck["closes"][number]) => Object.entries(w).map(([q, r]) => `${q} fee ${r === "on_top" ? "on top of the amount" : "inside the amount"}`).join(", ");
+  if (c.difference === null) return `  ${name}: the history moves it, and Buda states no balance of it`;
+  if (only === undefined) return `  ${name}: the history and the balance differ by ${c.difference} (each fee read as proven, an open one inside its amount), under every reading`;
+  if (others.length > 0) return `  ${name}: the balance fits more than one reading of its fees`;
+  return `  ${name}: the history makes the balance${ways(only) === "" ? "" : `, with ${ways(only)}`}`;
+}
+
+function report(h: BudaApiHistory, out: (line: string) => void): void {
+  const events = h.payload?.events ?? [];
+  const byType = new Map<string, number>();
+  for (const e of events) byType.set(e.type, (byType.get(e.type) ?? 0) + 1);
+  out(`Buda's API: ${events.length} settled event(s)${events.length === 0 ? "" : ` (${[...byType].map(([type, n]) => `${n} ${type}`).join(", ")})`}; ${h.rejected} rejected or cancelled and left out.`);
+  for (const [items, what] of [
+    [h.pending, "not settled yet, taken by a later run"],
+    [h.retained, "retained by Buda, left out"],
+    [h.unserved, "list(s) not given by Buda, as for a market or currency never used"],
+    [h.held.map((x) => `${x.what} (${x.day ?? "no date"}): ${x.why}`), "held, not sent"],
+  ] as const) {
+    if (items.length > 0) out(`${items.length} ${what}: ${items.join(", ")}`);
+  }
+  out("Each currency, its history against its balance:");
+  for (const c of h.fees.checks) out(checkLine(c));
+}
+
+/** A balance the history does not make, one notice per currency and difference: a new difference is a new one, and an old one that stays is not repeated. */
+function balanceNotices(h: BudaApiHistory): KeyedNotice[] {
+  return h.fees.checks
+    .filter((c) => !c.moving && c.closes.length === 0)
+    .map((c) => {
+      const name = c.currency.toUpperCase();
+      const sign = c.difference?.startsWith("-") ? "-" : "";
+      // Rounded: each new amount may be off by its last digit.
+      const by = c.difference === null ? "no balance" : `${sign}${divideDecimals(c.difference.replace("-", ""), "1", c.currency === "clp" ? 0 : 6)}`; // convention-ok: Buda's pesos have no cents that count
+      const unserved = h.unserved.length > 0 ? ` Buda did not give: ${h.unserved.join(", ")}.` : "";
+      return {
+        subject: ingestNoticeSubject("balance", "buda", c.currency, createHash("sha256").update(by).digest("hex").slice(0, 12)),
+        text: (`What Buda's API states of ${name} does not make its balance (${c.difference === null ? "it states none" : `the history makes ${by} more`}): an event is missing there or is read wrong. ` +
+          `Compare Buda's list with the account's movements. Closed, it returns only if the difference changes.${unserved}`).slice(0, INGEST_RUN_STEP_LINE_MAX),
+        facts: [`${name}: ${by}`],
+      };
+    });
+}
+
+const inShort = (items: readonly string[]) => `${items.slice(0, 5).join("; ")}${items.length > 5 ? "; …" : ""}`;
+
+export async function importBudaApi(o: {
+  apply: boolean;
+  /** Run by the schedule: the server may have it wait for a person's first `--apply`. */
+  scheduled?: boolean;
+  credentials?: () => BudaCredentials | null;
+  deps?: BudaDeps;
+  send?: Send;
+  files?: () => ExchangeAccountHistoryPayload | null;
+  print?: (line: string) => void;
+  now?: Date;
+}): Promise<BudaImport & { /** The subjects its notices were judged for. */ judged: string[] }> {
+  let credentials: BudaCredentials | null = null;
+  const clean = (text: string) => (credentials === null ? text : redactBuda(text, credentials));
+  const out = (line: string) => (o.print ?? ((l: string) => console.log(l)))(clean(line));
+  const now = o.now ?? new Date();
+  try {
+    credentials = (o.credentials ?? budaCredentials)();
+    if (credentials === null) {
+      out(`No Buda API key is stored (${BUDA_KEY_COMMAND}).`);
+      return { exitCode: 0, result: { nothing_to_do: "no Buda API key stored" }, notices: null, judged: [] };
+    }
+    const files = (o.files ?? (() => readBudaFiles()?.payload ?? null))();
+    const history = budaApiHistory(await readBudaAccount(budaReader(credentials, o.deps)));
+    report(history, out);
+    // An old one is a gap of the history, and stands as a notice; a recent one fails the step until it is settled or old.
+    const isRecent = (day: string | null) => day === null || lateIsRecent(day, chileDayOf(now));
+    const words = (h: BudaApiHistory["held"][number]) => `${h.day ?? "no date"} ${h.what}: ${h.why}`;
+    const old = history.held.filter((h) => !isRecent(h.day)).map(words);
+    const recent = history.held.filter((h) => isRecent(h.day)).map(words);
+    const noticesOf = (gaps: Gaps) => [...gapNotices(gapsNotInFiles(gaps, files), BUDA_API_GAP_SUBJECT, old), ...balanceNotices(history)];
+    const judged = [BUDA_API_GAP_SUBJECT, ...history.still.map((c) => `balance-buda-${c}-`)];
+    const sent: BudaImport =
+      history.payload === null
+        ? { exitCode: 0, result: { nothing_to_do: "Buda states nothing settled" }, notices: noticesOf({ sends_without_fee: [], receives_without_cost: [], unclear: [], fees_unsettled: [] }) }
+        : await sendBudaHistory({ ...history.payload, ...(o.scheduled ? { unattended: true } : {}) }, { apply: o.apply, send: o.send ?? sendApiHistory(now), print: out, noticesOf });
+    // Refused, or waiting: nothing of the history was judged.
+    if (history.payload !== null && sent.gaps === undefined) return { ...sent, judged };
+    const logged = [
+      ...(sent.result.logged ?? []),
+      ...(history.retained.length > 0 ? [`${history.retained.length} Buda move(s) retained by the exchange, left out`] : []),
+      ...(history.unserved.length > 0 ? [`${history.unserved.length} Buda list(s) not given: ${inShort(history.unserved)}`] : []),
+    ];
+    const result = { ...sent.result, ...(logged.length > 0 ? { logged } : {}) };
+    const problems: string[] = [];
+    if (recent.length > 0) problems.push(`${recent.length} recent Buda event(s) not sent: ${inShort(recent)}`);
+    const unclear = (sent.gaps?.unclear ?? []).filter((g) => isRecent(g.day)).map((g) => `${g.day} ${g.type} of ${g.asset.toUpperCase()}`);
+    if (unclear.length > 0) problems.push(`${unclear.length} recent Buda event(s) not written, since a row on file may be each: ${inShort(unclear)}. The notice says how to settle them.`);
+    if (problems.length === 0) return { ...sent, result, judged };
+    for (const p of problems) out(`FAILED — ${p}`);
+    return { ...sent, exitCode: 1, judged, result: { ...result, problems: [...(sent.result.problems ?? []), ...problems] } };
+  } catch (err) {
+    const problem = clean(err instanceof Error ? err.message : String(err));
+    out(`FAILED — ${problem}`);
+    return { exitCode: 1, result: { problems: [problem], failure_class: stepFailureClassOf(err) ?? "unclassified" }, notices: null, judged: [] };
+  }
+}

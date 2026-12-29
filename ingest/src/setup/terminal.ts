@@ -18,8 +18,8 @@ export class TerminalClosedError extends Error {
   override name = "TerminalClosedError";
 }
 
-export function processTerminal(): Terminal & { close(): void } {
-  if (!process.stdin.isTTY) throw new Error("npm run setup asks questions: run it in a terminal window, not through a pipe or a script");
+export function processTerminal(command = "npm run setup"): Terminal & { close(): void } {
+  if (!process.stdin.isTTY) throw new Error(`${command} asks questions: run it in a terminal window, not through a pipe or a script`);
   let muted = false;
   const output = new Writable({
     write(chunk, encoding, done) {

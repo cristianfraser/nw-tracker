@@ -355,6 +355,11 @@ export const ATOMS = {
   ),
   /** Buda's history, when a person put its files under `cfraser/buda/`: sent whole each night, for what is not on file yet. */
   budaHistory: defineAtom({ id: "buda-history", script: "import:buda-history", resource: "server" }, applyDry(DAILY, "Buda history")),
+  /** The same history from Buda's API, with a read-only key; it passes with nothing to do where none is stored. */
+  budaApi: defineAtom({ id: "buda-api", script: "fetch:buda", source: "buda", resource: "portal:buda", timeoutMs: PORTAL_STEP_TIMEOUT_MS }, {
+    ...applyDry(DAILY, "Buda API"),
+    apply: form(DAILY, "Buda API (apply)", "--apply", "--scheduled"),
+  }),
   /**
    * The Fintual dollar wallet's cash interest, which no mail announces (one /gql request), then its
    * balance and shares held to the ledger. The mail poll runs it after a broker mail's import, so a

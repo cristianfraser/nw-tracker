@@ -1,4 +1,4 @@
-import { exchangeAccountHistoryKind, type ExchangeAccountHistoryPayload, type ExchangeEvent, type ExchangeTrade } from "nw-tracker-contracts";
+import { exchangeAccountHistoryKind, ingestEnvelopeSchema, type IngestEnvelope, type ExchangeAccountHistoryPayload, type ExchangeEvent, type ExchangeTrade } from "nw-tracker-contracts";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { ensureCacheFresh } from "./cacheRegistry.js";
 import { checkingAccountId } from "./checkingCartolaImport.js";
@@ -6,8 +6,10 @@ import { wholeYearWindow } from "./dateWindow.js";
 import { db } from "./db.js";
 import { planDepositDebits } from "./depositDebitPairs.js";
 import { applyExchangeAccountHistory, lacksCloses, prepareExchangeCoins, type ExchangeCoinFacts } from "./exchangeHistoryApply.js";
-import { rolledBack } from "./ingestReceiver.js";
+import { INGEST_HANDLERS } from "./ingestHandlers.js";
+import { receiveIngestDocument, rolledBack } from "./ingestReceiver.js";
 import { recordCryptoMovementKind } from "./cryptoMovementKinds.js";
+import { maxFirstSeenSeq, movementArrival } from "./flows/flowFirstSeen.js";
 import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 import { insertMovement } from "./movementWrites.js";
 import { marketSymbol } from "./marketSymbols.js";
@@ -61,8 +63,15 @@ const HISTORY: ExchangeEvent[] = [
 /** Checked by the contract, as the receiver does. */
 const payload = (events: ExchangeEvent[]): ExchangeAccountHistoryPayload => exchangeAccountHistoryKind.payload.parse({ exchange: "buda", events }) as ExchangeAccountHistoryPayload;
 const apply = (events: ExchangeEvent[] = HISTORY) => {
-  db.prepare(`INSERT OR REPLACE INTO fx_daily (date, clp_per_usd) SELECT value, ? FROM json_each(?)`).run(RATE, JSON.stringify(PREPARED[0]?.closes?.dates));
+  storeRates();
   return applyExchangeAccountHistory(payload(events), PREPARED);
+};
+const storeRates = () =>
+  void db.prepare(`INSERT OR REPLACE INTO fx_daily (date, clp_per_usd) SELECT value, ? FROM json_each(?)`).run(RATE, JSON.stringify(PREPARED[0]?.closes?.dates));
+/** The same through the API's route, which a schedule runs too. */
+const applyApi = (events: ExchangeEvent[], more: { unattended?: true } = {}) => {
+  storeRates();
+  return applyExchangeAccountHistory({ ...payload(events), ...more }, PREPARED, "api");
 };
 const idOf = (key: string) => db.prepare(`SELECT id FROM accounts WHERE import_key = ?`).pluck().get(key) as number;
 const ETH = "import:excel|key=eth";
@@ -102,7 +111,7 @@ describe("exchange.account_history", () => {
       expect(db.prepare(`SELECT units, price, price_currency, fee_amount, fee_currency, created_at FROM crypto_trade_details WHERE exchange_trade_id = 'vt-swap'`).get()).toEqual({
         units: 0.1, price: 0.1, price_currency: "btc", fee_amount: 0.0008, fee_currency: "eth", created_at: `${D(8)}T10:20:30`,
       });
-      expect(d.gaps).toEqual({ sends_without_fee: [{ day: D(9), coin: "eth", units: "0.2" }], receives_without_cost: [{ day: D(12), coin: "eth", units: "0.19" }], unclear: [] });
+      expect(d.gaps).toEqual({ sends_without_fee: [{ day: D(9), coin: "eth", units: "0.2" }], receives_without_cost: [{ day: D(12), coin: "eth", units: "0.19" }], unclear: [], fees_unsettled: [] });
     });
   });
 
@@ -207,6 +216,164 @@ describe("exchange.account_history", () => {
       expect(coinRows(ETH)).toContainEqual({ day: D(9), kind: "send_fee", pesos: 0, units: -0.002 });
       expect(apply(events).written).toEqual({});
       expect(apply([buy("vt-buy", 4), send(9, "0.1")])).toMatchObject({ written: {}, gaps: { sends_without_fee: [] } });
+    });
+  });
+
+  /** The history as the other route states it: other ids, a peso more or less, and each send's network fee. */
+  const asOtherRoute = (events: ExchangeEvent[]): ExchangeEvent[] =>
+    events.map((e) =>
+      e.type === "trade"
+        ? { ...e, trade_id: `order-${e.trade_id}`, paid: e.paid.asset === "clp" ? { ...e.paid, amount: String(Number(e.paid.amount) + 1) } : e.paid }
+        : e.type === "coin_send" ? { ...e, network_fee: "0.002" } : e
+    );
+
+  it("writes a history once, whichever of its two routes comes first and however often", () => {
+    const rows = () => [coinRows(ETH), coinRows("import:excel|key=bitcoin")].map((r) => (r as { day: string; kind: string; units: number }[]).map((x) => `${x.day} ${x.kind} ${x.units}`));
+    const runs = (order: ExchangeEvent[][]) =>
+      emptyInstall(() => {
+        const first = apply(order[0]);
+        const later = order.slice(1).map((events) => apply(events));
+        expect(first.on_file).toBe(0);
+        for (const d of later) expect(d).toMatchObject({ on_file: HISTORY.length, differing: [], gaps: { unclear: [], sends_without_fee: [], fees_unsettled: [] } });
+        return { rows: rows(), written: later.map((d) => d.written) };
+      });
+    const other = asOtherRoute(HISTORY);
+    const fileFirst = runs([HISTORY, other, HISTORY, other]);
+    const apiFirst = runs([other, HISTORY, other, HISTORY]);
+    // Only the fee that the first route could not state.
+    expect(fileFirst.written).toEqual([{ Ether: { send_fee: 1 } }, {}, {}]);
+    expect(apiFirst.written).toEqual([{}, {}, {}]);
+    expect(fileFirst.rows.map((r) => [...r].sort())).toEqual(apiFirst.rows.map((r) => [...r].sort()));
+  });
+
+  it("adds no fee beside a send a person entered, and names it until they enter one", () => {
+    emptyInstall(() => {
+      apply([buy("vt-buy", 4)]);
+      byHand(ETH, D(9), -0.1, "coin_out");
+      const events = [buy("vt-buy", 4), send(9, "0.1", "0.002")];
+      expect(apply(events)).toMatchObject({ written: {}, on_file: 2, gaps: { sends_without_fee: [], unclear: [], fees_unsettled: [{ day: D(9), coin: "eth", units: "0.1", fee: "0.002" }] } });
+      byHand(ETH, D(9), -0.002, "send_fee");
+      expect(apply(events)).toMatchObject({ written: {}, gaps: { fees_unsettled: [] } });
+    });
+  });
+
+  it("adds no fee beside a send of its own while a fee a person entered for several is unexplained", () => {
+    emptyInstall(() => {
+      apply(HISTORY);
+      byHand(ETH, D(27), -0.01, "send_fee");
+      expect(apply(asOtherRoute(HISTORY))).toMatchObject({ written: {}, gaps: { fees_unsettled: [{ day: D(9) }] } });
+    });
+  });
+
+  it("finds the coins on file where no peso wallet is", () => {
+    emptyInstall(() => {
+      apply([buy("vt-buy", 4)]);
+      const wallet = idOf("import:buda|key=buda_clp");
+      db.prepare(`DELETE FROM movements WHERE account_id = ?`).run(wallet);
+      db.prepare(`DELETE FROM accounts WHERE id = ?`).run(wallet);
+      expect(apply([buy("vt-buy", 4)])).toMatchObject({ accounts_created: ["Buda CLP"], written: {}, on_file: 1 });
+    });
+  });
+
+  it("refuses a history while a coin's movement on file has no kind, which it could not see", () => {
+    emptyInstall(() => {
+      apply([buy("vt-buy", 4)]);
+      insertMovement({ accountId: idOf(ETH), amount: 0, currency: "clp", occurredOn: D(9), note: "vitest", unitsDelta: -0.2, evidence: APP_EVIDENCE });
+      expect(() => apply([buy("vt-buy", 4), send(9, "0.2")])).toThrow(/without its kind/);
+    });
+  });
+
+  it("names each event it writes", () => {
+    emptyInstall(() => {
+      apply([buyBtc]);
+      expect(apply([buyBtc, DEPOSIT, send(9, "0.1", "0.002"), swap]).new_events).toEqual([
+        { day: D(9), type: "cash_deposit", asset: "clp", amount: "7000" },
+        { day: D(9), type: "coin_send", asset: "eth", amount: "0.1" },
+        { day: D(8), type: "trade", asset: "eth", amount: "0.0992" },
+      ]);
+    });
+  });
+
+  describe("the first write of the API's route", () => {
+    const movements = () => db.prepare(`SELECT COUNT(*) FROM movements`).pluck().get() as number;
+    const scheduled = (events: ExchangeEvent[]) => applyApi(events, { unattended: true });
+
+    it("waits for a person where the accounts hold movements it did not write, whoever did", () => {
+      emptyInstall(() => {
+        apply([buyBtc]);
+        const before = movements();
+        expect(scheduled([buyBtc, DEPOSIT])).toMatchObject({ waiting_for_first_apply: true, accounts_created: [], written: {}, on_file: 0 });
+        expect(movements()).toBe(before);
+        // A report, rolled back, is no answer.
+        rolledBack(() => applyApi([buyBtc, DEPOSIT]));
+        expect(scheduled([buyBtc, DEPOSIT]).waiting_for_first_apply).toBe(true);
+        // Nor is another send of the files.
+        apply([buyBtc]);
+        expect(scheduled([buyBtc, DEPOSIT]).waiting_for_first_apply).toBe(true);
+        // One that adds nothing is.
+        expect(applyApi([buyBtc])).toMatchObject({ written: {}, on_file: 1 });
+        expect(scheduled([buyBtc, DEPOSIT])).toMatchObject({ written: { "Buda CLP": { abono: 1 } } });
+        expect(scheduled([buyBtc, DEPOSIT]).waiting_for_first_apply).toBeUndefined();
+      });
+    });
+
+    it("leaves every table as it was in a dry run through the receiver", () => {
+      emptyInstall(() => {
+        storeRates();
+        apply([buy("vt-buy", 4)]);
+        const tables = db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table'`).pluck().all() as string[];
+        const state = () => tables.map((t) => [t, JSON.stringify(db.prepare(`SELECT * FROM "${t}"`).raw().all())]);
+        const receive = (dry_run: boolean) => {
+          const envelope = ingestEnvelopeSchema.parse({ schema_version: 1, feeder_id: "vitest", source: { channel: "api", ref: "buda-api|vitest" }, payload: payload(HISTORY), dry_run }) as IngestEnvelope<ExchangeAccountHistoryPayload>;
+          const handler = INGEST_HANDLERS["exchange.account_history"];
+          if (!handler) throw new Error("no handler");
+          return receiveIngestDocument(exchangeAccountHistoryKind, envelope, (ctx) => handler.apply({ ...ctx, prepared: PREPARED }));
+        };
+        const before = state();
+        expect(receive(true).details).toMatchObject({ on_file: 1, written: { Bitcoin: { buy: 1, swap_out: 1 } } });
+        expect(state()).toEqual(before);
+        receive(false);
+        expect(state()).not.toEqual(before);
+        // The route is the envelope's: the person's send above lets the scheduled one through.
+        expect(applyApi([buyBtc], { unattended: true }).waiting_for_first_apply).toBeUndefined();
+      });
+    });
+
+    it("runs by itself where nothing is on file, and goes on after", () => {
+      emptyInstall(() => {
+        expect(scheduled([buyBtc])).toMatchObject({ written: { Bitcoin: { buy: 1 } } });
+        apply([buyBtc, DEPOSIT]);
+        expect(scheduled([buyBtc, DEPOSIT, swap])).toMatchObject({ written: { Ether: { swap_in: 1 } }, on_file: 2 });
+      });
+    });
+  });
+
+  it("gives a fee stated later the arrival of its send, and new to nothing else on file", () => {
+    emptyInstall(() => {
+      apply();
+      const before = maxFirstSeenSeq();
+      const idsOf = (kind: string) => db.prepare(`SELECT m.id FROM movements m JOIN crypto_movement_kinds k ON k.movement_id = m.id WHERE m.account_id = ? AND k.kind = ?`).pluck().all(idOf(ETH), kind) as number[];
+      expect(apply(asOtherRoute(HISTORY)).fees_added).toEqual([{ day: D(9), coin: "eth", units: "0.2", fee: "0.002" }]);
+      expect(maxFirstSeenSeq()).toBe(before);
+      expect(idsOf("send_fee").map((id) => movementArrival(id))).toEqual(idsOf("coin_out").map((id) => movementArrival(id)));
+    });
+  });
+
+  it("leaves a fee a person entered as it is, and says the history states another", () => {
+    emptyInstall(() => {
+      apply([buy("vt-buy", 4)]);
+      byHand(ETH, D(9), -0.101, "coin_out");
+      const d = apply([buy("vt-buy", 4), send(9, "0.1", "0.002")]);
+      expect(d).toMatchObject({ written: {}, on_file: 2 });
+      expect(d.differing).toEqual([{ trade_id: null, day: D(9), coin: "eth", on_file: "0.1 eth sent with a network fee of 0.001", stated: "0.1 eth sent with a network fee of 0.002" }]);
+    });
+  });
+
+  it("writes no trade that may be one on file, and names it", () => {
+    emptyInstall(() => {
+      apply([buy("vt-buy", 4)]);
+      const near = buy("order-1", 4, { at: `${D(4)} 10:20:40`, received: { asset: "eth", amount: "0.4965" }, fee: "0.0035" });
+      expect(apply([near])).toMatchObject({ written: {}, on_file: 0, gaps: { unclear: [{ day: D(4), type: "trade", asset: "eth", amount: "0.4965" }] } });
     });
   });
 

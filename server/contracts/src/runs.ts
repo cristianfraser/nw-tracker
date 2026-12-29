@@ -276,13 +276,14 @@ export type IngestRunStepFailure = (typeof INGEST_RUN_STEP_FAILURES)[number];
  *   fetcher's run guard refused a read too soon after the previous one), `form_input` (a login
  *   field held something else after typing: an auto-formatter merged it).
  * - `needs_owner` — a person must act: `passkey` (the site asks for this device's passkey),
- *   `credentials_rejected` (the stored password was refused), `login_challenge` (the site asks to
+ *   `credentials_rejected` (the stored password was refused), `api_key_rejected` (the stored API key was refused: there
+ *   is no password to check, the step's line names the command that stores a new one), `login_challenge` (the site asks to
  *   confirm the login: a push, a code or a bot check), `not_installed` (a program the step runs is
  *   not on this computer; the step's own line names the command that installs it), `not_set_up` (a
  *   setting only the person knows is missing from the source's file; the step's line names it).
  */
 export const INGEST_STEP_TRANSIENT_KINDS = ["timeout", "challenge_token", "min_gap", "form_input"] as const;
-export const INGEST_STEP_NEEDS_OWNER_KINDS = ["passkey", "credentials_rejected", "login_challenge", "not_installed", "not_set_up"] as const;
+export const INGEST_STEP_NEEDS_OWNER_KINDS = ["passkey", "credentials_rejected", "api_key_rejected", "login_challenge", "not_installed", "not_set_up"] as const;
 
 export const ingestStepFailureClassSchema = z.discriminatedUnion("class", [
   z.object({ class: z.literal("transient"), kind: z.enum(INGEST_STEP_TRANSIENT_KINDS) }).strict(),

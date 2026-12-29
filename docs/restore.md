@@ -44,7 +44,7 @@ security add-generic-password -s nw-tracker-db-backup -a passphrase -w
 
 The other `nw-tracker-*` items, from the password manager, each with the account the fetcher's
 config names (`cfraser/<site>-fetch.json` once restored): `17track`, `afc`, `afp-uno`, `buk`,
-`clave-unica`, `gmail`, `lider`, `metlife`, `racional`, `santander`. `nw-tracker-google-drive` is
+`buda` (two accounts, which `npm run setup:buda` asks for), `clave-unica`, `gmail`, `lider`, `metlife`, `racional`, `santander`. `nw-tracker-google-drive` is
 not typed: `npm run backup:drive-auth -w nw-tracker-ingest` writes it (step 6). Run these in a
 Terminal on the machine itself: the Keychain is locked over SSH.
 

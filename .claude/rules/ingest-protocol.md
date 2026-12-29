@@ -80,7 +80,7 @@ paths:
   script loads the preload, which does nothing under the runner. The server settles its keyed notices as a run's and
   stores its switches; it raises and resolves no `ingest:<poll>` and no unit's key, and is no row of `ingest_runs`. So
   **a state someone should know about is a keyed notice, never only a step problem**: a problem of a hand run is read by
-  whoever ran it and by nobody else.
+  whoever ran it and by nobody else. A dry run reports nothing, one without the `--apply` its atom has included.
   - A hand run consults the source switches as `runAtom` does and is left out when its source is off;
     `-- --force-source` runs it that once. The Python scripts have no preload: by hand they report nothing.
   - A new atom script needs the preload in `ingest/package.json` (a test holds it).

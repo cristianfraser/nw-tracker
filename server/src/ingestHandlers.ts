@@ -166,7 +166,7 @@ const HANDLERS: IngestHandlerMap = {
   "exchange.account_history": {
     // A coin nobody registered, and closes as old as its first event.
     prepare: (payload) => prepareExchangeCoins(payload),
-    apply: ({ payload, prepared }) => ({ details: applyExchangeAccountHistory(payload, prepared as ExchangeCoinFacts[]) }),
+    apply: ({ payload, prepared, envelope }) => ({ details: applyExchangeAccountHistory(payload, prepared as ExchangeCoinFacts[], envelope.source.channel === "api" ? "api" : "file") }),
   },
   "employment.payslips": { apply: ({ payload }) => ({ details: applyEmploymentPayslips(payload) }) },
   "store.receipt": {

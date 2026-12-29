@@ -556,16 +556,28 @@ paths:
   - No run fetches it. It is mailed once a year, in late March:
     `npm run fetch:fintual-dj1929 -w nw-tracker-ingest -- --days=400`, then
     `npm run import:dj1929-broker-files -w nw-tracker-ingest -- --apply`.
-- **`exchange.account_history`: Buda's history** (`exchangeHistoryApply.ts`, `ingest/src/buda/`), from files put by hand in
-  `cfraser/buda/` and sent whole every night.
+- **`exchange.account_history`: Buda's history** (`exchangeHistoryApply.ts`, `ingest/src/buda/`), sent whole every night by
+  two routes: files put by hand in `cfraser/buda/`, and its API with a read-only key (`fetch:buda`, source `buda`).
+  - **The API client makes GET requests only** (`apiClient.ts`): never give it a method or a body. Its errors name the
+    endpoint and the status, never the request, its cause or an answer's body.
+  - **The nightly API read (`--scheduled`) writes nothing until a person applied that route once** where the crypto accounts
+    already hold movements (`app_settings`, `exchangeHistoryApply.ts`). A dry run is no answer, nor is a send of the files.
+  - **The two routes name one trade by different ids**, so a trade is also known by its facts. An event beside a row that no
+    event explains is not written, whatever their amounts: a person settles it.
+  - **Whether an API amount includes its fee is not documented** (`feeReadings.ts`, the one place): the account's balance
+    decides, and an event no balance decides is held. Never pick a reading by default, nor on one fee's word.
+  - **One item the app cannot read is held by name and stops no other.** A recent one fails the step; an old one, and a
+    balance the history does not make, are notices, so an old gap never fails every night.
   - **A trade needs its detail panel**: the list alone states no commission, and none is estimated, so the import fails.
   - **An event with no id of its own (pesos, sends, receipts) is on file only when its row can be no other's**
     (`exchangeHistoryRecognition.ts`). One a person's row may be, or not, is not written and is named in the notice: never
     widen a match to clear one. A send whose only row is a fee needs the return that proves its coins came back.
   - **A send or a swap waits for the dollar and the coin's close of its day** (409): an older rate would store a value that
     another order of arrival would not.
-  - **What the history does not say is one standing notice** (`exchange-history-gap`): a send's network fee, a receipt's
-    cost. An API feeder can state the fee (`network_fee`), but its trade ids may not be the panel's: match them to the trades on file first, or every trade is written twice.
+  - **What the history does not say is one standing notice per route** (`exchange-history-gap`): a send's network fee, a
+    receipt's cost. Each route judges the subjects that start with its own, so neither may start with the other's.
+  - **A fee stated later is a row beside its send**, with the send's arrival, only where an import wrote the send and no fee
+    of the coin is unexplained: a person's may hold it already. A fee on file that differs is reported, never changed.
 - **`fund_account.transactions`: the Fintual certificado**; see «The certificado only adds».
 
 **AFC and AFP**

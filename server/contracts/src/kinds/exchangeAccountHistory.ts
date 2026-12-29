@@ -5,7 +5,8 @@ import { defineIngestKind } from "../defineKind.js";
 /**
  * The whole history of an account at a crypto exchange: what was executed, never what was rejected. Each event
  * states what moved, in exact units; a feeder that cannot state something leaves it null and never estimates it.
- * A file export feeds it today, and an API read could: a send's `network_fee` is null only because the file has none.
+ * Two routes feed it, the site's files and the exchange's API: only the API states a send's `network_fee`, and the two
+ * name one trade by different ids.
  */
 
 /** The coins the app prices (`COINS`, `server/src/exchangeHistoryApply.ts`). */
@@ -23,7 +24,7 @@ const tradeSchema = z
     type: z.literal("trade"),
     /** Chile wall clock. */
     at: chileSecondSchema,
-    /** The exchange's own id of the trade: its identity. */
+    /** The id of the trade in the document that states it: another route may name the same trade otherwise. */
     trade_id: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
     /** The coin bought or sold; in a swap, the one bought. */
     coin,
@@ -96,6 +97,11 @@ export const exchangeAccountHistoryKind = defineIngestKind({
       exchange: z.enum(["buda"]),
       /** In the order they happened; two of one day whose order is not stated, in the feeder's. */
       events: z.array(exchangeEventSchema).min(1),
+      /**
+       * Set by a scheduled read of the API: nothing is written while the accounts hold movements of another origin and no
+       * person has applied this route once (`waiting_for_first_apply`).
+       */
+      unattended: z.literal(true).optional(),
     })
     .strict()
     .superRefine((p, ctx) => {
@@ -110,6 +116,10 @@ export const exchangeAccountHistoryKind = defineIngestKind({
 
 export type ExchangeAccountHistoryPayload = z.infer<typeof exchangeAccountHistoryKind.payload>;
 
+type EventFacts = { day: string; type: ExchangeEvent["type"]; asset: "clp" | ExchangeCoin; amount: string }; // convention-ok: the wallet of the one exchange read is in pesos
+
+type FeeOfSend = { day: string; coin: ExchangeCoin; units: string; fee: string };
+
 /** `details` of an applied `exchange.account_history`. */
 export type ExchangeAccountHistoryApplyDetails = {
   /** The accounts this send created, by name. */
@@ -118,8 +128,14 @@ export type ExchangeAccountHistoryApplyDetails = {
   written: Record<string, Record<string, number>>;
   /** Events whose movements were on file already. */
   on_file: number;
-  /** Trades on file with other units or pesos than the history states: left as they are. */
-  differing: { trade_id: string; day: string; coin: ExchangeCoin; on_file: string; stated: string }[];
+  /** Nothing was read nor written: a scheduled send of the API's route, which a person has to apply once here first. */
+  waiting_for_first_apply?: true;
+  /** The events written, as stated: what a person reads in a dry run. */
+  new_events: EventFacts[];
+  /** The network fees written beside a send that was on file. */
+  fees_added: FeeOfSend[];
+  /** Trades on file with other units or pesos than the history states, and sends (no `trade_id`) with another network fee: left as they are. */
+  differing: { trade_id: string | null; day: string; coin: ExchangeCoin; on_file: string; stated: string }[];
   /** What the history leaves open, and nobody answered. */
   gaps: {
     /** Sends with no network fee stated: the balance is over by it. */
@@ -127,6 +143,8 @@ export type ExchangeAccountHistoryApplyDetails = {
     /** Coins that arrived with no cost: a purchase elsewhere, or coins sent before that came back. */
     receives_without_cost: { day: string; coin: ExchangeCoin; units: string }[];
     /** Events a row on file may be, or not: nothing was written for them until a person settles which. */
-    unclear: { day: string; type: Exclude<ExchangeEvent["type"], "trade">; asset: "clp" | ExchangeCoin; amount: string }[]; // convention-ok: the wallet of the one exchange read is in pesos
+    unclear: EventFacts[];
+    /** Sends on file whose stated fee no row says, and that may be there in another form: a person settles it. */
+    fees_unsettled: FeeOfSend[];
   };
 };

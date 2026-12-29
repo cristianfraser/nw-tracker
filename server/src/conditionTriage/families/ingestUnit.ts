@@ -109,6 +109,10 @@ export const NEEDS_OWNER_FIX: Readonly<Record<NeedsOwnerKind, { label: string; w
     label: "Check the password and store it again",
     why: "The site refused the stored password. Sign in by hand to confirm it, then store it again in the fetch's Keychain item; the run reads the newer item and the bank-login latch clears on the next run.",
   },
+  api_key_rejected: {
+    label: "Store a new API key",
+    why: "The site refused the stored API key: it was deleted, it expired or it may not read. No password is involved. Create a new read-only key in the site's settings, store it with the command the step's line names, then run the unit again from the Activity page.",
+  },
   login_challenge: {
     label: "Answer the site's sign-in confirmation",
     why: "The site asks for a confirmation the scheduled run cannot give (a phone approval or a second factor). Sign in by hand once, then run the unit again from the Activity page.",

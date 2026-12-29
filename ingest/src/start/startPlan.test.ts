@@ -80,7 +80,7 @@ describe("npm start: what it would launch", () => {
 
   it("lists the sources by their switches: one never answered is off", () => {
     const plan = planStart(facts({ setup: setup({ mail: { enabled: true }, lider: { enabled: false } }), backups: true }));
-    expect(plan).toMatchObject({ ok: true, backups: true, sources: { on: ["mail"], off: ["santander", "lider", "fintual", "racional", "afp-uno", "afc", "buk", "metlife"] } });
+    expect(plan).toMatchObject({ ok: true, backups: true, sources: { on: ["mail"], off: ["santander", "lider", "fintual", "racional", "afp-uno", "afc", "buk", "metlife", "buda"] } });
     expect(planStart(facts())).toMatchObject({ ok: true, backups: false });
   });
 
