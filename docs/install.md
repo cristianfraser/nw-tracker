@@ -73,9 +73,10 @@ README, "Setting up your own tracker", explains each source, where your data is 
 | Payslips | Buk | Every other payroll site |
 | Bills | Enel, Metrogas | Every other company |
 
-**By hand, in the app:** stocks, crypto, option contracts and cash accounts in any bank ("New account" in the Control
-panel) with their movements; a property and its mortgage, with any lender; single expenses. There is no account type for
-another issuer's credit card or another AFP.
+**By hand, in the app:** stocks, crypto, option contracts, and cash in pesos or dollars ("New account" in the Control
+panel) with their movements; a property and its mortgage, with any lender; single expenses. A Santander or Lider BCI
+statement you downloaded can be uploaded on its account's page. "New account" has no type for another issuer's credit
+card or for another AFP.
 
 ## For AI assistants
 
@@ -106,8 +107,8 @@ import goes, ask the person what the last line in their terminal says.
 
 **Expect, and do not "fix":** an app that is empty at first; a first import of over an hour; items under "Needs
 attention"; a site that asks the person for a code, a passkey or a sign-in. Do not retry a sign-in: banks block a
-password after a few wrong tries. Never work around a site's check that the visitor is human, and do not change how the
-app handles one; the person passes it, or leaves that source off.
+password after a few wrong tries. Never pass or work around a site's check that the visitor is human. The app handles
+Lider BCI's by itself, unless the person chose otherwise; leave that setting to them. Any other is the person's to pass.
 
 **If a step fails,** give the person the step, the command and the error's first line, with names, numbers, addresses and
 paths of theirs taken out. Do not paste a log, in the chat or in a GitHub issue. Do not change code, versions or the

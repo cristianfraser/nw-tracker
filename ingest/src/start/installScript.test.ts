@@ -21,7 +21,7 @@ const STUBS: Record<string, string> = {
   "xcode-select": '[[ -z "${NO_APPLE_TOOLS:-}" ]] && echo "$SBX/clt"',
   // With no command line tools the real one opens Apple's window.
   git: `if [[ -n "\${NO_APPLE_TOOLS:-}" ]]; then echo "git opened a window" >>"$SBX/calls"; exit 1; fi
-[[ -z "\${LICENSE:-}" ]] || exit 69
+if [[ -n "\${GIT_FAILS:-}" ]]; then echo "xcrun: error: invalid active developer path" >&2; exit "$GIT_FAILS"; fi
 case "$*" in *rev-parse*) [[ -z "\${NOT_A_CLONE:-}" ]] || exit 128 ;; esac
 case "$*" in *HEAD*) echo abc ;; esac`,
   brew: `${log}
@@ -126,7 +126,8 @@ describe("scripts/install.sh", () => {
 
   const personal: { name: string; env?: Record<string, string>; take?: string[]; says: string }[] = [
     { name: "Apple's command line tools", env: { NO_APPLE_TOOLS: "1" }, says: "xcode-select --install" },
-    { name: "Xcode's license", env: { LICENSE: "1" }, says: "sudo xcodebuild -license accept" },
+    { name: "Xcode's license", env: { GIT_FAILS: "69" }, says: "sudo xcodebuild -license accept" },
+    { name: "command line tools that no longer run", env: { GIT_FAILS: "1" }, says: "xcrun: error: invalid active developer path" },
     { name: "a ZIP download", env: { NOT_A_CLONE: "1" }, says: "git clone https://github.com/cristianfraser/nw-tracker.git" },
     { name: "Homebrew", take: ["bin/brew", "bin/qpdf"], says: "Homebrew/install/HEAD/install.sh" },
     { name: "nvm", take: ["bin/node"], says: "nvm-sh/nvm/v0.42.0/install.sh" },
@@ -157,6 +158,16 @@ describe("scripts/install.sh", () => {
     expect(tree()).toEqual(before);
     expect(run().code).toBe(0);
     expect(calls()).toEqual([call]);
+  });
+
+  it("--check does not say twice what the app's own check finds too, and keeps the rest of it", () => {
+    remove("bin/qpdf", "home/nw/ingest/python/.venv");
+    put("verdict", "The PDF tools are missing (qpdf).\nThe Python environment of the PDF parsers is not built.\n");
+    expect(run(["--check"]).out).not.toContain("own check");
+    put("verdict", "The Python environment of the PDF parsers is not built.\nThe database module did not build.\n");
+    const { code, out } = run(["--check"]);
+    expect(code).toBe(1);
+    expect(out).toMatch(/own check says:\nThe database module did not build\.\n/);
   });
 
   it("--check names everything missing at once, and changes nothing", () => {

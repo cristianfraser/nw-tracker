@@ -77,9 +77,18 @@ APPLE_TOOLS=1
 if ! xcode-select -p >/dev/null 2>&1; then
   APPLE_TOOLS=0
   person "Apple's command line tools (git, and the compiler of the database module)" "xcode-select --install   (press Install in the window it opens, and wait for it to end)"
-elif ! git --version >/dev/null 2>&1; then
+else
+  git_says="$(git --version 2>&1)"
+  git_status=$?
+fi
+if [[ "$APPLE_TOOLS" == 0 ]]; then
+  :
+elif [[ "$git_status" == 69 ]]; then # the status of every tool of an Xcode whose license nobody accepted
   APPLE_TOOLS=0
-  person "Apple's developer tools are there but git does not run (Xcode's license, most often)" "sudo xcodebuild -license accept   (it asks for your Mac's password)"
+  person "Xcode is installed and its license was not accepted, so git does not run" "sudo xcodebuild -license accept   (it asks for your Mac's password)"
+elif [[ "$git_status" != 0 ]]; then
+  APPLE_TOOLS=0
+  person "Apple's command line tools are there but git does not run: ${git_says%%$'\n'*}" "xcode-select --install   (an update of macOS can leave them unusable; press Install in the window it opens)"
 else
   ok "Apple's command line tools"
 fi
@@ -183,12 +192,15 @@ else
   fi
 
   # The environment's own check (ingest/python/env_lock_check.py): no line when it is what uv.lock states.
+  PYTHON_ENV=1
   python="$REPO/ingest/python/.venv/bin/python"
   if [[ -x "$python" ]] && behind="$("$python" -B "$REPO/ingest/python/env_lock_check.py" 2>&1)" && [[ -z "$behind" ]]; then
     ok "the Python environment"
   elif installs "the Python environment of the PDF parsers (uv downloads Python itself if it needs to)" "cd ingest/python && uv sync --frozen"; then
     (cd ingest/python && uv sync --frozen) || failed "uv sync --frozen"
     ok "the Python environment"
+  else
+    PYTHON_ENV=0
   fi
 
   if [[ "$PACKAGES" == 1 ]]; then
@@ -196,7 +208,10 @@ else
       ok "the app's own check of this Mac"
     else
       MISSING=1
-      printf '  MISSING  the app'"'"'s own check says:\n%s\n' "$verdict"
+      # What was named above is not said twice, with another command.
+      if [[ "$PYTHON_ENV" == 0 ]]; then verdict="$(grep -v '^The Python environment' <<<"$verdict")"; fi
+      if [[ -n "$lacking" && "$CHECK" == 1 ]]; then verdict="$(grep -v '^The PDF tools are missing' <<<"$verdict")"; fi
+      if [[ -n "$verdict" ]]; then printf '  MISSING  the app'"'"'s own check says:\n%s\n' "$verdict"; fi
     fi
   fi
 fi
