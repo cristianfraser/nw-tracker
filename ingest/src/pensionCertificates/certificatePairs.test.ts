@@ -79,6 +79,9 @@ describe("a pair told by its text", () => {
     ["a code nobody knows", [movementsText().replace("120506", "129999"), contributionsText()], /«129999 Comision Porcentual» of 2030-04/],
     ["another column", [movementsText().replace("Monto  ", "Recargo"), contributionsText()], /column that is not known: «Recargo»/],
     ["no fund", [movementsText().replace(/     G1/, "       "), contributionsText()], /no fund in row|is not a fund/],
+    ["a page missing at the end", [movementsText(), contributionsText().split("   03-2030")[0]!], /page 2 of 2 is missing/],
+    ["a page missing in the middle", [movementsText() + "Página 1 de 3\n Página 3 de 3\n", contributionsText()], /page 2 of 3 is missing/],
+    ["movements only through a month before its issue", [movementsText().replace("Hasta                09/2030", "Hasta                07/2030"), contributionsText()], /end in 2030-07 and the certificate was issued in 2030-09/],
     ["no movement", [movementsText().split("\n 04-2030")[0]!, contributionsText()], /lists no movement/],
   ])("is refused, saying what was not understood: %s", (_what, texts, why) => {
     expect(() => certificatePair(texts)).toThrow(why);
@@ -104,6 +107,40 @@ describe("AFP Modelo", () => {
   });
 });
 
+it("states a fund the member emptied as empty: left out, it would read as not said", () => {
+  const emptied = movementsText().replace("120506 Comision Porcentual                       5.000           0,50", "122774 Retiro                                    30.000           3,00");
+  expect(certificateOnlyRead(certificatePair([contributionsText(), emptied])).payload.holdings).toEqual([{ fund: "G1", cuotas: 0, valor_cuota: 10_000, pesos: 0 }]);
+});
+
+describe("several certificates of one day", () => {
+  const found = (files: Record<string, string>, owner?: string) => recognisePairs(Object.keys(files), (f) => files[f]!, owner);
+
+  it("are one pair when one of each kind states all the others do", () => {
+    const files = {
+      "/x/m-short.pdf": movementsText({ from: "04/2030" }).split("\n 03-2030")[0]!,
+      "/x/m.pdf": movementsText(),
+      "/x/m-again.pdf": movementsText(),
+      "/x/c.pdf": contributionsText(),
+      "/x/c-again.pdf": contributionsText({ folio: "Folio de Certificación Nº: FFFF" }),
+    };
+    const { pairs, leftOut } = found(files);
+    expect(pairs).toEqual([{ at: new Date("2030-09-30T16:00:00Z"), contributions: "/x/c.pdf", movements: "/x/m.pdf", wholeLife: true }]);
+    expect(leftOut).toEqual(["c-again.pdf: c.pdf states all it does", "m-short.pdf: m.pdf states all it does", "m-again.pdf: m.pdf states all it does"]);
+  });
+
+  it("are none when they state different things", () => {
+    const { pairs, leftOut } = found({ "/x/c.pdf": contributionsText(), "/x/a.pdf": movementsText(), "/x/b.pdf": movementsText().replace("20.000           2,00", "30.000           3,00") });
+    expect(pairs).toEqual([]);
+    expect(leftOut).toEqual([expect.stringMatching(/2 movements certificates of that day, none of which states all the others do/)]);
+  });
+
+  it("leaves another person's out when the install says whose it is", () => {
+    const files = { "/x/c.pdf": contributionsText(), "/x/m.pdf": movementsText() };
+    expect(found(files, "11111111-1").pairs).toHaveLength(1);
+    expect(found(files, "22.222.222-2")).toEqual({ pairs: [], leftOut: [expect.stringMatching(/^c\.pdf, m\.pdf: .*another person/)] });
+  });
+});
+
 it("finds the pairs among files of any name, and says why each other file makes none", () => {
   const files: Record<string, string> = {
     "/x/a (1).pdf": movementsText(),
@@ -113,5 +150,5 @@ it("finds the pairs among files of any name, and says why each other file makes 
   };
   const { pairs, leftOut } = recognisePairs(Object.keys(files), (f) => files[f]!);
   expect(pairs).toEqual([{ at: new Date("2030-09-30T16:00:00Z"), contributions: "/x/b.pdf", movements: "/x/a (1).pdf", wholeLife: true }]);
-  expect(leftOut).toEqual([expect.stringMatching(/^photo\.pdf: not one of/), expect.stringMatching(/^later\.pdf: 0 contributions and 1 movements/)]);
+  expect(leftOut).toEqual([expect.stringMatching(/^photo\.pdf: not one of/), expect.stringMatching(/^later\.pdf: the contributions certificate of that day is missing/)]);
 });

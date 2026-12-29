@@ -14,9 +14,10 @@ import {
   type PensionCertificateUploadAnswer,
   type PensionCertificateUploadRequest,
 } from "nw-tracker-contracts";
-import { ensureDir, resolveCfraserDir, writeFileAtomic } from "../paths.js";
+import { createAnswerFile, resolveCfraserDir } from "../paths.js";
 import { ingestClient } from "../serverApi.js";
-import { certificateOnlyRead, certificatePair } from "./certificatePairs.js";
+import { loadSetupConfig } from "../setup/setupConfig.js";
+import { anotherPersons, certificateOnlyRead, certificatePair } from "./certificatePairs.js";
 import { certificateKind, pdfLayoutText } from "./certificates.js";
 
 /** Answered as a 400: the files are not a pair that reads, and nothing was sent or filed. */
@@ -43,6 +44,8 @@ export async function uploadPensionCertificates(
     const texts = files.map((f) => textOf(f));
     const pair = certificatePair(texts);
     if (manager !== undefined && pair.movements.manager !== manager) throw new Error(`they are AFP ${pair.movements.manager.toUpperCase()}'s, and this account is AFP ${manager.toUpperCase()}'s`);
+    const another = anotherPersons(pair, loadSetupConfig()?.rut);
+    if (another !== null) throw new Error(another);
     return { texts, pair, read: certificateOnlyRead(pair) };
   });
   const { from_period, to_period, issued_on } = pair.movements;
@@ -62,11 +65,11 @@ export async function uploadPensionCertificates(
     if (!(err instanceof IngestRequestError) || err.httpStatus >= 500) throw err;
     return { status: "refused", afp, reasons: [err.body?.message ?? err.message] };
   }
-  const dir = ensureDir(path.join(resolveCfraserDir(), `afp-${pair.movements.manager}-certs`));
+  const dir = path.join(resolveCfraserDir(), `afp-${pair.movements.manager}-certs`);
   files.forEach((bytes, i) => {
     const kind = certificateKind(texts[i]!) === "contributions" ? "cotizaciones" : "movimientos";
     const file = path.join(dir, `upload-${issued_on}-${pair[kind === "cotizaciones" ? "contributions" : "movements"].folio}-${kind}.pdf`);
-    if (!fs.existsSync(file)) writeFileAtomic(file, bytes);
+    if (!fs.existsSync(file)) createAnswerFile(file, bytes);
   });
   return answer;
 }

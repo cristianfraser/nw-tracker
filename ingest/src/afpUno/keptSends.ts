@@ -6,6 +6,7 @@ import fs from "node:fs";
 import type { RawReading } from "../rawReadings.js";
 import { recognisePairs } from "../pensionCertificates/certificatePairs.js";
 import { pdfLayoutText } from "../pensionCertificates/certificates.js";
+import { loadSetupConfig } from "../setup/setupConfig.js";
 import { keptCertificates, keptReads, otherFiles, pairsWithoutAccount, storedSends, type StoredSend } from "./account.js";
 
 export type KeptSends = {
@@ -18,7 +19,7 @@ export function keptSends(dir: string, readings: readonly RawReading[], textOf: 
   const [whole, reads] = [keptReads(dir, "whole"), keptReads(dir, "read")];
   const kept = { ofDays: keptCertificates(dir), reads: reads.pairs, whole: whole.pairs };
   const alone = pairsWithoutAccount(readings, kept).flatMap((p) => [p.contributions, p.movements]);
-  const { pairs, leftOut } = recognisePairs([...alone, ...otherFiles(dir)], (file) => textOf(fs.readFileSync(file)));
+  const { pairs, leftOut } = recognisePairs([...alone, ...otherFiles(dir)], (file) => textOf(fs.readFileSync(file)), loadSetupConfig()?.rut);
   const { sends, unread } = storedSends(readings, { ...kept, unread: pairs });
   return {
     sends,

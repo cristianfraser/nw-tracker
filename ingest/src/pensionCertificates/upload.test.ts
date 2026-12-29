@@ -44,6 +44,8 @@ it("reads both, sends them as one read and files them where a replay finds them,
   expect(sent).toMatchObject([{ manager: "uno", balance_source: "certificate", holdings: [{ fund: "G1", cuotas: 2 }] }]);
   const names = ["upload-2030-09-30-1A2B-cotizaciones.pdf", "upload-2030-09-30-1A2B-movimientos.pdf"];
   expect(filed()).toEqual(names);
+  // The owner's alone, as the ones the fetcher keeps.
+  expect([dir + "/afp-uno-certs", ...names.map((n) => path.join(dir, "afp-uno-certs", n))].map((f) => fs.statSync(f).mode & 0o777)).toEqual([0o700, 0o600, 0o600]);
   expect(fs.readFileSync(path.join(dir, "afp-uno-certs", names[1]!), "utf8")).toBe(movements());
   expect(await uploadPensionCertificates({ files_base64 }, server({ status: "duplicate" }).opts)).toMatchObject({ status: "duplicate" });
   expect(filed()).toEqual(names);
@@ -67,6 +69,18 @@ it.each([
   await expect(uploadPensionCertificates({ files_base64, ...(manager ? { manager } : {}) }, opts)).rejects.toMatchObject({ status: 400, code: "certificate_not_read", message: expect.stringMatching(why) as string });
   expect(sent).toEqual([]);
   expect(filed()).toEqual([]);
+});
+
+it("sends nothing of another person than the one the setup names, without printing a RUT", async () => {
+  const { sent, opts } = server();
+  const setup = (rut: string) => fs.writeFileSync(path.join(dir, "setup.json"), JSON.stringify({ version: 1, rut, sources: {} }));
+  setup("22.222.222-2");
+  const error = await uploadPensionCertificates({ files_base64: b64(contributions(), movements()) }, opts).catch((err: unknown) => err as Error);
+  expect(error).toMatchObject({ status: 400, message: expect.stringMatching(/another person/) as string });
+  expect((error as Error).message).not.toMatch(/\d-\d/);
+  expect(sent).toEqual([]);
+  setup("11.111.111-1");
+  expect(await uploadPensionCertificates({ files_base64: b64(contributions(), movements()) }, opts)).toMatchObject({ status: "applied" });
 });
 
 it("is reached through the feeder, a refusal as a 400", async () => {
