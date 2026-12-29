@@ -1,9 +1,10 @@
+import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
 import { loadMergedDepositInflowEvents } from "./accountDeposits.js";
 
 import { dashboardBucketForAssetGroupSlug } from "./assetGroupTree.js";
 import { db } from "./db.js";
 import { loadEquityBrokerageCapitalSortFlows } from "./equityBrokerageCapitalFlows.js";
-import { flowEventInUnit } from "./rates.js";
+import { flowEventInUnit, hasStoredRates } from "./rates.js";
 
 function listDepositFlowAccountIds(): number[] {
   const rows = db
@@ -32,8 +33,12 @@ function listBrokerageEquityMtmAccountIds(): number[] {
     .map((r) => (r as { id: number }).id);
 }
 
-/** Populate conversion warnings for Rates FX coverage banner. */
+/**
+ * Populate conversion warnings for Rates FX coverage banner. Before the first market sync no flow converts, and
+ * the coverage says so by itself; a dollar series that starts after a flow still throws.
+ */
 export function runFxConversionWarningScan(): void {
+  if (!hasStoredRates(HOME_CURRENCY, "usd")) return;
   const depositIds = listDepositFlowAccountIds();
   const eventsByAccount = loadMergedDepositInflowEvents(depositIds);
   for (const events of eventsByAccount.values()) {
