@@ -198,6 +198,41 @@ describe("a linked refund lowers spending where its purchases are", () => {
     expect(at(linked, 9).refund_purchases!.map((p) => p.amount.value)).toEqual([20_000]);
   });
 
+  it("counts a purchase filed outside spending like a lost one: the refund is back in its month, until it is filed back", () => {
+    const story = (first: string, second: string) => [
+      line(1, "2026-03-05", { amount_clp: 20_000, category_slug: first }),
+      line(2, "2026-04-05", { amount_clp: 40_000, category_slug: second }),
+      deposit(9, "2026-08-15", 30_000),
+    ];
+    const links: Links = { 9: { 1: 10_000, 2: 20_000 } };
+    const one = run(story("no_cuenta", "food"), links);
+    expect(spending(one)).toEqual({ "2026-04": 20_000, "2026-08": -10_000 });
+    expect([at(one, 9).refund_link_broken, at(one, 9).refund_purchases!.length]).toEqual([true, 1]);
+    const none = run(story("no_cuenta", "deposits"), links);
+    expect(spending(none)).toEqual({ "2026-08": -30_000 });
+    expect([at(none, 9).refund_link_broken, at(none, 9).refund_purchases]).toEqual([true, []]);
+    const back = run(story("food", "food"), links);
+    expect(spending(back)).toEqual({ "2026-03": 10_000, "2026-04": 20_000 });
+    expect(at(back, 9).refund_link_broken).toBeUndefined();
+  });
+
+  it("counts no link of a refund filed outside spending: nothing moves, and another refund may take the purchase", () => {
+    const story = (slug: string) => [
+      line(1, "2026-03-05", { amount_clp: 40_000 }),
+      credit(8, "2026-04-10", 15_000, { category_slug: slug }),
+      deposit(9, "2026-08-15", 40_000),
+    ];
+    for (const said of [null, 5_000]) {
+      const lines = run(story("no_cuenta"), { 8: { 1: said }, 9: { 1: null } });
+      expect(spending(lines), String(said)).toEqual({});
+      expect(at(lines, 8)).toMatchObject({ category_slug: "no_cuenta", refund_links_paused: true });
+      expect([at(lines, 8).spending_lines, at(lines, 8).refund_purchases]).toEqual([undefined, undefined]);
+      const back = run(story("food"), { 8: { 1: said }, 9: { 1: null } });
+      expect(at(back, 8).refund_links_paused).toBeUndefined();
+      expect(at(back, 8).refund_purchases!.map((p) => p.amount.value)).toEqual([said ?? 15_000]);
+    }
+  });
+
   it("nets a dollar purchase to zero in pesos and in dollars, whatever the rate did since", () => {
     const usd = (value: number, clp: number) => ({ amount_clp: clp, amount_usd: value, amount_usd_at_expense: value });
     const lines = [line(1, "2026-03-05", usd(100, 90_000)), credit(9, "2026-06-15", 0, usd(-100, -97_000))];

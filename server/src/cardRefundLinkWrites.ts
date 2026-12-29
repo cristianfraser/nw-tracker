@@ -19,6 +19,7 @@ import { fromMinorIn, roundToMinorIn, wholeMinorIn } from "./displayUnits.js";
 import { shownNameFields, shownNameSearchText } from "./expenseShownName.js";
 import type { FlowCcExpenseLineRow } from "./expenseLineTypes.js";
 import { cachedFlowsExpenseLines } from "./flowsMortgageCarrying.js";
+import { countsAsSpending } from "./gastosMesCounting.js";
 import { InputError } from "./inputError.js";
 import { lineAmount, lineConvertedForWire } from "./lineMoney.js";
 import { allocateRefunds, refundableCoins, type AskedPart } from "./refundPlacement.js";
@@ -32,12 +33,21 @@ const MAX_CANDIDATES = 30;
 
 export type RefundLineRef = { source: "cc" | "checking"; accountId: number; lineId: number };
 
-/** The refund a request names, with what the other refunds left of every purchase. */
-function refundContext(ref: RefundLineRef) {
-  const lines = cachedFlowsExpenseLines();
+/** The refund a request names. */
+function refundLineOf(lines: readonly FlowCcExpenseLineRow[], ref: RefundLineRef): FlowCcExpenseLineRow {
   const refund = lines.find((l) => l.source === ref.source && l.account_id === ref.accountId && l.statement_line_id === ref.lineId);
   if (!refund) throw new InputError(`account ${ref.accountId} has no ${ref.source} expense line ${ref.lineId}`, 404);
   if (!isLinkableRefund(refund)) throw new InputError(`line ${ref.lineId} is not a refund a purchase can be named for`);
+  return refund;
+}
+
+/** The refund a request names, with what the other refunds left of every purchase. Refused for one filed outside spending. */
+function refundContext(ref: RefundLineRef) {
+  const lines = cachedFlowsExpenseLines();
+  const refund = refundLineOf(lines, ref);
+  if (!countsAsSpending(refund)) {
+    throw new InputError(`refund ${ref.lineId} is filed outside spending: it can pay back no purchase`, 409, { code: "refund_not_spending" });
+  }
   const index = refundPurchaseIndex(lines);
   const links = loadRefundLinks();
   const own = links.get(refund.flow_id!) ?? [];
@@ -148,7 +158,7 @@ export function linkRefund(ref: RefundLineRef, purchases: readonly { flow_id: nu
 
 /** `DELETE /api/flows/expenses/refund-links`: the refund names no purchase again. */
 export function unlinkRefund(ref: RefundLineRef): void {
-  const { refund } = refundContext(ref);
+  const refund = refundLineOf(cachedFlowsExpenseLines(), ref);
   const deleted = db.prepare(`DELETE FROM card_refund_links WHERE flow_id = ?`).run(refund.flow_id!).changes;
   if (deleted === 0) throw new InputError(`line ${ref.lineId} names no purchase`, 404);
 }

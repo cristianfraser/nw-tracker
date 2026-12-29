@@ -8,7 +8,7 @@ import { formatMoney } from "../../format";
 import i18n from "../../i18n";
 import { queryKeys } from "../../queries/keys";
 import type { FlowCcExpenseLineRow, RefundCandidate, RefundCandidatesResponse } from "../../types";
-import { CreditCardExpenseLinesTable, RefundPurchasesPicker } from "./CreditCardExpenseLinesTable";
+import { CreditCardExpenseLinesTable, RefundLinkControl, RefundPurchasesPicker } from "./CreditCardExpenseLinesTable";
 import { expenseLineRowKey } from "./CreditCardExpenseLinesSelection";
 
 const REF = "expenses.creditCard.lineRow.refund";
@@ -63,6 +63,14 @@ describe("a linked refund's rows", () => {
       render(createElement(CreditCardExpenseLinesTable, { lines: [line({ amount: clp(60_000), refunded: { refunds, whole } })], categories: [], emptyLabel: "", unit: "clp" }));
     expect(html(false)).toContain(i18n.t(`${REF}.refundedPart`, { amount: formatMoney(clp(20_000)) }));
     expect(html(true)).toContain(i18n.t(`${REF}.refundedWhole`));
+  });
+
+  it("says that a linked refund filed outside spending counts no link", () => {
+    const paused = line({ refund_links_paused: true, can_link_refund: true, category_slug: "no_cuenta" });
+    const html = render(createElement(RefundLinkControl, { line: paused, failure: { error: null, onError: () => {}, clear: () => {} } }));
+    expect(html).toContain(i18n.t(`${REF}.paused`));
+    expect(html).toContain(i18n.t(`${REF}.unlink`));
+    expect(html).not.toContain(i18n.t(`${REF}.change`));
   });
 
   it("keeps the parts of one refund apart in a list", () => {

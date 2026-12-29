@@ -454,8 +454,9 @@ paths:
   - **Two views of one line** (`refundPlacement.ts`): what adds up SPENDING reads `spendingLines(lines)`; what adds up a
     card, an account or a statement reads the line as received. A new reader must choose, or its months disagree.
   - The overview's cash and net worth follow the money, not the purchase: `refunds_moved` is the difference.
-  - A link whose purchase is gone or on another card shows as broken on the row, counts in the refund's own month, and
-    never fails the expense pipeline.
+  - A link whose purchase is gone, on another card or filed outside spending («no cuenta») shows as broken on the row,
+    counts in the refund's own month, and never fails the expense pipeline. A refund filed outside spending counts no
+    link while it is so. Else net worth would move with a link, or spending would lose a part.
   - **Fold one flow into another only through `mergeFlowInto`**, which moves its links; else they are deleted with the
     old flow.
 - **An additional cardholder's charges are «Tarjeta adicional»** (`additional_card`), and that person's wires back are

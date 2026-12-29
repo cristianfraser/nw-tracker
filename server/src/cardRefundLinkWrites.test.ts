@@ -174,6 +174,47 @@ describe("a deposit linked to the purchases it pays back", () => {
     for (const typed of ["1.045,50", "1,045.50", "1045,5"]) expect(found(typed), typed).toEqual([1_045.5]);
   }));
 
+  it.each([null, 10_000])("moves neither cash nor net worth when the purchase or the refund is filed «no cuenta» (part %s)", (amount) => world((bank) => {
+    const { a, back, ref, first, second } = story(bank);
+    const file = (lineId: number, categorySlug: string) => {
+      assignFlowExpenseLineCategory({ source: "checking", lineId, categorySlug, unique: true });
+      clearAggregationCache();
+    };
+    const purchase = Number(db.prepare(`SELECT id FROM movements WHERE flow_id = ?`).pluck().get(a));
+    const refund = () => cachedFlowsExpenseLines().find((l) => l.source === "checking" && l.statement_line_id === back)!;
+    const linkedAndNot = () => {
+      const stored = db.prepare(`SELECT * FROM card_refund_links`).all() as Record<string, unknown>[];
+      const linked = overview();
+      db.prepare(`DELETE FROM card_refund_links`).run();
+      const unlinked = overview();
+      for (const r of stored) db.prepare(`INSERT INTO card_refund_links (flow_id, purchase_flow_id, amount_minor, currency, created_at) VALUES (@flow_id, @purchase_flow_id, @amount_minor, @currency, @created_at)`).run(r);
+      clearAggregationCache();
+      return [linked, unlinked];
+    };
+    linkRefund(ref, [{ flow_id: a, amount }]);
+    const before = overview();
+
+    file(purchase, "no_cuenta");
+    expect(refund().refund_link_broken).toBe(true);
+    let [linked, unlinked] = linkedAndNot();
+    expect(linked).toEqual(unlinked);
+    file(purchase, first);
+    expect(overview()).toEqual(before);
+
+    file(back, "no_cuenta");
+    expect(refund()).toMatchObject({ refund_links_paused: true, can_link_refund: true });
+    [linked, unlinked] = linkedAndNot();
+    expect(linked).toEqual(unlinked);
+    const refused = expect.objectContaining({ status: 409, fields: { code: "refund_not_spending" } });
+    expect(() => linkRefund(ref, [{ flow_id: a, amount }])).toThrow(refused);
+    expect(() => refundCandidatesResponse(ref, "clp", "")).toThrow(refused);
+    file(back, second);
+    expect(overview()).toEqual(before);
+    file(back, "no_cuenta");
+    unlinkRefund(ref);
+    expect(links()).toBe(0);
+  })());
+
   it("names no purchase once the deposit is no refund", world((bank) => {
     const { a, back, ref } = story(bank);
     linkRefund(ref, [{ flow_id: a, amount: null }]);

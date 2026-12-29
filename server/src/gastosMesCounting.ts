@@ -60,3 +60,8 @@ export function countsTowardGastosMes(line: GastosMesLine, mode: CcInstallmentGa
   if (line.line_role === "installment_cuota") return mode === "split";
   return true;
 }
+
+/** Whether the line is spending at all, in either installment mode. */
+export function countsAsSpending(line: GastosMesLine): boolean {
+  return countsTowardGastosMes(line, "total") || countsTowardGastosMes(line, "split");
+}

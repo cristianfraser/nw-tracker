@@ -60,7 +60,7 @@ export const DTO_SCHEMA_VERSIONS = {
    * dividends, pension credits, transfers between own accounts) and `neutral_tone` on every row;
    * v12: a `movement` row's `flow_type_label` (Spanish text) gives way to `flow_type_name`, worded by the client;
    * v13: a `movement` row carries its details panel's figures (`counter_units_delta`, `unit_price`, `rate`);
-   * v14: a linked refund carries `refund_purchases` and may carry `category_from_purchase`, its purchase `refunded`.
+   * v14: a linked refund carries `refund_purchases` and may carry `category_from_purchase` or, filed outside spending, `refund_links_paused`; its purchase `refunded`.
    */
   latest_movements: 14,
   /** `GET /api/flows/overview` (the home «Flujos» periods store its `recent` block); v2 adds `cash_fx`; v3: `deposits_pre_tax` gives way to `contributions_outside_payslip`, the payslips' savings deductions counted in income and deposits; v4: `closed` gives way to `recent` (the month in progress and the twelve ending with it), rows carry `projected_*` / `expected_*` and the payload `income_projection` (a declared income regime's expected salary of the month in progress); v5: a projected salary states its `jurisdiction` and `currency`, a US regime's pays are one entry each, and `days_paid` / `segments` are null on them; v6: an `income_projection` salary and error carry `display_name` (the regime's short name, else its legal name); v7: a projected salary carries `received` (the credit that paid its net: movement, day, its own amount) or null; v8: `recent.last_12_months` gives way to `recent.trailing` (the 1, 3, 6 and 12-month windows); v9: rows carry `refunds_moved`. */

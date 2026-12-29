@@ -18,7 +18,6 @@
  * its place for whoever counts spending.
  */
 import type { Money } from "nw-tracker-contracts/dto/flows";
-import { isCcExpenseTotalsExcludedSlug } from "./ccExpenseCategories.js";
 import { gastosSumMonthForLine, type CcExpenseGastosScope, type CcInstallmentGastosMode } from "./ccExpensePeriodMonth.js";
 import { fromMinorIn, roundToCurrency, roundToMinorIn } from "./displayUnits.js";
 import type { FlowCcExpenseLineRow, RefundedPurchaseRef } from "./expenseLineTypes.js";
@@ -261,7 +260,7 @@ export function placeRefund(a: RefundAllocation, receivedOn: string): Line {
   // Wholly paid back into one category, the refund reads that category wherever it is listed.
   const slugs = new Set(spending.map((s) => (s.category_from_purchase ? s.category_slug : null)));
   const [only] = slugs;
-  const line = slugs.size === 1 && only != null && !isCcExpenseTotalsExcludedSlug(only) ? withPurchaseCategory(refund, only) : refund;
+  const line = slugs.size === 1 && only != null ? withPurchaseCategory(refund, only) : refund;
   const one = a.parts.length === 1 ? a.parts[0]!.purchase : null;
   return { ...line, ...named, ...(one ? { refund_of: refundedPurchaseOf(one.line, one.day) } : {}), spending_lines: spending };
 }

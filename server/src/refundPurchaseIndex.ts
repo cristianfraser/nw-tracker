@@ -7,12 +7,12 @@
  * the flow a link names.
  */
 import type { Money } from "nw-tracker-contracts/dto/flows";
-import { isCcExpenseTotalsExcludedSlug, isInstallmentCuotaZeroLine } from "./ccExpenseCategories.js";
 import { gastosSumMonthForLine, type CcInstallmentGastosMode } from "./ccExpensePeriodMonth.js";
 import { roundToCurrency } from "./displayUnits.js";
 import { splittableMortgageLinkOf } from "./expenseDepositLinks.js";
 import type { FlowCcExpenseLineRow } from "./expenseLineTypes.js";
 import { expenseKeyParts } from "./flows/flowKeyResolve.js";
+import { countsTowardGastosMes } from "./gastosMesCounting.js";
 import { lineAmount, lineValueIn } from "./lineMoney.js";
 
 type Line = FlowCcExpenseLineRow;
@@ -28,8 +28,8 @@ export type RefundPurchase = {
   amount: Money;
   day: string;
   /**
-   * The lines that count it in each installment mode (the same lines for a plain purchase). What is left of a purchase
-   * in pieces may be no spending of the person's («no cuenta»): a refund dealt there would leave the totals.
+   * The lines that count it as spending in each installment mode (the same lines for a plain purchase), never one filed
+   * outside it («no cuenta»): a refund dealt there would leave the totals. A purchase with none is no purchase here.
    */
   places: Record<CcInstallmentGastosMode, Line[]>;
   /** The share of the cost (0–1) the bank's own refunds paid back: an annulment, a prepaid plan's credit note. */
@@ -64,9 +64,7 @@ function standsForPurchase(l: Line): boolean {
 }
 
 function placesIn(lines: readonly Line[], mode: CcInstallmentGastosMode): Line[] {
-  const places = lines.filter((l) => gastosSumMonthForLine(l, mode) !== "" && !isInstallmentCuotaZeroLine(l));
-  const spending = places.filter((l) => !isCcExpenseTotalsExcludedSlug(l.category_slug));
-  return spending.length > 0 ? spending : places;
+  return lines.filter((l) => gastosSumMonthForLine(l, mode) !== "" && countsTowardGastosMes(l, mode));
 }
 
 export function refundPurchaseIndex(lines: readonly Line[]): RefundPurchaseIndex {
@@ -94,7 +92,7 @@ export function refundPurchaseIndex(lines: readonly Line[]): RefundPurchaseIndex
     const standing = group.filter(standsForPurchase);
     const line = standing.find((l) => l.piece_seq == null) ?? standing[0]!;
     const places = { total: placesIn(group, "total"), split: placesIn(group, "split") };
-    // A plan that financed a facturado counts nowhere: the purchases it paid for do.
+    // None of it is spending: filed outside it, or a plan that financed a facturado (the purchases it paid for count).
     const costed = places.total.length > 0 ? places.total : places.split;
     if (costed.length === 0) continue;
     const currency = lineAmount(line).currency;

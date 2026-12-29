@@ -17,7 +17,7 @@ import type { ExpenseLineFinished, ExpenseLineShaped, FlowCcExpenseLineRow } fro
 import { movementOn } from "./expenseLineDay.js";
 import { lineAmount } from "./lineMoney.js";
 import { chileCalendarAddDays, chileCalendarTodayYmd } from "./chileDate.js";
-import { countsTowardGastosMes } from "./gastosMesCounting.js";
+import { countsAsSpending } from "./gastosMesCounting.js";
 import { allocateRefunds, placeRefund, refundedLines, type AskedPart } from "./refundPlacement.js";
 import { lineDay, refundPurchaseIndex, type RefundPurchase, type RefundPurchaseIndex } from "./refundPurchaseIndex.js";
 
@@ -70,7 +70,6 @@ export function linkablePurchases(index: RefundPurchaseIndex, refund: Line): Ref
     (p) =>
       linkStands(refund, p) &&
       p.day <= day &&
-      p.lines.some((l) => countsTowardGastosMes(l, "total") || countsTowardGastosMes(l, "split")) &&
       (refund.source !== "cc" || p.amount.currency === lineAmount(refund).currency)
   );
 }
@@ -153,7 +152,8 @@ export function askedRefunds(
   };
   return [...links].flatMap(([flow, stored]) => {
     const refund = refundByFlow.get(flow);
-    if (!refund) return [];
+    // Filed outside spending, it has none to move: its links wait until it is filed back.
+    if (!refund || !countsAsSpending(refund)) return [];
     const { currency } = lineAmount(refund);
     return {
       refund,
@@ -188,6 +188,7 @@ export function withRefundPurchases(
     if (refund) return refund as ExpenseLineFinished;
     const back = refunded.get(l);
     if (back) return { ...l, refunded: back };
+    if (isLinkableRefund(l) && !countsAsSpending(l)) return links.has(l.flow_id!) ? { ...l, refund_links_paused: true } : l;
     const suggested = isLinkableRefund(l) && l.refund_of == null ? suggestedPurchase(index, l, outstanding) : null;
     if (!suggested) return l;
     const purchase = suggested.line;

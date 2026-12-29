@@ -688,6 +688,8 @@ export interface FlowCcExpenseLineRow {
   can_link_refund?: boolean;
   /** A purchase this refund was linked to is no line any more, or nothing is left of it to pay back. */
   refund_link_broken?: true;
+  /** A linked refund filed outside spending: its links do not count until it is filed back. */
+  refund_links_paused?: true;
 }
 
 /** A card or checking purchase line and its pieces (`GET /api/flows/expenses/line-pieces`). */

@@ -863,7 +863,7 @@ function refundedText(refunded: NonNullable<FlowCcExpenseLineRow["refunded"]>, t
  * person may change or undo; the one purchase the server suggests, for one confirm; else the picker.
  * The server decides what it may do (`can_link_refund`).
  */
-function RefundLinkControl({ line, failure }: { line: FlowCcExpenseLineRow; failure: ActionError }) {
+export function RefundLinkControl({ line, failure }: { line: FlowCcExpenseLineRow; failure: ActionError }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const link = useLinkRefundMutation();
@@ -880,10 +880,12 @@ function RefundLinkControl({ line, failure }: { line: FlowCcExpenseLineRow; fail
   };
   const linked = line.refund_purchases ?? [];
   const suggestion = line.refund_suggestion;
-  const isLinked = linked.length > 0 || line.refund_link_broken === true;
+  const paused = line.refund_links_paused === true;
+  const isLinked = linked.length > 0 || line.refund_link_broken === true || paused;
   return (
     <div className={styles.refundLink}>
       {line.refund_link_broken ? <span className="error">{t("expenses.creditCard.lineRow.refund.broken")}</span> : null}
+      {paused ? <p className="muted">{t("expenses.creditCard.lineRow.refund.paused")}</p> : null}
       {open ? (
         <RefundPurchasesPicker refund={ref} whole={line.refund_part?.whole ?? { ...line.amount, value: -line.amount.value }} busy={busy} onSave={save} onClose={() => setOpen(false)} />
       ) : (
@@ -912,13 +914,15 @@ function RefundLinkControl({ line, failure }: { line: FlowCcExpenseLineRow; fail
                 </Button>
               </>
             ) : null}
-            <Button variant="ghost" size="sm" disabled={busy} onClick={() => setOpen(true)}>
-              {isLinked
-                ? t("expenses.creditCard.lineRow.refund.change")
-                : suggestion
-                  ? t("expenses.creditCard.lineRow.refund.other")
-                  : t("expenses.creditCard.lineRow.refund.pick")}
-            </Button>
+            {paused ? null : (
+              <Button variant="ghost" size="sm" disabled={busy} onClick={() => setOpen(true)}>
+                {isLinked
+                  ? t("expenses.creditCard.lineRow.refund.change")
+                  : suggestion
+                    ? t("expenses.creditCard.lineRow.refund.other")
+                    : t("expenses.creditCard.lineRow.refund.pick")}
+              </Button>
+            )}
             {isLinked ? (
               <Button
                 variant="ghost"
@@ -1036,7 +1040,7 @@ export function RefundPurchasesPicker({
           {data.more ? <p className={cn("muted", styles.panelFacts)}>{t("expenses.creditCard.lineRow.refund.more")}</p> : null}
         </ExpenseLinesUnitScope>
       ) : null}
-      {!typed.ok ? <span className="error" role="alert">{typed.message}</span> : null}
+      {!typed.ok ? <span className={cn("error", styles.refundError)} role="alert">{typed.message}</span> : null}
       <div className={styles.panelBigGroup} data-form-actions="">
         <Button
           size="sm"
@@ -1162,7 +1166,7 @@ function ExpenseLineRow({
   const refundAsks = canLinkRefund && (ln.refund_suggestion != null || ln.refund_link_broken === true);
   // A credit the user already linked shows its link in the panel at once: it waits on nothing, so it
   // is neither a strip nor a badge, and it needs no tool.
-  const refundLinked = canLinkRefund && !refundAsks && ln.refund_purchases != null;
+  const refundLinked = canLinkRefund && !refundAsks && (ln.refund_purchases != null || ln.refund_links_paused === true);
   const refundTool = canLinkRefund && !refundAsks && !refundLinked;
   // A purchase the feed tagged as in cuotas asks for its count on top; any other is a tool.
   const cuotasTool = (canMakeInstallment && !ln.cuota_purchase_kind) || canEditInstallment;

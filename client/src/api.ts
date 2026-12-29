@@ -101,6 +101,8 @@ function codedErrorMessage(body: Record<string, unknown>): string | null {
     if (body.coins === true) return i18n.t("common.coinCostUnknown", { account: body.account, date: body.date, units: formatInstrumentUnits(body.units, "coin") });
     return i18n.t("common.costBasisUnknown", { account: body.account, date: body.date, units: formatInstrumentUnits(body.units, "shares") });
   }
+  // A refund filed outside spending («no cuenta»), which links to no purchase (server: `cardRefundLinkWrites.ts`).
+  if (body.code === "refund_not_spending") return i18n.t("expenses.creditCard.lineRow.refund.notSpending");
   const missing = missingDataOf(body);
   return missing && i18n.t(missing.key, missing.params);
 }

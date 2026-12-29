@@ -361,6 +361,8 @@ export type FlowCcExpenseLineRow = {
   can_link_refund?: boolean;
   /** A purchase this refund was linked to is no line any more, or nothing is left to pay back of it (`refundPlacement.ts`). */
   refund_link_broken?: true;
+  /** A linked refund filed outside spending («no cuenta»): its links do not count until it is filed back. */
+  refund_links_paused?: true;
   /** A refund: the purchases a person said it pays back, and how much of each. */
   refund_purchases?: RefundedPurchaseRef[];
   /** A linked refund's part, counted where its purchase is (or, `rest`, what stays in its own month): when the money came and the whole refund. */
@@ -450,6 +452,7 @@ type ExpenseLineStepField =
   | "installment_total"
   | "refund_suggestion"
   | "refund_link_broken"
+  | "refund_links_paused"
   | "refund_purchases"
   | "refund_part"
   | "category_from_purchase"
@@ -542,6 +545,7 @@ export type ExpenseLineFinished = ExpenseLineShaped &
   Adds<
     | "refund_suggestion"
     | "refund_link_broken"
+    | "refund_links_paused"
     | "refund_purchases"
     | "refund_part"
     | "category_from_purchase"
