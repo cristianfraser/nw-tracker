@@ -5,7 +5,7 @@ import { ingestStepFailureClassSchema, INGEST_RUN_KINDS } from "./runs.js";
  * What the server's database says for the problem report (`npm run report`), as
  * `server/scripts/problem-report-db.ts` prints it for `ingest/src/report/`. Everything is a count, an
  * instant or a word of a list in the code; a word the script's lists lack is null, counted and not
- * named. The two exceptions are in the fields whose name starts with `raw_`: the report reduces those
+ * named. The exceptions are in the fields whose name starts with `raw_`: the report reduces those
  * itself, against the published source, and must never print them.
  */
 
@@ -27,6 +27,8 @@ const lastStepSchema = z
     ok: z.boolean(),
     timed_out: z.boolean(),
     failure_class: ingestStepFailureClassSchema.nullable(),
+    /** What a failed step said, as errors' messages; empty for one that passed. */
+    raw_problems: z.array(z.string()),
   })
   .strict();
 export type ProblemReportStep = z.infer<typeof lastStepSchema>;
@@ -42,7 +44,7 @@ export const problemReportDatabaseSchema = z
     unread_writes: z.boolean(),
     migrations: part(z.object({ applied: count, newest: word, pending: z.array(z.string()), unlisted: count }).strict()),
     integrity_problems: part(count),
-    foreign_key_problems: part(z.array(z.object({ table: word, rows: count }).strict())),
+    foreign_key_problems: part(z.array(z.object({ raw_table: z.string(), rows: count }).strict())),
     runs: part(z.array(z.object({ kind: word, status: word, count }).strict())),
     jobs: part(z.array(z.object({ kind: word, status: word, count }).strict())),
     /** Each step's last recorded run, by its label. */

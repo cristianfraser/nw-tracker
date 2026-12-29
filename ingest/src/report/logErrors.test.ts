@@ -11,12 +11,20 @@ describe("the errors in a log", () => {
     expect(errors[0]?.stack?.split("\n")).toHaveLength(2);
   });
 
+  it("reads the last frame of an error printed with its own fields after it", () => {
+    const [error] = errorsInLog("Error: listen\n    at main (/a/server/src/index.ts:220:10) {\n  code: 'EADDRINUSE',\n}\n");
+    expect(error?.stack).toBe("    at main (/a/server/src/index.ts:220:10)");
+  });
+
   it("reads a code, an error without a stack, and a Python traceback, newest first", () => {
     const errors = errorsInLog(
       [
         "Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'x'",
         "    at y (node:internal/z:1:1)",
         "ImapFlowError: refused",
+        "[2096-01-01 09:00:00] === Transfer mails (output)",
+        "[2096-01-01 09:00:00] FAILED: Command failed",
+        "[2096-01-01 09:00:00] *** FAILED (1): Transfer mails",
         "[2096-01-01 10:00:00] a line of its own",
         "Traceback (most recent call last):",
         '  File "/a/ingest/python/p.py", line 10, in main',
@@ -27,10 +35,12 @@ describe("the errors in a log", () => {
     );
     expect(errors.map((e) => [e.class, e.code, e.message])).toEqual([
       ["JSONDecodeError", null, "Expecting value"],
+      ["", null, "Command failed"],
       ["ImapFlowError", null, "refused"],
       ["Error", "ERR_MODULE_NOT_FOUND", "Cannot find package 'x'"],
     ]);
     expect(errors[0]?.python).toBe(true);
-    expect(errors[1]?.stack).toBeNull();
+    expect(errors.map((e) => e.step)).toEqual([null, "Transfer mails", null, null]);
+    expect(errors[2]?.stack).toBeNull();
   });
 });

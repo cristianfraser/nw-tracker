@@ -7,7 +7,7 @@
  *
  * A figure is a count of rows by a word of a list in the code: a stored word its list lacks is null,
  * so a new kind, prefix or status is counted and never named. No title, body, reason, note or payload
- * is selected. The `raw_` fields (a step's label, an error) are reduced by the report itself.
+ * is selected. The `raw_` fields (a step's label and problems, an error, a table) are reduced by the report itself.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -29,12 +29,14 @@ import type { IngestRunStatus } from "../src/ingestRuns.js";
 import { JOB_KINDS } from "../src/jobKinds.js";
 import { JOB_STATUSES } from "../src/jobQueuePolicy.js";
 import { SCHEMA_BASELINE_APPLIED_MIGRATIONS } from "../src/schemaBaseline.js";
+import { GLOBAL_SYNC_SOURCES } from "../src/syncSourceIds.js";
 
 const RUN_STATUSES: Record<IngestRunStatus, true> = { requested: true, done: true, failed: true, lost: true, skipped: true, not_started: true };
 /** The runs whose steps are looked at for each step's last one: months of them. */
 const RUNS_READ = 5_000;
 const ERRORS_READ = 20;
 const INTEGRITY_ROWS = 100;
+const STEP_PROBLEMS_READ = 5;
 
 const file = process.argv.find((a) => a.startsWith("--db="))?.slice("--db=".length);
 if (!file) throw new Error("--db=<absolute path of a database> is required");
@@ -77,20 +79,13 @@ function migrations() {
   return { applied: applied.size, newest: listedOnes.at(-1) ?? null, pending: files.filter((f) => !applied.has(f)), unlisted: applied.size - listedOnes.length };
 }
 
-/** The tables the code itself creates: a name found in the schema's own text, never read off the file alone. */
-function codeTables(): string[] {
-  const dir = path.join(import.meta.dirname, "..");
-  const texts = [path.join(dir, "src", "schemaBaseline.ts"), ...fs.readdirSync(path.join(dir, "migrations")).map((f) => path.join(dir, "migrations", f))].map((f) => fs.readFileSync(f, "utf8"));
-  return texts.flatMap((text) => [...text.matchAll(/CREATE TABLE (?:IF NOT EXISTS )?\\?"?(\w+)/g)].map((m) => m[1] ?? ""));
-}
-
 function foreignKeyProblems() {
-  const found = rows<{ table: string }>(`PRAGMA foreign_key_check`);
-  const tables = found.length === 0 ? [] : codeTables();
-  return counted(found.map((r) => ({ ...r, n: 1 })), (r) => ({ table: listed(r.table, tables) })).map(({ table, count }) => ({ table, rows: count }));
+  const rowsOf = new Map<string, number>();
+  for (const { table } of rows<{ table: string }>(`PRAGMA foreign_key_check`)) rowsOf.set(table, (rowsOf.get(table) ?? 0) + 1);
+  return [...rowsOf].sort(([a], [b]) => a.localeCompare(b)).map(([table, count]) => ({ raw_table: table, rows: count }));
 }
 
-type StoredStep = { label?: unknown; ok?: unknown; timed_out?: unknown; failure_class?: unknown };
+type StoredStep = { label?: unknown; ok?: unknown; timed_out?: unknown; failure_class?: unknown; problems?: unknown };
 
 function lastSteps(): ProblemReportStep[] {
   const out = new Map<string, ProblemReportStep>();
@@ -112,15 +107,24 @@ function lastSteps(): ProblemReportStep[] {
         ok: step.ok === true,
         timed_out: step.timed_out === true,
         failure_class: failure.success ? failure.data : null,
+        raw_problems: step.ok !== true && Array.isArray(step.problems) ? step.problems.filter((p) => typeof p === "string").slice(0, STEP_PROBLEMS_READ) : [],
       });
     }
   }
   return [...out.values()];
 }
 
+/** Families whose subject is itself a word of a list. A stock market's source is left out: it says what the person holds. */
+const SUBJECTS: Readonly<Record<string, readonly string[]>> = {
+  "sync:": ["all", ...GLOBAL_SYNC_SOURCES.filter((s) => !s.startsWith("stocks_"))],
+  "job-overdue:": Object.keys(JOB_KINDS),
+  "job-waiting:": Object.keys(JOB_KINDS),
+};
+
 /** The part of a condition key that a list in the code states: its family's prefix, and a notice's own family. */
 function conditionPrefix(key: string): string | null {
   const prefix = triageFamilySpecOf(key)?.prefix ?? null;
+  if (prefix !== null && SUBJECTS[prefix]) return `${prefix}${listed(key.slice(prefix.length), SUBJECTS[prefix]) ?? ""}`;
   if (prefix !== INGEST_NOTICE_KEY_PREFIX) return prefix;
   const family = listed(key.slice(prefix.length).split(":")[0], INGEST_NOTICE_FAMILIES);
   return family === null ? prefix : `${prefix}${family}:`;

@@ -4,13 +4,12 @@
  * shown, but the sentence of the source it was built from is, with a gap for each value put in it. A
  * message no sentence explains is withheld.
  *
- * «Published» is what this checkout shares with `origin/main`: a file changed or added here is
- * left out, since a person may have written anything in it.
+ * «Published» is what this checkout shares with the main branch of the public repository, read from
+ * git and never from the files on disk: a person may have written anything in those. A remote that is
+ * another repository, a person's own copy included, publishes nothing here.
  */
 import { execFileSync } from "node:child_process";
-import fs from "node:fs";
 import os from "node:os";
-import path from "node:path";
 import { repoStackFrames } from "nw-tracker-contracts";
 import { triageFamilySpecOf } from "nw-tracker-contracts/requests/conditionFindings";
 import { personalValueIn } from "./privacyCheck.js";
@@ -41,7 +40,11 @@ const LIBRARY_SENTENCES: readonly Sentence[] = [
   ["Cannot read properties of undefined (reading ", ")"], ["Cannot read properties of null (reading ", ")"], ["", " is not a function"], ["", " is not iterable"], ["", " is not defined"],
   ["Maximum call stack size exceeded"], ["Unexpected end of JSON input"], ["Cannot find module ", ""], ["Cannot find package ", ""],
   ["listen EADDRINUSE: address already in use ", ""], ["connect ECONNREFUSED ", ""], ["ENOENT: no such file or directory, ", ""], ["EACCES: permission denied, ", ""], ["getaddrinfo ENOTFOUND ", ""],
-  ["page.goto: Timeout ", "ms exceeded.", ""], ["No module named ", ""], ["Python was not found", ""],
+  ["", ": Timeout ", "ms exceeded.", ""],
+  // The mail library's whole message for whatever the mail server refused, a password first of all.
+  ["Command failed"], ["Command failed: ", ""], ["fetch failed"], ["The operation was aborted due to timeout"], ["Unexpected token ", " is not valid JSON"],
+  ...["pdftotext", "qpdf", "uv", "git", "security"].flatMap((tool) => [[`spawn ${tool} ENOENT`], [`spawnSync ${tool} ENOENT`]]), ["spawn ", " ENOENT"], ["spawnSync ", " ENOENT"],
+  ["Could not locate the bindings file.", ""], ["The module ", "was compiled against a different Node.js version", ""], ["No module named ", ""], ["Python was not found", ""],
 ];
 const SQLITE_CODES = ["ERROR", "BUSY", "BUSY_SNAPSHOT", "LOCKED", "READONLY", "IOERR", "CORRUPT", "FULL", "CANTOPEN", "SCHEMA", "MISMATCH", "MISUSE", "NOTADB", "CONSTRAINT", "CONSTRAINT_CHECK", "CONSTRAINT_FOREIGNKEY", "CONSTRAINT_NOTNULL", "CONSTRAINT_PRIMARYKEY", "CONSTRAINT_TRIGGER", "CONSTRAINT_UNIQUE"];
 const LIBRARY_CODES = [
@@ -52,6 +55,7 @@ const LIBRARY_CODES = [
 ];
 
 const SOURCE_DIRS = /^(?:server\/(?:src|scripts|contracts\/src)|ingest\/(?:src|python)|client\/src)\/.+\.(?:ts|tsx|py)$/;
+const SCHEMA_FILES = /^server\/(?:migrations\/.+\.sql|src\/schemaBaseline\.ts)$/;
 const TEST_FILE = /\.test\.tsx?$|_test\.py$|\/test\//;
 
 // -- Reading a sentence off the source ----------------------------------------------------------
@@ -118,7 +122,9 @@ function sentenceAt(src: string, start: number): Sentence {
   }
 }
 
-const THROWN = /\b(?:new [A-Z]\w*(?:Error|Conflict)|super)\(/g;
+const THROWN = /\b(?:new (?:[A-Z]\w*)?(?:Error|Conflict)|super)\(/g;
+/** What a trigger refuses with. */
+const RAISED = /\bRAISE\s*\(\s*ABORT\s*,\s*'((?:[^']|'')*)'\s*\)/g;
 /** The message may follow other arguments (`ClassifiedStepError`). */
 const ARGUMENTS_LOOKED_AT = 3;
 
@@ -127,6 +133,7 @@ function* sentencesOf(src: string, python: boolean): Generator<Sentence> {
     for (const m of src.matchAll(/\braise \w+\(\s*(f?)"((?:[^"\\\n]|\\.)*)"\s*\)/g)) yield m[1] === "f" ? unescaped(m[2] ?? "").split(/\{[^}]*\}/) : [unescaped(m[2] ?? "")];
     return;
   }
+  for (const m of src.matchAll(RAISED)) yield [(m[1] ?? "").replaceAll("''", "'")];
   for (const m of src.matchAll(THROWN)) {
     let i = m.index + m[0].length;
     for (let argument = 0; argument < ARGUMENTS_LOOKED_AT; argument++) {
@@ -160,7 +167,58 @@ function builtFrom(sentence: Sentence, message: string): boolean {
   return true;
 }
 
+// -- What is published ---------------------------------------------------------------------------
+
+/** The public repository, over https or ssh, whatever host name an ssh alias gives it; never a folder of this computer. */
+const PUBLISHED_REMOTE = /^(?:(?:https|ssh|git):\/\/[^/]+\/|(?:[\w.-]+@)?[\w.-]+:)cristianfraser\/nw-tracker(?:\.git)?\/?$/i;
+
+function git(repoRoot: string, args: readonly string[], input?: string): Buffer {
+  return execFileSync("git", ["-c", "core.quotePath=false", ...args], {
+    cwd: repoRoot,
+    input,
+    maxBuffer: 256 * 1024 * 1024,
+    stdio: [input === undefined ? "ignore" : "pipe", "pipe", "ignore"],
+    env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" },
+  });
+}
+const gitLines = (repoRoot: string, ...args: string[]): string[] => git(repoRoot, args).toString("utf8").split("\n").filter((l) => l !== "");
+
+/** The public main branch as last fetched, and the newest commit of it this checkout is made from. Throws where no remote is the public repository. */
+export function publishedBase(repoRoot: string): { ref: string; commit: string } {
+  const remote = gitLines(repoRoot, "config", "--get-regexp", "^remote\\..*\\.url$")
+    .map((l) => /^remote\.(.+)\.url (.+)$/.exec(l))
+    .find((m) => PUBLISHED_REMOTE.test(m?.[2] ?? ""))?.[1];
+  if (remote === undefined) throw new Error("no remote of this checkout is the published repository");
+  const ref = `refs/remotes/${remote}/main`;
+  return { ref, commit: gitLines(repoRoot, "merge-base", ref, "HEAD")[0] ?? "" };
+}
+
+/** The texts of git's blobs, in the order asked. */
+function blobTexts(repoRoot: string, ids: readonly string[]): string[] {
+  const out = git(repoRoot, ["cat-file", "--batch"], ids.map((id) => `${id}\n`).join(""));
+  let at = 0;
+  return ids.map((id) => {
+    const headerEnd = out.indexOf("\n", at);
+    const size = Number(/^\S+ blob (\d+)$/.exec(out.toString("utf8", at, headerEnd))?.[1] ?? NaN);
+    if (Number.isNaN(size)) throw new Error(`git has no text for ${id}`);
+    at = headerEnd + 1 + size + 1;
+    return out.toString("utf8", headerEnd + 1, headerEnd + 1 + size);
+  });
+}
+
 // -- What may be said ---------------------------------------------------------------------------
+
+/** «name: message»: how many of the parts before a message are tried without. */
+const PREFIXES_TRIED = 6;
+
+/** A message as it is, and without what a log or a caller put before it. */
+function* readingsOf(message: string): Generator<string> {
+  for (const text of new Set([message, message.split("\n")[0] ?? ""])) {
+    yield text;
+    let at = -1;
+    for (let i = 0; i < PREFIXES_TRIED && (at = text.indexOf(": ", at + 1)) >= 0; i++) yield text.slice(at + 2);
+  }
+}
 
 export class PublishedSource {
   constructor(
@@ -168,7 +226,8 @@ export class PublishedSource {
     private readonly classes: ReadonlySet<string>,
     private readonly sentences: readonly Sentence[],
     /** Quoted texts that name where an error happened: route patterns and `part:part` sites. */
-    private readonly sites: ReadonlySet<string>
+    private readonly sites: ReadonlySet<string>,
+    private readonly tables: ReadonlySet<string>
   ) {}
 
   /** Where git cannot say what is published: the libraries' classes, codes and messages alone. */
@@ -179,28 +238,27 @@ export class PublishedSource {
   static fromTexts(files: ReadonlySet<string>, texts: readonly { file: string; text: string }[]): PublishedSource {
     const classes = new Set(LIBRARY_CLASSES);
     const sites = new Set<string>();
+    const tables = new Set<string>();
     const sentences = [...LIBRARY_SENTENCES];
     for (const { file, text } of texts) {
+      if (SCHEMA_FILES.test(file)) for (const m of text.matchAll(/CREATE TABLE (?:IF NOT EXISTS )?\\?"?(\w+)/g)) tables.add(m[1] ?? "");
       for (const m of text.matchAll(/^\s*(?:export )?class (\w+)/gm)) classes.add(m[1] ?? "");
       for (const m of text.matchAll(/["'`](\/api\/[\w/:.*-]+|[a-z][\w-]*(?::[A-Za-z][\w-]*)+)["'`]/g)) sites.add(m[1] ?? "");
       for (const sentence of sentencesOf(text, file.endsWith(".py"))) {
         if (lettersIn(sentence) >= MIN_FIXED_LETTERS && personalValueIn(sentence.join(GAP)) === null) sentences.push(sentence);
       }
     }
-    return new PublishedSource(files, classes, sentences, sites);
+    return new PublishedSource(files, classes, sentences, sites, tables);
   }
 
   static read(repoRoot: string): PublishedSource {
-    const git = (...args: string[]): string[] =>
-      execFileSync("git", ["-c", "core.quotePath=false", ...args], { cwd: repoRoot, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" } })
-        .split("\n")
-        .filter((l) => l !== "");
-    // Against the working tree: a commit made here and an edit not committed both differ from it.
-    const base = git("merge-base", "origin/main", "HEAD")[0] ?? "";
-    const changed = new Set(git("diff", "--name-only", "--no-renames", base));
-    const files = new Set(git("ls-tree", "-r", "--name-only", base));
-    const read = [...files].filter((f) => SOURCE_DIRS.test(f) && !TEST_FILE.test(f) && !changed.has(f));
-    return PublishedSource.fromTexts(files, read.map((file) => ({ file, text: fs.readFileSync(path.join(repoRoot, file), "utf8") })));
+    const blobs = gitLines(repoRoot, "ls-tree", "-r", publishedBase(repoRoot).commit).flatMap((l) => {
+      const m = /^\d+ blob (\w+)\t(.+)$/.exec(l);
+      return m ? [{ id: m[1] ?? "", file: m[2] ?? "" }] : [];
+    });
+    const read = blobs.filter(({ file }) => (SOURCE_DIRS.test(file) && !TEST_FILE.test(file)) || SCHEMA_FILES.test(file));
+    const texts = blobTexts(repoRoot, read.map((b) => b.id));
+    return PublishedSource.fromTexts(new Set(blobs.map((b) => b.file)), read.map(({ file }, i) => ({ file, text: texts[i] ?? "" })));
   }
 
   /** A file of the published repository, or that it is another one. */
@@ -208,21 +266,35 @@ export class PublishedSource {
     return listed(repoPath, this.files.has(repoPath) ? [repoPath] : []);
   }
 
+  /** A table the published schema creates. */
+  tableName(name: string): Shown {
+    return listed(name, this.tables.has(name) ? [name] : []);
+  }
+
   errorName(error: Pick<RawError, "class" | "code">): Shown {
+    if (error.class === "") return line`an error whose class is not on file`;
     const name = this.classes.has(error.class) ? writtenInCode(error.class) : line`an error of a class ${UNLISTED}`;
     return error.code === null ? name : line`${name} [${listed(error.code, LIBRARY_CODES)}]`;
   }
 
-  /** The source's sentence `message` was built from, a gap for each value; the longest one that fits. */
+  /** The source's sentence `message` was built from, a gap for each value; the longest one that fits, or null. */
+  sentenceOf(message: string): Shown | null {
+    for (const reading of readingsOf(message)) {
+      const fits = this.sentences.filter((s) => builtFrom(s, reading)).sort((a, b) => lettersIn(b) - lettersIn(a))[0];
+      if (fits !== undefined) return writtenInCode(fits.join(GAP).replace(/\s+/g, " ").trim());
+    }
+    return null;
+  }
+
   messageSentence(message: string): Shown {
-    const fits = this.sentences.filter((s) => builtFrom(s, message)).sort((a, b) => lettersIn(b) - lettersIn(a))[0];
-    return fits === undefined ? line`message withheld` : writtenInCode(fits.join(GAP).replace(/\s+/g, " ").trim());
+    return this.sentenceOf(message) ?? line`message withheld`;
   }
 
   /** The stack's frames in the published source, innermost first. */
-  frames(stack: string | null, order: "innermost-first" | "innermost-last"): Shown {
-    const frames = repoStackFrames(stack ?? "", (file) => this.files.has(file));
-    if (order === "innermost-last") frames.reverse();
+  frames(stack: string | null, language: "v8" | "python"): Shown {
+    const frames = repoStackFrames(stack ?? "", (file) => this.files.has(file), language);
+    // A traceback prints the innermost one last.
+    if (language === "python") frames.reverse();
     if (frames.length === 0) return line`no frame in this repository`;
     return joined(frames.slice(0, MAX_FRAMES).map((f) => line`${writtenInCode(f.file)}:${count(f.line)}`), " < ");
   }

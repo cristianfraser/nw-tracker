@@ -19,13 +19,13 @@ const PYTHON_FRAME = /^\s*File "([^"]+)", line (\d+)(?:, in (.+?))?\s*$/;
  * The stack's frames in this repository, in the order it prints them, each once: a frame's path is cut
  * at the first `server/`, `ingest/` or `client/` segment from which `exists` knows the file (the stack
  * was written by another checkout of the repo). Dependencies (`node_modules`) and Node's own frames
- * are left out.
+ * are left out. One language is read at a time: a V8 error's message may quote a Python traceback.
  */
-export function repoStackFrames(stack: string, exists: (repoPath: string) => boolean): RepoStackFrame[] {
+export function repoStackFrames(stack: string, exists: (repoPath: string) => boolean, language: "v8" | "python" = "v8"): RepoStackFrame[] {
   const out = new Map<string, RepoStackFrame>();
   for (const text of stack.split("\n")) {
-    const v8 = V8_FRAME.exec(text);
-    const python = v8 ? null : PYTHON_FRAME.exec(text);
+    const v8 = language === "v8" ? V8_FRAME.exec(text) : null;
+    const python = language === "python" ? PYTHON_FRAME.exec(text) : null;
     const [fn, location, line] = v8 ? [v8[1], v8[2], v8[3]] : python ? [python[3], python[1], python[2]] : [];
     if (location === undefined || line === undefined || location.includes("/node_modules/")) continue;
     const parts = location.split("/");

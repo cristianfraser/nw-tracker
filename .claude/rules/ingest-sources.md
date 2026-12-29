@@ -869,6 +869,7 @@ paths:
   word of a list in the code, a count, an instant). A text read off the installation is left out or counted as not
   listed; an error's message is replaced by the published source's own sentence. `writtenInCode` is for text the code
   wrote, never for a stored value. Its last check only refuses: a pattern added there is no reason to let text in.
+  «Published» is read from git's own copy of the public repository's `main`, never from the files on disk.
   Its database script (`server/scripts/problem-report-db.ts`) imports nothing that reaches `db.ts`, which would
   migrate the database it describes.
 - **The first import is the scheduler's own first full poll**, never a run `npm start` asks for: a database with no

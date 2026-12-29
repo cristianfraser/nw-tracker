@@ -10,6 +10,8 @@ throw new LedgerError(\`statement of \${card.last4 ?? "none"} closes at \${forma
 throw new ClassifiedStepError({ class: "transient", kind: "timeout" }, "the bank's page did not open: " + reason);
 throw new LedgerError("these lines are of no month: " + lines.map((l) => \`\${l}\`).join(", ") + " (see the page)");
 throw new Error(\`\${a}: \${b}\`);
+throw new Error("no quote of " + ticker + " is on file");
+CREATE TRIGGER t BEFORE INSERT ON x BEGIN SELECT RAISE(ABORT, 'a loan''s currency never changes'); END;
 throw new Error("write to the maintainer at someone@example.com please");
 router.get("/api/accounts/:id", h); guardRuntime("queue:conditions", f);
 `;
@@ -28,6 +30,11 @@ describe("an error in the words of the published source", () => {
     ["the bank's page did not open: Zz Marker", "the bank's page did not open: «…»"],
     ["these lines are of no month: a, b (see the page)", "these lines are of no month: «…» (see the page)"],
     ["the cartola Zz Marker.pdf has no opening balance", "the cartola «…» has no opening balance"],
+    ["no quote of ZZMARKER is on file", "no quote of «…» is on file"],
+    ["a loan's currency never changes", "a loan's currency never changes"],
+    ["Zz Marker.pdf: HTTP 500: the statement does not add up", "the statement does not add up"],
+    ["the statement does not add up\n  Zz Marker 12", "the statement does not add up"],
+    ["spawnSync /Users/zzmarker/bin/x ENOENT", "spawnSync «…» ENOENT"],
     ["UNIQUE constraint failed: flows.zzmarker", "UNIQUE constraint failed: «…»"],
   ])("%s", (message, shown) => {
     expect(source.messageSentence(message)).toBe(shown);
@@ -55,7 +62,7 @@ describe("an error in the words of the published source", () => {
     expect(source.siteName("check-failed:zzmarker")).toBe("check-failed:");
     expect(source.siteName("zzmarker")).toBe("(not in this version's list)");
     const stack = "    at zzmarker (file:///Users/zzmarker/nw/server/src/ledger.ts:12:3)\n    at x (/Users/zzmarker/nw/server/src/zzmarker.ts:1:1)\n    at y (/Users/zzmarker/server/node_modules/z/i.js:1:1)";
-    expect(source.frames(stack, "innermost-first")).toBe("server/src/ledger.ts:12");
-    expect(source.frames('  File "/Users/zz marker/ingest/python/cartola.py", line 7, in zzmarker', "innermost-last")).toBe("ingest/python/cartola.py:7");
+    expect(source.frames(stack, "v8")).toBe("server/src/ledger.ts:12");
+    expect(source.frames('  File "/Users/zz marker/ingest/python/cartola.py", line 7, in zzmarker', "python")).toBe("ingest/python/cartola.py:7");
   });
 });

@@ -34,7 +34,7 @@ import { readMachineFacts } from "../start/machineFacts.js";
 import { clientBuildOf, portFree } from "../start/startFacts.js";
 import { prerequisiteProblems, type MachineFacts } from "../start/startPlan.js";
 import { errorsInLog } from "./logErrors.js";
-import { PublishedSource, type RawError } from "./publishedSource.js";
+import { publishedBase, PublishedSource, type RawError } from "./publishedSource.js";
 import { count, joined, line, listed, megabytes, moment, since, UNLISTED, version, writtenInCode, yesNo, type ProblemReport, type ReportSection, type Shown } from "./shown.js";
 
 export type ReportPlace = { repoRoot: string; cfraserDir: string; databaseFile: string; env: NodeJS.ProcessEnv; now: Date };
@@ -72,7 +72,10 @@ const errorOf = (err: unknown): Pick<RawError, "class" | "code"> => {
 
 // -- Sections -----------------------------------------------------------------------------------
 
-function appLines({ repoRoot }: ReportPlace, commit: string | null): Shown[] {
+/** `published`: the commit is the published one this copy is made from, never one made here. */
+type Commit = { id: string; published: { ref: string } | null };
+
+function appLines({ repoRoot }: ReportPlace, commit: Commit | null): Shown[] {
   const git = (...args: string[]): string => execFileSync("git", args, { cwd: repoRoot, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" } });
   /** One fact each: a copy without origin/main still has a commit. */
   const fact = (name: Shown, read: () => Shown): Shown => {
@@ -82,10 +85,11 @@ function appLines({ repoRoot }: ReportPlace, commit: string | null): Shown[] {
   return [
     fact(line`Commit`, () => {
       if (commit === null) throw new Error("no commit");
-      return line`${writtenInCode(commit)}, of ${moment(git("log", "-1", "--format=%cI").trim())}`;
+      return line`${writtenInCode(commit.id)}, of ${moment(git("log", "-1", "--format=%cI", commit.id).trim())}${commit.published ? line`, a published one` : line``}`;
     }),
-    fact(line`Against origin/main as last fetched`, () => {
-      const [behind = NaN, ahead = NaN] = git("rev-list", "--left-right", "--count", "origin/main...HEAD").trim().split(/\s+/).map(Number);
+    fact(line`Against the published version as last fetched`, () => {
+      if (!commit?.published) throw new Error("nothing is published here");
+      const [behind = NaN, ahead = NaN] = git("rev-list", "--left-right", "--count", `${commit.published.ref}...HEAD`).trim().split(/\s+/).map(Number);
       return line`${count(ahead)} commits of its own, ${count(behind)} missing`;
     }),
     fact(line`Local changes`, () => {
@@ -125,10 +129,12 @@ export function machineLines(read: MachineFacts, setup: SetupConfig | null): Sho
 const systemLine = (): Shown => line`macOS ${version((spawnSync("sw_vers", ["-productVersion"], { encoding: "utf8" }).stdout ?? "").trim())}, ${listed(process.arch, ["arm64", "x64"])}`;
 
 function setupLines({ repoRoot, env }: ReportPlace, setup: SetupConfig | null): Shown[] {
+  // It asks git for the commit: a copy without git has pages all the same.
+  const build = attempt(() => clientBuildOf(repoRoot));
   return [
     setup === null ? line`npm run setup never ran here (every source counts as on)` : line`npm run setup ran`,
     line`Copies off this computer: ${backupsSkip() === null ? line`on` : line`off`}`,
-    line`App pages built: ${{ current: line`for this commit`, stale: line`for another commit`, missing: line`no` }[clientBuildOf(repoRoot)]}`,
+    line`App pages built: ${"value" in build ? { current: line`for this commit`, stale: line`for another commit`, missing: line`no` }[build.value] : line`for a commit git does not say`}`,
     ...(env.NW_TRACKER_TEST_DB?.trim() ? [line`NW_TRACKER_TEST_DB is set: the database read is the one it names`] : []),
   ];
 }
@@ -153,12 +159,13 @@ const STEP_SOURCES: ReadonlyMap<string, readonly SourceId[]> = new Map(
   })
 );
 
-function failedStep(step: ProblemReportStep): Shown {
+function failedStep(step: ProblemReportStep, source: PublishedSource): Shown {
   const why = step.timed_out ? line`stopped at its time limit` : step.failure_class === null ? line`unclassified` : writtenInCode(`${step.failure_class.class}/${step.failure_class.kind}`);
-  return line`${listed(step.raw_label, STEP_SOURCES.keys())}: ${why}`;
+  const said = [...new Set(step.raw_problems.map((p) => source.messageSentence(p)))];
+  return line`${listed(step.raw_label, STEP_SOURCES.keys())}: ${why}${said.length > 0 ? line` (${joined(said, "; ")})` : line``}`;
 }
 
-function sourceLines(setup: SetupConfig | null, steps: readonly ProblemReportStep[]): Shown[] {
+function sourceLines(setup: SetupConfig | null, steps: readonly ProblemReportStep[], published: PublishedSource): Shown[] {
   const lines = SOURCE_IDS.flatMap((source) => {
     const enabled = setup?.sources[source]?.enabled;
     const state = setup === null || enabled === true ? line`on` : enabled === false ? line`off` : line`off, never answered`;
@@ -169,11 +176,11 @@ function sourceLines(setup: SetupConfig | null, steps: readonly ProblemReportSte
     const failed = own.filter((s) => !s.ok);
     return [
       line`${writtenInCode(source)}: ${state}; last run ${moment(at)}, ${count(last.length)} steps, ${count(last.filter((s) => !s.ok).length)} failed`,
-      ...failed.map((s) => line`  - failed the last time it ran (${moment(s.at)}): ${failedStep(s)}`),
+      ...failed.map((s) => line`  - failed the last time it ran (${moment(s.at)}): ${failedStep(s, published)}`),
     ];
   });
   const others = steps.filter((s) => !s.ok && (STEP_SOURCES.get(s.raw_label)?.length ?? 0) === 0);
-  return [...lines, line`Steps of no source that failed the last time they ran: ${count(others.length)}`, ...others.map((s) => line`  - ${moment(s.at)}: ${failedStep(s)}`)];
+  return [...lines, line`Steps of no source that failed the last time they ran: ${count(others.length)}`, ...others.map((s) => line`  - ${moment(s.at)}: ${failedStep(s, published)}`)];
 }
 
 /** Counts that a word closed in the server's script names; null there is a word it does not list. */
@@ -207,7 +214,7 @@ function inboxLines(): Shown[] {
 }
 
 function errorLines(error: RawError, source: PublishedSource, how: Shown, python = false): Shown[] {
-  return [line`- ${source.errorName(error)}: ${source.messageSentence(error.message)}`, line`    ${how}`, line`    at ${source.frames(error.stack, python ? "innermost-last" : "innermost-first")}`];
+  return [line`- ${source.errorName(error)}: ${source.messageSentence(error.message)}`, line`    ${how}`, line`    at ${source.frames(error.stack, python ? "python" : "v8")}`];
 }
 
 /** The end of a log: whole lines. */
@@ -230,7 +237,7 @@ function logLines(file: string, source: PublishedSource, now: Date): Shown[] {
   const errors = errorsInLog(logTail(file));
   return [
     line`${megabytes(fs.statSync(file).size)}, ${count(errors.length)} different errors in its last part${errors.length > ERRORS_SHOWN ? line`, the newest ${count(ERRORS_SHOWN)} here` : line``}`,
-    ...errors.slice(0, ERRORS_SHOWN).flatMap((e) => errorLines(e, source, line`${count(e.count)} times, last ${since(e.last, now)}`, e.python)),
+    ...errors.slice(0, ERRORS_SHOWN).flatMap((e) => errorLines(e, source, line`${e.step === null ? line`` : line`in the step ${listed(e.step, STEP_SOURCES.keys())}, `}${count(e.count)} times, last ${since(e.last, now)}`, e.python)),
   ];
 }
 
@@ -272,7 +279,7 @@ function databaseLines(place: ReportPlace, db: ProblemReportDatabase, source: Pu
     line`Integrity check:`,
     ...partLines(db.integrity_problems, source, (n) => [n === 0 ? line`  passed` : line`  ${count(n)} problems (it stops at 100)`]),
     line`Foreign keys:`,
-    ...partLines(db.foreign_key_problems, source, (tables) => (tables.length === 0 ? [line`  passed`] : tables.map((t) => line`  ${word(t.table)}: ${count(t.rows)} rows`))),
+    ...partLines(db.foreign_key_problems, source, (tables) => (tables.length === 0 ? [line`  passed`] : tables.map((t) => line`  ${source.tableName(t.raw_table)}: ${count(t.rows)} rows`))),
   ];
 }
 
@@ -289,8 +296,9 @@ function attempt<T>(read: () => T): { value: T } | { error: unknown } {
 export async function buildProblemReport(place: ReportPlace): Promise<ProblemReport> {
   const published = attempt(() => PublishedSource.read(place.repoRoot));
   const source = "value" in published ? published.value : PublishedSource.none();
-  const commitRead = attempt(() => execFileSync("git", ["rev-parse", "HEAD"], { cwd: place.repoRoot, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim());
-  const commit = "value" in commitRead && /^[0-9a-f]{40}$/.test(commitRead.value) ? commitRead.value : null;
+  const base = attempt(() => publishedBase(place.repoRoot));
+  const commitRead = "value" in base ? { value: base.value.commit } : attempt(() => execFileSync("git", ["rev-parse", "HEAD"], { cwd: place.repoRoot, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim());
+  const commit: Commit | null = "value" in commitRead && /^[0-9a-f]{40}$/.test(commitRead.value) ? { id: commitRead.value, published: "value" in base ? { ref: base.value.ref } : null } : null;
 
   const failed = (error: unknown): Shown[] => [line`could not be read: ${source.errorName(errorOf(error))}`];
   const sections: ReportSection[] = [];
@@ -320,8 +328,8 @@ export async function buildProblemReport(place: ReportPlace): Promise<ProblemRep
   ]);
   await section("Sources", () => {
     const why = "error" in setupRead ? [line`Which are on is not known: the setup's file does not read`] : [];
-    if ("error" in database || database.value === null) return [...why, ...sourceLines(setup, []), line`The runs are in the database, which could not be read (see «Database»)`];
-    return [...why, ...partLines(database.value.last_steps, source, (steps) => sourceLines(setup, steps))];
+    if ("error" in database || database.value === null) return [...why, ...sourceLines(setup, [], source), line`The runs are in the database, which could not be read (see «Database»)`];
+    return [...why, ...partLines(database.value.last_steps, source, (steps) => sourceLines(setup, steps, source))];
   });
   await fromDatabase("Runs and queue", (db) => [line`Ingest runs:`, ...partLines(db.runs, source, byKind), line`Queue:`, ...partLines(db.jobs, source, byKind)]);
   await fromDatabase("Open conditions", (db) =>
@@ -342,5 +350,5 @@ export async function buildProblemReport(place: ReportPlace): Promise<ProblemRep
     )
   );
   for (const name of LOG_FILES) await section(`Log ${name}`, () => logLines(path.join(place.cfraserDir, name), source, place.now));
-  return { sections, commit };
+  return { sections, commit: commit?.id ?? null };
 }

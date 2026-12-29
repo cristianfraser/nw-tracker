@@ -107,13 +107,14 @@ describe("the problem report", { timeout: 300_000 }, () => {
           step("fetch Santander", { ok: false, failure_class: { class: "needs_owner", kind: "login_challenge" } }),
           step("Santander movements"),
           step("inbox pipeline", { ok: false, timed_out: true }),
+          step("fetch broker e-mail", { ok: false, problems: ["FAILED: Command failed", `${MARKER}: spawnSync pdftotext ENOENT`, MARKER] }),
           step(`cuenta de ${MARKER}`, { ok: false, failure_class: { class: "needs_owner", kind: MARKER } }),
         ]),
       });
       // The newer run is of other steps: each source's last one is its own.
       run.run({ kind: "mail", at: "2096-01-01T09:00:00.000Z", status: "done", text: MARKER, steps: JSON.stringify([step("Transfer mails")]) });
       const message = copy.prepare(`INSERT INTO app_messages (kind, title, body, condition_key) VALUES ('notification', ?, ?, ?)`);
-      for (const key of ["late-document:7:cartola:clp:2096-01", "late-document:8:cartola:clp:2096-01", "ingest-notice:inbox-pdf-unplaced:zzmarker", "ingest-notice:zzmarker:1", "broker-fund-name:fintual:Zzmarker", "zzmarker-kind:Zzperez", MARKER]) message.run(MARKER, MARKER, key);
+      for (const key of ["late-document:7:cartola:clp:2096-01", "late-document:8:cartola:clp:2096-01", "ingest-notice:inbox-pdf-unplaced:zzmarker", "ingest-notice:zzmarker:1", "broker-fund-name:fintual:Zzmarker", "sync:sbif_usd", "sync:stocks_tokyo", "sync:Zzmarker", "zzmarker-kind:Zzperez", MARKER]) message.run(MARKER, MARKER, key);
       const error = copy.prepare(
         `INSERT INTO runtime_error_signatures (hash, site, error_class, message_norm, sample_message, sample_stack, first_seen, last_seen, count) VALUES (?, ?, ?, ?, ?, ?, '2096-01-01 10:00:00', '2096-01-01 10:00:00', 3)`
       );
@@ -129,6 +130,7 @@ describe("the problem report", { timeout: 300_000 }, () => {
     const sources = sectionOf(text, "Sources");
     expect(sources).toContain("santander: on; last run 2096-01-01 06:30 UTC, 2 steps, 1 failed\n  - failed the last time it ran (2096-01-01 06:30 UTC): fetch Santander: needs_owner/login_challenge");
     expect(sources).toContain("mail: on; last run 2096-01-01 09:00 UTC, 1 steps, 0 failed");
+    expect(sources).toContain("fetch broker e-mail: unclassified (Command failed; spawnSync pdftotext ENOENT; message withheld)");
     expect(sources).toContain("racional: off; no run recorded");
     expect(sources).toContain("buda: off, never answered; no run recorded");
     expect(sources).toContain("inbox pipeline: stopped at its time limit");
@@ -141,6 +143,8 @@ describe("the problem report", { timeout: 300_000 }, () => {
       "ingest-notice: 1",
       "ingest-notice:inbox-pdf-unplaced: 1",
       "late-document: 2",
+      "sync: 2",
+      "sync:sbif_usd 1",
     ]);
     expect(sectionOf(text, "Documents")).toContain("card.statement: 1");
     expect(sectionOf(text, "Documents")).toContain("not placed by any rule: inbox-pdf-unplaced 1");
