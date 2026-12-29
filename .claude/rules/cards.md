@@ -3,6 +3,7 @@ paths:
   - "server/src/cc*"
   - "server/src/cards/**"
   - "server/src/card*"
+  - "server/src/refund*"
   - "server/src/creditCard*"
   - "server/src/recurring*"
   - "server/src/upcomingPayments*"
