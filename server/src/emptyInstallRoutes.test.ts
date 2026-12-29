@@ -25,6 +25,8 @@ async function bootEmptyInstall(args: readonly string[]): Promise<Install> {
   });
   let out = "";
   let errors = "";
+  // A server that never says it is up is killed, so none outlives a test that timed out.
+  const giveUp = setTimeout(() => child.kill(), 180_000);
   child.stderr!.on("data", (d) => (errors = (errors + String(d)).slice(-4000)));
   const ready = await new Promise<{ port: number; routes: string[]; account: number | null }>((resolve, reject) => {
     child.stdout!.on("data", (d) => {
@@ -34,7 +36,7 @@ async function bootEmptyInstall(args: readonly string[]): Promise<Install> {
       if (line) resolve(JSON.parse(line[0]) as { port: number; routes: string[]; account: number | null });
     });
     child.on("exit", (code) => reject(new Error(`the empty-install server exited ${code}\n${out.slice(-4000)}\n${errors}`)));
-  });
+  }).finally(() => clearTimeout(giveUp));
   return { child, base: `http://127.0.0.1:${ready.port}`, routes: ready.routes, account: ready.account };
 }
 
@@ -189,7 +191,7 @@ const REFUSALS: Record<string, readonly number[]> = {
   "/api/portfolio-groups/:slug/real-estate-glance": [404],
   "/api/portfolio-groups/:slug/liabilities-glance": [404],
   "/api/portfolio-groups/:slug/mortgage-prepayments": [400],
-  // A group with no account: the client asks a group's day series only where the tree lists some.
+  // A group with no account. The group pages do not ask for one.
   "/api/daily-series": [404],
   "/api/groceries/products/:id": [404],
   "/api/groceries/receipt-photos": [503],
@@ -209,13 +211,24 @@ const REFUSALS: Record<string, readonly number[]> = {
   "/api/conditions/triage/shadow/:job/:name/:file": [404],
 };
 
-function unexpected(a: Answer): boolean {
+/** What the one account, a peso cash one, is not: the routes of another kind of account refuse it. */
+const OTHER_KINDS_ROUTES = new Set([
+  "/api/accounts/:id/depto-prepayments",
+  "/api/accounts/:id/loan-cuota-links",
+  "/api/accounts/:id/loan-cuota-candidates",
+  "/api/accounts/:id/credit-card-config",
+  "/api/accounts/:id/savings-rows",
+]);
+
+function unexpected(a: Answer, account: number | null): boolean {
   if (a.status === 200) return false;
   if (a.status === 409) {
     // json-ok: the app's own error body
     const code = (JSON.parse(a.body) as { code?: string }).code;
     if (code !== undefined && MISSING.has(code)) return false;
   }
+  // The install's own account is a row that exists: asked about it, only another kind's route refuses.
+  if (account !== null && a.path.includes(`/accounts/${account}/`) && !OTHER_KINDS_ROUTES.has(a.route)) return true;
   return !(REFUSALS[a.route] ?? []).includes(a.status);
 }
 
@@ -232,7 +245,7 @@ describe("every GET route on a new install", () => {
     it(name, async () => {
       const install = await bootEmptyInstall(args);
       try {
-        expect((await walk(install)).filter(unexpected)).toEqual([]);
+        expect((await walk(install)).filter((a) => unexpected(a, install.account))).toEqual([]);
       } finally {
         install.child.kill();
       }

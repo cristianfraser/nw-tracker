@@ -23,6 +23,7 @@ const config: KnipConfig = {
       "entry": [
         "scripts/**/*.ts",
         "src/**/*.test.ts",
+        "src/test/emptyInstallServer.ts",
         "src/vitest.*.ts"
       ],
       "project": [

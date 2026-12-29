@@ -6,7 +6,7 @@
  * series, holding only the last year: a history not yet loaded). `argv[3]`, when given, is
  * the type of one account to create, empty, as the panel does.
  *
- * Prints one JSON line, `{ port, routes, account }`: the GET patterns the router holds and the account's id.
+ * Spawned by path, so `knip.config.ts` lists it as an entry. Prints one JSON line, `{ port, routes, account }`: the GET patterns the router holds and the account's id.
  */
 import express from "express";
 import { PANEL_ACCOUNT_TYPES } from "nw-tracker-contracts/requests/accounts";
