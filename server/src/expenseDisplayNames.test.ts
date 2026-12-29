@@ -125,6 +125,10 @@ describe("vendor catalog", () => {
     // Short enough not to be cut: a partial word stays as printed.
     expect(catalog.lookup("JUMBO CONCE")).toBe("Jumbo (Conce)");
     expect(placeBranch("Santi", true)).toEqual({ text: "Santiago", choices: null });
+    // Cut after one letter of its last word: the words before it name the place.
+    expect(catalog.match("JUMBO ALTO LAS C", "listing")?.display).toBe("Jumbo (Alto Las Condes)");
+    expect(placeBranch("Alto las C", false)).toEqual({ text: "Alto las C", choices: null });
+    expect(placeBranch("Local C", true)).toEqual({ text: "Local C", choices: null });
   });
 
   it("a cut branch several places could be stays as printed, with the choices", () => {

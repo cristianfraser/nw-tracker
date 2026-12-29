@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fakeSecurity } from "./fakeSecurity.testHelper.js";
 import { keychainSecretProblem } from "nw-tracker-contracts/formats/keychainSecret";
-import { keychainAccountOf, keychainStore, readKeychainItemModifiedAt, readKeychainSecret, readKeychainSecretIfPresent, type SecurityRun } from "./keychain.js";
+import { KeychainLockedError, keychainAccountOf, keychainStore, readKeychainItemModifiedAt, readKeychainSecret, readKeychainSecretIfPresent, type SecurityRun } from "./keychain.js";
 
 /** A `security` with no item, whose writes fail with `stderr`. */
 const refusingWrites = (stderr: string): SecurityRun => (args) => ({ status: args[0] === "-i" ? 1 : 44, stdout: "", stderr });
@@ -31,6 +31,15 @@ describe("keychainStore", () => {
     expect(() => keychainStore(fakeSecurity({ readBack: "other" }).run).store("nw-tracker-gmail", "me@example.com", "secret")).toThrow(/does not read back/);
     expect(() => keychainStore(refusingWrites("denied")).store("nw-tracker-gmail", "me@example.com", "secret")).toThrow(/security -i exited 1/);
     expect(() => keychainStore(fakeSecurity().run).store("nw-tracker-gmail", "me@example.com", "")).toThrow(/empty/);
+  });
+
+  it("says that the Keychain is locked and how to unlock it, over SSH, without the secret", () => {
+    const hex = Buffer.from("secret", "utf8").toString("hex");
+    const locked: SecurityRun = (args) => ({ status: args[0] === "-i" ? 36 : 44, stdout: "", stderr: `security: ${hex}` });
+    const store = () => keychainStore(locked).store("nw-tracker-buda", "api-key", "secret");
+    expect(store).toThrow(KeychainLockedError);
+    expect(store).toThrow(/^Keychain item "nw-tracker-buda"\/"api-key" could not be stored: the Mac's Keychain is locked .*security unlock-keychain/);
+    expect(store).not.toThrow(new RegExp(hex));
   });
 
   it("stores and reads back any text: an ñ, accents, a backslash, a password made of hexadecimal digits", () => {
@@ -99,7 +108,7 @@ describe("keychainStore", () => {
     calls.length = 0;
     expect(store.storedAccount("nw-tracker-gmail", "me@example.com")).toBe("me@example.com");
     expect(calls).toEqual([{ args: ["find-generic-password", "-s", "nw-tracker-gmail", "-a", "me@example.com"] }]);
-    expect(() => keychainStore(fakeSecurity({ findStatus: 36 }).run).storedAccount("nw-tracker-gmail", "me@example.com")).toThrow(/could not be looked up: security: the keychain is locked$/);
+    expect(() => keychainStore(fakeSecurity({ findStatus: 36 }).run).storedAccount("nw-tracker-gmail", "me@example.com")).toThrow(/could not be looked up: the Mac's Keychain is locked .*security unlock-keychain/);
   });
 
   it("removes an item, and leaves one that is not there", () => {
@@ -109,7 +118,7 @@ describe("keychainStore", () => {
     store.remove("nw-tracker-fintual", "old@example.com");
     expect(items.size).toBe(0);
     store.remove("nw-tracker-fintual", "old@example.com");
-    expect(() => keychainStore(() => ({ status: 36, stdout: "", stderr: "locked" })).remove("nw-tracker-fintual", "me@example.com")).toThrow(/could not be removed: locked/);
+    expect(() => keychainStore(() => ({ status: 1, stdout: "", stderr: "denied" })).remove("nw-tracker-fintual", "me@example.com")).toThrow(/could not be removed: denied/);
   });
 
   it("reads a secret that may not be there yet: null for no item, a throw for a Keychain it cannot read", () => {
@@ -117,7 +126,7 @@ describe("keychainStore", () => {
     expect(readKeychainSecretIfPresent("nw-tracker-fintual-session", "cookie", run)).toBeNull();
     keychainStore(run).store("nw-tracker-fintual-session", "cookie", "value");
     expect(readKeychainSecretIfPresent("nw-tracker-fintual-session", "cookie", run)).toBe("value");
-    expect(() => readKeychainSecretIfPresent("nw-tracker-fintual-session", "cookie", fakeSecurity({ findStatus: 36 }).run)).toThrow(/could not be read: security: the keychain is locked$/);
+    expect(() => readKeychainSecretIfPresent("nw-tracker-fintual-session", "cookie", fakeSecurity({ findStatus: 36 }).run)).toThrow(/could not be read: the Mac's Keychain is locked .*security unlock-keychain/);
     expect(() => readKeychainSecret("nw-tracker-santander", "12.345.678-5", run)).toThrow(/not found.*\n.*npm run setup/);
   });
 

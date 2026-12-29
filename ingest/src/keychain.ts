@@ -14,6 +14,24 @@ const runSecurity: SecurityRun = (args, input) => {
 /** The exit status of `security find-generic-password` when the item does not exist. */
 const SECURITY_ITEM_NOT_FOUND = 44;
 
+/** Its exit status when the Keychain would have to ask for its password and cannot (errSecInteractionNotAllowed, -25308, cut to a byte). */
+const SECURITY_INTERACTION_NOT_ALLOWED = 36;
+
+/** The Keychain is locked for this session, as it is over SSH: a person unlocks it, and nothing is wrong with the item. */
+export class KeychainLockedError extends Error {
+  constructor(what: string) {
+    super(
+      `${what}: the Mac's Keychain is locked in this session, as it is over SSH. Unlock it in this same window with ` +
+        "«security unlock-keychain» (it asks for the Mac's login password) and run the command again, or run it in Terminal on the Mac itself."
+    );
+    this.name = "KeychainLockedError";
+  }
+}
+
+/** The error of a failed `security` call. `why` must hold nothing `security` printed about a write. */
+const keychainFailure = (what: string, status: number | null, why: string): Error =>
+  status === SECURITY_INTERACTION_NOT_ALLOWED ? new KeychainLockedError(what) : new Error(`${what}: ${why}`);
+
 /** The account an item is under, as `find-generic-password` prints it among the attributes. */
 const ACCOUNT_ATTRIBUTE = /^\s*"acct"<blob>="([^"]+)"\s*$/m;
 
@@ -49,7 +67,7 @@ export function readKeychainItemModifiedAt(service: string, account: string, run
   const r = findItem(run, service, account);
   if (r.status === SECURITY_ITEM_NOT_FOUND) return null;
   // A locked Keychain or no GUI session is not «missing» and must not read as it.
-  if (r.status !== 0) throw new Error(`Keychain item "${service}"/"${account}" could not be read: ${securityFailureNote(r.stderr)}`);
+  if (r.status !== 0) throw keychainFailure(`Keychain item "${service}"/"${account}" could not be read`, r.status, securityFailureNote(r.stderr));
   return keychainItemModifiedAt(r.stdout);
 }
 
@@ -57,7 +75,7 @@ export function readKeychainItemModifiedAt(service: string, account: string, run
 export function keychainAccountOf(service: string, run: SecurityRun = runSecurity): string | null {
   const r = run(["find-generic-password", "-s", service]);
   if (r.status === SECURITY_ITEM_NOT_FOUND) return null;
-  if (r.status !== 0) throw new Error(`Keychain item "${service}" could not be looked up: ${securityFailureNote(r.stderr)}`);
+  if (r.status !== 0) throw keychainFailure(`Keychain item "${service}" could not be looked up`, r.status, securityFailureNote(r.stderr));
   return ACCOUNT_ATTRIBUTE.exec(r.stdout)?.[1] ?? null;
 }
 
@@ -71,7 +89,7 @@ export function keychainAccountOf(service: string, run: SecurityRun = runSecurit
 export function readKeychainSecretIfPresent(service: string, account: string, run: SecurityRun = runSecurity): string | null {
   const r = findItem(run, service, account, ["-g"]);
   if (r.status === SECURITY_ITEM_NOT_FOUND) return null;
-  if (r.status !== 0) throw new Error(`Keychain item "${service}"/"${account}" could not be read: ${securityFailureNote(r.stderr)}`);
+  if (r.status !== 0) throw keychainFailure(`Keychain item "${service}"/"${account}" could not be read`, r.status, securityFailureNote(r.stderr));
   const secret = keychainSecretFromSecurityOutput(r.stderr);
   if (!secret) throw new Error(`Keychain item "${service}"/"${account}" is empty.`);
   return secret;
@@ -115,7 +133,7 @@ export function keychainStore(run: SecurityRun = runSecurity): KeychainStore {
     const r = find(service, account);
     if (r.status === 0) return r.account;
     if (r.status === SECURITY_ITEM_NOT_FOUND) return null;
-    throw new Error(`Keychain item "${service}"/"${account}" could not be looked up: ${r.stderr.trim().split("\n")[0] ?? ""}`);
+    throw keychainFailure(`Keychain item "${service}"/"${account}" could not be looked up`, r.status, securityFailureNote(r.stderr));
   };
   return {
     storedAccount,
@@ -123,7 +141,7 @@ export function keychainStore(run: SecurityRun = runSecurity): KeychainStore {
       // A lookup that fails leaves the given spelling, and the delete says what is wrong.
       const r = run(["delete-generic-password", "-s", service, "-a", find(service, account).account]);
       if (r.status !== 0 && r.status !== SECURITY_ITEM_NOT_FOUND) {
-        throw new Error(`Keychain item "${service}"/"${account}" could not be removed: ${r.stderr.trim().split("\n")[0] ?? ""}`);
+        throw keychainFailure(`Keychain item "${service}"/"${account}" could not be removed`, r.status, securityFailureNote(r.stderr));
       }
     },
     store(service, account, secret) {
@@ -131,7 +149,7 @@ export function keychainStore(run: SecurityRun = runSecurity): KeychainStore {
       keychainStoreCommand(service, account, secret);
       const at = storedAccount(service, account) ?? account;
       const written = run(["-i"], keychainStoreCommand(service, at, secret));
-      if (written.status !== 0) throw new Error(`security -i exited ${written.status ?? "by signal"} writing the Keychain item "${service}"/"${account}"`);
+      if (written.status !== 0) throw keychainFailure(`Keychain item "${service}"/"${account}" could not be stored`, written.status, `security -i exited ${written.status ?? "by signal"}`);
       const back = run(["find-generic-password", "-s", service, "-a", at, "-g"]);
       if (back.status !== 0 || keychainSecretFromSecurityOutput(back.stderr) !== secret) {
         throw new Error(`the Keychain item "${service}"/"${account}" does not read back as written`);

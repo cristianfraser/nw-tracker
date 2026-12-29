@@ -106,9 +106,11 @@ function placeWords(printed: string[], cut: boolean): PlacedBranch {
   let choices: string[] | null = null;
   const folded = words.map((w) => foldVendorName(w));
   const last = words[words.length - 1] ?? "";
-  if (cut && /^\p{L}{2,}$/u.test(last)) {
+  if (cut && /^\p{L}+$/u.test(last)) {
     for (let i = 0; i < words.length; i++) {
       const tail = folded.slice(i).join(" ");
+      // One letter alone starts too many places; after whole words («Alto las C») it is a cut one.
+      if (tail.length < 2) break;
       if (PLACE_ENTRIES.some((p) => p.folded === tail)) break;
       const cands = completionsOf(tail);
       if (cands.length === 1) {

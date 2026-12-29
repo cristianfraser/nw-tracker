@@ -4,7 +4,7 @@
  * in the shell's history. Exits 1 where it cannot run, 130 when the person closes it half-way, with nothing stored.
  */
 import { BUDA_KEY_COMMAND } from "../buda/keychainItems.js";
-import { keychainStore } from "../keychain.js";
+import { KeychainLockedError, keychainStore } from "../keychain.js";
 import { processTerminal, TerminalClosedError } from "./terminal.js";
 import { runBudaKeySetup } from "./wizard.js";
 
@@ -16,10 +16,15 @@ const terminal = processTerminal(BUDA_KEY_COMMAND);
 try {
   if ((await runBudaKeySetup({ terminal, keychain: keychainStore(), platform: process.platform })) !== "done") process.exitCode = 1;
 } catch (err) {
-  if (!(err instanceof TerminalClosedError)) throw err;
+  if (!(err instanceof TerminalClosedError || err instanceof KeychainLockedError)) throw err;
   terminal.say();
-  terminal.say("Stopped: nothing was stored.");
-  process.exitCode = 130;
+  if (err instanceof KeychainLockedError) {
+    terminal.say(err.message);
+    process.exitCode = 1;
+  } else {
+    terminal.say("Stopped: nothing was stored.");
+    process.exitCode = 130;
+  }
 } finally {
   terminal.close();
 }
