@@ -7941,6 +7941,7 @@
         "carga_tarjeta": { "en": "Top-up from card", "es": "Carga desde tarjeta" },
         "afp_fund_switch": { "en": "Pension fund switch", "es": "Traspaso AFP" },
         "stock_split": { "en": "Stock split", "es": "División de acciones" },
+        "pension_manager_change": { "en": "Change of pension manager", "es": "Cambio de AFP" },
         "history_gap": { "en": "Missing history", "es": "Historia faltante" },
         "opening_units": { "en": "Shares held before the documents", "es": "Tenencia anterior a los documentos" },
         "opening_balance": { "en": "Balance held before the documents", "es": "Saldo anterior a los documentos" }

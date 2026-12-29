@@ -12,6 +12,8 @@
  * - dispose: a cuota outflow — a retiro, a switch's egress, a liquidation — at what it paid;
  * - units-only rows: a commission (`cash_fee`) disposes at 0 proceeds, catch-up cuotas
  *   (`savings_earnings`) acquire at 0 cost — the treatment the AFC true-ups already document;
+ * - a change of pension manager inside the account (`pension_manager_change`) is a split: every lot's
+ *   units become the new manager's, at the cost and date they had;
  * - the APV state bonus (`state_bonus`) acquires at 0 cost: it is not the holder's money, so the
  *   cost per cuota is the personal cost.
  *
@@ -30,6 +32,7 @@ import {
   ledgerUnitsDeltaForAccountMovement,
   type MovementTransferRow,
 } from "./movementTransfer.js";
+import { FLOW_KIND_PENSION_MANAGER_CHANGE } from "./movementFlowType.js";
 import type { TaxLotEvent } from "./taxLots.js";
 import { isHomeCurrency } from "./displayUnits.js";
 
@@ -79,6 +82,10 @@ export function fundTaxLotEventsFromRows(
     const units = ledgerUnitsDeltaForAccountMovement(r, accountId);
     if (units === 0) continue;
     const date = r.occurred_on.slice(0, 10);
+    if (r.flow_kind === FLOW_KIND_PENSION_MANAGER_CHANGE) {
+      events.push({ kind: "split", date, movementId: r.id, units, ratio: Number.NaN });
+      continue;
+    }
     const treatment = fundLotTreatment(r, units);
     const n = Math.abs(units);
     if (treatment === "acquire_at_zero") {
@@ -106,8 +113,18 @@ export function fundTaxLotEventsFromRows(
         : { kind: "dispose", date, movementId: r.id, units: n, proceeds: money }
     );
   }
-  const rank = (e: TaxLotEvent) => (e.kind === "acquire" ? 0 : 1);
-  return events.sort((a, b) => a.date.localeCompare(b.date) || rank(a) - rank(b));
+  // A change of manager is the day's first: what is credited that day is in the new one's units.
+  const rank = (e: TaxLotEvent) => (e.kind === "split" ? 0 : e.kind === "acquire" ? 1 : 2);
+  events.sort((a, b) => a.date.localeCompare(b.date) || rank(a) - rank(b));
+  let held = 0;
+  for (const e of events) {
+    if (e.kind === "split") {
+      if (!(held > 0)) throw new Error(`Fund tax lots: the change of manager ${e.movementId} on account ${accountId} with no cuotas held`);
+      e.ratio = (held + e.units) / held;
+      held += e.units;
+    } else held += e.kind === "acquire" ? e.units : -e.units;
+  }
+  return events;
 }
 
 const stmtFundRows = db.prepare(

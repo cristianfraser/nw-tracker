@@ -1,5 +1,5 @@
 import { listFollowedAfpFundAccounts } from "./afpAccounts.js";
-import { AFP_UNO_CUOTA_SERIES_KEY } from "./afpUnoSeries.js";
+import { AFP_UNO_CUOTA_SERIES_KEY, afpDisplaySeriesKey } from "./afpUnoSeries.js";
 import { cuotaLedgerDisplayTicker } from "./cuotaLedgerAccounts.js";
 import { listDistinctEquityTickersForSync } from "./accountEquityTicker.js";
 import { invalidateMarketDataAggregations } from "./cacheRegistry.js";
@@ -291,8 +291,9 @@ export function syncWatchlistFromApp(): void {
     // The rates row of every AFP fund held; UNO's fund A has its builtin one, which outlives the account.
     const afpFunds = new Map(
       listFollowedAfpFundAccounts()
-        .filter((a) => a.seriesKey !== AFP_UNO_CUOTA_SERIES_KEY)
-        .map((a) => [a.seriesKey, cuotaLedgerDisplayTicker("afp", a.seriesKey)])
+        .map((a) => afpDisplaySeriesKey(a.afp, a.fund))
+        .filter((key) => key !== AFP_UNO_CUOTA_SERIES_KEY)
+        .map((key) => [key, cuotaLedgerDisplayTicker("afp", key)])
     );
     for (const [seriesKey, label] of afpFunds) {
       if (db.prepare(`SELECT 1 FROM market_display_series WHERE slug = ?`).get(seriesKey) !== undefined) continue;

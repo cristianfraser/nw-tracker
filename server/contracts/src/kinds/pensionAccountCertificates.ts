@@ -20,6 +20,11 @@ const certificateHeaderSchema = z
   })
   .strict();
 
+const movementsHeaderSchema = certificateHeaderSchema.extend({
+  /** The day the member joined the pension system, as the certificate prints it: with `from_period`, whether it lists the whole life. */
+  joined_system_on: z.iso.date().optional(),
+});
+
 /** One contribution as the contributions certificate prints it, with the day the fund received it. */
 export const pensionContributionSchema = z
   .object({
@@ -110,9 +115,14 @@ export const pensionAccountCertificatesKind = defineIngestKind({
   payload: z
     .object({
       ...pensionAccountFields,
+      /**
+       * `certificate`: no reading of the account came with these, and the holdings are the sums of their own rows. Taken only
+       * when the certificates prove the whole life. Absent: the manager's site states them.
+       */
+      balance_source: z.literal("certificate").optional(),
       contributions: certificateHeaderSchema.extend({ rows: z.array(pensionContributionSchema) }).strict(),
       movements: z
-        .array(certificateHeaderSchema.extend({ fund: pensionFundCodeSchema, rows: z.array(pensionMovementSchema) }).strict())
+        .array(movementsHeaderSchema.extend({ fund: pensionFundCodeSchema, rows: z.array(pensionMovementSchema) }).strict())
         .min(1),
     })
     .strict()
@@ -134,7 +144,7 @@ export type PensionAccountCertificatesPayload = z.infer<typeof pensionAccountCer
 /** One ledger row the certificates call for. */
 export type PensionExpectedRow = {
   period: string;
-  /** contribution | insurance_contribution | adjustment | withdrawal | fund_switch | manager_transfer */
+  /** contribution | insurance_contribution | adjustment | withdrawal | fund_switch | manager_transfer | manager_change */
   kind: string;
   occurred_on: string | null;
   pesos: number;
@@ -170,6 +180,8 @@ export type PensionFundApplyDetails = {
   opening_replaced?: { occurred_on: string; pesos: number; cuotas: number };
   /** Rows of an earlier fund manager the certificate repeats: what they left is the opening or the transfer. */
   earlier_manager_rows: number;
+  /** Why the years before the opening are not in the account; absent when they are, or when nothing was asked of them. */
+  history_not_whole?: string;
   /** The fund manager's balance and the ledger's, after the rows this read would write. */
   balance: { stated_cuotas: number; ledger_cuotas_after: number };
   /**

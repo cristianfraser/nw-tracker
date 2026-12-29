@@ -19,9 +19,21 @@ export function afpDisplaySeriesKey(afp: string, fund: string): string {
   return `afp_${a}_cuota_${f.toLowerCase()}`;
 }
 
-/** `afp_uno_cuota_a` → `{ afp: "uno", fund: "A" }`; null for any other key. */
+const WHOLE_SUFFIX = "__whole";
+
+/**
+ * The series of an account whose member was at other managers before: its present fund's key and `__whole`. Each stay
+ * at its own manager's price (`pensionAccountStays.ts`), so it is one account's and no published value.
+ */
+export function afpWholeHistorySeriesKey(afp: string, fund: string): string {
+  return `${afpDisplaySeriesKey(afp, fund)}${WHOLE_SUFFIX}`;
+}
+
+export const isAfpWholeHistorySeriesKey = (key: string): boolean => key.endsWith(WHOLE_SUFFIX) && parseAfpDisplaySeriesKey(key) !== null;
+
+/** `afp_uno_cuota_a` → `{ afp: "uno", fund: "A" }`, of a whole history the present fund; null for any other key. */
 export function parseAfpDisplaySeriesKey(key: string): AfpFund | null {
-  const m = /^afp_([a-z_]+)_cuota_([a-z0-9]+)$/.exec(key);
+  const m = /^afp_([a-z_]+)_cuota_([a-z0-9]+?)(?:__whole)?$/.exec(key);
   const fund = m && parsePensionFundCode(m[2]!.toUpperCase());
   return fund ? { afp: m[1]!, fund } : null;
 }
