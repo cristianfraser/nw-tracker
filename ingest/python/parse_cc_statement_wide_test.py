@@ -23,6 +23,39 @@ spec.loader.exec_module(mod)
 import cc_statement_reconcile  # noqa: E402  (on sys.path once the parser module loaded)
 
 
+class RepeatedStatementRowTest(unittest.TestCase):
+    """Which rows repeat a row of another document (`mark_repeated_statement_rows`)."""
+
+    @staticmethod
+    def _row(close: str, source_pdf: str, row_id: str, card: str = "1111") -> dict:
+        return {
+            "card_group": "A", "source_pdf": source_pdf, "statement_date": close, "card_last4": card, "row_id": row_id,
+            "merchant": "CAFE DEMO", "amount_clp": "1500", "transaction_date": "24/07/2025", "installment_flag": "false",
+        }
+
+    def _repeated(self, *rows: dict) -> list:
+        mod.mark_repeated_statement_rows(list(rows))
+        return [r["is_duplicate_across_statements"] for r in rows]
+
+    def test_the_same_charge_on_two_closes_is_two_charges(self) -> None:
+        july = self._row("24/07/2025", "july.pdf", "a")
+        august = self._row("22/08/2025", "august.pdf", "b")
+        self.assertEqual(self._repeated(july, august), ["false", "false"])
+        self.assertEqual(august["canonical_row_id"], "b")
+
+    def test_another_copy_of_the_same_close_repeats_its_rows(self) -> None:
+        first = self._row("24/07/2025", "july.pdf", "a")
+        copy = self._row("24/07/2025", "july copy.pdf", "b")
+        self.assertEqual(self._repeated(first, copy), ["false", "true"])
+        self.assertEqual(copy["canonical_row_id"], "a")
+
+    def test_another_card_of_the_same_close_repeats_nothing(self) -> None:
+        self.assertEqual(
+            self._repeated(self._row("24/07/2025", "one.pdf", "a"), self._row("24/07/2025", "two.pdf", "b", card="2222")),
+            ["false", "false"],
+        )
+
+
 class WidePeriodicSummaryRowTest(unittest.TestCase):
     """Section «4. INFORMACION COMPRAS EN CUOTAS EN EL PERIODO»: a cuota purchase of the cycle."""
 

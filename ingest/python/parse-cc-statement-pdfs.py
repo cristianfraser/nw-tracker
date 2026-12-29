@@ -2920,6 +2920,31 @@ def row_dedupe_key(card_group: str, r: Dict[str, Any]) -> str:
     return _sha1(f"{card_group}|one|{m}|{amt}|{d}")
 
 
+def mark_repeated_statement_rows(ordered_rows: List[Dict[str, Any]]) -> None:
+    """Give each row its dedupe key and say whether it repeats a row of another copy of its statement.
+
+    Only a copy of the same close of the same card repeats rows. The same shop, day and amount on
+    two closes are two charges, each counted in its own statement's printed total (a card used twice
+    on a close day); told apart, a statement reads the same whichever others are on file.
+
+    Genuine twins inside one document get an occurrence suffix, so they never dedupe against each
+    other; the Nth twin still repeats the Nth twin of another copy.
+    """
+    first_row_id: Dict[Tuple[str, str, str], str] = {}
+    within_document: Dict[Tuple[str, str], int] = {}
+    for r in ordered_rows:
+        dk = row_dedupe_key(str(r.get("card_group")), _row_to_pr(r))
+        occ_key = (str(r.get("source_pdf") or ""), dk)
+        n = within_document.get(occ_key, 0)
+        within_document[occ_key] = n + 1
+        if n > 0:
+            dk = f"{dk}#dup{n}"
+        r["dedupe_key"] = dk
+        copy_key = (str(r.get("statement_date") or ""), str(r.get("card_last4") or ""), dk)
+        r["is_duplicate_across_statements"] = "true" if copy_key in first_row_id else "false"
+        r["canonical_row_id"] = first_row_id.setdefault(copy_key, str(r.get("row_id")))
+
+
 CSV_COLUMNS: List[str] = [
     "card_group",
     "source_pdf",
@@ -3472,8 +3497,7 @@ def main() -> int:
     if kept_from_older_parser:
         print(f"# {kept_from_older_parser} accepted parse(s) kept from an earlier parser version")
 
-    # Dedupe across statements (oldest statement wins canonical)
-    by_key_first: Dict[str, str] = {}
+    # A second copy of one statement repeats its rows (`mark_repeated_statement_rows`).
     sorted_meta_indices = sorted(
         range(len(all_rows)),
         key=lambda i: statement_sort_key(
@@ -3489,25 +3513,7 @@ def main() -> int:
 
     ordered_rows.sort(key=sort_key_row)
 
-    # Genuine same-statement twins (identical merchant+amount+date twice on ONE
-    # statement) get an occurrence suffix so they never dedupe against each other;
-    # the Nth twin still dedupes against the Nth twin of an overlapping statement.
-    within_stmt_occurrence: Dict[Tuple[str, str], int] = {}
-    for r in ordered_rows:
-        dk = row_dedupe_key(str(r.get("card_group")), _row_to_pr(r))
-        occ_key = (str(r.get("source_pdf") or ""), dk)
-        n = within_stmt_occurrence.get(occ_key, 0)
-        within_stmt_occurrence[occ_key] = n + 1
-        if n > 0:
-            dk = f"{dk}#dup{n}"
-        r["dedupe_key"] = dk
-        if dk in by_key_first:
-            r["is_duplicate_across_statements"] = "true"
-            r["canonical_row_id"] = by_key_first[dk]
-        else:
-            r["is_duplicate_across_statements"] = "false"
-            r["canonical_row_id"] = str(r.get("row_id"))
-            by_key_first[dk] = str(r.get("row_id"))
+    mark_repeated_statement_rows(ordered_rows)
 
     # Restore original order: by card A/B lists then file order as discovered
     def orig_order_key(r: Dict[str, Any]) -> Tuple[str, str, str]:
