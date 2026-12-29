@@ -1,32 +1,25 @@
 /**
- * The Fintual «certificado de transacciones» CSV (installed by `certificadoInbox.ts` as
+ * The Fintual «certificado de transacciones» CSV (installed by `certificadoFile.ts` as
  * `cfraser/fintual-certificado-de-transacciones.csv`) → `fund_account.transactions`: every row
  * that moves pesos or cuotas, as printed. The certificate's daily balance rows are not sent.
  */
 import fs from "node:fs";
 import path from "node:path";
-import type { FundAccountTransactionsPayload, FundTransaction } from "nw-tracker-contracts";
+import { ingestNoticeSubject, type BrokerNotification, type FundAccountTransactionsPayload, type FundTransaction } from "nw-tracker-contracts";
 import { readCommaCsvRecords } from "../formats/commaCsv.js";
 import { parseDdMmYyToIso } from "nw-tracker-contracts";
 import { resolveCfraserDir } from "../paths.js";
+import { certificadoInvestments, parseFintualCertMoneyCell, readCertificadoFile } from "./certificadoFile.js";
 import { FINTUAL_CERTIFICADO_CANONICAL_NAME } from "./certificadoInbox.js";
 
-/** Chilean Numbers / Fintual CSV: thousands `.`, decimals `,`, optional `$`. */
-export function parseFintualCertMoneyCell(raw: string | undefined): number | null {
-  if (raw == null) return null;
-  const s = String(raw).trim();
-  if (!s) return null;
-  const neg = s.includes("(") && s.includes(")");
-  const t = s
-    .replace(/^﻿/, "")
-    .replace(/US\$/gi, "")
-    .replace(/[$\sUF   ]/gi, "")
-    .replace(/\./g, "")
-    .replace(/,/g, ".")
-    .replace(/[()]/g, "");
-  const n = Number(t);
-  if (!Number.isFinite(n)) return null;
-  return neg ? -n : n;
+const MISSING =
+  "Fintual's mails name goals, but not every movement or what each goal holds: that is only in the «certificado de transacciones», which Fintual mails when you ask for it. " +
+  "Ask for it in Fintual's app; the tracker reads it from your mail and imports it by itself.";
+
+/** What stands while Fintual's mails name goals and no certificado is on file. One fact: closed by hand it stays closed. */
+export function missingCertificadoNotices(onFile: boolean, mails: readonly Pick<BrokerNotification, "kind" | "goal_name">[]): { subject: string; text: string; facts: string[] }[] {
+  const named = mails.some((n) => n.kind === "goal_investment" || ((n.kind === "withdrawal_paid" || n.kind === "goal_transfer") && n.goal_name != null));
+  return named && !onFile ? [{ subject: ingestNoticeSubject("fintual"), text: MISSING, facts: ["certificado"] }] : [];
 }
 
 /** The installed certificado, or `FINTUAL_CERTIFICADO_CSV` when set; null when neither exists. */
@@ -71,12 +64,13 @@ export function readFintualCertificadoTransactions(csvPath: string): FundTransac
 
 export function fundAccountTransactionsPayload(
   csvPath: string,
-  opts: { maxMonth: string | null }
+  opts: { maxMonth: string | null; automatic?: boolean }
 ): FundAccountTransactionsPayload {
   return {
     provider: "fintual",
     document: path.basename(csvPath),
     max_month: opts.maxMonth,
     transactions: readFintualCertificadoTransactions(csvPath),
+    ...(opts.automatic ? { automatic: true, investments: certificadoInvestments(readCertificadoFile(fs.readFileSync(csvPath, "utf8"))) } : {}),
   };
 }

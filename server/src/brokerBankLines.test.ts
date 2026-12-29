@@ -26,7 +26,7 @@ import { deleteMovements, insertMovement, promoteSingleLegToTransfer } from "./m
 import { convertMirrorPairs } from "./movementMirrorConvert.js";
 import { reportUnlistedDeposits } from "./retiroUnlistedCondition.js";
 import { runBankRowCounterparts500 } from "./migrationHooks/bankRowCounterparts500.js";
-import { brokerNotification, fintualRetiroPaid } from "./test/brokerNotificationFixtures.js";
+import { brokerNotification, fintualRetiroPaid, goalBoughtLongAgo } from "./test/brokerNotificationFixtures.js";
 import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 const GOAL = "Vitest Linea Corredora";
@@ -80,7 +80,7 @@ const ledger = () => {
 };
 
 const fintualGoal = (): number => {
-  const goal = declareFintualGoal({ goalId: "990088001", name: GOAL, fundName: "Vitest Fund", publicSerie: 990088, apvRegime: null, categorySlug: "fintual_risky_norris", rnProxy: false }).accountId;
+  const goal = goalBoughtLongAgo(declareFintualGoal({ goalId: "990088001", name: GOAL, fundName: "Vitest Fund", publicSerie: 990088, apvRegime: null, categorySlug: "fintual_risky_norris", rnProxy: false }).accountId);
   db.prepare(`DELETE FROM bank_account_numbers WHERE account_id = ? AND currency = 'clp'`).run(checkingAccountId());
   db.prepare(`INSERT INTO bank_account_numbers (account_id, issuer, number, currency) VALUES (?, 'santander', ?, 'clp')`).run(checkingAccountId(), NUMBER);
   return goal;

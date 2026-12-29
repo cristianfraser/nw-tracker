@@ -35,6 +35,8 @@ it("counts by kind and names no security, account or subject", () => {
   expect(s.movements_by_account_kind).toEqual({ brokerage_acciones: 1, cash_eqs__cuenta_corriente: 2 });
   expect(s.movements_by_flow_kind).toEqual({ "(none)": 1, stock_buy: 1 });
   expect(s.flows_by_kind).toEqual({ deposit: 1 });
+  // The replay reads this family by name (`unprovenGoals.ts`).
+  expect(conditionFamilyLabel("fintual-certificado:1")).toBe("fintual-certificado");
   expect(s.open_conditions).toEqual({ "ingest-notice:inbox-pdf-unplaced": 2 });
   expect(s.open_jobs).toBe(1);
   expect(s.waiting_trades).toEqual({ mail_not_placed: { "2026-01": 1 } });

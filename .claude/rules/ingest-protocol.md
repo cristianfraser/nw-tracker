@@ -105,7 +105,7 @@ paths:
   `--min-interval=0`, never `--force`, which also downloads documents again.
 - **A manual run is marked in the job payload (`manual: true`), never read from the reason text.**
 - **A unit run is its own run kind (`unit`)**, so queries by a poll's kind do not count it: it answers no slot. The
-  bank state is read from every kind.
+  bank state is read from every kind. One the server asks for (the goals) is not marked manual.
 - **Which conditions a run raises and resolves is in `conditions.md`.**
 
 **The job queue** (`jobQueue.ts`, `jobQueuePolicy.ts`, `jobQueueExecutor.ts`, `jobClaims.ts`)

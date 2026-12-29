@@ -2,7 +2,7 @@
  * The global sync orchestrator (`runGlobalSyncAll`) end to end, with every source's real code and
  * the network stubbed: one failing step never stops the later ones, the run always records its
  * log and saves the state, a dry run writes nothing, Banco Central's monthly series wait for day
- * 9, and the Fintual poll stores the goals NAV of tracked goals while naming an untracked one.
+ * 9, and Fintual's goals are asked of ingest, never of the site.
  *
  * The steps to run are named (`sources`), so the test does not depend on what the stale rule
  * would pick on the fixed clock. The sync's own files live in a temporary folder
@@ -16,10 +16,7 @@ import { db } from "./db.js";
 import { runGlobalSyncAll } from "./globalSyncAll.js";
 import { lastSyncRunAt } from "./syncRunLog.js";
 import { setAggregationInvalidationListener } from "./cacheRegistry.js";
-import { fintualGoals } from "./fintualGoals.js";
 import { BCENTRAL_CREDENTIALS_CONDITION_KEY } from "./globalSyncAll.js";
-import { securityPasswordOutput } from "nw-tracker-contracts/formats/keychainSecret";
-import { SECURITY_ITEM_NOT_FOUND, useSecurityRun, type SecurityRun } from "./serverKeychain.js";
 
 /** 2030-01-16 (a Wednesday, far after any generated history) 20:00 Chile: the fx day has closed in New York, London's has not. */
 const WED_EVENING = new Date("2030-01-16T23:00:00Z");
@@ -386,285 +383,65 @@ describe("runGlobalSyncAll: UF and UTM without a Banco Central account", () => {
   });
 });
 
-describe("runGlobalSyncAll: the Fintual poll", () => {
-  const reserva = fintualGoals().find((g) => g.seriesKey === "fintual_cert_reserva2")!;
-  const UNTRACKED_GOAL = "990001";
-  let accountId = 0;
-
-  beforeAll(() => {
-    const leaf = db.prepare(`SELECT id FROM asset_groups WHERE slug = 'cash_eqs__fondo_reserva'`).get() as
-      | { id: number }
-      | undefined;
-    const group = leaf ?? (db.prepare(`SELECT id FROM asset_groups ORDER BY id LIMIT 1`).get() as { id: number });
-    expect(db.prepare(`SELECT 1 FROM accounts WHERE import_key = ?`).get(reserva.importKey)).toBeUndefined();
-    accountId = Number(
-      db
-        .prepare(`INSERT INTO accounts (asset_group_id, name, notes, import_key, fund_series_key) VALUES (?, ?, ?, ?, ?)`)
-        .run(group.id, "Vitest sync-all Reserva", reserva.importKey, reserva.importKey, reserva.seriesKey).lastInsertRowid
-    );
-  });
-
-  afterAll(() => {
-    db.prepare(`DELETE FROM fintual_goal_navs WHERE account_id = ?`).run(accountId);
-    db.prepare(`DELETE FROM fintual_goal_sightings WHERE goal_id = ?`).run(UNTRACKED_GOAL);
-    db.prepare(`DELETE FROM valuations WHERE account_id = ?`).run(accountId);
-    db.prepare(`DELETE FROM fund_unit_daily WHERE series_key = ?`).run(reserva.seriesKey);
-    db.prepare(`DELETE FROM accounts WHERE id = ?`).run(accountId);
-  });
-
-  const tokenFile = () => path.join(filesDir, ".fintual-api-session.json");
+describe("runGlobalSyncAll: the Fintual goals", () => {
+  const goalsJobs = () =>
+    db.prepare(`SELECT status, enqueued_by, payload_json FROM jobs WHERE dedupe_key = 'ingest.unit:nightly:fintual-goals'`).all() as { status: string; enqueued_by: string; payload_json: string }[];
+  const forget = () => {
+    db.prepare(`DELETE FROM jobs WHERE dedupe_key = 'ingest.unit:nightly:fintual-goals'`).run();
+    db.prepare(`DELETE FROM sync_source_failure_streaks WHERE source IN ('fintual', 'fintual_official_serie')`).run();
+  };
+  const sync = (opts: { dryRun?: boolean } = {}) => runGlobalSyncAll({ ...opts, sources: ["fintual"] });
 
   beforeEach(() => {
-    vi.stubEnv("FINTUAL_EMAIL", "vitest@example.invalid");
-    vi.stubEnv("FINTUAL_PASSWORD", "vitest");
-    vi.stubEnv("FINTUAL_COOKIE", "vitest-cookie");
-    // An installation from when Fintual gave out a token.
-    fs.writeFileSync(tokenFile(), JSON.stringify({ email: "vitest@example.invalid", token: "vitest-token", updatedAt: "2030-01-16T00:00:00Z" }));
-    routes = [
-      (url) =>
-        url === "https://fintual.cl/api/goals"
-          ? json({
-              data: [
-                { id: reserva.goalId, attributes: { name: "Reserva", nav: 150_000, goal_type: "inbox", regime: null } },
-                { id: UNTRACKED_GOAL, attributes: { name: "Vitest side goal", nav: 42_000, goal_type: "investment" } },
-              ],
-            })
-          : null,
-      (url, method) =>
-        url === "https://fintual.cl/gql/" && method === "POST"
-          ? json({
-              data: {
-                balance: {
-                  closureDate: "2030-01-16",
-                  accruedValuationAmount: 150_000,
-                  invested: {
-                    closureDate: "2030-01-16",
-                    sharesValuationAmount: 150_000,
-                    p0: {
-                      closureDate: "2030-01-16",
-                      portfolioSharesBalance: {
-                        sharesValuationAmount: 150_000,
-                        sharesBreakdown: [{ sharesQuantity: 100, ticker: "VITESTSERIE" }],
-                        tickerValuationAmountsBreakdown: [{ amount: 150_000, ticker: "VITESTSERIE" }],
-                      },
-                    },
-                  },
-                  pending: {
-                    pendingFulfillmentDepositsAmount: 0,
-                    pendingFulfillmentWithdrawalsAmount: 0,
-                    pendingPaymentWithdrawalsAmount: 0,
-                  },
-                },
-              },
-            })
-          : null,
-      // The next-day verifier: the official serie has nothing new.
-      (url) => (url.startsWith("https://inversiones.fintual.com/") ? json([]) : null),
-    ];
+    vi.stubEnv("INGEST_SCHEDULER_ENABLED", "1");
+    forget();
+    // The next-day verifier: the official serie has nothing new. Nothing else of Fintual's is routed.
+    routes = [(url) => (url.startsWith("https://inversiones.fintual.com/") ? json([]) : null)];
   });
+  afterEach(forget);
 
-  it("a dry run polls but stores no goals NAV and no cuota", async () => {
-    const code = await runGlobalSyncAll({ dryRun: true, sources: ["fintual"] });
-
-    expect(code).toBe(0);
-    expect(calls.some((c) => c.url === "https://fintual.cl/gql/")).toBe(true);
-    expect(db.prepare(`SELECT COUNT(*) AS n FROM fintual_goal_navs WHERE account_id = ?`).get(accountId)).toEqual({ n: 0 });
-    expect(db.prepare(`SELECT COUNT(*) AS n FROM fund_unit_daily WHERE series_key = ?`).get(reserva.seriesKey)).toEqual({ n: 0 });
-    expect(fs.existsSync(path.join(filesDir, ".global-sync-state.json"))).toBe(false);
-  });
-
-  it("stores the tracked goal's NAV and names the untracked goal without failing", async () => {
+  it("are asked of ingest once while the read waits, by the scheduler, and the public prices are checked", async () => {
     const logBefore = maxId("app_messages");
-
-    const code = await runGlobalSyncAll({ sources: ["fintual"] });
-
-    expect(code).toBe(0);
-    expect(
-      db
-        .prepare(`SELECT goal_id, account_id, nav_amount, currency, polled_ymd FROM fintual_goal_navs WHERE goal_id IN (?, ?)`)
-        .all(reserva.goalId, UNTRACKED_GOAL)
-    ).toEqual([
-      { goal_id: reserva.goalId, account_id: accountId, nav_amount: 150_000, currency: "clp", polled_ymd: "2030-01-16" },
-    ]);
-    // Priced from Fintual's own share count.
-    expect(
-      db.prepare(`SELECT unit_value FROM fund_unit_daily WHERE series_key = ? AND day = '2030-01-16'`).get(reserva.seriesKey)
-    ).toEqual({ unit_value: 1500 });
-    const [body] = syncLogBodiesSince(logBefore);
-    expect(body).toContain(`goal ${UNTRACKED_GOAL}`);
-    expect(body).toContain("not tracked");
-    expect(body).not.toContain("Errors");
-    // The untracked goal is read once more, for the figures that will prove its serie; nothing prices it.
-    expect(calls.filter((c) => c.url === "https://fintual.cl/gql/")).toHaveLength(2);
-    expect(db.prepare(`SELECT closure_ymd, unit_value FROM fintual_goal_sightings WHERE goal_id = ?`).get(UNTRACKED_GOAL)).toEqual({
-      closure_ymd: "2030-01-16",
-      unit_value: 1500,
-    });
-    expect(db.prepare(`SELECT 1 FROM fintual_goals WHERE goal_id = ?`).get(UNTRACKED_GOAL)).toBeUndefined();
-    expect(readState().fintualLastCheckYmd).toBe("2030-01-16");
+    expect(await sync()).toBe(0);
+    expect(goalsJobs()).toEqual([{ status: "queued", enqueued_by: "scheduler", payload_json: expect.any(String) as string }]);
+    // By nobody's hand: the run keeps the preventive guards.
+    expect(JSON.parse(goalsJobs()[0]!.payload_json)).toEqual({ slot: WED_EVENING.toISOString(), poll: "nightly", unit: "fintual-goals" });
+    expect(syncLogBodiesSince(logBefore).join("\n")).toMatch(/Fintual: the goals' read was queued as job \d+/);
+    expect(await sync()).toBe(0);
+    expect(goalsJobs()).toHaveLength(1);
+    expect(calls.length).toBeGreaterThan(0);
+    expect(calls.filter((c) => !c.url.startsWith("https://inversiones.fintual.com/"))).toEqual([]);
   });
 
-  it("goals that cannot be read fail the Fintual step after the public serie check ran", async () => {
-    db.prepare(`DELETE FROM sync_source_failure_streaks WHERE source IN ('fintual', 'fintual_official_serie')`).run();
-    routes.unshift((url) => (url === "https://fintual.cl/api/goals" ? json({ error: "bad request" }, 400) : null));
+  it("asking is no success of the source: its failures and the mark a person set stay", async () => {
+    db.prepare(`INSERT INTO sync_source_failure_streaks (source, failing_since, last_failure_at, failures, last_error) VALUES ('fintual', '2030-01-16 20:00:00', '2030-01-16 20:00:00', 3, 'x')`).run();
+    fs.writeFileSync(path.join(filesDir, ".global-sync-state.json"), JSON.stringify({ userForcedStale: ["fintual"] }));
+    expect(await sync()).toBe(0);
+    expect(streakFailures("fintual")).toBe(3);
+    expect(readState().userForcedStale).toEqual(["fintual"]);
+  });
+
+  it("are not asked for by a dry run, nor before 18:00, and a server that starts no ingest run names the command", async () => {
+    expect(await sync({ dryRun: true })).toBe(0);
+    vi.setSystemTime(new Date("2030-01-16T15:00:00Z"));
+    fs.writeFileSync(path.join(filesDir, ".global-sync-state.json"), JSON.stringify({ fintualLastCheckYmd: "2030-01-15", fintualEveningSettledYmd: "2030-01-15", fintualLastPublishYmd: "2030-01-15", fintualLastAppliedPublishYmd: "2030-01-15", fintualLastCheckSig: "a", fintualLastAppliedSig: "a" }));
+    expect(await sync()).toBe(0);
+    vi.setSystemTime(WED_EVENING);
+    vi.stubEnv("INGEST_SCHEDULER_ENABLED", "0");
     const logBefore = maxId("app_messages");
-
-    const code = await runGlobalSyncAll({ sources: ["fintual"] });
-
-    expect(code).toBe(1);
-    expect(calls.some((c) => c.url.startsWith("https://inversiones.fintual.com/"))).toBe(true);
-    expect(syncLogBodiesSince(logBefore).join("\n")).toContain("Fintual GET /goals HTTP 400");
-    expect(streakFailures("fintual")).toBe(1);
-    // The check itself worked: an attempt of its own source.
-    expect(streakFailures("fintual_official_serie")).toBeNull();
+    expect(await sync()).toBe(0);
+    expect(syncLogBodiesSince(logBefore).join("\n")).toContain("npm run import:fintual-goals -w nw-tracker-ingest -- --apply");
+    expect(goalsJobs()).toEqual([]);
   });
 
-  describe("the web session", () => {
-    const REFRESH = "https://fintual.cl/abff/auth/refresh";
-    const KEPT = "auth_refresh_token=r1; monolith_token=m1";
-    const conditions = (key: string) =>
-      (db.prepare(`SELECT resolved_at FROM app_messages WHERE condition_key = ? ORDER BY id`).all(key) as { resolved_at: string | null }[]).map((r) =>
-        r.resolved_at === null ? "open" : "resolved"
-      );
-    const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
-    /** The Keychain's session item; the sign-in's e-mail is there too, its password never read. */
-    let stored: string | null;
-    let passwordReads: number;
-    /** The access token the site takes now. */
-    let accepted: string;
-    const forget = () => {
-      db.prepare(`DELETE FROM app_messages WHERE condition_key IN ('fintual-login', 'sync:fintual')`).run();
-      db.prepare(`DELETE FROM sync_source_failure_streaks WHERE source = 'fintual'`).run();
-    };
-    const sync = (opts: { dryRun?: boolean } = {}) => runGlobalSyncAll({ ...opts, sources: ["fintual"] });
-    const signInCalls = () => calls.filter((c) => c.url.includes("access_tokens")).length;
-    const webGoals = {
-      me: { id: "7" },
-      clReserves: [{ id: reserva.goalId, name: "Reserva" }],
-      clGoals: [{ id: UNTRACKED_GOAL, name: "Vitest side goal" }],
-      clApvAGoalsUserApvAGoal: null,
-      clApvBGoalsUserApvBGoal: null,
-      clApvDcGoalsUserApvDcGoal: null,
-      clCustomAllocatedInvestments: [],
-      clGroupGoals: [],
-      clUserLatestAccruedBalance: {
-        userAccruedBalancesBreakdown: {
-          // No entry for the goal: its own balance states its worth.
-          reserveAccruedBalances: [],
-          goalAccruedBalances: [{ goalId: UNTRACKED_GOAL, accruedValuationAmount: 42_000 }],
-          apvAGoalAccruedBalances: [],
-          apvBGoalAccruedBalances: [],
-        },
-      },
-    };
-
-    beforeEach(() => {
-      vi.stubEnv("NW_TRACKER_ROOT_DOTENV", "0");
-      for (const name of ["FINTUAL_EMAIL", "FINTUAL_PASSWORD", "FINTUAL_COOKIE"]) vi.stubEnv(name, "");
-      fs.rmSync(tokenFile(), { force: true });
-      stored = null;
-      passwordReads = 0;
-      accepted = "m1";
-      const security: SecurityRun = (args, input) => {
-        if (args[0] === "-i") {
-          stored = Buffer.from(/-X ([0-9a-f]+)/.exec(input ?? "")?.[1] ?? "", "hex").toString("utf8");
-          return { status: 0, stdout: "", stderr: "" };
-        }
-        if (args.includes("nw-tracker-fintual-session")) {
-          return stored === null ? { status: SECURITY_ITEM_NOT_FOUND, stdout: "", stderr: "" } : { status: 0, stdout: "", stderr: securityPasswordOutput(stored) };
-        }
-        if (!args.includes("nw-tracker-fintual")) return { status: SECURITY_ITEM_NOT_FOUND, stdout: "", stderr: "" };
-        if (args.includes("-g")) passwordReads += 1;
-        return { status: 0, stdout: `    "acct"<blob>="vitest@example.invalid"\n`, stderr: "" };
-      };
-      // The Keychain is asked on a Mac only.
-      Object.defineProperty(process, "platform", { ...platform, value: "darwin" });
-      useSecurityRun(security);
-      routes.unshift(
-        (url, method) => (url === REFRESH && method === "POST" ? new Response("", { status: 401 }) : null),
-        (url, _method, body, cookie) => {
-          if (url !== "https://fintual.cl/gql/") return null;
-          if (!cookie.includes(`monolith_token=${accepted}`)) return new Response("", { status: 401 });
-          return body.includes('"NwTrackerGoals"') ? json({ data: webGoals }) : null;
-        }
-      );
-      forget();
-    });
-    afterEach(() => {
-      Object.defineProperty(process, "platform", platform);
-      useSecurityRun(() => ({ status: SECURITY_ITEM_NOT_FOUND, stdout: "", stderr: "" }));
-      forget();
-    });
-
-    it("values the goals of an installation that never had a token, and sends no password", async () => {
-      stored = KEPT;
-      db.prepare(`DELETE FROM fintual_goal_navs WHERE account_id = ?`).run(accountId);
-      expect(await sync()).toBe(0);
-      expect(db.prepare(`SELECT nav_amount FROM fintual_goal_navs WHERE account_id = ?`).all(accountId)).toEqual([{ nav_amount: 150_000 }]);
-      expect(calls.some((c) => c.url === "https://fintual.cl/api/goals")).toBe(false);
-      expect(signInCalls() + passwordReads).toBe(0);
-      expect(conditions("fintual-login")).toEqual([]);
-    });
-
-    it("is renewed when it ran out, and the renewed one is kept", async () => {
-      stored = KEPT;
-      accepted = "m2";
-      routes.unshift((url) => (url === REFRESH ? new Response("{}", { headers: { "Set-Cookie": "monolith_token=m2; Path=/; Max-Age=300" } }) : null));
-      expect(await sync()).toBe(0);
-      expect(calls.filter((c) => c.url === REFRESH)).toHaveLength(1);
-      expect(stored).toBe("auth_refresh_token=r1; monolith_token=m2");
-    });
-
-    it("missing or ended, raises one condition however long it lasts, resolved by the poll after a sign-in", async () => {
-      expect(await sync({ dryRun: true })).toBe(1);
-      expect(conditions("fintual-login")).toEqual([]);
-
-      expect(await sync()).toBe(1);
-      stored = "auth_refresh_token=r0; monolith_token=m0";
-      vi.setSystemTime(new Date("2030-01-17T23:00:00Z"));
-      expect(await sync()).toBe(1);
-      expect(conditions("fintual-login")).toEqual(["open"]);
-      expect(conditions("sync:fintual")).toEqual([]);
-      expect(db.prepare(`SELECT body FROM app_messages WHERE condition_key = 'fintual-login'`).get()).toMatchObject({
-        body: expect.stringContaining("npm run fetch:fintual-session -w nw-tracker-ingest") as string,
-      });
-      expect(signInCalls() + passwordReads).toBe(0);
-
-      vi.setSystemTime(WED_EVENING);
-      stored = KEPT;
-      expect(await sync()).toBe(0);
-      expect(conditions("fintual-login")).toEqual(["resolved"]);
-    });
-
-    it("stands in for a saved token Fintual no longer takes, which stays on file", async () => {
-      fs.writeFileSync(tokenFile(), JSON.stringify({ email: "vitest@example.invalid", token: "vitest-token" }));
-      routes.unshift((url) => (url === "https://fintual.cl/api/goals" ? json({ error: "unauthorized" }, 401) : null));
-      stored = KEPT;
-      expect(await sync()).toBe(0);
-      stored = null;
-      expect(await sync()).toBe(1);
-      expect(conditions("fintual-login")).toEqual(["open"]);
-      expect(signInCalls()).toBe(0);
-      expect(fs.existsSync(tokenFile())).toBe(true);
-    });
-
-    it("is not blamed for a failure of Fintual's own", async () => {
-      stored = KEPT;
-      routes.unshift((url) => (url === "https://fintual.cl/gql/" ? json({ errors: [{ message: "boom" }] }) : null));
-      expect(await sync()).toBe(1);
-      expect(conditions("fintual-login")).toEqual([]);
-    });
-  });
-
-  it("the goals poll's failed serie check is a failed attempt of the official serie source, counted once", async () => {
-    db.prepare(`DELETE FROM sync_source_failure_streaks WHERE source IN ('fintual', 'fintual_official_serie')`).run();
+  it("the failed serie check beside the ask is a failed attempt of the official serie source, counted once", async () => {
     routes.unshift((url) => (url.startsWith("https://inversiones.fintual.com/") ? new Response("down", { status: 503 }) : null));
 
-    expect(await runGlobalSyncAll({ sources: ["fintual"] })).toBe(1);
+    expect(await sync()).toBe(1);
     expect(streakFailures("fintual")).toBeNull();
     expect(streakFailures("fintual_official_serie")).toBe(1);
 
-    // With its own step in the run too, the step reports the poll's check: still one attempt, no «recovered».
+    // With its own step in the run too, the step reports that check: still one attempt, no «recovered».
     const logBefore = maxId("app_messages");
     expect(await runGlobalSyncAll({ sources: ["fintual", "fintual_official_serie"] })).toBe(1);
     expect(streakFailures("fintual_official_serie")).toBe(2);

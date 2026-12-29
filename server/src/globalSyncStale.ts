@@ -62,7 +62,7 @@ import {
   fintualMorningCarryPerFundUnresolved,
 } from "./fintualCertV2Reconcile.js";
 import fs from "node:fs";
-import { fintualGoalsSnapshotPath } from "./fintualApiLib.js";
+import { fintualGoalsSnapshotPath } from "./fintualGoalsSnapshot.js";
 import { isChileBusinessDay, priorChileBusinessDayYmd } from "./marketHolidays.js";
 import { isBcentralConfigured } from "./bcentralCredentials.js";
 import { isYahooFxUsdStale } from "./fxYahooEodSync.js";
@@ -355,8 +355,8 @@ export function isSbifObservedFxStale(
 }
 
 /**
- * `fetchedAt` of the goals snapshot `runFintual` writes on every poll — null when none exists (no
- * poll yet). A snapshot that is not JSON, or states no time, throws: a corrupt file is not «never
+ * `fetchedAt` of the goals snapshot, the time of the last applied read (`fintualGoalsApply.ts`) — null when none exists (no
+ * read yet). A snapshot that is not JSON, or states no time, throws: a corrupt file is not «never
  * checked».
  */
 export function readFintualLastCheckedAt(file: string = fintualGoalsSnapshotPath()): string | null {
@@ -521,7 +521,7 @@ export const SYNC_SOURCES: { readonly [S in GlobalSyncSource]: SyncSourceDefinit
   },
   fintual: {
     label: "Fintual",
-    // The goals read signs in from here: only once ingest stated that the installation has Fintual on.
+    // The goals are asked of ingest, which signs in: only once it stated that the installation has Fintual on.
     configured: () => sourceStatedOn("fintual"),
     stale: (c) => isFintualSyncStale(c.cl, c.state),
     publisherLag: {

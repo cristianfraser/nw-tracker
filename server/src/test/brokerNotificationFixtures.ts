@@ -1,4 +1,6 @@
 import type { BrokerNotification } from "nw-tracker-contracts";
+import { APP_EVIDENCE } from "../flows/movementEvidence.js";
+import { insertMovement } from "../movementWrites.js";
 
 /**
  * Canonical `broker.notifications` rows for server tests, as ingest would send them after
@@ -51,4 +53,10 @@ export function fintualRetiroPaid(o: {
     ...(o.destination_account ? { destination_account: o.destination_account } : {}),
     ...(o.message_id ? { message_id: o.message_id } : {}),
   });
+}
+
+/** Cuotas the goal bought long before the case, for its withdrawals to sell: a declared goal's ledger never goes below zero. */
+export function goalBoughtLongAgo(accountId: number): number {
+  insertMovement({ accountId, amount: 1_000_000, currency: "clp", occurredOn: "2090-01-02", note: "vitest bought long ago", unitsDelta: 1_000_000, evidence: APP_EVIDENCE });
+  return accountId;
 }

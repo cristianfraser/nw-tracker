@@ -20,7 +20,7 @@ import { rolledBack } from "./ingestReceiver.js";
 import { bankPrintedText } from "./mirrorCounterparts.js";
 import { mirrorLegName } from "./mirrorLegName.js";
 import { bankPostedOn } from "./movementBankPostings.js";
-import { fintualRetiroPaid } from "./test/brokerNotificationFixtures.js";
+import { fintualRetiroPaid, goalBoughtLongAgo } from "./test/brokerNotificationFixtures.js";
 import { transferBankEvidence } from "./transferBankEvidence.js";
 
 const GOAL = "Vitest Registro Retiro";
@@ -43,7 +43,7 @@ function readersAfter(retiros: readonly Retiro[], order: readonly (number | "lis
   try {
     return rolledBack(() => {
       const bank = checkingAccountId();
-      const goal = declareFintualGoal({ goalId: "990088001", name: GOAL, fundName: "Vitest Fund", publicSerie: 990088, apvRegime: null, categorySlug: "fintual_risky_norris", rnProxy: false }).accountId;
+      const goal = goalBoughtLongAgo(declareFintualGoal({ goalId: "990088001", name: GOAL, fundName: "Vitest Fund", publicSerie: 990088, apvRegime: null, categorySlug: "fintual_risky_norris", rnProxy: false }).accountId);
       db.prepare(`DELETE FROM bank_account_numbers WHERE account_id = ? AND currency = 'clp'`).run(bank);
       db.prepare(`INSERT INTO bank_account_numbers (account_id, issuer, number, currency) VALUES (?, 'santander', ?, 'clp')`).run(bank, NUMBER);
       const mail = (r: Retiro, i: number) =>

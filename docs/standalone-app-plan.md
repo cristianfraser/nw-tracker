@@ -126,8 +126,7 @@ Today accounts exist before any import: by `import_key`, `cfraser/cc-cards.json`
 ### Phase 2 — opening the app syncs
 
 - On open, in parallel, about a minute: the Santander product summary (`--balance-poll`, ~30 s),
-  the AFP UNO balance, the AFC balance and the Fintual goals NAV. Move the Fintual goals poll from
-  the server into ingest and add its login.
+  the AFP UNO balance, the AFC balance and the Fintual goals NAV (ingest reads them already).
 - **A balance read has to set today's value, not only check it.** Today these reads compare the
   bank with the ledger and notify on a difference. For a new user whose documents do not reach
   back far enough, the bank's figure is the value: the ledger's opening balance is derived so

@@ -5,8 +5,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { readCommaCsvRecords } from "../formats/commaCsv.js";
 import { resolveCfraserDir, resolveInboxDir } from "../paths.js";
+import { installFintualCertificado } from "./certificadoFile.js";
 
+/** Where the certificado is installed, under `cfraser/`: what every import of it reads. */
 export const FINTUAL_CERTIFICADO_CANONICAL_NAME = "fintual-certificado-de-transacciones.csv";
+
 
 const REQUIRED_COLUMNS = [
   "fecha",
@@ -81,7 +84,7 @@ export type ProcessFintualCertificadoInboxResult = {
   archivedTo: string | null;
 };
 
-/** Install inbox certificado CSV as `cfraser/fintual-certificado-de-transacciones.csv`. */
+/** Install inbox certificado CSV as `cfraser/fintual-certificado-de-transacciones.csv`, joined with the one there. */
 export function processFintualCertificadoInboxCsv(opts?: {
   cfraserDir?: string;
   dryRun?: boolean;
@@ -100,7 +103,7 @@ export function processFintualCertificadoInboxCsv(opts?: {
   const archivedTo = path.join(archiveDir, path.basename(inboxPath));
 
   if (!dryRun) {
-    fs.copyFileSync(inboxPath, csvPath);
+    installFintualCertificado(csvPath, fs.readFileSync(inboxPath, "utf8"));
     fs.mkdirSync(archiveDir, { recursive: true });
     if (fs.existsSync(archivedTo)) fs.unlinkSync(archivedTo);
     fs.renameSync(inboxPath, archivedTo);

@@ -1,7 +1,7 @@
 /**
- * Fintual's web session: the one way ingest and the server are signed in there. A sign-in in Chrome
+ * Fintual's web session: the one way ingest is signed in there (the server never is). A sign-in in Chrome
  * (`fetch:fintual-session`, `ingest/src/fintual/session.ts`) leaves the site's login cookies in one
- * Keychain item as `name=value; …`; both processes read that item, send it to `/gql/`, and renew it here.
+ * Keychain item as `name=value; …`; each command that reads the site sends it to `/gql/` and renews it here.
  *
  * What the site does, seen in a signed-in browser and in its public web bundle (2026-12-24):
  * - `monolith_token` is what a request is let in by, and lives five minutes;

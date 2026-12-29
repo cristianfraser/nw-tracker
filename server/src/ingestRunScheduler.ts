@@ -55,6 +55,7 @@ import {
   claimJob,
   enqueueJob,
   ingestRunKindOfJob,
+  ingestUnitJobKey,
   jobKindForIngestRun,
   jobPayload,
   queuedByDedupeKey,
@@ -287,11 +288,10 @@ export const UNIT_RUN_REASON = "run by hand: requested from the Activity page";
  */
 export function enqueueIngestUnitRun(poll: IngestPollKind, unit: string, now: Date): { job: JobRow; coalesced: boolean } {
   if (!unitInPollTable(poll, unit)) throw new InputError(`No unit ${unit} in the ${poll} poll`);
-  const key = jobKindForIngestRun("unit");
   const out = enqueueJob(
     {
-      kind: key,
-      dedupe_key: `${key}:${poll}:${unit}`,
+      kind: jobKindForIngestRun("unit"),
+      dedupe_key: ingestUnitJobKey(poll, unit),
       payload: { slot: now.toISOString(), manual: true as const, poll, unit } satisfies IngestJobPayload,
       enqueued_by: MANUAL_ENQUEUED_BY,
       reason: UNIT_RUN_REASON,

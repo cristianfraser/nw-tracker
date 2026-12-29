@@ -53,6 +53,9 @@ describe("broker mails that wait", () => {
     // Nobody signed in here.
     expect(listedTradesComing(now)).toBe(false);
     fs.mkdirSync(path.join(dir, "fintual-readings"));
+    // The goals can be answered to an old API token, with nobody signed in.
+    fs.writeFileSync(path.join(dir, "fintual-readings", `goals-${new Date(now).toISOString().replace(/[:.]/g, "-")}.jsonl`), "");
+    expect(listedTradesComing(now + 60_000)).toBe(false);
     fs.writeFileSync(path.join(dir, "fintual-readings", `positions-${new Date(now).toISOString().replace(/[:.]/g, "-")}.jsonl`), "");
     expect(listedTradesComing(now + 60_000)).toBe(true);
     expect(listedTradesComing(now + 3 * hour)).toBe(false);

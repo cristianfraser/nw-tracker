@@ -11,16 +11,22 @@
  * Fintual publishes a day's official prices the day after, so the figures are kept
  * (`fintual_goal_sightings`, one row per day) and proven by later polls. A goal declared here is
  * valued from the next poll on; its cuotas come from its certificado, as every goal's.
+ *
+ * Two halves: the public lookups ({@link lookUpFintualSeries}: the network, no write) run before the
+ * transaction that applies a read, and {@link discoverFintualGoals} writes inside it.
  */
-import { db } from "./db.js";
-import type { FintualGoalRow } from "./fintualApiLib.js";
-import { declareFintualGoal, FintualGoalNamesakeError } from "./fintualGoalDeclare.js";
+import { db, dbInTransaction } from "./db.js";
+import { fintualGoalKind } from "nw-tracker-contracts";
+import type { FintualGoalRow } from "./fintualGoalsSnapshot.js";
+import { declareFintualGoal, type FintualGoalDeclared, FintualGoalNamesakeError, restateFintualGoalFromRead } from "./fintualGoalDeclare.js";
 import { fintualGoalById, fintualGoals } from "./fintualGoals.js";
+import { firstDayOfNegativeCuotas } from "./fintualGoalUnits.js";
 import { bindFintualNamedGoalAccount, fintualGoalNameKey, raiseFintualGoalNameUnconfirmed } from "./fintualNamedGoals.js";
 import { fetchFintualPublicSeriePrices, FINTUAL_PUBLIC_SERIE_TOLERANCE_REL } from "./fintualPublicSeriePrice.js";
-import { fetchGoalAccruedBalance, fintualGoalFundPrice, fintualGoalKind } from "./fintualRealAssetNav.js";
+import { fintualGoalFundPrice, type FintualGoalAccruedBalance } from "./fintualRealAssetNav.js";
 import { FINTUAL_INVERSIONES_API_BASE, FINTUAL_RN_MANAGED_FUND_ID } from "./fintualRiskyNorrisComposition.js";
 import { fetchOutboundText } from "./outboundFetch.js";
+import { forgetRolledBackSavepoint } from "./savepointRollback.js";
 
 export const FINTUAL_PUBLIC_SERIES_URL = `${FINTUAL_INVERSIONES_API_BASE}/api/managed_funds/serie`;
 
@@ -51,7 +57,7 @@ export function parseFintualPublicSeries(body: unknown): FintualPublicSerie[] {
   return out;
 }
 
-async function fetchFintualPublicSeries(fetchImpl?: typeof fetch): Promise<FintualPublicSerie[]> {
+export async function fetchFintualPublicSeries(fetchImpl?: typeof fetch): Promise<FintualPublicSerie[]> {
   const res = await fetchOutboundText({
     label: "fintual_series",
     url: FINTUAL_PUBLIC_SERIES_URL,
@@ -108,6 +114,19 @@ function fundDisplayName(name: string): string {
   return name.replace(/(^|\s)(\p{L})/gu, (_, space: string, letter: string) => space + letter.toUpperCase());
 }
 
+/** The fund and serie as a line of the log names them. */
+export const publicSerieLabel = (s: FintualPublicSerie): string => `${fundDisplayName(s.fundName)} serie ${s.serieName.toUpperCase()} (public serie ${s.id})`;
+
+/** Declares a goal on the serie its figures proved, whatever document stated them. */
+export function declareFintualGoalOnSerie(
+  goal: { goalId: string; name: string; apvRegime: "a" | "b" | null; categorySlug: string | null; listedNames: ReadonlySet<string> },
+  serie: FintualPublicSerie
+): FintualGoalDeclared {
+  const declared = declareFintualGoal({ ...goal, fundName: fundDisplayName(serie.fundName), publicSerie: serie.id, rnProxy: serie.fundId === FINTUAL_RN_MANAGED_FUND_ID });
+  stmtDropSightings.run(goal.goalId);
+  return declared;
+}
+
 const stmtSightings = db.prepare(
   `SELECT goal_id, closure_ymd, unit_value, valuation_clp FROM fintual_goal_sightings WHERE goal_id = ? ORDER BY closure_ymd`
 );
@@ -122,53 +141,94 @@ function storedSightings(goalId: string): FintualGoalSighting[] {
   return rows.map((r) => ({ goalId: r.goal_id, closureYmd: r.closure_ymd, unitValue: r.unit_value, valuationClp: r.valuation_clp }));
 }
 
-/** What the signed-in read states about the goal's one fund now; null for a goal that holds no cuotas. */
-async function currentSighting(row: FintualGoalRow): Promise<FintualGoalSighting | null> {
-  const balance = await fetchGoalAccruedBalance(row);
+/** A goal the read lists and the app does not track, with what the read states of its balance. */
+export type UntrackedFintualGoal = { row: FintualGoalRow; balance: FintualGoalAccruedBalance | { notRead: string } };
+
+/** What the read states about the goal's one fund now; null for a goal that holds no cuotas. */
+function currentSighting({ row, balance }: UntrackedFintualGoal): FintualGoalSighting | null {
+  if ("notRead" in balance) throw new Error(balance.notRead);
   const fund = fintualGoalFundPrice(balance, `${row.id} ${row.name}`);
   if (!fund) return null;
   return { goalId: row.id, closureYmd: balance.closureYmd, unitValue: fund.fundPriceClp, valuationClp: Math.round(fund.valuationClp) };
 }
 
+/** The days on file with today's, in order. */
+function sightingsWith(now: FintualGoalSighting): FintualGoalSighting[] {
+  return [...storedSightings(now.goalId).filter((s) => s.closureYmd !== now.closureYmd), now].sort((a, b) => a.closureYmd.localeCompare(b.closureYmd));
+}
+
+const kindOf = (row: FintualGoalRow) => fintualGoalKind(row.goalType ?? null, row.regime ?? null);
+const isApv = (row: FintualGoalRow): boolean => kindOf(row).startsWith("apv_");
+
+/** The leaf kind of a goal the read lists; null for an APV goal, whose régimen says it. */
+const categoryOfGoal = (row: FintualGoalRow): string | null => (isApv(row) ? null : kindOf(row) === "reserve" ? "fondo_reserva" : "fintual_risky_norris");
+
+type SerieCandidate = { serie: FintualPublicSerie; official: ReadonlyMap<string, number> };
+
+/** Per goal that has the days a proof needs: the series of its tax kind with their official prices of those days, or why they could not be read. */
+export type FintualSerieLookups = ReadonlyMap<string, SerieCandidate[] | { failed: string }>;
+
+/** Ask Fintual's public endpoints for what {@link discoverFintualGoals} proves with. A goal with fewer days on file asks for nothing. */
+export async function lookUpFintualSeries(untracked: readonly UntrackedFintualGoal[], fetchImpl?: typeof fetch): Promise<FintualSerieLookups> {
+  const lookups = new Map<string, SerieCandidate[] | { failed: string }>();
+  let series: FintualPublicSerie[] | null = null;
+  for (const goal of untracked) {
+    const { id } = goal.row;
+    try {
+      const now = currentSighting(goal);
+      if (!now) continue;
+      const days = sightingsWith(now);
+      if (days.length < FINTUAL_SERIE_PROOF_DAYS) continue;
+      series ??= await fetchFintualPublicSeries(fetchImpl);
+      const candidates: SerieCandidate[] = [];
+      for (const serie of series.filter((s) => s.apv === isApv(goal.row))) {
+        candidates.push({ serie, official: await fetchFintualPublicSeriePrices(serie.id, days[0]!.closureYmd, days.at(-1)!.closureYmd, { fetchImpl }) });
+      }
+      lookups.set(id, candidates);
+    } catch (e) {
+      lookups.set(id, { failed: e instanceof Error ? e.message : String(e) });
+    }
+  }
+  return lookups;
+}
+
+/** Holds the goals on file that a certificado declared to what the read states of them; one line per goal it changed. */
+export function restateFintualGoalsFromRead(goals: readonly FintualGoalRow[]): string[] {
+  return goals.flatMap((row) => {
+    if (row.goalType == null) return [];
+    const kind = kindOf(row);
+    return restateFintualGoalFromRead(row.id, { name: row.name, apvRegime: kind === "apv_a" ? "a" : kind === "apv_b" ? "b" : null, categorySlug: categoryOfGoal(row) }) ?? [];
+  });
+}
+
 /**
- * One line per untracked goal, saying what the poll did about it. Never throws: an untracked goal
+ * One line per untracked goal, saying what the read did about it. Never throws: an untracked goal
  * was a note before this existed, and stays one when it cannot be read or proven.
  */
-export async function discoverFintualGoals(
-  untracked: readonly FintualGoalRow[],
-  opts: { dryRun: boolean; fetchImpl?: typeof fetch }
-): Promise<string[]> {
-  if (untracked.length === 0) return [];
+export function discoverFintualGoals(goals: readonly UntrackedFintualGoal[], lookups: FintualSerieLookups, opts: { dryRun: boolean }): string[] {
   const byHand = "npm run fintual:declare-goal -w nw-tracker-server";
-  let series: FintualPublicSerie[];
-  try {
-    series = await fetchFintualPublicSeries(opts.fetchImpl);
-  } catch (e) {
-    const why = e instanceof Error ? e.message : String(e);
-    return untracked.map((g) => `goal ${g.id} «${g.name}» is not tracked: not valued (its serie could not be looked up: ${why})`);
-  }
+  const untracked = goals.map((g) => g.row);
   const lines: string[] = [];
-  for (const row of untracked) {
+  for (const goal of goals) {
+    const { row } = goal;
     const head = `goal ${row.id} «${row.name}» is not tracked: not valued`;
     try {
       if (fintualGoalById(row.id)) continue;
-      const kind = fintualGoalKind(row);
-      const apv = kind === "apv_a" || kind === "apv_b";
-      const now = await currentSighting(row);
+      const kind = kindOf(row);
+      const now = currentSighting(goal);
       if (!now) {
         lines.push(`${head} (it holds no cuotas, so no price proves its serie: ${byHand})`);
         continue;
       }
       if (!opts.dryRun) stmtPutSighting.run(now.goalId, now.closureYmd, now.unitValue, now.valuationClp);
-      const sightings = [...storedSightings(row.id).filter((s) => s.closureYmd !== now.closureYmd), now].sort((a, b) => a.closureYmd.localeCompare(b.closureYmd));
+      const sightings = sightingsWith(now);
       const firstYmd = sightings[0]!.closureYmd;
       const lastYmd = sightings[sightings.length - 1]!.closureYmd;
-      const candidates = [];
-      // Fewer days on file than the proof needs: no price is asked for yet.
-      if (sightings.length >= FINTUAL_SERIE_PROOF_DAYS) {
-        for (const serie of series.filter((s) => s.apv === apv)) {
-          candidates.push({ serie, official: await fetchFintualPublicSeriePrices(serie.id, firstYmd, lastYmd, { fetchImpl: opts.fetchImpl }) });
-        }
+      // None: fewer days on file than the proof needs, so no price was asked for.
+      const candidates = lookups.get(row.id) ?? [];
+      if ("failed" in candidates) {
+        lines.push(`${head} (its serie could not be looked up: ${candidates.failed})`);
+        continue;
       }
       const { proof, publishedDays } = proveFintualGoalSerie(sightings, candidates);
       if (proof.verdict === "collecting") {
@@ -181,7 +241,7 @@ export async function discoverFintualGoals(
         continue;
       }
       const serie = proof.serie;
-      const what = `${fundDisplayName(serie.fundName)} serie ${serie.serieName.toUpperCase()} (public serie ${serie.id})`;
+      const what = publicSerieLabel(serie);
       if (opts.dryRun) {
         lines.push(`${head} (would be declared on ${what})`);
         continue;
@@ -194,19 +254,28 @@ export async function discoverFintualGoals(
         lines.push(`${head} (${namesakes} goals are named «${row.name}» and a mail's account waits under that name: declare it by hand, ${byHand})`);
         continue;
       }
-      db.transaction(() => {
-        declareFintualGoal({
-          goalId: row.id,
-          name: row.name,
-          fundName: fundDisplayName(serie.fundName),
-          publicSerie: serie.id,
-          apvRegime: kind === "apv_a" ? "a" : kind === "apv_b" ? "b" : null,
-          categorySlug: apv ? null : kind === "reserve" ? "fondo_reserva" : "fintual_risky_norris",
-          rnProxy: serie.fundId === FINTUAL_RN_MANAGED_FUND_ID,
-          listedNames: new Set(untracked.filter((g) => g.id !== row.id).map((g) => fintualGoalNameKey(g.name))),
-        });
-        stmtDropSightings.run(row.id);
-      })();
+      const declare = db.transaction(() => {
+        const { accountId } = declareFintualGoalOnSerie(
+          {
+            goalId: row.id,
+            name: row.name,
+            apvRegime: kind === "apv_a" ? "a" : kind === "apv_b" ? "b" : null,
+            categorySlug: categoryOfGoal(row),
+            listedNames: new Set(untracked.filter((g) => g.id !== row.id).map((g) => fintualGoalNameKey(g.name))),
+          },
+          serie
+        );
+        // Its mails may lack a purchase (a state bonus sends none): declared so, neither this read nor any page could value it.
+        const short = firstDayOfNegativeCuotas(accountId);
+        if (short != null) throw new Error(`its movements on file sell more cuotas than they buy by ${short}: import its certificado`);
+      });
+      try {
+        declare();
+      } catch (e) {
+        // Rolled back alone, inside the transaction that applies the read.
+        if (dbInTransaction()) forgetRolledBackSavepoint();
+        throw e;
+      }
       lines.push(`goal ${row.id} «${row.name}» was declared on ${what}, by its valor cuota of ${publishedDays} days (${firstYmd} to ${lastYmd}): valued from the next poll, its cuotas come from its certificado`);
     } catch (e) {
       if (e instanceof FintualGoalNamesakeError) for (const a of e.accounts) raiseFintualGoalNameUnconfirmed(a.name, untracked.map((g) => ({ goalId: g.id, name: g.name })));

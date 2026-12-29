@@ -39,6 +39,7 @@ const ROUTES: ProbeRoutes = {
   "lider-statements": () => [{ stream: null, query: { from: "estado", subject: "Cuenta" } }],
   "lider-boletas": () => [],
   "fintual-docs": () => [],
+  "fintual-certificado": () => [],
   "apple-mail-fetch": () => [],
   "broker-fetch": () => [],
   "transfer-mails": () => [{ stream: "a", query: { gmraw: "from:(x) subject:(wire)" } }],

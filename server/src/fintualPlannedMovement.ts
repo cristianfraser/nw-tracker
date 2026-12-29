@@ -15,6 +15,8 @@ export type FintualPlannedMovement = {
    * goal's end first, and the mail says the other end is the peso balance.
    */
   promote_goal_row?: boolean;
+  /** The goal's row an automatic certificado import wrote for it: this row takes its place (`fintualCertificadoRows.ts`). */
+  replaces_certificado_row?: number;
   /** The arrival mail whose pesos an investment from the balance spent. */
   funded_by?: string;
   /** `duplicate_of` is a single-leg row of the goal: nothing on file says where its pesos came from. */

@@ -175,7 +175,7 @@ export async function sealFile(
 
 /**
  * Untracked config the server keeps outside `cfraser/`, bundled when the machine has it (a machine
- * that never set one up has none): the Fintual goal map (`fintualApiLib.ts`).
+ * that never set one up has none): the Fintual goal map (`fintualGoalsSnapshot.ts`).
  */
 const OPTIONAL_CONFIG_FILES = ["server/data/fintual-goal-map.json"];
 

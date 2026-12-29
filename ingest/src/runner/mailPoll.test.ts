@@ -64,7 +64,7 @@ describe("runMailPoll", () => {
   it("sends Fintual's mails again after its wallet read sent the list they wait for", async () => {
     const { x, calls } = fakeRunner({ "fetch:emails": { staged: 1, mail_brokers: ["fintual"] }, "import:fintual-wallet": { listed_trades_sent: true } });
     await runMailPoll(x, mailOptions({ due: dueOf("broker-fetch") }).options);
-    expect(calls.filter((c) => c.includes("fintual"))).toEqual(["import:fintual-positions --apply", "import:fintual-emails --apply", "import:fintual-wallet --apply", "import:fintual-emails --apply"]);
+    expect(calls.filter((c) => c.includes("fintual"))).toEqual(["import:fintual-positions --apply", "import:fintual-emails --apply", "import:fintual-cert --automatic --apply", "import:fintual-wallet --apply", "import:fintual-emails --apply"]);
   });
 
   it("runs only the due commands, each with its reason, and settles what it stored", async () => {
@@ -87,6 +87,7 @@ describe("runMailPoll", () => {
       "fetch:lider-statements",
       "fetch:lider-boletas",
       "fetch:fintual-docs",
+      "fetch:fintual-certificado",
       "fetch:apple-mail",
       "fetch:emails",
       "import:term-deposits",
@@ -107,6 +108,7 @@ describe("runMailPoll", () => {
       "lider-statements",
       "lider-boletas",
       "fintual-docs",
+      "fintual-certificado",
       "apple-mail-fetch",
       "broker-fetch",
       "term-deposit-mails",
@@ -123,10 +125,10 @@ describe("runMailPoll", () => {
   it("runs a solo unit's commands whatever is due, and a solo imports run imports whatever is staged", async () => {
     const mail = fakeRunner();
     await runMailPoll(mail.x, mailOptions({ solo: "mail" }).options);
-    expect(mail.calls).toEqual(["fetch:santander-docs", "fetch:lider-statements", "fetch:lider-boletas", "fetch:fintual-docs", "fetch:apple-mail", "fetch:emails"]);
+    expect(mail.calls).toEqual(["fetch:santander-docs", "fetch:lider-statements", "fetch:lider-boletas", "fetch:fintual-docs", "fetch:fintual-certificado", "fetch:apple-mail", "fetch:emails"]);
     const imports = fakeRunner();
     await runMailPoll(imports.x, mailOptions({ solo: "imports" }).options);
-    expect(imports.calls).toEqual(["import:cfraser-inbox", "import:fintual-positions --apply", "import:fintual-emails --apply", "import:racional-emails --apply", "import:fintual-acciones --apply", "import:apple-mail"]);
+    expect(imports.calls).toEqual(["import:cfraser-inbox", "import:fintual-positions --apply", "import:fintual-emails --apply", "import:racional-emails --apply", "import:fintual-cert --automatic --apply", "import:fintual-acciones --apply", "import:apple-mail"]);
   });
 
   it("imports what the due fetchers staged: documents through the inbox pipeline, broker mail, Acciones, Apple", async () => {
@@ -140,6 +142,8 @@ describe("runMailPoll", () => {
       "import:fintual-positions --apply",
       "import:fintual-emails --apply",
       "import:racional-emails --apply",
+      // It completes the rows the Fintual mails wrote.
+      "import:fintual-cert --automatic --apply",
       // The inbox pipeline ran: bank lines may have landed, so the deposits and the stored bills are followed.
       "server-task term_deposits_settle",
       "server-task utility_bills_settle --no-alarms",
@@ -152,6 +156,9 @@ describe("runMailPoll", () => {
     await runMailPoll(acciones.x, mailOptions({ due: dueOf("fintual-docs", "apple-mail-fetch") }).options);
     expect(acciones.calls).toEqual(["fetch:fintual-docs", "fetch:apple-mail", "import:fintual-acciones --apply", "import:apple-mail"]);
     expect(acciones.notes).toContain("=== Fintual wallet interest (apply) (skipped — no Fintual mail imported)");
+    const certificado = fakeRunner({ "fetch:fintual-certificado": { staged: 1 } });
+    await runMailPoll(certificado.x, mailOptions({ due: dueOf("fintual-certificado") }).options);
+    expect(certificado.calls).toEqual(["fetch:fintual-certificado", "import:fintual-cert --automatic --apply"]);
     const racionalOnly = fakeRunner({ "fetch:emails": { staged: 1, mail_brokers: ["racional"] } });
     await runMailPoll(racionalOnly.x, mailOptions({ due: dueOf("broker-fetch") }).options);
     expect(racionalOnly.calls).not.toContain("import:fintual-wallet --apply");
@@ -348,7 +355,7 @@ describe("runMailPoll", () => {
     const { x } = fakeRunner();
     await runMailPoll(x, mailOptions({ units, due: dueOf("shipment-mails") }).options);
     const mail = units.find((u) => u.id === "mail");
-    expect(mail?.skipped?.map((k) => k.reason)).toEqual(Array(6).fill("no new mail from its senders"));
+    expect(mail?.skipped?.map((k) => k.reason)).toEqual(Array(7).fill("no new mail from its senders"));
     expect(units.find((u) => u.id === "shipments")?.skipped ?? []).toEqual([]);
     expect(units.map((u) => u.id)).toEqual(expect.arrayContaining(["mail", "imports", "transfers", "utility-bills", "metlife-receipts", "shipments", "racional"]));
   });

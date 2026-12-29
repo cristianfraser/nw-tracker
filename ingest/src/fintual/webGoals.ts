@@ -1,22 +1,14 @@
 /**
- * The person's Fintual goals with what each is worth, for the evening poll. Two ways in, in order:
- *
- * 1. the API token of an installation from when Fintual still gave one out (`fintualApiLib.ts`),
- *    for as long as it is taken;
- * 2. the web session a sign-in leaves (contracts `fintualSession.ts`): the goals the site's own home
- *    page lists, asked of `/gql/` with the fields of its query (`HomeIndividuals`, web bundle of
- *    2026-12-24). Its goal ids are the API's: the balance queries take the API's ids.
- *
- * With neither, `FintualSignInNeededError` (`fintualSignInCondition.ts`).
+ * The person's Fintual goals as the site's own home page lists them, asked of `/gql/` with the fields of
+ * its query (`HomeIndividuals`, web bundle of 2026-12-24). Its goal ids are the API's: the balance queries
+ * (`goalBalance.ts`) take the API's ids.
  */
+import type { BrokerGoal, BrokerGoalsPayload } from "nw-tracker-contracts";
 import { FintualSignInNeededError } from "nw-tracker-contracts/fintualSession";
-import { fetchFintualGqlDocument, fetchGoalsWithSavedToken, type FintualGoalRow } from "./fintualApiLib.js";
 
-export type FintualGoalsRead = {
-  goals: FintualGoalRow[];
-  /** What the person holds there of a kind the app does not value, one line each. */
-  notValued: string[];
-};
+/** A goal as a list of goals states it, its balance not read yet. */
+export type ListedGoal = Omit<BrokerGoal, "balance">;
+export type ListedGoals = { goals: ListedGoal[]; not_valued: BrokerGoalsPayload["not_valued"] };
 
 /** The site's goal families the app values: its list, the balances' list and id field, and the API's words for the kind. */
 const FAMILIES = [
@@ -32,14 +24,14 @@ const NOT_VALUED = [
   { list: "clGroupGoals", kind: "shared goal" },
 ] as const;
 
-const OPERATION = "NwTrackerGoals";
-const QUERY =
-  `query ${OPERATION} { me { id } ${[...FAMILIES, ...NOT_VALUED].map((f) => `${f.list} { id name }`).join(" ")}` +
+export const WEB_GOALS_OPERATION = "NwTrackerGoals";
+export const WEB_GOALS_QUERY =
+  `query ${WEB_GOALS_OPERATION} { me { id } ${[...FAMILIES, ...NOT_VALUED].map((f) => `${f.list} { id name }`).join(" ")}` +
   ` clUserLatestAccruedBalance { userAccruedBalancesBreakdown {` +
   FAMILIES.map((f) => ` ${f.balances} { ${f.id} accruedValuationAmount }`).join("") +
   ` } } }`;
 
-const bad = (what: string): Error => new Error(`Fintual /gql ${OPERATION}: ${what}`);
+const bad = (what: string): Error => new Error(`Fintual /gql ${WEB_GOALS_OPERATION}: ${what}`);
 
 function record(value: unknown, what: string): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw bad(`${what} is not an object`);
@@ -60,7 +52,7 @@ function idOf(entry: Record<string, unknown>, field: string, what: string): stri
 }
 
 /** The goals of one answer; any other shape throws. */
-export function decodeFintualWebGoals(data: unknown): FintualGoalsRead {
+export function decodeFintualWebGoals(data: unknown): ListedGoals {
   const root = record(data, "the answer");
   // The site's own test of who asks: null is a visitor, whose empty lists would read as «no goals».
   if (root.me == null) {
@@ -84,20 +76,14 @@ export function decodeFintualWebGoals(data: unknown): FintualGoalsRead {
         return [idOf(b, f.id, f.balances), clp] as const;
       })
     );
-    return entries(root[f.list], f.list).map((g): FintualGoalRow => {
+    return entries(root[f.list], f.list).map((g): ListedGoal => {
       const id = idOf(g, "id", f.list);
       // A goal nothing was ever put into has no balance: the site's home shows it as zero.
-      return { id, name: nameOf(g, f.list), navClp: worth.get(id) ?? 0, navFromWeb: true, goalType: f.goalType, regime: f.regime };
+      return { goal_id: id, name: nameOf(g, f.list), goal_type: f.goalType, regime: f.regime, listed_value: worth.get(id) ?? 0, listed_by_itself: false };
     });
   });
-  const notValued = NOT_VALUED.flatMap((f) =>
-    entries(root[f.list], f.list).map((g) => `goal ${idOf(g, "id", f.list)} «${nameOf(g, f.list)}» is a ${f.kind}: a kind the app does not value`)
+  const not_valued = NOT_VALUED.flatMap((f) =>
+    entries(root[f.list], f.list).map((g) => ({ goal_id: idOf(g, "id", f.list), name: nameOf(g, f.list), kind: f.kind }))
   );
-  return { goals, notValued };
-}
-
-export async function readFintualGoals(): Promise<FintualGoalsRead> {
-  const goals = await fetchGoalsWithSavedToken();
-  if (goals !== null) return { goals, notValued: [] };
-  return decodeFintualWebGoals(await fetchFintualGqlDocument(QUERY, {}, OPERATION));
+  return { goals, not_valued };
 }

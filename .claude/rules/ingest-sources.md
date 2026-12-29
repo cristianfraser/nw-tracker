@@ -138,7 +138,8 @@ paths:
     only from a source that prints the name beside the goal's id or from the person (`fintual:goal-name`). A name that
     looks like a tracked goal's waits for that answer (`goal_name_unconfirmed`): likeness only proposes. Declaring a goal
     waits the same way while an account a mail created may be it, and a certificado row whose pesos and cuotas stand on
-    such an account is held: nothing here can join two ledgers of one goal afterwards.
+    such an account is held. Only the certificado joins two names' ledgers by itself: when every movement of the
+    account is, one to one, a row of one investment.
   - **What stays unbooked is a recorded state, never a failed step** (`brokerMailReview.ts`): a row for a person, a
     row that waits for the install (`BROKER_PLAN_WAITING_CODES`) and the unclassified mails are one notice per broker,
     `ingest-notice:broker-mail-review:<broker>`, raised only by an applying run. The step fails on a template that
@@ -253,6 +254,9 @@ paths:
   is a reader in `READERS`, the contract's enum and the table's CHECK.
   - It is its own step (`import:fintual-positions`). The mail import reads no session, so it runs on an install that
     never signed in to Fintual; there the positions step passes having done nothing, and says so.
+- **`broker.goals`: Fintual's goals and what each is worth** (`import:fintual-goals`). It runs in every full poll and,
+  alone, whenever the server's sync asks (market-data.md, «Fintual»). A goal whose balance failed is sent as not read:
+  only the server knows whether it is tracked, and refuses the whole read if so.
 - **`broker.catalog`: every asset a broker offers** (`brokerCatalog.ts`), asked only when no position carries the name. A
   row a later read omits is kept, since the name is still evidence of its symbol. Read about every 28 days by walking
   search prefixes. Racional's search carries the session token in its address, so the call stays inside the page and the
@@ -591,7 +595,8 @@ paths:
     receipt's cost. Each route judges the subjects that start with its own, so neither may start with the other's.
   - **A fee stated later is a row beside its send**, with the send's arrival, only where an import wrote the send and no fee
     of the coin is unexplained: a person's may hold it already. A fee on file that differs is reported, never changed.
-- **`fund_account.transactions`: the Fintual certificado**; see «The certificado only adds».
+- **`fund_account.transactions`: the Fintual certificado**, mailed when the person asks for it in the app
+  (`fintualCertificadoMail.ts`; nothing here can ask); see «The certificado only adds».
 
 **AFC and AFP**
 
@@ -863,11 +868,11 @@ paths:
   prints a secret with an «ñ» or an accent as bare hexadecimal, which cannot be told from a password made of hex digits;
   `-g` marks it (`0x…`), and quotes a plain one.
 - **The Fintual session** (`ingest/src/fintual/session.ts`): the login cookies every `/gql/` read needs are kept in one
-  Keychain item (`nw-tracker-fintual-session`), by a sign-in in the site's own Chrome profile. Server and ingest both read
-  it, and renew it as the site does (contracts `fintualSession.ts`): never read or write the item another way.
+  Keychain item (`nw-tracker-fintual-session`), by a sign-in in the site's own Chrome profile. Only ingest reads it, and
+  renews it as the site does (contracts `fintualSession.ts`): never read or write the item another way.
   `.env`'s `FINTUAL_COOKIE` wins while set and is never renewed.
   - The access token lives 5 minutes and each renewal replaces the refresh token (7 days), so a renewed session is stored
-    before it is used, and a refused renewal first looks whether the other process renewed it.
+    before it is used, and a refused renewal first looks whether another process (a command by hand) renewed it.
   - The password is sent once per run, never again: a form still shown is a failure, and latches as a refused password.
   - **The one-time code is read from the inboxes, never asked for** (`fintual/codeMail.ts`), and only from a mail newer
     than the sign-in, whose From address is on Fintual's own domain (IMAP's FROM matches a display name too). Where no
@@ -878,8 +883,9 @@ paths:
   - Only a request answered as signed in (`me`) proves a session, never a cookie's presence.
   - An ended session is signed in to again by the ingest read that finds it ended (`gql.ts`), never where nobody signed in
     before. Every sign-in goes through `signInGate.ts`, which bounds the unasked ones: each sends the password and a mail.
-    The server's evening poll may raise `fintual-login` before that; its next one that reads the goals resolves it.
-  - The server finds the account's e-mail by the password item's service alone, so the wizard removes the old item when
+    A goals read that may not sign in yet raises `fintual-login`; the next one that arrives resolves it.
+  - **An API token from when Fintual gave them out cannot be made again**: never delete its file (`fintual/goalsByToken.ts`).
+  - The account's e-mail is found by the password item's service alone, so the wizard removes the old item when
     the e-mail changes.
 - **`npm start` is a personal installation's whole runtime** (`ingest/src/start/`): the ingest service and the server
   with the built client and the scheduler on, as children it stops and never restarts. What it turns on is set in
@@ -1217,8 +1223,26 @@ paths:
 
 **Fintual and AFP**
 
-- **The certificado only adds** (`import:fintual-cert`; the inbox run only reports): it never deletes a row or changes a
-  flow kind set elsewhere, since the APV-A state bonus looks like a personal deposit in it.
+- **The certificado only adds** (`import:fintual-cert`; the inbox run only reports): it never deletes a person's row or changes
+  what one states. It gives a movement the cuotas it lacks, and a kind only where its medio names one: some state bonuses
+  read as a personal deposit in it.
+- **A run's send of it (`--automatic`, `fintualCertificadoApply.ts`) declares goals and writes their ledgers**, only on
+  `import:fintual|goal=` accounts and only when the ledger then closes on the cuotas it prints. A ledger from before the
+  goals were declared from documents is a person's: a run reports on it and writes nothing.
+  - It declares on proof alone: one public serie with its valor cuota on every day it ever printed
+    (one Fintual published nothing for, days from one it did on each side, says nothing). Two that never differ
+    prove nothing, and the APV régimen is only the printed name's, since both share a serie. The printed fund may only
+    refuse a match, never pick one. A goal on file that it prices otherwise, or on two series, gets a condition and no rows.
+  - **A goal is declared with its whole ledger or not at all**: one over part of its movements can hold less than nothing,
+    and every page then answers 500 (`fintualGoalUnits.ts`). So the goals read does not declare one either, and a mail's
+    sale beyond what the ledger holds waits for a person (`refuseOverdrawnGoals`).
+  - **A row only a run's certificado wrote gives way to its mail's** (`fintualCertificadoRows.ts`), whatever the order they
+    come in: a new writer of a goal's mail must replace it (`replaces_certificado_row`), or the order decides the ledger.
+  - The certificado prints no kind of goal: the reserve waits among the ordinary goals until a read of the goals states
+    it, which corrects a goal the certificado declared once and never again.
+- **Several certificados are one** (`certificadoFile.ts`): the newest, with the days only an older one states. Install one
+  only through it: it checks that each day's balance is the last plus the day's cuotas, and joins none that shares no
+  investment with the one on file, since it prints no holder.
 - **A retiro is one ledger row, whichever side arrives first** (`fintualWithdrawalPairing.ts`,
   `fintualSyntheticRetiros.ts`). It is written from the mail because otherwise the NAV drop reads as a loss until the bank
   credit lands.

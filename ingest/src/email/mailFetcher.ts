@@ -180,6 +180,8 @@ export type MailSource = {
   /** Document-ledger source («lider», «santander»). */
   ledger: DocumentSource;
   query: MailQuery;
+  /** The one address a mail's From must be: the search's `from` also matches a display name, which anybody writes. */
+  senderAddress?: string;
   /** The document kind a subject announces, or null for a mail the source does not take. */
   kindOf(subject: string): string | null;
   /** Newest first: when a document is sent twice, the later copy is the one kept. */
@@ -266,6 +268,8 @@ export async function fetchMailDocuments(
     const wantedOf = async (uids: readonly number[]): Promise<WantedMail[]> => {
       const wanted: WantedMail[] = [];
       for await (const msg of fetchUids(client, uids, { envelope: true, bodyStructure: true, uid: true })) {
+        const from = msg.envelope?.from ?? [];
+        if (source.senderAddress != null && (from.length !== 1 || from[0]?.address?.toLowerCase() !== source.senderAddress)) continue;
         const subject = String(msg.envelope?.subject ?? "").trim();
         const kind = mailKindOf(source, subject, pdfAttachmentsFromStructure(msg.bodyStructure));
         const date = msg.envelope?.date;

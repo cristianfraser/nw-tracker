@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { stagedCheckingMovementFiles } from "../santander/checkingMovements.js";
 import { dayOfName, isPublicDocument, readCapture, stageDocuments, stageSettings } from "./capture.js";
 
 let root: string;
@@ -104,6 +105,15 @@ describe("a capture put back as its fetchers left it", () => {
     expect(read("setup.json")).toMatchObject({ sources: { santander: { enabled: true }, buk: { enabled: false } } });
   });
 
+  it("turns the mail on where captured mails were kept, and leaves it off where none were", () => {
+    put("setup.json", { version: 1, sources: { mail: { enabled: false } } });
+    stageSettings(readCapture(captured), work, new Date("2026-01-15T12:00:00Z"));
+    expect(read("setup.json")).toMatchObject({ sources: { mail: { enabled: false } } });
+    put("apple-mail/imported/2025-05-01-_a@x_.json", {});
+    stageSettings(readCapture(captured), work, new Date("2026-01-15T12:00:00Z"));
+    expect(read("setup.json")).toMatchObject({ sources: { mail: { enabled: true } } });
+  });
+
   it("puts the sites' stored answers back in their folders, by the Chile day they were read", () => {
     put("setup.json", { version: 1, sources: { "afp-uno": { enabled: false }, metlife: { enabled: false } } });
     const kept = [
@@ -114,6 +124,7 @@ describe("a capture put back as its fetchers left it", () => {
       "afp-uno-readings/account-2025-05-13T02-30-00-000Z.jsonl",
       "buda-readings/account-2025-05-13T02-30-00-000Z.jsonl",
       "fintual-readings/catalog-2025-05-13T02-30-00-000Z.jsonl",
+      "fintual-readings/goals-2025-05-13T02-30-00-000Z.jsonl",
       "fintual-readings/positions-2025-05-13T02-30-00-000Z.jsonl",
       "fund-name-readings/Vitest_Harbor-0a1b2c3d-2025-05-13T02-30-00-000Z.jsonl",
     ];
@@ -167,6 +178,37 @@ comprendido entre ${from} y 05/2025. Desde ${from} Hasta 05/2025 Fecha AfiliaciÃ
     for (const rel of [...kept, "buda/notes.txt"]) put(rel);
     const { documents } = readCapture(captured);
     expect(documents.map((d) => [d.kind, d.fetchedBy, d.to, d.together])).toEqual(kept.map((to) => ["exchange-history", null, to, "buda"]));
+  });
+
+  it("keeps the checking listings apart under the name their importer reads, in the order of their times", () => {
+    const days = ["2025-05-12", "2025-05-13"];
+    for (const day of days) {
+      const rel = `checking-ultimos-movimientos/imported/${day} ultimos movimientos-Cuenta Corriente.xlsx`;
+      put(rel, day);
+      const at = new Date(`${day}T22:30:00Z`);
+      fs.utimesSync(path.join(captured, rel), at, at);
+    }
+    const capture = readCapture(captured);
+    stageDocuments(capture, capture.documents, work);
+    const listed = stagedCheckingMovementFiles(path.join(work, "inbox"));
+    expect(listed.map((f) => fs.readFileSync(f, "utf8"))).toEqual(days);
+    expect(listed.map((f) => fs.statSync(f).mtime.toISOString().slice(0, 10))).toEqual(days);
+  });
+
+  it("refuses a checking listing whose time was lost in the copy", () => {
+    put("checking-ultimos-movimientos/imported/2020-05-12 ultimos movimientos-Cuenta Corriente.xlsx");
+    expect(() => readCapture(captured)).toThrow(/without the files' times\. Copy it again with them \(cp -p/);
+  });
+
+  it("puts Fintual's certificate of transactions where its installer finds it, and carries the building's senders", () => {
+    put("fintual-certificado-de-transacciones.csv", "fecha\n");
+    put("hoa-mail.json", {});
+    const capture = readCapture(captured);
+    stageSettings(capture, work, new Date("2026-01-15T12:00:00Z"));
+    stageDocuments(capture, capture.documents, work);
+    expect(capture.leftOut).toEqual([]);
+    expect(staged("hoa-mail.json")).toBe(true);
+    expect(staged("inbox/certificado_de_transacciones.csv")).toBe(true);
   });
 
   it("refuses two documents that would land on one name", () => {

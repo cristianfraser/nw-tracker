@@ -1,11 +1,10 @@
 /**
- * The macOS Keychain items `npm run setup` keeps, for the server's own secrets
- * (`fintualCredentials.ts`, `bcentralCredentials.ts`); only the Fintual session is written too. A secret is read with `security … -g` on
- * each use (the contracts' `keychainSecret.ts` says why not `-w`) and never stored or logged.
+ * The macOS Keychain items `npm run setup` keeps, for the server's own secret
+ * (`bcentralCredentials.ts`). A secret is read with `security … -g` on each use (the contracts' `keychainSecret.ts` says why not `-w`) and never stored or logged.
  * Off a Mac there is no Keychain: every item reads as absent.
  */
 import { spawnSync } from "node:child_process";
-import { keychainSecretFromSecurityOutput, keychainStoreCommand, securityFailureNote } from "nw-tracker-contracts/formats/keychainSecret";
+import { keychainSecretFromSecurityOutput, securityFailureNote } from "nw-tracker-contracts/formats/keychainSecret";
 
 /** One call of the `security` command: its arguments, and what to type on its stdin. Tests hand in a fake. */
 export type SecurityRun = (args: readonly string[], input?: string) => { status: number | null; stdout: string; stderr: string };
@@ -49,13 +48,6 @@ export function findKeychainItem(deps: KeychainDeps, what: string, args: readonl
 export function keychainItemSecret(deps: KeychainDeps, what: string, service: string, account: string): string | null {
   const found = findKeychainItem(deps, what, ["-s", service, "-a", account, "-g"]);
   return found === null ? null : keychainSecretFromSecurityOutput(found.stderr) || null;
-}
-
-/** Write an item and read it back: it must hold what was written. No error repeats what `security` printed. */
-export function storeKeychainItem(deps: KeychainDeps, what: string, service: string, account: string, secret: string): void {
-  const written = deps.security(["-i"], keychainStoreCommand(service, account, secret));
-  if (written.status !== 0) throw new Error(`The Keychain item of ${what} could not be written: security exited ${written.status ?? "by signal"}`);
-  if (keychainItemSecret(deps, what, service, account) !== secret) throw new Error(`The Keychain item of ${what} does not read back as written`);
 }
 
 /** The account of a service's item (`"acct"<blob>="…"` in its attributes), or null when there is no item. */

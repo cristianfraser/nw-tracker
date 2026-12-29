@@ -2,7 +2,7 @@
  * One query to Fintual's own `/gql/` (`gqlRequest.ts`), signed in.
  *
  * The session is the Keychain's, where a sign-in (`sessionBrowser.ts`) leaves it, and is renewed
- * there when it runs out (contracts `fintualSession.ts`, the server's way too). One that ended is
+ * there when it runs out (contracts `fintualSession.ts`). One that ended is
  * replaced by signing in again, within the bounds of `signInGate.ts`; where nobody ever signed in,
  * nothing here does.
  * `FINTUAL_COOKIE` in the root `.env`, the value once copied from a browser by hand, is read first

@@ -1,11 +1,14 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { db } from "./db.js";
+import { declareFintualGoal } from "./fintualGoalDeclare.js";
+import { rolledBack } from "./ingestReceiver.js";
 import {
   FINTUAL_PUBLIC_SERIE_PRICE_URL,
   FINTUAL_PUBLIC_SERIE_TOLERANCE_REL,
   fetchFintualPublicSeriePrices,
   fintualOfficialSerieCorrectionErrors,
   fintualOfficialSerieSyncChanges,
+  fintualSeriesMissingEarlyPrices,
   parseFintualPublicSeriePrices,
   reconcileFundUnitSeriesWithOfficialPrices,
 } from "./fintualPublicSeriePrice.js";
@@ -176,5 +179,23 @@ describe("reconcileFundUnitSeriesWithOfficialPrices", () => {
     expect(readBar("2099-03-04")!.note).toBe("fintual:gql:shares-publish|vitest"); // agrees: untouched
     // A stand-in whose value differs is a visible change line.
     expect(fintualOfficialSerieSyncChanges([res])).toHaveLength(2);
+  });
+});
+
+describe("fintualSeriesMissingEarlyPrices", () => {
+  it("names a goal's series, from its first movement, until a price of that day or an earlier one is on file", () => {
+    rolledBack(() => {
+      const goalId = "990088301";
+      const { accountId } = declareFintualGoal({ goalId, name: "Vitest precios", fundName: "Fondo", publicSerie: SERIE_ID, apvRegime: null, categorySlug: "fintual_risky_norris", rnProxy: false });
+      const mine = () => fintualSeriesMissingEarlyPrices().filter((s) => s.seriesKey === `fintual_goal_${goalId}`);
+      expect(mine()).toEqual([]);
+      db.prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, units_delta) VALUES (?, 1000, 'clp', '2098-03-04', 'vitest early', 1)`).run(accountId);
+      expect(mine()).toEqual([{ seriesKey: `fintual_goal_${goalId}`, fromYmd: "2098-02-22" }]);
+      const put = db.prepare(`INSERT INTO fund_unit_daily (series_key, day, unit_value, note) VALUES (?, ?, 1000, 'vitest')`);
+      put.run(`fintual_goal_${goalId}`, "2098-03-20");
+      expect(mine()).toHaveLength(1);
+      put.run(`fintual_goal_${goalId}`, "2098-03-04");
+      expect(mine()).toEqual([]);
+    });
   });
 });

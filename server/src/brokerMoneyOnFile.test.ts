@@ -17,7 +17,7 @@ import { convertMirrorPairs, rejectMirrorPairs, undoMirrorConversion } from "./m
 import { insertMovement } from "./movementWrites.js";
 import { markDuplicates, planRacionalMovement } from "./racionalMovementsImport.js";
 import { brokerMovement } from "./test/brokerMovementFixtures.js";
-import { brokerNotification, fintualRetiroPaid } from "./test/brokerNotificationFixtures.js";
+import { brokerNotification, fintualRetiroPaid, goalBoughtLongAgo } from "./test/brokerNotificationFixtures.js";
 import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 const GOAL = "Vitest Cabaña Lejana";
@@ -279,6 +279,7 @@ describe("a goal's own row and the mail that says where its pesos came from or w
       withNumber();
       const goal = goalOnFile();
       const mails = [retiro(), retiro()].map((m, i) => ({ ...m, message_id: `<vitest-equal-retiro-${i}@example.com>` }));
+      goalBoughtLongAgo(goal);
       const first = transfer("2098-03-13", goal, checking, { units: 99.1234 });
       const [a, b] = send("fintual", ...mails).planned;
       expect([a!.state, b!.state]).toEqual(["duplicate", "synthesized"]);

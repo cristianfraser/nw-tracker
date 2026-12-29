@@ -19,7 +19,7 @@ import { rolledBack } from "./ingestReceiver.js";
 import { runIngestTask } from "./ingestTasks.js";
 import { cuentaVistaAccountId } from "./movementBalanceCashAccounts.js";
 import { insertMovement } from "./movementWrites.js";
-import { fintualRetiroPaid } from "./test/brokerNotificationFixtures.js";
+import { fintualRetiroPaid, goalBoughtLongAgo } from "./test/brokerNotificationFixtures.js";
 import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 const GOAL = "Vitest Retiro Partido";
@@ -43,7 +43,7 @@ afterEach(() => {
 
 const onLedger = (body: (goal: number) => void) =>
   rolledBack(() => {
-    const goal = declareFintualGoal({ goalId: "990077001", name: GOAL, fundName: "Vitest Fund", publicSerie: 990077, apvRegime: null, categorySlug: "fintual_risky_norris", rnProxy: false }).accountId;
+    const goal = goalBoughtLongAgo(declareFintualGoal({ goalId: "990077001", name: GOAL, fundName: "Vitest Fund", publicSerie: 990077, apvRegime: null, categorySlug: "fintual_risky_norris", rnProxy: false }).accountId);
     db.prepare(`DELETE FROM bank_account_numbers WHERE account_id = ? AND currency = 'clp'`).run(bank);
     db.prepare(`INSERT INTO bank_account_numbers (account_id, issuer, number, currency) VALUES (?, 'santander', ?, 'clp')`).run(bank, NUMBER);
     body(goal);

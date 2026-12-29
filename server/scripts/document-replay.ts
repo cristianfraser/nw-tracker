@@ -3,10 +3,14 @@
  * meant to be run by hand). The database is `NW_TRACKER_TEST_DB`, an absolute path.
  *
  *   snapshot --reference=<db>    copy the reference database, only read, beside the replay's
- *   init                         build the empty database and copy the snapshot's public market data into it
+ *   init                         build the empty database and copy the snapshot's public market data into it;
+ *                                write what Fintual's public prices answer (`document-replay-fintual.ts`)
+ *   sources --of=<reference|replay>  the sources the snapshot, or the replay's database, holds something of, their switches,
+ *                                and its accounts that no document makes, after `DOCUMENT_REPLAY_RESULT_PREFIX`
  *   dispatch --switches=<json>   queue a full sources poll and start its job as the scheduler would:
  *                                the run request the ingest service would get, after `DOCUMENT_REPLAY_RESULT_PREFIX`
  */
+import fs from "node:fs";
 import path from "node:path";
 import Database from "better-sqlite3";
 import { DOCUMENT_REPLAY_RESULT_PREFIX, DOCUMENT_REPLAY_WORK_ENV } from "nw-tracker-contracts";
@@ -51,7 +55,19 @@ async function init(): Promise<void> {
       for (const row of source.prepare(`SELECT ${names} FROM "${table}"`).raw().iterate() as Iterable<unknown[]>) insert.run(...row);
     }
   })();
+  const { fintualSeriesOfReference, FINTUAL_ANSWERS_FILE } = await import("../src/documentReplayFintual.js");
+  const { isFintualCarryForwardFundUnitNote } = await import("../src/fintualFundUnitDaily.js");
+  fs.writeFileSync(path.join(path.dirname(dbFile), FINTUAL_ANSWERS_FILE), JSON.stringify(fintualSeriesOfReference(source, isFintualCarryForwardFundUnitNote)));
   source.close();
+}
+
+async function sources(): Promise<void> {
+  const { accountsWithoutReader, sourcesOnFile, sourceSwitchesOnFile } = await import("../src/documentReplaySources.js");
+  const of = arg("of");
+  if (of !== "reference" && of !== "replay") throw new Error("--of=reference or --of=replay");
+  const db = new Database(of === "reference" ? referenceCopy : dbFile, { readonly: true, fileMustExist: true });
+  console.log(DOCUMENT_REPLAY_RESULT_PREFIX + JSON.stringify({ on_file: sourcesOnFile(db), switches: sourceSwitchesOnFile(db), without_reader: accountsWithoutReader(db) }));
+  db.close();
 }
 
 async function dispatch(): Promise<void> {
@@ -77,5 +93,6 @@ async function dispatch(): Promise<void> {
 const command = process.argv[2];
 if (command === "snapshot") await snapshot();
 else if (command === "init") await init();
+else if (command === "sources") await sources();
 else if (command === "dispatch") await dispatch();
-else throw new Error("document-replay.ts snapshot | init | dispatch");
+else throw new Error("document-replay.ts snapshot | init | sources | dispatch");

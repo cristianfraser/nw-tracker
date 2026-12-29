@@ -234,6 +234,7 @@ describe("npm run setup", () => {
     // The person is told that nothing ran, and what to type next.
     expect(r.text()).toMatch(/Nothing has been imported yet/);
     expect(r.text()).toMatch(/Next, start it: npm start$/m);
+    expect(r.text()).toMatch(/ask for the "certificado de transacciones" in its app/);
     expect(r.text()).not.toMatch(/dev:server|dev:client/);
     expect(r.text()).toMatch(/not a valid RUT/);
     expect(r.text()).toMatch(/app password/);

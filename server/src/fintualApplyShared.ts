@@ -8,7 +8,7 @@ import {
 import { db } from "./db.js";
 import { HOME_CURRENCY, roundToCurrency } from "./displayUnits.js";
 import type { GlobalSyncStateFile } from "./globalSyncState.js";
-import { buildGoalsSnapshot, type FintualGoalRow, type FintualGoalSnapshot } from "./fintualApiLib.js";
+import { buildGoalsSnapshot, type FintualGoalRow, type FintualGoalSnapshot } from "./fintualGoalsSnapshot.js";
 import { fintualCertGoalImportKeyById } from "./fintualCertV2.js";
 import { fintualGoalUnitsFromMovements } from "./fintualGoalUnits.js";
 import {

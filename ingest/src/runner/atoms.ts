@@ -1,4 +1,4 @@
-import { SANTANDER_PROMOS_STEP_LABEL, type IngestStepFailureClass } from "nw-tracker-contracts";
+import { FINTUAL_GOALS_STEP_LABEL, SANTANDER_PROMOS_STEP_LABEL, type IngestStepFailureClass } from "nw-tracker-contracts";
 import {
   BANK_SESSION_TIMEOUT_MS,
   DEFAULT_STEP_TIMEOUT_MS,
@@ -54,6 +54,7 @@ export type AtomNeed =
   | "broker-mail"
   | "fintual-catalog"
   | "fintual-docs"
+  | "fintual-certificado"
   | "apple-mail"
   | "cartola-mail"
   | "payslip-mail"
@@ -173,6 +174,8 @@ export const ATOMS = {
   liderStatements: mailFetcher("lider-statements", "fetch:lider-statements", MAILED, "Lider statement e-mail", ["mail-staged"]),
   liderBoletas: mailFetcher("lider-boletas", "fetch:lider-boletas", MAILED, "Lider boletas", ["mail-staged"]),
   fintualDocs: mailFetcher("fintual-docs", "fetch:fintual-docs", MAILED, "Fintual Acciones documents", ["fintual-docs"]),
+  /** The certificado of the funds, mailed when the person asks for it in the app. */
+  fintualCertificadoMail: mailFetcher("fintual-certificado", "fetch:fintual-certificado", MAILED, "Fintual certificado e-mail", ["fintual-certificado"]),
   appleMailFetch: mailFetcher("apple-mail-fetch", "fetch:apple-mail", MAILED, "Apple receipts e-mail", ["apple-mail"]),
   afcCartolas: mailFetcher("afc-cartolas", "fetch:afc-cartolas", DAILY, "AFC cartolas e-mail", ["cartola-mail"]),
   bukPayslipMails: mailFetcher("buk-payslip-mails", "fetch:buk-payslip-mails", DAILY, "Buk payslip e-mail", ["payslip-mail", "payslips"]),
@@ -343,6 +346,14 @@ export const ATOMS = {
     { id: "racional-emails", script: "import:racional-emails", resource: "server", needs: ["broker-mail", "checking-lines"], provides: ["checking-lines", "broker-movements"] },
     applyDry(MAILED, "Racional e-mail movements", DAILY)
   ),
+  /**
+   * The goals and their whole ledger, from the certificado installed: after the mails, whose rows it
+   * completes, and before a read of the goals. With none there it says so, and asks for one where mails name goals.
+   */
+  fintualCertificado: defineAtom(
+    { id: "fintual-certificado-import", script: "import:fintual-cert", resource: "server", needs: ["fintual-certificado", "broker-movements"] },
+    { apply: form(MAILED, "Fintual certificado (apply)", "--automatic", "--apply"), dry: form(DAILY, dryLabel("Fintual certificado"), "--automatic") }
+  ),
   // Pairs each printed dividend with the dividend movement a Fintual mail booked.
   fintualAcciones: defineAtom({ id: "fintual-acciones", script: "import:fintual-acciones", resource: "server", needs: ["fintual-docs", "broker-movements"] }, applyDry(MAILED, "Fintual Acciones dividend breakdowns")),
   /**
@@ -366,6 +377,14 @@ export const ATOMS = {
    * movement the mail did not book shows as a difference minutes after the mail.
    */
   fintualWallet: defineAtom({ id: "fintual-wallet", script: "import:fintual-wallet", source: "fintual", resource: "portal:fintual", needs: ["broker-movements"] }, applyDry(ALL, "Fintual wallet interest", HOURLY)),
+  /**
+   * The goals and what each is worth. Its failures are the server's `sync:fintual` and `fintual-login`
+   * (`server/src/fintualGoalsRead.ts`), which know how long it may go unread: no badge of the run's own.
+   */
+  fintualGoals: defineAtom({ id: "fintual-goals", script: "import:fintual-goals", source: "fintual", resource: "portal:fintual", failure: "log" }, {
+    apply: form(DAILY, FINTUAL_GOALS_STEP_LABEL, "--apply"),
+    dry: form(DAILY, dryLabel("Fintual goals")),
+  }),
   // Twice a portal step's bound: about monthly the crawl also walks the whole catalog (~2 000 searches).
   racionalFetch: defineAtom({ id: "racional-fetch", script: "fetch:racional", source: "racional", resource: "portal:racional", timeoutMs: 2 * PORTAL_STEP_TIMEOUT_MS, needs: ["broker-mail"], provides: ["racional-read"] }, {
     run: form(MAILED, "fetch Racional"),

@@ -1,0 +1,928 @@
+{
+  "_about": "Invented answers of Fintual's goals reads, one entry per poll in order, and what each left in the server's database. `expected` was written by the server's own read before ingest took it over (2026-12-26): never regenerate it. The ingest test holds the answers to `payload`, the server test `payload` to `expected`.",
+  "polls": [
+    {
+      "name": "an evening read with the web session: cash in transit, a goal nobody tracks, an empty goal, a kind the app does not value",
+      "at": "2030-01-16T23:00:00.000Z",
+      "answers": [
+        {"request": "NwTrackerGoals", "variables": {}, "body": {"me": {"id": "7"}, "clReserves": [{"id": "990088101", "name": "Vitest Reserva renombrada"}], "clGoals": [{"id": "990088104", "name": "Vitest sin seguir"}], "clApvAGoalsUserApvAGoal": {"id": "990088102", "name": "Vitest APV A"}, "clApvBGoalsUserApvBGoal": [{"id": "990088103", "name": "Vitest APV B"}], "clApvDcGoalsUserApvDcGoal": null, "clCustomAllocatedInvestments": [], "clGroupGoals": [{"id": "990088190", "name": "Vitest compartida"}], "clUserLatestAccruedBalance": {"userAccruedBalancesBreakdown": {"reserveAccruedBalances": [], "goalAccruedBalances": [{"goalId": "990088104", "accruedValuationAmount": 42000}], "apvAGoalAccruedBalances": [{"apvAGoalId": "990088102", "accruedValuationAmount": "111247"}], "apvBGoalAccruedBalances": null}}}},
+        {"request": "NwTrackerGoalAccruedBalance", "variables": {"id": "990088101"}, "body": {"balance": {"calculatedAt": "2030-01-16T22:00:00Z", "closureDate": "2030-01-16", "accruedValuationAmount": 150000, "invested": {"closureDate": "2030-01-16", "sharesValuationAmount": 150000, "p0": {"closureDate": "2030-01-16", "portfolioSharesBalance": {"sharesValuationAmount": 150000, "sharesBreakdown": [{"sharesQuantity": 100, "ticker": "VITEST-R"}], "tickerValuationAmountsBreakdown": [{"amount": 150000, "ticker": "VITEST-R"}]}}}, "pending": {"pendingFulfillmentDepositsAmount": 0, "pendingFulfillmentWithdrawalsAmount": 0, "pendingPaymentWithdrawalsAmount": 0}}}},
+        {"request": "NwTrackerGoalAccruedBalance", "variables": {"id": "990088102"}, "body": {"balance": {"calculatedAt": "2030-01-16T22:00:00Z", "closureDate": "2030-01-16", "accruedValuationAmount": 111247, "invested": {"closureDate": "2030-01-16", "sharesValuationAmount": 91247, "p0": {"closureDate": "2030-01-16", "portfolioSharesBalance": {"sharesValuationAmount": 80247, "sharesBreakdown": [{"sharesQuantity": 40.1234, "ticker": "VITEST-A"}], "tickerValuationAmountsBreakdown": [{"amount": 80247, "ticker": "VITEST-A"}]}}, "p1": {"closureDate": "2030-01-16", "portfolioSharesBalance": {"sharesValuationAmount": 11000, "sharesBreakdown": [{"sharesQuantity": 5.5, "ticker": "VITEST-A"}], "tickerValuationAmountsBreakdown": [{"amount": 11000, "ticker": "VITEST-A"}]}}}, "pending": {"pendingFulfillmentDepositsAmount": 0, "pendingFulfillmentWithdrawalsAmount": 0, "pendingPaymentWithdrawalsAmount": 20000}}}},
+        {"request": "NwTrackerGoalAccruedBalance", "variables": {"id": "990088103"}, "body": {"balance": {"calculatedAt": "2030-01-16T22:00:00Z", "closureDate": "2030-01-16", "accruedValuationAmount": 0, "invested": {"closureDate": "2030-01-16", "sharesValuationAmount": 0, "p0": {"closureDate": "2030-01-16", "portfolioSharesBalance": {"sharesValuationAmount": 0, "sharesBreakdown": [{"sharesQuantity": 0, "ticker": "VITEST-B"}], "tickerValuationAmountsBreakdown": [{"amount": 0, "ticker": "VITEST-B"}]}}}, "pending": {"pendingFulfillmentDepositsAmount": 0, "pendingFulfillmentWithdrawalsAmount": 0, "pendingPaymentWithdrawalsAmount": 0}}}},
+        {"request": "NwTrackerGoalAccruedBalance", "variables": {"id": "990088104"}, "body": {"balance": {"calculatedAt": "2030-01-16T22:00:00Z", "closureDate": "2030-01-16", "accruedValuationAmount": 42000, "invested": {"closureDate": "2030-01-16", "sharesValuationAmount": 42000, "p0": {"closureDate": "2030-01-16", "portfolioSharesBalance": {"sharesValuationAmount": 42000, "sharesBreakdown": [{"sharesQuantity": 10, "ticker": "VITEST-U"}], "tickerValuationAmountsBreakdown": [{"amount": 42000, "ticker": "VITEST-U"}]}}}, "pending": {"pendingFulfillmentDepositsAmount": 0, "pendingFulfillmentWithdrawalsAmount": 0, "pendingPaymentWithdrawalsAmount": 0}}}}
+      ],
+      "payload": {"broker": "fintual", "currency": "clp", "read_at": "2030-01-16T23:00:00.000Z", "goals": [{"goal_id": "990088101", "name": "Vitest Reserva renombrada", "goal_type": "inbox", "regime": null, "listed_value": 0, "listed_by_itself": false, "balance": {"closure_ymd": "2030-01-16", "accrued_value": 150000, "shares_value": 150000, "funds": [{"ticker": "VITEST-R", "shares": 100, "value": 150000}], "pending": {"deposits": 0, "withdrawals_to_sell": 0, "withdrawals_to_pay": 0}}}, {"goal_id": "990088104", "name": "Vitest sin seguir", "goal_type": "investment", "regime": null, "listed_value": 42000, "listed_by_itself": false, "balance": {"closure_ymd": "2030-01-16", "accrued_value": 42000, "shares_value": 42000, "funds": [{"ticker": "VITEST-U", "shares": 10, "value": 42000}], "pending": {"deposits": 0, "withdrawals_to_sell": 0, "withdrawals_to_pay": 0}}}, {"goal_id": "990088102", "name": "Vitest APV A", "goal_type": "apv", "regime": "a", "listed_value": 111247, "listed_by_itself": false, "balance": {"closure_ymd": "2030-01-16", "accrued_value": 111247, "shares_value": 91247, "funds": [{"ticker": "VITEST-A", "shares": 45.6234, "value": 91247}], "pending": {"deposits": 0, "withdrawals_to_sell": 0, "withdrawals_to_pay": 20000}}}, {"goal_id": "990088103", "name": "Vitest APV B", "goal_type": "apv", "regime": "b", "listed_value": 0, "listed_by_itself": false, "balance": {"closure_ymd": "2030-01-16", "accrued_value": 0, "shares_value": 0, "funds": [{"ticker": "VITEST-B", "shares": 0, "value": 0}], "pending": {"deposits": 0, "withdrawals_to_sell": 0, "withdrawals_to_pay": 0}}}], "not_valued": [{"goal_id": "990088190", "name": "Vitest compartida", "kind": "shared goal"}]},
+      "expected": {
+        "accounts": [
+          {"name": "Vitest Reserva", "import_key": "import:fintual|goal=990088101", "notes": "import:fintual|goal=990088101", "group": "cash_eqs__fondo_reserva"},
+          {"name": "Vitest APV A", "import_key": "import:fintual|goal=990088102", "notes": "import:fintual|goal=990088102", "group": "retirement_apv_a__apv"},
+          {"name": "Vitest APV B", "import_key": "import:fintual|goal=990088103", "notes": "import:fintual|goal=990088103", "group": "retirement_apv_b__apv"}
+        ],
+        "fintual_goals": [
+          {"goal_id": "990088101", "import_key": "import:fintual|goal=990088101", "name": "Vitest Reserva", "category_slug": "fondo_reserva", "apv_leaf_slug": null, "name_words": "vitest reserva", "series_key": "fintual_goal_990088101", "public_serie": 990088101, "fund_name": "Fund Vitest Reserva", "rn_proxy": 0, "apv": 0},
+          {"goal_id": "990088102", "import_key": "import:fintual|goal=990088102", "name": "Vitest APV A", "category_slug": "apv_a", "apv_leaf_slug": "retirement_apv_a__apv", "name_words": "vitest apv a", "series_key": "fintual_goal_990088102", "public_serie": 990088102, "fund_name": "Fund Vitest APV A", "rn_proxy": 0, "apv": 1},
+          {"goal_id": "990088103", "import_key": "import:fintual|goal=990088103", "name": "Vitest APV B", "category_slug": "apv_b", "apv_leaf_slug": "retirement_apv_b__apv", "name_words": "vitest apv b", "series_key": "fintual_goal_990088103", "public_serie": 990088103, "fund_name": "Fund Vitest APV B", "rn_proxy": 0, "apv": 1}
+        ],
+        "fintual_goal_names": [
+          {"name_key": "vitest reserva renombrada", "goal_id": "990088101", "name": "Vitest Reserva renombrada", "source": "goals_read"}
+        ],
+        "fintual_goal_navs": [
+          {"account": "Vitest Reserva", "goal_id": "990088101", "nav_amount": 150000, "currency": "clp", "polled_ymd": "2030-01-16"},
+          {"account": "Vitest APV A", "goal_id": "990088102", "nav_amount": 111247, "currency": "clp", "polled_ymd": "2030-01-16"},
+          {"account": "Vitest APV B", "goal_id": "990088103", "nav_amount": 0, "currency": "clp", "polled_ymd": "2030-01-16"}
+        ],
+        "fintual_goal_reads": [
+          {"account": "Vitest Reserva", "goal_id": "990088101", "check_kind": "shares", "read_ymd": "2030-01-16", "stated": 100, "app": 100, "diff": 0, "status": "ok", "streak": 0}
+        ],
+        "fintual_goal_sightings": [
+          {"goal_id": "990088104", "closure_ymd": "2030-01-16", "unit_value": 4200, "valuation_clp": 42000}
+        ],
+        "fund_unit_daily": [
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-14", "unit_value": 1490, "note": "vitest", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-15", "unit_value": 1500, "note": "fintual:stand-in|from=2030-01-16", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-16", "unit_value": 1500, "note": "fintual:gql:shares-publish|import:fintual|goal=990088101", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088102", "day": "2030-01-16", "unit_value": 2000.0044, "note": "fintual:gql:shares-publish|import:fintual|goal=990088102", "currency": "clp", "cert_scratch": 0}
+        ],
+        "valuations": [],
+        "conditions": [],
+        "sync_log": [
+          "- Fintual: goal 990088190 «Vitest compartida» is a shared goal: a kind the app does not value",
+          "- Fintual: goal 990088104 «Vitest sin seguir» is not tracked: not valued (its serie is proven by 5 published closure days: 1 on file)",
+          "    - Vitest Reserva renombrada (valor cuota): 2030-01-14 1.490 > 2030-01-16 1.500 (+10)",
+          "    - Vitest Reserva renombrada (posición): 2030-01-14 149.000 > 2030-01-16 150.000 (+1.000)",
+          "    - Vitest Reserva renombrada (goals API): 2030-01-14 149.000 > 2030-01-16 150.000 (+1.000)",
+          "    - Vitest APV A (goals API): 111.247 > 2030-01-16 111.247",
+          "    - Vitest APV B (goals API): 0 > 2030-01-16 0"
+        ],
+        "state": [
+          {"fintualLastPublishYmd": "2030-01-16", "fintualLastCheckSig": "990088101:150000|990088102:111247|990088103:0", "fintualLastCheckYmd": "2030-01-16", "fintualLastAppliedYmd": "2030-01-16", "fintualLastAppliedPublishYmd": "2030-01-16", "fintualLastAppliedSig": "990088101:150000|990088102:111247|990088103:0"}
+        ],
+        "snapshot": [
+          {"asOfDate": "2030-01-16", "goals": [{"id": "990088101", "name": "Vitest Reserva renombrada", "navClp": 150000, "matchedNotes": "import:fintual|goal=990088101"}, {"id": "990088102", "name": "Vitest APV A", "navClp": 91247, "matchedNotes": "import:fintual|goal=990088102"}, {"id": "990088103", "name": "Vitest APV B", "navClp": 0, "matchedNotes": "import:fintual|goal=990088103"}]}
+        ]
+      }
+    },
+    {
+      "name": "the same figures a quarter of an hour later",
+      "at": "2030-01-16T23:15:00.000Z",
+      "answers": [
+        {"request": "NwTrackerGoals", "variables": {}, "body": {"me": {"id": "7"}, "clReserves": [{"id": "990088101", "name": "Vitest Reserva renombrada"}], "clGoals": [{"id": "990088104", "name": "Vitest sin seguir"}], "clApvAGoalsUserApvAGoal": {"id": "990088102", "name": "Vitest APV A"}, "clApvBGoalsUserApvBGoal": [{"id": "990088103", "name": "Vitest APV B"}], "clApvDcGoalsUserApvDcGoal": null, "clCustomAllocatedInvestments": [], "clGroupGoals": [{"id": "990088190", "name": "Vitest compartida"}], "clUserLatestAccruedBalance": {"userAccruedBalancesBreakdown": {"reserveAccruedBalances": [], "goalAccruedBalances": [{"goalId": "990088104", "accruedValuationAmount": 42000}], "apvAGoalAccruedBalances": [{"apvAGoalId": "990088102", "accruedValuationAmount": "111247"}], "apvBGoalAccruedBalances": null}}}},
+        {"request": "NwTrackerGoalAccruedBalance", "variables": {"id": "990088101"}, "body": {"balance": {"calculatedAt": "2030-01-16T22:00:00Z", "closureDate": "2030-01-16", "accruedValuationAmount": 150000, "invested": {"closureDate": "2030-01-16", "sharesValuationAmount": 150000, "p0": {"closureDate": "2030-01-16", "portfolioSharesBalance": {"sharesValuationAmount": 150000, "sharesBreakdown": [{"sharesQuantity": 100, "ticker": "VITEST-R"}], "tickerValuationAmountsBreakdown": [{"amount": 150000, "ticker": "VITEST-R"}]}}}, "pending": {"pendingFulfillmentDepositsAmount": 0, "pendingFulfillmentWithdrawalsAmount": 0, "pendingPaymentWithdrawalsAmount": 0}}}},
+        {"request": "NwTrackerGoalAccruedBalance", "variables": {"id": "990088102"}, "body": {"balance": {"calculatedAt": "2030-01-16T22:00:00Z", "closureDate": "2030-01-16", "accruedValuationAmount": 111247, "invested": {"closureDate": "2030-01-16", "sharesValuationAmount": 91247, "p0": {"closureDate": "2030-01-16", "portfolioSharesBalance": {"sharesValuationAmount": 80247, "sharesBreakdown": [{"sharesQuantity": 40.1234, "ticker": "VITEST-A"}], "tickerValuationAmountsBreakdown": [{"amount": 80247, "ticker": "VITEST-A"}]}}, "p1": {"closureDate": "2030-01-16", "portfolioSharesBalance": {"sharesValuationAmount": 11000, "sharesBreakdown": [{"sharesQuantity": 5.5, "ticker": "VITEST-A"}], "tickerValuationAmountsBreakdown": [{"amount": 11000, "ticker": "VITEST-A"}]}}}, "pending": {"pendingFulfillmentDepositsAmount": 0, "pendingFulfillmentWithdrawalsAmount": 0, "pendingPaymentWithdrawalsAmount": 20000}}}},
+        {"request": "NwTrackerGoalAccruedBalance", "variables": {"id": "990088103"}, "body": {"balance": {"calculatedAt": "2030-01-16T22:00:00Z", "closureDate": "2030-01-16", "accruedValuationAmount": 0, "invested": {"closureDate": "2030-01-16", "sharesValuationAmount": 0, "p0": {"closureDate": "2030-01-16", "portfolioSharesBalance": {"sharesValuationAmount": 0, "sharesBreakdown": [{"sharesQuantity": 0, "ticker": "VITEST-B"}], "tickerValuationAmountsBreakdown": [{"amount": 0, "ticker": "VITEST-B"}]}}}, "pending": {"pendingFulfillmentDepositsAmount": 0, "pendingFulfillmentWithdrawalsAmount": 0, "pendingPaymentWithdrawalsAmount": 0}}}},
+        {"request": "NwTrackerGoalAccruedBalance", "variables": {"id": "990088104"}, "body": {"balance": {"calculatedAt": "2030-01-16T22:00:00Z", "closureDate": "2030-01-16", "accruedValuationAmount": 42000, "invested": {"closureDate": "2030-01-16", "sharesValuationAmount": 42000, "p0": {"closureDate": "2030-01-16", "portfolioSharesBalance": {"sharesValuationAmount": 42000, "sharesBreakdown": [{"sharesQuantity": 10, "ticker": "VITEST-U"}], "tickerValuationAmountsBreakdown": [{"amount": 42000, "ticker": "VITEST-U"}]}}}, "pending": {"pendingFulfillmentDepositsAmount": 0, "pendingFulfillmentWithdrawalsAmount": 0, "pendingPaymentWithdrawalsAmount": 0}}}}
+      ],
+      "payload": {"broker": "fintual", "currency": "clp", "read_at": "2030-01-16T23:15:00.000Z", "goals": [{"goal_id": "990088101", "name": "Vitest Reserva renombrada", "goal_type": "inbox", "regime": null, "listed_value": 0, "listed_by_itself": false, "balance": {"closure_ymd": "2030-01-16", "accrued_value": 150000, "shares_value": 150000, "funds": [{"ticker": "VITEST-R", "shares": 100, "value": 150000}], "pending": {"deposits": 0, "withdrawals_to_sell": 0, "withdrawals_to_pay": 0}}}, {"goal_id": "990088104", "name": "Vitest sin seguir", "goal_type": "investment", "regime": null, "listed_value": 42000, "listed_by_itself": false, "balance": {"closure_ymd": "2030-01-16", "accrued_value": 42000, "shares_value": 42000, "funds": [{"ticker": "VITEST-U", "shares": 10, "value": 42000}], "pending": {"deposits": 0, "withdrawals_to_sell": 0, "withdrawals_to_pay": 0}}}, {"goal_id": "990088102", "name": "Vitest APV A", "goal_type": "apv", "regime": "a", "listed_value": 111247, "listed_by_itself": false, "balance": {"closure_ymd": "2030-01-16", "accrued_value": 111247, "shares_value": 91247, "funds": [{"ticker": "VITEST-A", "shares": 45.6234, "value": 91247}], "pending": {"deposits": 0, "withdrawals_to_sell": 0, "withdrawals_to_pay": 20000}}}, {"goal_id": "990088103", "name": "Vitest APV B", "goal_type": "apv", "regime": "b", "listed_value": 0, "listed_by_itself": false, "balance": {"closure_ymd": "2030-01-16", "accrued_value": 0, "shares_value": 0, "funds": [{"ticker": "VITEST-B", "shares": 0, "value": 0}], "pending": {"deposits": 0, "withdrawals_to_sell": 0, "withdrawals_to_pay": 0}}}], "not_valued": [{"goal_id": "990088190", "name": "Vitest compartida", "kind": "shared goal"}]},
+      "expected": {
+        "accounts": [
+          {"name": "Vitest Reserva", "import_key": "import:fintual|goal=990088101", "notes": "import:fintual|goal=990088101", "group": "cash_eqs__fondo_reserva"},
+          {"name": "Vitest APV A", "import_key": "import:fintual|goal=990088102", "notes": "import:fintual|goal=990088102", "group": "retirement_apv_a__apv"},
+          {"name": "Vitest APV B", "import_key": "import:fintual|goal=990088103", "notes": "import:fintual|goal=990088103", "group": "retirement_apv_b__apv"}
+        ],
+        "fintual_goals": [
+          {"goal_id": "990088101", "import_key": "import:fintual|goal=990088101", "name": "Vitest Reserva", "category_slug": "fondo_reserva", "apv_leaf_slug": null, "name_words": "vitest reserva", "series_key": "fintual_goal_990088101", "public_serie": 990088101, "fund_name": "Fund Vitest Reserva", "rn_proxy": 0, "apv": 0},
+          {"goal_id": "990088102", "import_key": "import:fintual|goal=990088102", "name": "Vitest APV A", "category_slug": "apv_a", "apv_leaf_slug": "retirement_apv_a__apv", "name_words": "vitest apv a", "series_key": "fintual_goal_990088102", "public_serie": 990088102, "fund_name": "Fund Vitest APV A", "rn_proxy": 0, "apv": 1},
+          {"goal_id": "990088103", "import_key": "import:fintual|goal=990088103", "name": "Vitest APV B", "category_slug": "apv_b", "apv_leaf_slug": "retirement_apv_b__apv", "name_words": "vitest apv b", "series_key": "fintual_goal_990088103", "public_serie": 990088103, "fund_name": "Fund Vitest APV B", "rn_proxy": 0, "apv": 1}
+        ],
+        "fintual_goal_names": [
+          {"name_key": "vitest reserva renombrada", "goal_id": "990088101", "name": "Vitest Reserva renombrada", "source": "goals_read"}
+        ],
+        "fintual_goal_navs": [
+          {"account": "Vitest Reserva", "goal_id": "990088101", "nav_amount": 150000, "currency": "clp", "polled_ymd": "2030-01-16"},
+          {"account": "Vitest APV A", "goal_id": "990088102", "nav_amount": 111247, "currency": "clp", "polled_ymd": "2030-01-16"},
+          {"account": "Vitest APV B", "goal_id": "990088103", "nav_amount": 0, "currency": "clp", "polled_ymd": "2030-01-16"}
+        ],
+        "fintual_goal_reads": [
+          {"account": "Vitest Reserva", "goal_id": "990088101", "check_kind": "shares", "read_ymd": "2030-01-16", "stated": 100, "app": 100, "diff": 0, "status": "ok", "streak": 0}
+        ],
+        "fintual_goal_sightings": [
+          {"goal_id": "990088104", "closure_ymd": "2030-01-16", "unit_value": 4200, "valuation_clp": 42000}
+        ],
+        "fund_unit_daily": [
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-14", "unit_value": 1490, "note": "vitest", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-15", "unit_value": 1500, "note": "fintual:stand-in|from=2030-01-16", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-16", "unit_value": 1500, "note": "fintual:gql:shares-publish|import:fintual|goal=990088101", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088102", "day": "2030-01-16", "unit_value": 2000.0044, "note": "fintual:gql:shares-publish|import:fintual|goal=990088102", "currency": "clp", "cert_scratch": 0}
+        ],
+        "valuations": [],
+        "conditions": [],
+        "sync_log": [
+          "- Fintual: goal 990088190 «Vitest compartida» is a shared goal: a kind the app does not value",
+          "- Fintual: goal 990088104 «Vitest sin seguir» is not tracked: not valued (its serie is proven by 5 published closure days: 1 on file)"
+        ],
+        "state": [
+          {"fintualLastPublishYmd": "2030-01-16", "fintualLastCheckSig": "990088101:150000|990088102:111247|990088103:0", "fintualLastCheckYmd": "2030-01-16", "fintualLastAppliedYmd": "2030-01-16", "fintualLastAppliedPublishYmd": "2030-01-16", "fintualLastAppliedSig": "990088101:150000|990088102:111247|990088103:0"}
+        ],
+        "snapshot": [
+          {"asOfDate": "2030-01-16", "goals": [{"id": "990088101", "name": "Vitest Reserva renombrada", "navClp": 150000, "matchedNotes": "import:fintual|goal=990088101"}, {"id": "990088102", "name": "Vitest APV A", "navClp": 91247, "matchedNotes": "import:fintual|goal=990088102"}, {"id": "990088103", "name": "Vitest APV B", "navClp": 0, "matchedNotes": "import:fintual|goal=990088103"}]}
+        ]
+      }
+    },
+    {
+      "name": "one goal's closure day behind the others'",
+      "at": "2030-01-17T23:00:00.000Z",
+      "answers": [
+        {"request": "NwTrackerGoals", "variables": {}, "body": {"me": {"id": "7"}, "clReserves": [{"id": "990088101", "name": "Vitest Reserva renombrada"}], "clGoals": [{"id": "990088104", "name": "Vitest sin seguir"}], "clApvAGoalsUserApvAGoal": {"id": "990088102", "name": "Vitest APV A"}, "clApvBGoalsUserApvBGoal": [{"id": "990088103", "name": "Vitest APV B"}], "clApvDcGoalsUserApvDcGoal": null, "clCustomAllocatedInvestments": [], "clGroupGoals": [{"id": "990088190", "name": "Vitest compartida"}], "clUserLatestAccruedBalance": {"userAccruedBalancesBreakdown": {"reserveAccruedBalances": [], "goalAccruedBalances": [{"goalId": "990088104", "accruedValuationAmount": 42000}], "apvAGoalAccruedBalances": [{"apvAGoalId": "990088102", "accruedValuationAmount": "91247"}], "apvBGoalAccruedBalances": null}}}},
+        {"request": "NwTrackerGoalAccruedBalance", "variables": {"id": "990088101"}, "body": {"balance": {"calculatedAt": "2030-01-17T22:00:00Z", "closureDate": "2030-01-17", "accruedValuationAmount": 152250, "invested": {"closureDate": "2030-01-17", "sharesValuationAmount": 152250, "p0": {"closureDate": "2030-01-17", "portfolioSharesBalance": {"sharesValuationAmount": 152250, "sharesBreakdown": [{"sharesQuantity": 100, "ticker": "VITEST-R"}], "tickerValuationAmountsBreakdown": [{"amount": 152250, "ticker": "VITEST-R"}]}}}, "pending": {"pendingFulfillmentDepositsAmount": 0, "pendingFulfillmentWithdrawalsAmount": 0, "pendingPaymentWithdrawalsAmount": 0}}}},
+        {"request": "NwTrackerGoalAccruedBalance", "variables": {"id": "990088102"}, "body": {"balance": {"calculatedAt": "2030-01-16T22:00:00Z", "closureDate": "2030-01-16", "accruedValuationAmount": 92616, "invested": {"closureDate": "2030-01-16", "sharesValuationAmount": 92616, "p0": {"closureDate": "2030-01-16", "portfolioSharesBalance": {"sharesValuationAmount": 81451, "sharesBreakdown": [{"sharesQuantity": 40.1234, "ticker": "VITEST-A"}], "tickerValuationAmountsBreakdown": [{"amount": 81451, "ticker": "VITEST-A"}]}}, "p1": {"closureDate": "2030-01-16", "portfolioSharesBalance": {"sharesValuationAmount": 11165, "sharesBreakdown": [{"sharesQuantity": 5.5, "ticker": "VITEST-A"}], "tickerValuationAmountsBreakdown": [{"amount": 11165, "ticker": "VITEST-A"}]}}}, "pending": {"pendingFulfillmentDepositsAmount": 0, "pendingFulfillmentWithdrawalsAmount": 0, "pendingPaymentWithdrawalsAmount": 0}}}},
+        {"request": "NwTrackerGoalAccruedBalance", "variables": {"id": "990088103"}, "body": {"balance": {"calculatedAt": "2030-01-17T22:00:00Z", "closureDate": "2030-01-17", "accruedValuationAmount": 0, "invested": {"closureDate": "2030-01-17", "sharesValuationAmount": 0, "p0": {"closureDate": "2030-01-17", "portfolioSharesBalance": {"sharesValuationAmount": 0, "sharesBreakdown": [{"sharesQuantity": 0, "ticker": "VITEST-B"}], "tickerValuationAmountsBreakdown": [{"amount": 0, "ticker": "VITEST-B"}]}}}, "pending": {"pendingFulfillmentDepositsAmount": 0, "pendingFulfillmentWithdrawalsAmount": 0, "pendingPaymentWithdrawalsAmount": 0}}}},
+        {"request": "NwTrackerGoalAccruedBalance", "variables": {"id": "990088104"}, "body": {"balance": {"calculatedAt": "2030-01-17T22:00:00Z", "closureDate": "2030-01-17", "accruedValuationAmount": 42630, "invested": {"closureDate": "2030-01-17", "sharesValuationAmount": 42630, "p0": {"closureDate": "2030-01-17", "portfolioSharesBalance": {"sharesValuationAmount": 42630, "sharesBreakdown": [{"sharesQuantity": 10, "ticker": "VITEST-U"}], "tickerValuationAmountsBreakdown": [{"amount": 42630, "ticker": "VITEST-U"}]}}}, "pending": {"pendingFulfillmentDepositsAmount": 0, "pendingFulfillmentWithdrawalsAmount": 0, "pendingPaymentWithdrawalsAmount": 0}}}}
+      ],
+      "payload": {"broker": "fintual", "currency": "clp", "read_at": "2030-01-17T23:00:00.000Z", "goals": [{"goal_id": "990088101", "name": "Vitest Reserva renombrada", "goal_type": "inbox", "regime": null, "listed_value": 0, "listed_by_itself": false, "balance": {"closure_ymd": "2030-01-17", "accrued_value": 152250, "shares_value": 152250, "funds": [{"ticker": "VITEST-R", "shares": 100, "value": 152250}], "pending": {"deposits": 0, "withdrawals_to_sell": 0, "withdrawals_to_pay": 0}}}, {"goal_id": "990088104", "name": "Vitest sin seguir", "goal_type": "investment", "regime": null, "listed_value": 42000, "listed_by_itself": false, "balance": {"closure_ymd": "2030-01-17", "accrued_value": 42630, "shares_value": 42630, "funds": [{"ticker": "VITEST-U", "shares": 10, "value": 42630}], "pending": {"deposits": 0, "withdrawals_to_sell": 0, "withdrawals_to_pay": 0}}}, {"goal_id": "990088102", "name": "Vitest APV A", "goal_type": "apv", "regime": "a", "listed_value": 91247, "listed_by_itself": false, "balance": {"closure_ymd": "2030-01-16", "accrued_value": 92616, "shares_value": 92616, "funds": [{"ticker": "VITEST-A", "shares": 45.6234, "value": 92616}], "pending": {"deposits": 0, "withdrawals_to_sell": 0, "withdrawals_to_pay": 0}}}, {"goal_id": "990088103", "name": "Vitest APV B", "goal_type": "apv", "regime": "b", "listed_value": 0, "listed_by_itself": false, "balance": {"closure_ymd": "2030-01-17", "accrued_value": 0, "shares_value": 0, "funds": [{"ticker": "VITEST-B", "shares": 0, "value": 0}], "pending": {"deposits": 0, "withdrawals_to_sell": 0, "withdrawals_to_pay": 0}}}], "not_valued": [{"goal_id": "990088190", "name": "Vitest compartida", "kind": "shared goal"}]},
+      "expected": {
+        "accounts": [
+          {"name": "Vitest Reserva", "import_key": "import:fintual|goal=990088101", "notes": "import:fintual|goal=990088101", "group": "cash_eqs__fondo_reserva"},
+          {"name": "Vitest APV A", "import_key": "import:fintual|goal=990088102", "notes": "import:fintual|goal=990088102", "group": "retirement_apv_a__apv"},
+          {"name": "Vitest APV B", "import_key": "import:fintual|goal=990088103", "notes": "import:fintual|goal=990088103", "group": "retirement_apv_b__apv"}
+        ],
+        "fintual_goals": [
+          {"goal_id": "990088101", "import_key": "import:fintual|goal=990088101", "name": "Vitest Reserva", "category_slug": "fondo_reserva", "apv_leaf_slug": null, "name_words": "vitest reserva", "series_key": "fintual_goal_990088101", "public_serie": 990088101, "fund_name": "Fund Vitest Reserva", "rn_proxy": 0, "apv": 0},
+          {"goal_id": "990088102", "import_key": "import:fintual|goal=990088102", "name": "Vitest APV A", "category_slug": "apv_a", "apv_leaf_slug": "retirement_apv_a__apv", "name_words": "vitest apv a", "series_key": "fintual_goal_990088102", "public_serie": 990088102, "fund_name": "Fund Vitest APV A", "rn_proxy": 0, "apv": 1},
+          {"goal_id": "990088103", "import_key": "import:fintual|goal=990088103", "name": "Vitest APV B", "category_slug": "apv_b", "apv_leaf_slug": "retirement_apv_b__apv", "name_words": "vitest apv b", "series_key": "fintual_goal_990088103", "public_serie": 990088103, "fund_name": "Fund Vitest APV B", "rn_proxy": 0, "apv": 1}
+        ],
+        "fintual_goal_names": [
+          {"name_key": "vitest reserva renombrada", "goal_id": "990088101", "name": "Vitest Reserva renombrada", "source": "goals_read"}
+        ],
+        "fintual_goal_navs": [
+          {"account": "Vitest Reserva", "goal_id": "990088101", "nav_amount": 152250, "currency": "clp", "polled_ymd": "2030-01-17"},
+          {"account": "Vitest APV A", "goal_id": "990088102", "nav_amount": 92616, "currency": "clp", "polled_ymd": "2030-01-17"},
+          {"account": "Vitest APV B", "goal_id": "990088103", "nav_amount": 0, "currency": "clp", "polled_ymd": "2030-01-17"}
+        ],
+        "fintual_goal_reads": [
+          {"account": "Vitest Reserva", "goal_id": "990088101", "check_kind": "shares", "read_ymd": "2030-01-16", "stated": 100, "app": 100, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest Reserva", "goal_id": "990088101", "check_kind": "shares", "read_ymd": "2030-01-17", "stated": 100, "app": 100, "diff": 0, "status": "ok", "streak": 0}
+        ],
+        "fintual_goal_sightings": [
+          {"goal_id": "990088104", "closure_ymd": "2030-01-16", "unit_value": 4200, "valuation_clp": 42000},
+          {"goal_id": "990088104", "closure_ymd": "2030-01-17", "unit_value": 4263, "valuation_clp": 42630}
+        ],
+        "fund_unit_daily": [
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-14", "unit_value": 1490, "note": "vitest", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-15", "unit_value": 1500, "note": "fintual:stand-in|from=2030-01-16", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-16", "unit_value": 1500, "note": "fintual:gql:shares-publish|import:fintual|goal=990088101", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-17", "unit_value": 1522.5, "note": "fintual:gql:shares-publish|import:fintual|goal=990088101", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088102", "day": "2030-01-16", "unit_value": 2000.0044, "note": "fintual:gql:shares-publish|import:fintual|goal=990088102", "currency": "clp", "cert_scratch": 0}
+        ],
+        "valuations": [],
+        "conditions": [],
+        "sync_log": [
+          "- Fintual: goal 990088190 «Vitest compartida» is a shared goal: a kind the app does not value",
+          "- Fintual: goal 990088104 «Vitest sin seguir» is not tracked: not valued (its serie is proven by 5 published closure days: 2 on file)",
+          "    - Vitest Reserva renombrada (valor cuota): 2030-01-16 1.500 > 2030-01-17 1.522,5 (+23)",
+          "    - Vitest Reserva renombrada (posición): 2030-01-16 150.000 > 2030-01-17 152.250 (+2.250)",
+          "    - Vitest Reserva renombrada (goals API): 2030-01-16 150.000 > 2030-01-17 152.250 (+2.250)",
+          "    - Vitest APV A (posición): 2030-01-16 94.000 > 2030-01-17 92.616 (-1.384)",
+          "    - Vitest APV A (goals API): 2030-01-16 94.000 > 2030-01-17 92.616 (-1.384)",
+          "    - Vitest APV B (goals API): 0 > 2030-01-17 0"
+        ],
+        "state": [
+          {"fintualLastPublishYmd": "2030-01-17", "fintualLastCheckSig": "990088101:152250|990088102:92616|990088103:0", "fintualLastCheckYmd": "2030-01-17", "fintualLastAppliedYmd": "2030-01-17", "fintualLastAppliedPublishYmd": "2030-01-17", "fintualLastAppliedSig": "990088101:152250|990088102:92616|990088103:0"}
+        ],
+        "snapshot": [
+          {"asOfDate": "2030-01-17", "goals": [{"id": "990088101", "name": "Vitest Reserva renombrada", "navClp": 152250, "matchedNotes": "import:fintual|goal=990088101"}, {"id": "990088102", "name": "Vitest APV A", "navClp": 92616, "matchedNotes": "import:fintual|goal=990088102"}, {"id": "990088103", "name": "Vitest APV B", "navClp": 0, "matchedNotes": "import:fintual|goal=990088103"}]}
+        ]
+      }
+    },
+    {
+      "name": "every closure day older than the one applied",
+      "at": "2030-01-17T23:15:00.000Z",
+      "answers": [
+        {"request": "NwTrackerGoals", "variables": {}, "body": {"me": {"id": "7"}, "clReserves": [{"id": "990088101", "name": "Vitest Reserva renombrada"}], "clGoals": [{"id": "990088104", "name": "Vitest sin seguir"}], "clApvAGoalsUserApvAGoal": {"id": "990088102", "name": "Vitest APV A"}, "clApvBGoalsUserApvBGoal": [{"id": "990088103", "name": "Vitest APV B"}], "clApvDcGoalsUserApvDcGoal": null, "clCustomAllocatedInvestments": [], "clGroupGoals": [{"id": "990088190", "name": "Vitest compartida"}], "clUserLatestAccruedBalance": {"userAccruedBalancesBreakdown": {"reserveAccruedBalances": [], "goalAccruedBalances": [{"goalId": "990088104", "accruedValuationAmount": 42000}], "apvAGoalAccruedBalances": [{"apvAGoalId": "990088102", "accruedValuationAmount": "91247"}], "apvBGoalAccruedBalances": null}}}},
+        {"request": "NwTrackerGoalAccruedBalance", "variables": {"id": "990088101"}, "body": {"balance": {"calculatedAt": "2030-01-15T22:00:00Z", "closureDate": "2030-01-15", "accruedValuationAmount": 148500, "invested": {"closureDate": "2030-01-15", "sharesValuationAmount": 148500, "p0": {"closureDate": "2030-01-15", "portfolioSharesBalance": {"sharesValuationAmount": 148500, "sharesBreakdown": [{"sharesQuantity": 100, "ticker": "VITEST-R"}], "tickerValuationAmountsBreakdown": [{"amount": 148500, "ticker": "VITEST-R"}]}}}, "pending": {"pendingFulfillmentDepositsAmount": 0, "pendingFulfillmentWithdrawalsAmount": 0, "pendingPaymentWithdrawalsAmount": 0}}}},
+        {"request": "NwTrackerGoalAccruedBalance", "variables": {"id": "990088102"}, "body": {"balance": {"calculatedAt": "2030-01-15T22:00:00Z", "closureDate": "2030-01-15", "accruedValuationAmount": 90334, "invested": {"closureDate": "2030-01-15", "sharesValuationAmount": 90334, "p0": {"closureDate": "2030-01-15", "portfolioSharesBalance": {"sharesValuationAmount": 79444, "sharesBreakdown": [{"sharesQuantity": 40.1234, "ticker": "VITEST-A"}], "tickerValuationAmountsBreakdown": [{"amount": 79444, "ticker": "VITEST-A"}]}}, "p1": {"closureDate": "2030-01-15", "portfolioSharesBalance": {"sharesValuationAmount": 10890, "sharesBreakdown": [{"sharesQuantity": 5.5, "ticker": "VITEST-A"}], "tickerValuationAmountsBreakdown": [{"amount": 10890, "ticker": "VITEST-A"}]}}}, "pending": {"pendingFulfillmentDepositsAmount": 0, "pendingFulfillmentWithdrawalsAmount": 0, "pendingPaymentWithdrawalsAmount": 0}}}},
+        {"request": "NwTrackerGoalAccruedBalance", "variables": {"id": "990088103"}, "body": {"balance": {"calculatedAt": "2030-01-15T22:00:00Z", "closureDate": "2030-01-15", "accruedValuationAmount": 0, "invested": {"closureDate": "2030-01-15", "sharesValuationAmount": 0, "p0": {"closureDate": "2030-01-15", "portfolioSharesBalance": {"sharesValuationAmount": 0, "sharesBreakdown": [{"sharesQuantity": 0, "ticker": "VITEST-B"}], "tickerValuationAmountsBreakdown": [{"amount": 0, "ticker": "VITEST-B"}]}}}, "pending": {"pendingFulfillmentDepositsAmount": 0, "pendingFulfillmentWithdrawalsAmount": 0, "pendingPaymentWithdrawalsAmount": 0}}}},
+        {"request": "NwTrackerGoalAccruedBalance", "variables": {"id": "990088104"}, "body": {"balance": {"calculatedAt": "2030-01-15T22:00:00Z", "closureDate": "2030-01-15", "accruedValuationAmount": 41580, "invested": {"closureDate": "2030-01-15", "sharesValuationAmount": 41580, "p0": {"closureDate": "2030-01-15", "portfolioSharesBalance": {"sharesValuationAmount": 41580, "sharesBreakdown": [{"sharesQuantity": 10, "ticker": "VITEST-U"}], "tickerValuationAmountsBreakdown": [{"amount": 41580, "ticker": "VITEST-U"}]}}}, "pending": {"pendingFulfillmentDepositsAmount": 0, "pendingFulfillmentWithdrawalsAmount": 0, "pendingPaymentWithdrawalsAmount": 0}}}}
+      ],
+      "payload": {"broker": "fintual", "currency": "clp", "read_at": "2030-01-17T23:15:00.000Z", "goals": [{"goal_id": "990088101", "name": "Vitest Reserva renombrada", "goal_type": "inbox", "regime": null, "listed_value": 0, "listed_by_itself": false, "balance": {"closure_ymd": "2030-01-15", "accrued_value": 148500, "shares_value": 148500, "funds": [{"ticker": "VITEST-R", "shares": 100, "value": 148500}], "pending": {"deposits": 0, "withdrawals_to_sell": 0, "withdrawals_to_pay": 0}}}, {"goal_id": "990088104", "name": "Vitest sin seguir", "goal_type": "investment", "regime": null, "listed_value": 42000, "listed_by_itself": false, "balance": {"closure_ymd": "2030-01-15", "accrued_value": 41580, "shares_value": 41580, "funds": [{"ticker": "VITEST-U", "shares": 10, "value": 41580}], "pending": {"deposits": 0, "withdrawals_to_sell": 0, "withdrawals_to_pay": 0}}}, {"goal_id": "990088102", "name": "Vitest APV A", "goal_type": "apv", "regime": "a", "listed_value": 91247, "listed_by_itself": false, "balance": {"closure_ymd": "2030-01-15", "accrued_value": 90334, "shares_value": 90334, "funds": [{"ticker": "VITEST-A", "shares": 45.6234, "value": 90334}], "pending": {"deposits": 0, "withdrawals_to_sell": 0, "withdrawals_to_pay": 0}}}, {"goal_id": "990088103", "name": "Vitest APV B", "goal_type": "apv", "regime": "b", "listed_value": 0, "listed_by_itself": false, "balance": {"closure_ymd": "2030-01-15", "accrued_value": 0, "shares_value": 0, "funds": [{"ticker": "VITEST-B", "shares": 0, "value": 0}], "pending": {"deposits": 0, "withdrawals_to_sell": 0, "withdrawals_to_pay": 0}}}], "not_valued": [{"goal_id": "990088190", "name": "Vitest compartida", "kind": "shared goal"}]},
+      "expected": {
+        "accounts": [
+          {"name": "Vitest Reserva", "import_key": "import:fintual|goal=990088101", "notes": "import:fintual|goal=990088101", "group": "cash_eqs__fondo_reserva"},
+          {"name": "Vitest APV A", "import_key": "import:fintual|goal=990088102", "notes": "import:fintual|goal=990088102", "group": "retirement_apv_a__apv"},
+          {"name": "Vitest APV B", "import_key": "import:fintual|goal=990088103", "notes": "import:fintual|goal=990088103", "group": "retirement_apv_b__apv"}
+        ],
+        "fintual_goals": [
+          {"goal_id": "990088101", "import_key": "import:fintual|goal=990088101", "name": "Vitest Reserva", "category_slug": "fondo_reserva", "apv_leaf_slug": null, "name_words": "vitest reserva", "series_key": "fintual_goal_990088101", "public_serie": 990088101, "fund_name": "Fund Vitest Reserva", "rn_proxy": 0, "apv": 0},
+          {"goal_id": "990088102", "import_key": "import:fintual|goal=990088102", "name": "Vitest APV A", "category_slug": "apv_a", "apv_leaf_slug": "retirement_apv_a__apv", "name_words": "vitest apv a", "series_key": "fintual_goal_990088102", "public_serie": 990088102, "fund_name": "Fund Vitest APV A", "rn_proxy": 0, "apv": 1},
+          {"goal_id": "990088103", "import_key": "import:fintual|goal=990088103", "name": "Vitest APV B", "category_slug": "apv_b", "apv_leaf_slug": "retirement_apv_b__apv", "name_words": "vitest apv b", "series_key": "fintual_goal_990088103", "public_serie": 990088103, "fund_name": "Fund Vitest APV B", "rn_proxy": 0, "apv": 1}
+        ],
+        "fintual_goal_names": [
+          {"name_key": "vitest reserva renombrada", "goal_id": "990088101", "name": "Vitest Reserva renombrada", "source": "goals_read"}
+        ],
+        "fintual_goal_navs": [
+          {"account": "Vitest Reserva", "goal_id": "990088101", "nav_amount": 152250, "currency": "clp", "polled_ymd": "2030-01-17"},
+          {"account": "Vitest APV A", "goal_id": "990088102", "nav_amount": 92616, "currency": "clp", "polled_ymd": "2030-01-17"},
+          {"account": "Vitest APV B", "goal_id": "990088103", "nav_amount": 0, "currency": "clp", "polled_ymd": "2030-01-17"}
+        ],
+        "fintual_goal_reads": [
+          {"account": "Vitest Reserva", "goal_id": "990088101", "check_kind": "shares", "read_ymd": "2030-01-16", "stated": 100, "app": 100, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest Reserva", "goal_id": "990088101", "check_kind": "shares", "read_ymd": "2030-01-17", "stated": 100, "app": 100, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest APV A", "goal_id": "990088102", "check_kind": "shares", "read_ymd": "2030-01-17", "stated": 45.6234, "app": 47, "diff": 1.3766000000000034, "status": "mismatch", "streak": 1}
+        ],
+        "fintual_goal_sightings": [
+          {"goal_id": "990088104", "closure_ymd": "2030-01-15", "unit_value": 4158, "valuation_clp": 41580},
+          {"goal_id": "990088104", "closure_ymd": "2030-01-16", "unit_value": 4200, "valuation_clp": 42000},
+          {"goal_id": "990088104", "closure_ymd": "2030-01-17", "unit_value": 4263, "valuation_clp": 42630}
+        ],
+        "fund_unit_daily": [
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-14", "unit_value": 1490, "note": "vitest", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-15", "unit_value": 1485, "note": "fintual:gql:shares-publish|import:fintual|goal=990088101", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-16", "unit_value": 1500, "note": "fintual:gql:shares-publish|import:fintual|goal=990088101", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-17", "unit_value": 1522.5, "note": "fintual:gql:shares-publish|import:fintual|goal=990088101", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088102", "day": "2030-01-15", "unit_value": 1979.9927, "note": "fintual:gql:shares-publish|import:fintual|goal=990088102", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088102", "day": "2030-01-16", "unit_value": 2000.0044, "note": "fintual:gql:shares-publish|import:fintual|goal=990088102", "currency": "clp", "cert_scratch": 0}
+        ],
+        "valuations": [],
+        "conditions": [],
+        "sync_log": [
+          "- Fintual: goal 990088190 «Vitest compartida» is a shared goal: a kind the app does not value",
+          "- Fintual: goal 990088104 «Vitest sin seguir» is not tracked: not valued (its serie is proven by 5 published closure days: 3 on file)"
+        ],
+        "state": [
+          {"fintualLastPublishYmd": "2030-01-17", "fintualLastCheckSig": "990088101:152250|990088102:92616|990088103:0", "fintualLastCheckYmd": "2030-01-17", "fintualLastAppliedYmd": "2030-01-17", "fintualLastAppliedPublishYmd": "2030-01-17", "fintualLastAppliedSig": "990088101:152250|990088102:92616|990088103:0"}
+        ],
+        "snapshot": [
+          {"asOfDate": "2030-01-17", "goals": [{"id": "990088101", "name": "Vitest Reserva renombrada", "navClp": 152250, "matchedNotes": "import:fintual|goal=990088101"}, {"id": "990088102", "name": "Vitest APV A", "navClp": 92616, "matchedNotes": "import:fintual|goal=990088102"}, {"id": "990088103", "name": "Vitest APV B", "navClp": 0, "matchedNotes": "import:fintual|goal=990088103"}]}
+        ]
+      }
+    },
+    {
+      "name": "the next morning, the evening before still unresolved",
+      "at": "2030-01-18T12:00:00.000Z",
+      "answers": [
+        {"request": "NwTrackerGoals", "variables": {}, "body": {"me": {"id": "7"}, "clReserves": [{"id": "990088101", "name": "Vitest Reserva renombrada"}], "clGoals": [{"id": "990088104", "name": "Vitest sin seguir"}], "clApvAGoalsUserApvAGoal": {"id": "990088102", "name": "Vitest APV A"}, "clApvBGoalsUserApvBGoal": [{"id": "990088103", "name": "Vitest APV B"}], "clApvDcGoalsUserApvDcGoal": null, "clCustomAllocatedInvestments": [], "clGroupGoals": [{"id": "990088190", "name": "Vitest compartida"}], "clUserLatestAccruedBalance": {"userAccruedBalancesBreakdown": {"reserveAccruedBalances": [], "goalAccruedBalances": [{"goalId": "990088104", "accruedValuationAmount": 42000}], "apvAGoalAccruedBalances": [{"apvAGoalId": "990088102", "accruedValuationAmount": "92616"}], "apvBGoalAccruedBalances": null}}}},
+        {"request": "NwTrackerGoalAccruedBalance", "variables": {"id": "990088101"}, "body": {"balance": {"calculatedAt": "2030-01-17T22:00:00Z", "closureDate": "2030-01-17", "accruedValuationAmount": 152250, "invested": {"closureDate": "2030-01-17", "sharesValuationAmount": 152250, "p0": {"closureDate": "2030-01-17", "portfolioSharesBalance": {"sharesValuationAmount": 152250, "sharesBreakdown": [{"sharesQuantity": 100, "ticker": "VITEST-R"}], "tickerValuationAmountsBreakdown": [{"amount": 152250, "ticker": "VITEST-R"}]}}}, "pending": {"pendingFulfillmentDepositsAmount": 0, "pendingFulfillmentWithdrawalsAmount": 0, "pendingPaymentWithdrawalsAmount": 0}}}},
+        {"request": "NwTrackerGoalAccruedBalance", "variables": {"id": "990088102"}, "body": {"balance": {"calculatedAt": "2030-01-17T22:00:00Z", "closureDate": "2030-01-17", "accruedValuationAmount": 92616, "invested": {"closureDate": "2030-01-17", "sharesValuationAmount": 92616, "p0": {"closureDate": "2030-01-17", "portfolioSharesBalance": {"sharesValuationAmount": 81451, "sharesBreakdown": [{"sharesQuantity": 40.1234, "ticker": "VITEST-A"}], "tickerValuationAmountsBreakdown": [{"amount": 81451, "ticker": "VITEST-A"}]}}, "p1": {"closureDate": "2030-01-17", "portfolioSharesBalance": {"sharesValuationAmount": 11165, "sharesBreakdown": [{"sharesQuantity": 5.5, "ticker": "VITEST-A"}], "tickerValuationAmountsBreakdown": [{"amount": 11165, "ticker": "VITEST-A"}]}}}, "pending": {"pendingFulfillmentDepositsAmount": 0, "pendingFulfillmentWithdrawalsAmount": 0, "pendingPaymentWithdrawalsAmount": 0}}}},
+        {"request": "NwTrackerGoalAccruedBalance", "variables": {"id": "990088103"}, "body": {"balance": {"calculatedAt": "2030-01-17T22:00:00Z", "closureDate": "2030-01-17", "accruedValuationAmount": 0, "invested": {"closureDate": "2030-01-17", "sharesValuationAmount": 0, "p0": {"closureDate": "2030-01-17", "portfolioSharesBalance": {"sharesValuationAmount": 0, "sharesBreakdown": [{"sharesQuantity": 0, "ticker": "VITEST-B"}], "tickerValuationAmountsBreakdown": [{"amount": 0, "ticker": "VITEST-B"}]}}}, "pending": {"pendingFulfillmentDepositsAmount": 0, "pendingFulfillmentWithdrawalsAmount": 0, "pendingPaymentWithdrawalsAmount": 0}}}},
+        {"request": "NwTrackerGoalAccruedBalance", "variables": {"id": "990088104"}, "body": {"balance": {"calculatedAt": "2030-01-17T22:00:00Z", "closureDate": "2030-01-17", "accruedValuationAmount": 42630, "invested": {"closureDate": "2030-01-17", "sharesValuationAmount": 42630, "p0": {"closureDate": "2030-01-17", "portfolioSharesBalance": {"sharesValuationAmount": 42630, "sharesBreakdown": [{"sharesQuantity": 10, "ticker": "VITEST-U"}], "tickerValuationAmountsBreakdown": [{"amount": 42630, "ticker": "VITEST-U"}]}}}, "pending": {"pendingFulfillmentDepositsAmount": 0, "pendingFulfillmentWithdrawalsAmount": 0, "pendingPaymentWithdrawalsAmount": 0}}}}
+      ],
+      "payload": {"broker": "fintual", "currency": "clp", "read_at": "2030-01-18T12:00:00.000Z", "goals": [{"goal_id": "990088101", "name": "Vitest Reserva renombrada", "goal_type": "inbox", "regime": null, "listed_value": 0, "listed_by_itself": false, "balance": {"closure_ymd": "2030-01-17", "accrued_value": 152250, "shares_value": 152250, "funds": [{"ticker": "VITEST-R", "shares": 100, "value": 152250}], "pending": {"deposits": 0, "withdrawals_to_sell": 0, "withdrawals_to_pay": 0}}}, {"goal_id": "990088104", "name": "Vitest sin seguir", "goal_type": "investment", "regime": null, "listed_value": 42000, "listed_by_itself": false, "balance": {"closure_ymd": "2030-01-17", "accrued_value": 42630, "shares_value": 42630, "funds": [{"ticker": "VITEST-U", "shares": 10, "value": 42630}], "pending": {"deposits": 0, "withdrawals_to_sell": 0, "withdrawals_to_pay": 0}}}, {"goal_id": "990088102", "name": "Vitest APV A", "goal_type": "apv", "regime": "a", "listed_value": 92616, "listed_by_itself": false, "balance": {"closure_ymd": "2030-01-17", "accrued_value": 92616, "shares_value": 92616, "funds": [{"ticker": "VITEST-A", "shares": 45.6234, "value": 92616}], "pending": {"deposits": 0, "withdrawals_to_sell": 0, "withdrawals_to_pay": 0}}}, {"goal_id": "990088103", "name": "Vitest APV B", "goal_type": "apv", "regime": "b", "listed_value": 0, "listed_by_itself": false, "balance": {"closure_ymd": "2030-01-17", "accrued_value": 0, "shares_value": 0, "funds": [{"ticker": "VITEST-B", "shares": 0, "value": 0}], "pending": {"deposits": 0, "withdrawals_to_sell": 0, "withdrawals_to_pay": 0}}}], "not_valued": [{"goal_id": "990088190", "name": "Vitest compartida", "kind": "shared goal"}]},
+      "expected": {
+        "accounts": [
+          {"name": "Vitest Reserva", "import_key": "import:fintual|goal=990088101", "notes": "import:fintual|goal=990088101", "group": "cash_eqs__fondo_reserva"},
+          {"name": "Vitest APV A", "import_key": "import:fintual|goal=990088102", "notes": "import:fintual|goal=990088102", "group": "retirement_apv_a__apv"},
+          {"name": "Vitest APV B", "import_key": "import:fintual|goal=990088103", "notes": "import:fintual|goal=990088103", "group": "retirement_apv_b__apv"}
+        ],
+        "fintual_goals": [
+          {"goal_id": "990088101", "import_key": "import:fintual|goal=990088101", "name": "Vitest Reserva", "category_slug": "fondo_reserva", "apv_leaf_slug": null, "name_words": "vitest reserva", "series_key": "fintual_goal_990088101", "public_serie": 990088101, "fund_name": "Fund Vitest Reserva", "rn_proxy": 0, "apv": 0},
+          {"goal_id": "990088102", "import_key": "import:fintual|goal=990088102", "name": "Vitest APV A", "category_slug": "apv_a", "apv_leaf_slug": "retirement_apv_a__apv", "name_words": "vitest apv a", "series_key": "fintual_goal_990088102", "public_serie": 990088102, "fund_name": "Fund Vitest APV A", "rn_proxy": 0, "apv": 1},
+          {"goal_id": "990088103", "import_key": "import:fintual|goal=990088103", "name": "Vitest APV B", "category_slug": "apv_b", "apv_leaf_slug": "retirement_apv_b__apv", "name_words": "vitest apv b", "series_key": "fintual_goal_990088103", "public_serie": 990088103, "fund_name": "Fund Vitest APV B", "rn_proxy": 0, "apv": 1}
+        ],
+        "fintual_goal_names": [
+          {"name_key": "vitest reserva renombrada", "goal_id": "990088101", "name": "Vitest Reserva renombrada", "source": "goals_read"}
+        ],
+        "fintual_goal_navs": [
+          {"account": "Vitest Reserva", "goal_id": "990088101", "nav_amount": 152250, "currency": "clp", "polled_ymd": "2030-01-17"},
+          {"account": "Vitest APV A", "goal_id": "990088102", "nav_amount": 92616, "currency": "clp", "polled_ymd": "2030-01-17"},
+          {"account": "Vitest APV B", "goal_id": "990088103", "nav_amount": 0, "currency": "clp", "polled_ymd": "2030-01-17"}
+        ],
+        "fintual_goal_reads": [
+          {"account": "Vitest Reserva", "goal_id": "990088101", "check_kind": "shares", "read_ymd": "2030-01-16", "stated": 100, "app": 100, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest Reserva", "goal_id": "990088101", "check_kind": "shares", "read_ymd": "2030-01-17", "stated": 100, "app": 100, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest Reserva", "goal_id": "990088101", "check_kind": "shares", "read_ymd": "2030-01-18", "stated": 100, "app": 100, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest APV A", "goal_id": "990088102", "check_kind": "shares", "read_ymd": "2030-01-17", "stated": 45.6234, "app": 47, "diff": 1.3766000000000034, "status": "mismatch", "streak": 1},
+          {"account": "Vitest APV A", "goal_id": "990088102", "check_kind": "shares", "read_ymd": "2030-01-18", "stated": 45.6234, "app": 47, "diff": 1.3766000000000034, "status": "mismatch", "streak": 2}
+        ],
+        "fintual_goal_sightings": [
+          {"goal_id": "990088104", "closure_ymd": "2030-01-15", "unit_value": 4158, "valuation_clp": 41580},
+          {"goal_id": "990088104", "closure_ymd": "2030-01-16", "unit_value": 4200, "valuation_clp": 42000},
+          {"goal_id": "990088104", "closure_ymd": "2030-01-17", "unit_value": 4263, "valuation_clp": 42630}
+        ],
+        "fund_unit_daily": [
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-14", "unit_value": 1490, "note": "vitest", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-15", "unit_value": 1485, "note": "fintual:gql:shares-publish|import:fintual|goal=990088101", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-16", "unit_value": 1500, "note": "fintual:gql:shares-publish|import:fintual|goal=990088101", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-17", "unit_value": 1522.5, "note": "fintual:gql:shares-publish|import:fintual|goal=990088101", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088102", "day": "2030-01-15", "unit_value": 1979.9927, "note": "fintual:gql:shares-publish|import:fintual|goal=990088102", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088102", "day": "2030-01-16", "unit_value": 2000.0044, "note": "fintual:gql:shares-publish|import:fintual|goal=990088102", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088102", "day": "2030-01-17", "unit_value": 2030.0109, "note": "fintual:gql:shares-publish|import:fintual|goal=990088102", "currency": "clp", "cert_scratch": 0}
+        ],
+        "valuations": [],
+        "conditions": [
+          {"condition": "fintual-goal-shares:Vitest APV A", "title": "Fintual goal shares differ from the app", "body": "«Vitest APV A»: Fintual holds 45.6234 cuotas, the ledger 47 (ledger − Fintual = 1.3766000000000034), with no cash in transit, on 2 days in a row (a movement the mails never booked, or one booked twice).", "open": 1}
+        ],
+        "sync_log": [
+          "- Fintual: goal 990088190 «Vitest compartida» is a shared goal: a kind the app does not value",
+          "- Fintual: goal 990088104 «Vitest sin seguir» is not tracked: not valued (its serie is proven by 5 published closure days: 3 on file)"
+        ],
+        "state": [
+          {"fintualLastPublishYmd": "2030-01-17", "fintualLastCheckSig": "990088101:152250|990088102:92616|990088103:0", "fintualLastCheckYmd": "2030-01-17", "fintualLastAppliedYmd": "2030-01-17", "fintualLastAppliedPublishYmd": "2030-01-17", "fintualLastAppliedSig": "990088101:152250|990088102:92616|990088103:0"}
+        ],
+        "snapshot": [
+          {"asOfDate": "2030-01-17", "goals": [{"id": "990088101", "name": "Vitest Reserva renombrada", "navClp": 152250, "matchedNotes": "import:fintual|goal=990088101"}, {"id": "990088102", "name": "Vitest APV A", "navClp": 92616, "matchedNotes": "import:fintual|goal=990088102"}, {"id": "990088103", "name": "Vitest APV B", "navClp": 0, "matchedNotes": "import:fintual|goal=990088103"}]}
+        ]
+      }
+    },
+    {
+      "name": "with a saved API token, whose figure for one goal does not add up",
+      "at": "2030-01-18T23:00:00.000Z",
+      "answers": [
+        {"request": "api goals", "variables": {}, "body": {"data": [{"id": "990088101", "attributes": {"name": "Vitest Reserva", "nav": 155000, "goal_type": "inbox", "regime": null, "investments": [{"weight": 1, "asset_id": 5}]}}, {"id": "990088102", "attributes": {"name": "Vitest APV A", "nav": "93528", "goal_type": "apv", "regime": "a"}}, {"id": "990088103", "attributes": {"name": "Vitest APV B", "nav": 0, "goal_type": "apv", "regime": "b"}}]}},
+        {"request": "NwTrackerGoalAccruedBalance", "variables": {"id": "990088101"}, "body": {"balance": {"calculatedAt": "2030-01-18T22:00:00Z", "closureDate": "2030-01-18", "accruedValuationAmount": 153750, "invested": {"closureDate": "2030-01-18", "sharesValuationAmount": 153750, "p0": {"closureDate": "2030-01-18", "portfolioSharesBalance": {"sharesValuationAmount": 153750, "sharesBreakdown": [{"sharesQuantity": 100, "ticker": "VITEST-R"}], "tickerValuationAmountsBreakdown": [{"amount": 153750, "ticker": "VITEST-R"}]}}}, "pending": {"pendingFulfillmentDepositsAmount": 0, "pendingFulfillmentWithdrawalsAmount": 0, "pendingPaymentWithdrawalsAmount": 0}}}},
+        {"request": "NwTrackerGoalAccruedBalance", "variables": {"id": "990088102"}, "body": {"balance": {"calculatedAt": "2030-01-18T22:00:00Z", "closureDate": "2030-01-18", "accruedValuationAmount": 93528, "invested": {"closureDate": "2030-01-18", "sharesValuationAmount": 93528, "p0": {"closureDate": "2030-01-18", "portfolioSharesBalance": {"sharesValuationAmount": 82253, "sharesBreakdown": [{"sharesQuantity": 40.1234, "ticker": "VITEST-A"}], "tickerValuationAmountsBreakdown": [{"amount": 82253, "ticker": "VITEST-A"}]}}, "p1": {"closureDate": "2030-01-18", "portfolioSharesBalance": {"sharesValuationAmount": 11275, "sharesBreakdown": [{"sharesQuantity": 5.5, "ticker": "VITEST-A"}], "tickerValuationAmountsBreakdown": [{"amount": 11275, "ticker": "VITEST-A"}]}}}, "pending": {"pendingFulfillmentDepositsAmount": 0, "pendingFulfillmentWithdrawalsAmount": 0, "pendingPaymentWithdrawalsAmount": 0}}}},
+        {"request": "NwTrackerGoalAccruedBalance", "variables": {"id": "990088103"}, "body": {"balance": {"calculatedAt": "2030-01-18T22:00:00Z", "closureDate": "2030-01-18", "accruedValuationAmount": 0, "invested": {"closureDate": "2030-01-18", "sharesValuationAmount": 0, "p0": {"closureDate": "2030-01-18", "portfolioSharesBalance": {"sharesValuationAmount": 0, "sharesBreakdown": [{"sharesQuantity": 0, "ticker": "VITEST-B"}], "tickerValuationAmountsBreakdown": [{"amount": 0, "ticker": "VITEST-B"}]}}}, "pending": {"pendingFulfillmentDepositsAmount": 0, "pendingFulfillmentWithdrawalsAmount": 0, "pendingPaymentWithdrawalsAmount": 0}}}}
+      ],
+      "payload": {"broker": "fintual", "currency": "clp", "read_at": "2030-01-18T23:00:00.000Z", "goals": [{"goal_id": "990088101", "name": "Vitest Reserva", "goal_type": "inbox", "regime": null, "listed_value": 155000, "listed_by_itself": true, "balance": {"closure_ymd": "2030-01-18", "accrued_value": 153750, "shares_value": 153750, "funds": [{"ticker": "VITEST-R", "shares": 100, "value": 153750}], "pending": {"deposits": 0, "withdrawals_to_sell": 0, "withdrawals_to_pay": 0}}}, {"goal_id": "990088102", "name": "Vitest APV A", "goal_type": "apv", "regime": "a", "listed_value": 93528, "listed_by_itself": true, "balance": {"closure_ymd": "2030-01-18", "accrued_value": 93528, "shares_value": 93528, "funds": [{"ticker": "VITEST-A", "shares": 45.6234, "value": 93528}], "pending": {"deposits": 0, "withdrawals_to_sell": 0, "withdrawals_to_pay": 0}}}, {"goal_id": "990088103", "name": "Vitest APV B", "goal_type": "apv", "regime": "b", "listed_value": 0, "listed_by_itself": true, "balance": {"closure_ymd": "2030-01-18", "accrued_value": 0, "shares_value": 0, "funds": [{"ticker": "VITEST-B", "shares": 0, "value": 0}], "pending": {"deposits": 0, "withdrawals_to_sell": 0, "withdrawals_to_pay": 0}}}], "not_valued": []},
+      "expected": {
+        "accounts": [
+          {"name": "Vitest Reserva", "import_key": "import:fintual|goal=990088101", "notes": "import:fintual|goal=990088101", "group": "cash_eqs__fondo_reserva"},
+          {"name": "Vitest APV A", "import_key": "import:fintual|goal=990088102", "notes": "import:fintual|goal=990088102", "group": "retirement_apv_a__apv"},
+          {"name": "Vitest APV B", "import_key": "import:fintual|goal=990088103", "notes": "import:fintual|goal=990088103", "group": "retirement_apv_b__apv"}
+        ],
+        "fintual_goals": [
+          {"goal_id": "990088101", "import_key": "import:fintual|goal=990088101", "name": "Vitest Reserva", "category_slug": "fondo_reserva", "apv_leaf_slug": null, "name_words": "vitest reserva", "series_key": "fintual_goal_990088101", "public_serie": 990088101, "fund_name": "Fund Vitest Reserva", "rn_proxy": 0, "apv": 0},
+          {"goal_id": "990088102", "import_key": "import:fintual|goal=990088102", "name": "Vitest APV A", "category_slug": "apv_a", "apv_leaf_slug": "retirement_apv_a__apv", "name_words": "vitest apv a", "series_key": "fintual_goal_990088102", "public_serie": 990088102, "fund_name": "Fund Vitest APV A", "rn_proxy": 0, "apv": 1},
+          {"goal_id": "990088103", "import_key": "import:fintual|goal=990088103", "name": "Vitest APV B", "category_slug": "apv_b", "apv_leaf_slug": "retirement_apv_b__apv", "name_words": "vitest apv b", "series_key": "fintual_goal_990088103", "public_serie": 990088103, "fund_name": "Fund Vitest APV B", "rn_proxy": 0, "apv": 1}
+        ],
+        "fintual_goal_names": [
+          {"name_key": "vitest reserva renombrada", "goal_id": "990088101", "name": "Vitest Reserva renombrada", "source": "goals_read"}
+        ],
+        "fintual_goal_navs": [
+          {"account": "Vitest Reserva", "goal_id": "990088101", "nav_amount": 155000, "currency": "clp", "polled_ymd": "2030-01-18"},
+          {"account": "Vitest APV A", "goal_id": "990088102", "nav_amount": 93528, "currency": "clp", "polled_ymd": "2030-01-18"},
+          {"account": "Vitest APV B", "goal_id": "990088103", "nav_amount": 0, "currency": "clp", "polled_ymd": "2030-01-18"}
+        ],
+        "fintual_goal_reads": [
+          {"account": "Vitest Reserva", "goal_id": "990088101", "check_kind": "nav", "read_ymd": "2030-01-18", "stated": 155000, "app": 153750, "diff": 1250, "status": "mismatch", "streak": 1},
+          {"account": "Vitest Reserva", "goal_id": "990088101", "check_kind": "shares", "read_ymd": "2030-01-16", "stated": 100, "app": 100, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest Reserva", "goal_id": "990088101", "check_kind": "shares", "read_ymd": "2030-01-17", "stated": 100, "app": 100, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest Reserva", "goal_id": "990088101", "check_kind": "shares", "read_ymd": "2030-01-18", "stated": 100, "app": 100, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest APV A", "goal_id": "990088102", "check_kind": "nav", "read_ymd": "2030-01-18", "stated": 93528, "app": 93528, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest APV A", "goal_id": "990088102", "check_kind": "shares", "read_ymd": "2030-01-17", "stated": 45.6234, "app": 47, "diff": 1.3766000000000034, "status": "mismatch", "streak": 1},
+          {"account": "Vitest APV A", "goal_id": "990088102", "check_kind": "shares", "read_ymd": "2030-01-18", "stated": 45.6234, "app": 47, "diff": 1.3766000000000034, "status": "mismatch", "streak": 2},
+          {"account": "Vitest APV B", "goal_id": "990088103", "check_kind": "nav", "read_ymd": "2030-01-18", "stated": 0, "app": 0, "diff": 0, "status": "ok", "streak": 0}
+        ],
+        "fintual_goal_sightings": [
+          {"goal_id": "990088104", "closure_ymd": "2030-01-15", "unit_value": 4158, "valuation_clp": 41580},
+          {"goal_id": "990088104", "closure_ymd": "2030-01-16", "unit_value": 4200, "valuation_clp": 42000},
+          {"goal_id": "990088104", "closure_ymd": "2030-01-17", "unit_value": 4263, "valuation_clp": 42630}
+        ],
+        "fund_unit_daily": [
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-14", "unit_value": 1490, "note": "vitest", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-15", "unit_value": 1485, "note": "fintual:gql:shares-publish|import:fintual|goal=990088101", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-16", "unit_value": 1500, "note": "fintual:gql:shares-publish|import:fintual|goal=990088101", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-17", "unit_value": 1522.5, "note": "fintual:gql:shares-publish|import:fintual|goal=990088101", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-18", "unit_value": 1537.5, "note": "fintual:gql:shares-publish|import:fintual|goal=990088101", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088102", "day": "2030-01-15", "unit_value": 1979.9927, "note": "fintual:gql:shares-publish|import:fintual|goal=990088102", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088102", "day": "2030-01-16", "unit_value": 2000.0044, "note": "fintual:gql:shares-publish|import:fintual|goal=990088102", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088102", "day": "2030-01-17", "unit_value": 2030.0109, "note": "fintual:gql:shares-publish|import:fintual|goal=990088102", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088102", "day": "2030-01-18", "unit_value": 2050.0007, "note": "fintual:gql:shares-publish|import:fintual|goal=990088102", "currency": "clp", "cert_scratch": 0}
+        ],
+        "valuations": [],
+        "conditions": [
+          {"condition": "fintual-goal-shares:Vitest APV A", "title": "Fintual goal shares differ from the app", "body": "«Vitest APV A»: Fintual holds 45.6234 cuotas, the ledger 47 (ledger − Fintual = 1.3766000000000034), with no cash in transit, on 2 days in a row (a movement the mails never booked, or one booked twice).", "open": 1}
+        ],
+        "sync_log": [
+          "    - Vitest Reserva (valor cuota): 2030-01-17 1.522,5 > 2030-01-18 1.537,5 (+15)",
+          "    - Vitest Reserva (posición): 2030-01-17 152.250 > 2030-01-18 153.750 (+1.500)",
+          "    - Vitest Reserva (goals API): 2030-01-17 152.250 > 2030-01-18 155.000 (+2.750)",
+          "    - Vitest APV A (valor cuota): 2030-01-17 2.030,0109 > 2030-01-18 2.050,0007 (+20)",
+          "    - Vitest APV A (posición): 2030-01-17 95.411 > 2030-01-18 96.350 (+939)",
+          "    - Vitest APV A (goals API): 2030-01-17 95.411 > 2030-01-18 93.528 (-1.883)",
+          "    - Vitest APV B (goals API): 0 > 2030-01-18 0"
+        ],
+        "state": [
+          {"fintualLastPublishYmd": "2030-01-18", "fintualLastCheckSig": "990088101:155000|990088102:93528|990088103:0", "fintualLastCheckYmd": "2030-01-18", "fintualLastAppliedYmd": "2030-01-18", "fintualLastAppliedPublishYmd": "2030-01-18", "fintualLastAppliedSig": "990088101:155000|990088102:93528|990088103:0"}
+        ],
+        "snapshot": [
+          {"asOfDate": "2030-01-18", "goals": [{"id": "990088101", "name": "Vitest Reserva", "navClp": 153750, "matchedNotes": "import:fintual|goal=990088101"}, {"id": "990088102", "name": "Vitest APV A", "navClp": 93528, "matchedNotes": "import:fintual|goal=990088102"}, {"id": "990088103", "name": "Vitest APV B", "navClp": 0, "matchedNotes": "import:fintual|goal=990088103"}]}
+        ]
+      }
+    },
+    {
+      "name": "the same difference on a second day",
+      "at": "2030-01-21T23:00:00.000Z",
+      "answers": [
+        {"request": "api goals", "variables": {}, "body": {"data": [{"id": "990088101", "attributes": {"name": "Vitest Reserva", "nav": 155750.4, "goal_type": "inbox", "regime": null, "investments": [{"weight": 1, "asset_id": 5}]}}, {"id": "990088102", "attributes": {"name": "Vitest APV A", "nav": "93985", "goal_type": "apv", "regime": "a"}}, {"id": "990088103", "attributes": {"name": "Vitest APV B", "nav": 0, "goal_type": "apv", "regime": "b"}}]}},
+        {"request": "NwTrackerGoalAccruedBalance", "variables": {"id": "990088101"}, "body": {"balance": {"calculatedAt": "2030-01-21T22:00:00Z", "closureDate": "2030-01-21", "accruedValuationAmount": 154500, "invested": {"closureDate": "2030-01-21", "sharesValuationAmount": 154500, "p0": {"closureDate": "2030-01-21", "portfolioSharesBalance": {"sharesValuationAmount": 154500, "sharesBreakdown": [{"sharesQuantity": 100, "ticker": "VITEST-R"}], "tickerValuationAmountsBreakdown": [{"amount": 154500, "ticker": "VITEST-R"}]}}}, "pending": {"pendingFulfillmentDepositsAmount": 0, "pendingFulfillmentWithdrawalsAmount": 0, "pendingPaymentWithdrawalsAmount": 0}}}},
+        {"request": "NwTrackerGoalAccruedBalance", "variables": {"id": "990088102"}, "body": {"balance": {"calculatedAt": "2030-01-21T22:00:00Z", "closureDate": "2030-01-21", "accruedValuationAmount": 93984, "invested": {"closureDate": "2030-01-21", "sharesValuationAmount": 93984, "p0": {"closureDate": "2030-01-21", "portfolioSharesBalance": {"sharesValuationAmount": 82654, "sharesBreakdown": [{"sharesQuantity": 40.1234, "ticker": "VITEST-A"}], "tickerValuationAmountsBreakdown": [{"amount": 82654, "ticker": "VITEST-A"}]}}, "p1": {"closureDate": "2030-01-21", "portfolioSharesBalance": {"sharesValuationAmount": 11330, "sharesBreakdown": [{"sharesQuantity": 5.5, "ticker": "VITEST-A"}], "tickerValuationAmountsBreakdown": [{"amount": 11330, "ticker": "VITEST-A"}]}}}, "pending": {"pendingFulfillmentDepositsAmount": 0, "pendingFulfillmentWithdrawalsAmount": 0, "pendingPaymentWithdrawalsAmount": 0}}}},
+        {"request": "NwTrackerGoalAccruedBalance", "variables": {"id": "990088103"}, "body": {"balance": {"calculatedAt": "2030-01-21T22:00:00Z", "closureDate": "2030-01-21", "accruedValuationAmount": 0, "invested": {"closureDate": "2030-01-21", "sharesValuationAmount": 0, "p0": {"closureDate": "2030-01-21", "portfolioSharesBalance": {"sharesValuationAmount": 0, "sharesBreakdown": [{"sharesQuantity": 0, "ticker": "VITEST-B"}], "tickerValuationAmountsBreakdown": [{"amount": 0, "ticker": "VITEST-B"}]}}}, "pending": {"pendingFulfillmentDepositsAmount": 0, "pendingFulfillmentWithdrawalsAmount": 0, "pendingPaymentWithdrawalsAmount": 0}}}}
+      ],
+      "payload": {"broker": "fintual", "currency": "clp", "read_at": "2030-01-21T23:00:00.000Z", "goals": [{"goal_id": "990088101", "name": "Vitest Reserva", "goal_type": "inbox", "regime": null, "listed_value": 155750.4, "listed_by_itself": true, "balance": {"closure_ymd": "2030-01-21", "accrued_value": 154500, "shares_value": 154500, "funds": [{"ticker": "VITEST-R", "shares": 100, "value": 154500}], "pending": {"deposits": 0, "withdrawals_to_sell": 0, "withdrawals_to_pay": 0}}}, {"goal_id": "990088102", "name": "Vitest APV A", "goal_type": "apv", "regime": "a", "listed_value": 93985, "listed_by_itself": true, "balance": {"closure_ymd": "2030-01-21", "accrued_value": 93984, "shares_value": 93984, "funds": [{"ticker": "VITEST-A", "shares": 45.6234, "value": 93984}], "pending": {"deposits": 0, "withdrawals_to_sell": 0, "withdrawals_to_pay": 0}}}, {"goal_id": "990088103", "name": "Vitest APV B", "goal_type": "apv", "regime": "b", "listed_value": 0, "listed_by_itself": true, "balance": {"closure_ymd": "2030-01-21", "accrued_value": 0, "shares_value": 0, "funds": [{"ticker": "VITEST-B", "shares": 0, "value": 0}], "pending": {"deposits": 0, "withdrawals_to_sell": 0, "withdrawals_to_pay": 0}}}], "not_valued": []},
+      "expected": {
+        "accounts": [
+          {"name": "Vitest Reserva", "import_key": "import:fintual|goal=990088101", "notes": "import:fintual|goal=990088101", "group": "cash_eqs__fondo_reserva"},
+          {"name": "Vitest APV A", "import_key": "import:fintual|goal=990088102", "notes": "import:fintual|goal=990088102", "group": "retirement_apv_a__apv"},
+          {"name": "Vitest APV B", "import_key": "import:fintual|goal=990088103", "notes": "import:fintual|goal=990088103", "group": "retirement_apv_b__apv"}
+        ],
+        "fintual_goals": [
+          {"goal_id": "990088101", "import_key": "import:fintual|goal=990088101", "name": "Vitest Reserva", "category_slug": "fondo_reserva", "apv_leaf_slug": null, "name_words": "vitest reserva", "series_key": "fintual_goal_990088101", "public_serie": 990088101, "fund_name": "Fund Vitest Reserva", "rn_proxy": 0, "apv": 0},
+          {"goal_id": "990088102", "import_key": "import:fintual|goal=990088102", "name": "Vitest APV A", "category_slug": "apv_a", "apv_leaf_slug": "retirement_apv_a__apv", "name_words": "vitest apv a", "series_key": "fintual_goal_990088102", "public_serie": 990088102, "fund_name": "Fund Vitest APV A", "rn_proxy": 0, "apv": 1},
+          {"goal_id": "990088103", "import_key": "import:fintual|goal=990088103", "name": "Vitest APV B", "category_slug": "apv_b", "apv_leaf_slug": "retirement_apv_b__apv", "name_words": "vitest apv b", "series_key": "fintual_goal_990088103", "public_serie": 990088103, "fund_name": "Fund Vitest APV B", "rn_proxy": 0, "apv": 1}
+        ],
+        "fintual_goal_names": [
+          {"name_key": "vitest reserva renombrada", "goal_id": "990088101", "name": "Vitest Reserva renombrada", "source": "goals_read"}
+        ],
+        "fintual_goal_navs": [
+          {"account": "Vitest Reserva", "goal_id": "990088101", "nav_amount": 155750, "currency": "clp", "polled_ymd": "2030-01-21"},
+          {"account": "Vitest APV A", "goal_id": "990088102", "nav_amount": 93985, "currency": "clp", "polled_ymd": "2030-01-21"},
+          {"account": "Vitest APV B", "goal_id": "990088103", "nav_amount": 0, "currency": "clp", "polled_ymd": "2030-01-21"}
+        ],
+        "fintual_goal_reads": [
+          {"account": "Vitest Reserva", "goal_id": "990088101", "check_kind": "nav", "read_ymd": "2030-01-18", "stated": 155000, "app": 153750, "diff": 1250, "status": "mismatch", "streak": 1},
+          {"account": "Vitest Reserva", "goal_id": "990088101", "check_kind": "nav", "read_ymd": "2030-01-21", "stated": 155750.4, "app": 154500, "diff": 1250.3999999999942, "status": "mismatch", "streak": 2},
+          {"account": "Vitest Reserva", "goal_id": "990088101", "check_kind": "shares", "read_ymd": "2030-01-16", "stated": 100, "app": 100, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest Reserva", "goal_id": "990088101", "check_kind": "shares", "read_ymd": "2030-01-17", "stated": 100, "app": 100, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest Reserva", "goal_id": "990088101", "check_kind": "shares", "read_ymd": "2030-01-18", "stated": 100, "app": 100, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest Reserva", "goal_id": "990088101", "check_kind": "shares", "read_ymd": "2030-01-21", "stated": 100, "app": 100, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest APV A", "goal_id": "990088102", "check_kind": "nav", "read_ymd": "2030-01-18", "stated": 93528, "app": 93528, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest APV A", "goal_id": "990088102", "check_kind": "nav", "read_ymd": "2030-01-21", "stated": 93985, "app": 93984, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest APV A", "goal_id": "990088102", "check_kind": "shares", "read_ymd": "2030-01-17", "stated": 45.6234, "app": 47, "diff": 1.3766000000000034, "status": "mismatch", "streak": 1},
+          {"account": "Vitest APV A", "goal_id": "990088102", "check_kind": "shares", "read_ymd": "2030-01-18", "stated": 45.6234, "app": 47, "diff": 1.3766000000000034, "status": "mismatch", "streak": 2},
+          {"account": "Vitest APV A", "goal_id": "990088102", "check_kind": "shares", "read_ymd": "2030-01-21", "stated": 45.6234, "app": 47, "diff": 1.3766000000000034, "status": "mismatch", "streak": 3},
+          {"account": "Vitest APV B", "goal_id": "990088103", "check_kind": "nav", "read_ymd": "2030-01-18", "stated": 0, "app": 0, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest APV B", "goal_id": "990088103", "check_kind": "nav", "read_ymd": "2030-01-21", "stated": 0, "app": 0, "diff": 0, "status": "ok", "streak": 0}
+        ],
+        "fintual_goal_sightings": [
+          {"goal_id": "990088104", "closure_ymd": "2030-01-15", "unit_value": 4158, "valuation_clp": 41580},
+          {"goal_id": "990088104", "closure_ymd": "2030-01-16", "unit_value": 4200, "valuation_clp": 42000},
+          {"goal_id": "990088104", "closure_ymd": "2030-01-17", "unit_value": 4263, "valuation_clp": 42630}
+        ],
+        "fund_unit_daily": [
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-14", "unit_value": 1490, "note": "vitest", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-15", "unit_value": 1485, "note": "fintual:gql:shares-publish|import:fintual|goal=990088101", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-16", "unit_value": 1500, "note": "fintual:gql:shares-publish|import:fintual|goal=990088101", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-17", "unit_value": 1522.5, "note": "fintual:gql:shares-publish|import:fintual|goal=990088101", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-18", "unit_value": 1537.5, "note": "fintual:gql:shares-publish|import:fintual|goal=990088101", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-19", "unit_value": 1545, "note": "fintual:stand-in|from=2030-01-21", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-20", "unit_value": 1545, "note": "fintual:stand-in|from=2030-01-21", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-21", "unit_value": 1545, "note": "fintual:gql:shares-publish|import:fintual|goal=990088101", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088102", "day": "2030-01-15", "unit_value": 1979.9927, "note": "fintual:gql:shares-publish|import:fintual|goal=990088102", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088102", "day": "2030-01-16", "unit_value": 2000.0044, "note": "fintual:gql:shares-publish|import:fintual|goal=990088102", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088102", "day": "2030-01-17", "unit_value": 2030.0109, "note": "fintual:gql:shares-publish|import:fintual|goal=990088102", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088102", "day": "2030-01-18", "unit_value": 2050.0007, "note": "fintual:gql:shares-publish|import:fintual|goal=990088102", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088102", "day": "2030-01-19", "unit_value": 2059.9955, "note": "fintual:stand-in|from=2030-01-21", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088102", "day": "2030-01-20", "unit_value": 2059.9955, "note": "fintual:stand-in|from=2030-01-21", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088102", "day": "2030-01-21", "unit_value": 2059.9955, "note": "fintual:gql:shares-publish|import:fintual|goal=990088102", "currency": "clp", "cert_scratch": 0}
+        ],
+        "valuations": [],
+        "conditions": [
+          {"condition": "fintual-goal-shares:Vitest APV A", "title": "Fintual goal shares differ from the app", "body": "«Vitest APV A»: Fintual holds 45.6234 cuotas, the ledger 47 (ledger − Fintual = 1.3766000000000034), with no cash in transit, on 2 days in a row (a movement the mails never booked, or one booked twice).", "open": 1},
+          {"condition": "fintual-goal-nav:Vitest Reserva", "title": "Fintual goal value does not add up", "body": "«Vitest Reserva»: Fintual's goals API states $155750, its shares plus cash in transit $154500 (difference $1250), on 2 days in a row.", "open": 1}
+        ],
+        "sync_log": [
+          "    - Vitest Reserva (valor cuota): 2030-01-18 1.537,5 > 2030-01-21 1.545 (+8)",
+          "    - Vitest Reserva (posición): 2030-01-18 153.750 > 2030-01-21 154.500 (+750)",
+          "    - Vitest Reserva (goals API): 2030-01-18 153.750 > 2030-01-21 155.750 (+2.000)",
+          "    - Vitest APV A (valor cuota): 2030-01-18 2.050,0007 > 2030-01-21 2.059,9955 (+10)",
+          "    - Vitest APV A (posición): 2030-01-18 96.350 > 2030-01-21 96.820 (+470)",
+          "    - Vitest APV A (goals API): 2030-01-18 96.350 > 2030-01-21 93.985 (-2.365)",
+          "    - Vitest APV B (goals API): 0 > 2030-01-21 0"
+        ],
+        "state": [
+          {"fintualLastPublishYmd": "2030-01-21", "fintualLastCheckSig": "990088101:155750|990088102:93985|990088103:0", "fintualLastCheckYmd": "2030-01-21", "fintualLastAppliedYmd": "2030-01-21", "fintualLastAppliedPublishYmd": "2030-01-21", "fintualLastAppliedSig": "990088101:155750|990088102:93985|990088103:0"}
+        ],
+        "snapshot": [
+          {"asOfDate": "2030-01-21", "goals": [{"id": "990088101", "name": "Vitest Reserva", "navClp": 154500, "matchedNotes": "import:fintual|goal=990088101"}, {"id": "990088102", "name": "Vitest APV A", "navClp": 93984, "matchedNotes": "import:fintual|goal=990088102"}, {"id": "990088103", "name": "Vitest APV B", "navClp": 0, "matchedNotes": "import:fintual|goal=990088103"}]}
+        ]
+      }
+    },
+    {
+      "name": "the reserve alone, whose cuotas and figure agree: the evening is settled",
+      "at": "2030-01-22T23:00:00.000Z",
+      "answers": [
+        {"request": "NwTrackerGoals", "variables": {}, "body": {"me": {"id": "7"}, "clReserves": [{"id": "990088101", "name": "Vitest Reserva renombrada"}], "clGoals": [], "clApvAGoalsUserApvAGoal": null, "clApvBGoalsUserApvBGoal": null, "clApvDcGoalsUserApvDcGoal": null, "clCustomAllocatedInvestments": [], "clGroupGoals": [], "clUserLatestAccruedBalance": {"userAccruedBalancesBreakdown": {"reserveAccruedBalances": [], "goalAccruedBalances": [{"goalId": "990088104", "accruedValuationAmount": 42000}], "apvAGoalAccruedBalances": [{"apvAGoalId": "990088102", "accruedValuationAmount": "0"}], "apvBGoalAccruedBalances": null}}}},
+        {"request": "NwTrackerGoalAccruedBalance", "variables": {"id": "990088101"}, "body": {"balance": {"calculatedAt": "2030-01-22T22:00:00Z", "closureDate": "2030-01-22", "accruedValuationAmount": 154800, "invested": {"closureDate": "2030-01-22", "sharesValuationAmount": 154800, "p0": {"closureDate": "2030-01-22", "portfolioSharesBalance": {"sharesValuationAmount": 154800, "sharesBreakdown": [{"sharesQuantity": 100, "ticker": "VITEST-R"}], "tickerValuationAmountsBreakdown": [{"amount": 154800, "ticker": "VITEST-R"}]}}}, "pending": {"pendingFulfillmentDepositsAmount": 0, "pendingFulfillmentWithdrawalsAmount": 0, "pendingPaymentWithdrawalsAmount": 0}}}}
+      ],
+      "payload": {"broker": "fintual", "currency": "clp", "read_at": "2030-01-22T23:00:00.000Z", "goals": [{"goal_id": "990088101", "name": "Vitest Reserva renombrada", "goal_type": "inbox", "regime": null, "listed_value": 0, "listed_by_itself": false, "balance": {"closure_ymd": "2030-01-22", "accrued_value": 154800, "shares_value": 154800, "funds": [{"ticker": "VITEST-R", "shares": 100, "value": 154800}], "pending": {"deposits": 0, "withdrawals_to_sell": 0, "withdrawals_to_pay": 0}}}], "not_valued": []},
+      "expected": {
+        "accounts": [
+          {"name": "Vitest Reserva", "import_key": "import:fintual|goal=990088101", "notes": "import:fintual|goal=990088101", "group": "cash_eqs__fondo_reserva"},
+          {"name": "Vitest APV A", "import_key": "import:fintual|goal=990088102", "notes": "import:fintual|goal=990088102", "group": "retirement_apv_a__apv"},
+          {"name": "Vitest APV B", "import_key": "import:fintual|goal=990088103", "notes": "import:fintual|goal=990088103", "group": "retirement_apv_b__apv"}
+        ],
+        "fintual_goals": [
+          {"goal_id": "990088101", "import_key": "import:fintual|goal=990088101", "name": "Vitest Reserva", "category_slug": "fondo_reserva", "apv_leaf_slug": null, "name_words": "vitest reserva", "series_key": "fintual_goal_990088101", "public_serie": 990088101, "fund_name": "Fund Vitest Reserva", "rn_proxy": 0, "apv": 0},
+          {"goal_id": "990088102", "import_key": "import:fintual|goal=990088102", "name": "Vitest APV A", "category_slug": "apv_a", "apv_leaf_slug": "retirement_apv_a__apv", "name_words": "vitest apv a", "series_key": "fintual_goal_990088102", "public_serie": 990088102, "fund_name": "Fund Vitest APV A", "rn_proxy": 0, "apv": 1},
+          {"goal_id": "990088103", "import_key": "import:fintual|goal=990088103", "name": "Vitest APV B", "category_slug": "apv_b", "apv_leaf_slug": "retirement_apv_b__apv", "name_words": "vitest apv b", "series_key": "fintual_goal_990088103", "public_serie": 990088103, "fund_name": "Fund Vitest APV B", "rn_proxy": 0, "apv": 1}
+        ],
+        "fintual_goal_names": [
+          {"name_key": "vitest reserva renombrada", "goal_id": "990088101", "name": "Vitest Reserva renombrada", "source": "goals_read"}
+        ],
+        "fintual_goal_navs": [
+          {"account": "Vitest Reserva", "goal_id": "990088101", "nav_amount": 154800, "currency": "clp", "polled_ymd": "2030-01-22"}
+        ],
+        "fintual_goal_reads": [
+          {"account": "Vitest Reserva", "goal_id": "990088101", "check_kind": "nav", "read_ymd": "2030-01-18", "stated": 155000, "app": 153750, "diff": 1250, "status": "mismatch", "streak": 1},
+          {"account": "Vitest Reserva", "goal_id": "990088101", "check_kind": "nav", "read_ymd": "2030-01-21", "stated": 155750.4, "app": 154500, "diff": 1250.3999999999942, "status": "mismatch", "streak": 2},
+          {"account": "Vitest Reserva", "goal_id": "990088101", "check_kind": "shares", "read_ymd": "2030-01-16", "stated": 100, "app": 100, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest Reserva", "goal_id": "990088101", "check_kind": "shares", "read_ymd": "2030-01-17", "stated": 100, "app": 100, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest Reserva", "goal_id": "990088101", "check_kind": "shares", "read_ymd": "2030-01-18", "stated": 100, "app": 100, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest Reserva", "goal_id": "990088101", "check_kind": "shares", "read_ymd": "2030-01-21", "stated": 100, "app": 100, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest Reserva", "goal_id": "990088101", "check_kind": "shares", "read_ymd": "2030-01-22", "stated": 100, "app": 100, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest APV A", "goal_id": "990088102", "check_kind": "nav", "read_ymd": "2030-01-18", "stated": 93528, "app": 93528, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest APV A", "goal_id": "990088102", "check_kind": "nav", "read_ymd": "2030-01-21", "stated": 93985, "app": 93984, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest APV A", "goal_id": "990088102", "check_kind": "shares", "read_ymd": "2030-01-17", "stated": 45.6234, "app": 47, "diff": 1.3766000000000034, "status": "mismatch", "streak": 1},
+          {"account": "Vitest APV A", "goal_id": "990088102", "check_kind": "shares", "read_ymd": "2030-01-18", "stated": 45.6234, "app": 47, "diff": 1.3766000000000034, "status": "mismatch", "streak": 2},
+          {"account": "Vitest APV A", "goal_id": "990088102", "check_kind": "shares", "read_ymd": "2030-01-21", "stated": 45.6234, "app": 47, "diff": 1.3766000000000034, "status": "mismatch", "streak": 3},
+          {"account": "Vitest APV B", "goal_id": "990088103", "check_kind": "nav", "read_ymd": "2030-01-18", "stated": 0, "app": 0, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest APV B", "goal_id": "990088103", "check_kind": "nav", "read_ymd": "2030-01-21", "stated": 0, "app": 0, "diff": 0, "status": "ok", "streak": 0}
+        ],
+        "fintual_goal_sightings": [
+          {"goal_id": "990088104", "closure_ymd": "2030-01-15", "unit_value": 4158, "valuation_clp": 41580},
+          {"goal_id": "990088104", "closure_ymd": "2030-01-16", "unit_value": 4200, "valuation_clp": 42000},
+          {"goal_id": "990088104", "closure_ymd": "2030-01-17", "unit_value": 4263, "valuation_clp": 42630}
+        ],
+        "fund_unit_daily": [
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-14", "unit_value": 1490, "note": "vitest", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-15", "unit_value": 1485, "note": "fintual:gql:shares-publish|import:fintual|goal=990088101", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-16", "unit_value": 1500, "note": "fintual:gql:shares-publish|import:fintual|goal=990088101", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-17", "unit_value": 1522.5, "note": "fintual:gql:shares-publish|import:fintual|goal=990088101", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-18", "unit_value": 1537.5, "note": "fintual:gql:shares-publish|import:fintual|goal=990088101", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-19", "unit_value": 1545, "note": "fintual:stand-in|from=2030-01-21", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-20", "unit_value": 1545, "note": "fintual:stand-in|from=2030-01-21", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-21", "unit_value": 1545, "note": "fintual:gql:shares-publish|import:fintual|goal=990088101", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-22", "unit_value": 1548, "note": "fintual:gql:shares-publish|import:fintual|goal=990088101", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088102", "day": "2030-01-15", "unit_value": 1979.9927, "note": "fintual:gql:shares-publish|import:fintual|goal=990088102", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088102", "day": "2030-01-16", "unit_value": 2000.0044, "note": "fintual:gql:shares-publish|import:fintual|goal=990088102", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088102", "day": "2030-01-17", "unit_value": 2030.0109, "note": "fintual:gql:shares-publish|import:fintual|goal=990088102", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088102", "day": "2030-01-18", "unit_value": 2050.0007, "note": "fintual:gql:shares-publish|import:fintual|goal=990088102", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088102", "day": "2030-01-19", "unit_value": 2059.9955, "note": "fintual:stand-in|from=2030-01-21", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088102", "day": "2030-01-20", "unit_value": 2059.9955, "note": "fintual:stand-in|from=2030-01-21", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088102", "day": "2030-01-21", "unit_value": 2059.9955, "note": "fintual:gql:shares-publish|import:fintual|goal=990088102", "currency": "clp", "cert_scratch": 0}
+        ],
+        "valuations": [],
+        "conditions": [
+          {"condition": "fintual-goal-shares:Vitest APV A", "title": "Fintual goal shares differ from the app", "body": "«Vitest APV A»: Fintual holds 45.6234 cuotas, the ledger 47 (ledger − Fintual = 1.3766000000000034), with no cash in transit, on 2 days in a row (a movement the mails never booked, or one booked twice).", "open": 1},
+          {"condition": "fintual-goal-nav:Vitest Reserva", "title": "Fintual goal value does not add up", "body": "«Vitest Reserva»: Fintual's goals API states $155750, its shares plus cash in transit $154500 (difference $1250), on 2 days in a row.", "open": 1}
+        ],
+        "sync_log": [
+          "    - Vitest Reserva renombrada (valor cuota): 2030-01-21 1.545 > 2030-01-22 1.548 (+3)",
+          "    - Vitest Reserva renombrada (posición): 2030-01-21 154.500 > 2030-01-22 154.800 (+300)",
+          "    - Vitest Reserva renombrada (goals API): 2030-01-21 154.500 > 2030-01-22 154.800 (+300)"
+        ],
+        "state": [
+          {"fintualLastPublishYmd": "2030-01-22", "fintualLastCheckSig": "990088101:154800", "fintualLastCheckYmd": "2030-01-22", "fintualLastAppliedYmd": "2030-01-22", "fintualLastAppliedPublishYmd": "2030-01-22", "fintualLastAppliedSig": "990088101:154800", "fintualEveningSettledYmd": "2030-01-22"}
+        ],
+        "snapshot": [
+          {"asOfDate": "2030-01-22", "goals": [{"id": "990088101", "name": "Vitest Reserva renombrada", "navClp": 154800, "matchedNotes": "import:fintual|goal=990088101"}]}
+        ]
+      }
+    },
+    {
+      "name": "goals nobody tracks: one with another day of figures, one whose balance does not read",
+      "at": "2030-01-23T23:00:00.000Z",
+      "answers": [
+        {"request": "NwTrackerGoals", "variables": {}, "body": {"me": {"id": "7"}, "clReserves": [{"id": "990088101", "name": "Vitest Reserva renombrada"}], "clGoals": [{"id": "990088104", "name": "Vitest sin seguir"}, {"id": "990088105", "name": "Vitest sin saldo"}], "clApvAGoalsUserApvAGoal": null, "clApvBGoalsUserApvBGoal": null, "clApvDcGoalsUserApvDcGoal": null, "clCustomAllocatedInvestments": [], "clGroupGoals": [], "clUserLatestAccruedBalance": {"userAccruedBalancesBreakdown": {"reserveAccruedBalances": [{"reserveId": "990088101", "accruedValuationAmount": 155000}], "goalAccruedBalances": [{"goalId": "990088104", "accruedValuationAmount": 43000}, {"goalId": "990088105", "accruedValuationAmount": 1000}], "apvAGoalAccruedBalances": null, "apvBGoalAccruedBalances": null}}}},
+        {"request": "NwTrackerGoalAccruedBalance", "variables": {"id": "990088101"}, "body": {"balance": {"calculatedAt": "2030-01-23T22:00:00Z", "closureDate": "2030-01-23", "accruedValuationAmount": 155000, "invested": {"closureDate": "2030-01-23", "sharesValuationAmount": 155000, "p0": {"closureDate": "2030-01-23", "portfolioSharesBalance": {"sharesValuationAmount": 155000, "sharesBreakdown": [{"sharesQuantity": 100, "ticker": "VITEST-R"}], "tickerValuationAmountsBreakdown": [{"amount": 155000, "ticker": "VITEST-R"}]}}}, "pending": {"pendingFulfillmentDepositsAmount": 0, "pendingFulfillmentWithdrawalsAmount": 0, "pendingPaymentWithdrawalsAmount": 0}}}},
+        {"request": "NwTrackerGoalAccruedBalance", "variables": {"id": "990088104"}, "body": {"balance": {"calculatedAt": "2030-01-23T22:00:00Z", "closureDate": "2030-01-23", "accruedValuationAmount": 43000, "invested": {"closureDate": "2030-01-23", "sharesValuationAmount": 43000, "p0": {"closureDate": "2030-01-23", "portfolioSharesBalance": {"sharesValuationAmount": 43000, "sharesBreakdown": [{"sharesQuantity": 10, "ticker": "VITEST-G"}], "tickerValuationAmountsBreakdown": [{"amount": 43000, "ticker": "VITEST-G"}]}}}, "pending": {"pendingFulfillmentDepositsAmount": 0, "pendingFulfillmentWithdrawalsAmount": 0, "pendingPaymentWithdrawalsAmount": 0}}}},
+        {"request": "NwTrackerGoalAccruedBalance", "variables": {"id": "990088105"}, "body": {"balance": null}}
+      ],
+      "payload": {"broker": "fintual", "currency": "clp", "read_at": "2030-01-23T23:00:00.000Z", "goals": [{"goal_id": "990088101", "name": "Vitest Reserva renombrada", "goal_type": "inbox", "regime": null, "listed_value": 155000, "listed_by_itself": false, "balance": {"closure_ymd": "2030-01-23", "accrued_value": 155000, "shares_value": 155000, "funds": [{"ticker": "VITEST-R", "shares": 100, "value": 155000}], "pending": {"deposits": 0, "withdrawals_to_sell": 0, "withdrawals_to_pay": 0}}}, {"goal_id": "990088104", "name": "Vitest sin seguir", "goal_type": "investment", "regime": null, "listed_value": 43000, "listed_by_itself": false, "balance": {"closure_ymd": "2030-01-23", "accrued_value": 43000, "shares_value": 43000, "funds": [{"ticker": "VITEST-G", "shares": 10, "value": 43000}], "pending": {"deposits": 0, "withdrawals_to_sell": 0, "withdrawals_to_pay": 0}}}, {"goal_id": "990088105", "name": "Vitest sin saldo", "goal_type": "investment", "regime": null, "listed_value": 1000, "listed_by_itself": false, "balance": {"not_read": "Fintual accrued balance (990088105 Vitest sin saldo): balance missing from the response"}}], "not_valued": []},
+      "expected": {
+        "accounts": [
+          {"name": "Vitest Reserva", "import_key": "import:fintual|goal=990088101", "notes": "import:fintual|goal=990088101", "group": "cash_eqs__fondo_reserva"},
+          {"name": "Vitest APV A", "import_key": "import:fintual|goal=990088102", "notes": "import:fintual|goal=990088102", "group": "retirement_apv_a__apv"},
+          {"name": "Vitest APV B", "import_key": "import:fintual|goal=990088103", "notes": "import:fintual|goal=990088103", "group": "retirement_apv_b__apv"}
+        ],
+        "fintual_goals": [
+          {"goal_id": "990088101", "import_key": "import:fintual|goal=990088101", "name": "Vitest Reserva", "category_slug": "fondo_reserva", "apv_leaf_slug": null, "name_words": "vitest reserva", "series_key": "fintual_goal_990088101", "public_serie": 990088101, "fund_name": "Fund Vitest Reserva", "rn_proxy": 0, "apv": 0},
+          {"goal_id": "990088102", "import_key": "import:fintual|goal=990088102", "name": "Vitest APV A", "category_slug": "apv_a", "apv_leaf_slug": "retirement_apv_a__apv", "name_words": "vitest apv a", "series_key": "fintual_goal_990088102", "public_serie": 990088102, "fund_name": "Fund Vitest APV A", "rn_proxy": 0, "apv": 1},
+          {"goal_id": "990088103", "import_key": "import:fintual|goal=990088103", "name": "Vitest APV B", "category_slug": "apv_b", "apv_leaf_slug": "retirement_apv_b__apv", "name_words": "vitest apv b", "series_key": "fintual_goal_990088103", "public_serie": 990088103, "fund_name": "Fund Vitest APV B", "rn_proxy": 0, "apv": 1}
+        ],
+        "fintual_goal_names": [
+          {"name_key": "vitest reserva renombrada", "goal_id": "990088101", "name": "Vitest Reserva renombrada", "source": "goals_read"}
+        ],
+        "fintual_goal_navs": [
+          {"account": "Vitest Reserva", "goal_id": "990088101", "nav_amount": 155000, "currency": "clp", "polled_ymd": "2030-01-23"}
+        ],
+        "fintual_goal_reads": [
+          {"account": "Vitest Reserva", "goal_id": "990088101", "check_kind": "nav", "read_ymd": "2030-01-18", "stated": 155000, "app": 153750, "diff": 1250, "status": "mismatch", "streak": 1},
+          {"account": "Vitest Reserva", "goal_id": "990088101", "check_kind": "nav", "read_ymd": "2030-01-21", "stated": 155750.4, "app": 154500, "diff": 1250.3999999999942, "status": "mismatch", "streak": 2},
+          {"account": "Vitest Reserva", "goal_id": "990088101", "check_kind": "shares", "read_ymd": "2030-01-16", "stated": 100, "app": 100, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest Reserva", "goal_id": "990088101", "check_kind": "shares", "read_ymd": "2030-01-17", "stated": 100, "app": 100, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest Reserva", "goal_id": "990088101", "check_kind": "shares", "read_ymd": "2030-01-18", "stated": 100, "app": 100, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest Reserva", "goal_id": "990088101", "check_kind": "shares", "read_ymd": "2030-01-21", "stated": 100, "app": 100, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest Reserva", "goal_id": "990088101", "check_kind": "shares", "read_ymd": "2030-01-22", "stated": 100, "app": 100, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest Reserva", "goal_id": "990088101", "check_kind": "shares", "read_ymd": "2030-01-23", "stated": 100, "app": 100, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest APV A", "goal_id": "990088102", "check_kind": "nav", "read_ymd": "2030-01-18", "stated": 93528, "app": 93528, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest APV A", "goal_id": "990088102", "check_kind": "nav", "read_ymd": "2030-01-21", "stated": 93985, "app": 93984, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest APV A", "goal_id": "990088102", "check_kind": "shares", "read_ymd": "2030-01-17", "stated": 45.6234, "app": 47, "diff": 1.3766000000000034, "status": "mismatch", "streak": 1},
+          {"account": "Vitest APV A", "goal_id": "990088102", "check_kind": "shares", "read_ymd": "2030-01-18", "stated": 45.6234, "app": 47, "diff": 1.3766000000000034, "status": "mismatch", "streak": 2},
+          {"account": "Vitest APV A", "goal_id": "990088102", "check_kind": "shares", "read_ymd": "2030-01-21", "stated": 45.6234, "app": 47, "diff": 1.3766000000000034, "status": "mismatch", "streak": 3},
+          {"account": "Vitest APV B", "goal_id": "990088103", "check_kind": "nav", "read_ymd": "2030-01-18", "stated": 0, "app": 0, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest APV B", "goal_id": "990088103", "check_kind": "nav", "read_ymd": "2030-01-21", "stated": 0, "app": 0, "diff": 0, "status": "ok", "streak": 0}
+        ],
+        "fintual_goal_sightings": [
+          {"goal_id": "990088104", "closure_ymd": "2030-01-15", "unit_value": 4158, "valuation_clp": 41580},
+          {"goal_id": "990088104", "closure_ymd": "2030-01-16", "unit_value": 4200, "valuation_clp": 42000},
+          {"goal_id": "990088104", "closure_ymd": "2030-01-17", "unit_value": 4263, "valuation_clp": 42630},
+          {"goal_id": "990088104", "closure_ymd": "2030-01-23", "unit_value": 4300, "valuation_clp": 43000}
+        ],
+        "fund_unit_daily": [
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-14", "unit_value": 1490, "note": "vitest", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-15", "unit_value": 1485, "note": "fintual:gql:shares-publish|import:fintual|goal=990088101", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-16", "unit_value": 1500, "note": "fintual:gql:shares-publish|import:fintual|goal=990088101", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-17", "unit_value": 1522.5, "note": "fintual:gql:shares-publish|import:fintual|goal=990088101", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-18", "unit_value": 1537.5, "note": "fintual:gql:shares-publish|import:fintual|goal=990088101", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-19", "unit_value": 1545, "note": "fintual:stand-in|from=2030-01-21", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-20", "unit_value": 1545, "note": "fintual:stand-in|from=2030-01-21", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-21", "unit_value": 1545, "note": "fintual:gql:shares-publish|import:fintual|goal=990088101", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-22", "unit_value": 1548, "note": "fintual:gql:shares-publish|import:fintual|goal=990088101", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-23", "unit_value": 1550, "note": "fintual:gql:shares-publish|import:fintual|goal=990088101", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088102", "day": "2030-01-15", "unit_value": 1979.9927, "note": "fintual:gql:shares-publish|import:fintual|goal=990088102", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088102", "day": "2030-01-16", "unit_value": 2000.0044, "note": "fintual:gql:shares-publish|import:fintual|goal=990088102", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088102", "day": "2030-01-17", "unit_value": 2030.0109, "note": "fintual:gql:shares-publish|import:fintual|goal=990088102", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088102", "day": "2030-01-18", "unit_value": 2050.0007, "note": "fintual:gql:shares-publish|import:fintual|goal=990088102", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088102", "day": "2030-01-19", "unit_value": 2059.9955, "note": "fintual:stand-in|from=2030-01-21", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088102", "day": "2030-01-20", "unit_value": 2059.9955, "note": "fintual:stand-in|from=2030-01-21", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088102", "day": "2030-01-21", "unit_value": 2059.9955, "note": "fintual:gql:shares-publish|import:fintual|goal=990088102", "currency": "clp", "cert_scratch": 0}
+        ],
+        "valuations": [],
+        "conditions": [
+          {"condition": "fintual-goal-shares:Vitest APV A", "title": "Fintual goal shares differ from the app", "body": "«Vitest APV A»: Fintual holds 45.6234 cuotas, the ledger 47 (ledger − Fintual = 1.3766000000000034), with no cash in transit, on 2 days in a row (a movement the mails never booked, or one booked twice).", "open": 1},
+          {"condition": "fintual-goal-nav:Vitest Reserva", "title": "Fintual goal value does not add up", "body": "«Vitest Reserva»: Fintual's goals API states $155750, its shares plus cash in transit $154500 (difference $1250), on 2 days in a row.", "open": 1}
+        ],
+        "sync_log": [
+          "- Fintual: goal 990088104 «Vitest sin seguir» is not tracked: not valued (its serie is proven by 5 published closure days: 4 on file)",
+          "- Fintual: goal 990088105 «Vitest sin saldo» is not tracked: not valued (Fintual accrued balance (990088105 Vitest sin saldo): balance missing from the response)",
+          "    - Vitest Reserva renombrada (valor cuota): 2030-01-22 1.548 > 2030-01-23 1.550 (+2)",
+          "    - Vitest Reserva renombrada (posición): 2030-01-22 154.800 > 2030-01-23 155.000 (+200)",
+          "    - Vitest Reserva renombrada (goals API): 2030-01-22 154.800 > 2030-01-23 155.000 (+200)"
+        ],
+        "state": [
+          {"fintualLastPublishYmd": "2030-01-23", "fintualLastCheckSig": "990088101:155000", "fintualLastCheckYmd": "2030-01-23", "fintualLastAppliedYmd": "2030-01-23", "fintualLastAppliedPublishYmd": "2030-01-23", "fintualLastAppliedSig": "990088101:155000", "fintualEveningSettledYmd": "2030-01-23"}
+        ],
+        "snapshot": [
+          {"asOfDate": "2030-01-23", "goals": [{"id": "990088101", "name": "Vitest Reserva renombrada", "navClp": 155000, "matchedNotes": "import:fintual|goal=990088101"}]}
+        ]
+      }
+    },
+    {
+      "name": "a tracked goal's balance does not read: the read fails and changes nothing",
+      "at": "2030-01-24T23:00:00.000Z",
+      "fails": true,
+      "answers": [
+        {"request": "NwTrackerGoals", "variables": {}, "body": {"me": {"id": "7"}, "clReserves": [{"id": "990088101", "name": "Vitest Reserva renombrada"}], "clGoals": [], "clApvAGoalsUserApvAGoal": null, "clApvBGoalsUserApvBGoal": null, "clApvDcGoalsUserApvDcGoal": null, "clCustomAllocatedInvestments": [], "clGroupGoals": [], "clUserLatestAccruedBalance": {"userAccruedBalancesBreakdown": {"reserveAccruedBalances": [{"reserveId": "990088101", "accruedValuationAmount": 155300}], "goalAccruedBalances": [], "apvAGoalAccruedBalances": null, "apvBGoalAccruedBalances": null}}}},
+        {"request": "NwTrackerGoalAccruedBalance", "variables": {"id": "990088101"}, "body": {"balance": null}}
+      ],
+      "payload": {"broker": "fintual", "currency": "clp", "read_at": "2030-01-24T23:00:00.000Z", "goals": [{"goal_id": "990088101", "name": "Vitest Reserva renombrada", "goal_type": "inbox", "regime": null, "listed_value": 155300, "listed_by_itself": false, "balance": {"not_read": "Fintual accrued balance (990088101 Vitest Reserva renombrada): balance missing from the response"}}], "not_valued": []},
+      "expected": {
+        "accounts": [
+          {"name": "Vitest Reserva", "import_key": "import:fintual|goal=990088101", "notes": "import:fintual|goal=990088101", "group": "cash_eqs__fondo_reserva"},
+          {"name": "Vitest APV A", "import_key": "import:fintual|goal=990088102", "notes": "import:fintual|goal=990088102", "group": "retirement_apv_a__apv"},
+          {"name": "Vitest APV B", "import_key": "import:fintual|goal=990088103", "notes": "import:fintual|goal=990088103", "group": "retirement_apv_b__apv"}
+        ],
+        "fintual_goals": [
+          {"goal_id": "990088101", "import_key": "import:fintual|goal=990088101", "name": "Vitest Reserva", "category_slug": "fondo_reserva", "apv_leaf_slug": null, "name_words": "vitest reserva", "series_key": "fintual_goal_990088101", "public_serie": 990088101, "fund_name": "Fund Vitest Reserva", "rn_proxy": 0, "apv": 0},
+          {"goal_id": "990088102", "import_key": "import:fintual|goal=990088102", "name": "Vitest APV A", "category_slug": "apv_a", "apv_leaf_slug": "retirement_apv_a__apv", "name_words": "vitest apv a", "series_key": "fintual_goal_990088102", "public_serie": 990088102, "fund_name": "Fund Vitest APV A", "rn_proxy": 0, "apv": 1},
+          {"goal_id": "990088103", "import_key": "import:fintual|goal=990088103", "name": "Vitest APV B", "category_slug": "apv_b", "apv_leaf_slug": "retirement_apv_b__apv", "name_words": "vitest apv b", "series_key": "fintual_goal_990088103", "public_serie": 990088103, "fund_name": "Fund Vitest APV B", "rn_proxy": 0, "apv": 1}
+        ],
+        "fintual_goal_names": [
+          {"name_key": "vitest reserva renombrada", "goal_id": "990088101", "name": "Vitest Reserva renombrada", "source": "goals_read"}
+        ],
+        "fintual_goal_navs": [
+          {"account": "Vitest Reserva", "goal_id": "990088101", "nav_amount": 155000, "currency": "clp", "polled_ymd": "2030-01-23"}
+        ],
+        "fintual_goal_reads": [
+          {"account": "Vitest Reserva", "goal_id": "990088101", "check_kind": "nav", "read_ymd": "2030-01-18", "stated": 155000, "app": 153750, "diff": 1250, "status": "mismatch", "streak": 1},
+          {"account": "Vitest Reserva", "goal_id": "990088101", "check_kind": "nav", "read_ymd": "2030-01-21", "stated": 155750.4, "app": 154500, "diff": 1250.3999999999942, "status": "mismatch", "streak": 2},
+          {"account": "Vitest Reserva", "goal_id": "990088101", "check_kind": "shares", "read_ymd": "2030-01-16", "stated": 100, "app": 100, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest Reserva", "goal_id": "990088101", "check_kind": "shares", "read_ymd": "2030-01-17", "stated": 100, "app": 100, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest Reserva", "goal_id": "990088101", "check_kind": "shares", "read_ymd": "2030-01-18", "stated": 100, "app": 100, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest Reserva", "goal_id": "990088101", "check_kind": "shares", "read_ymd": "2030-01-21", "stated": 100, "app": 100, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest Reserva", "goal_id": "990088101", "check_kind": "shares", "read_ymd": "2030-01-22", "stated": 100, "app": 100, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest Reserva", "goal_id": "990088101", "check_kind": "shares", "read_ymd": "2030-01-23", "stated": 100, "app": 100, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest APV A", "goal_id": "990088102", "check_kind": "nav", "read_ymd": "2030-01-18", "stated": 93528, "app": 93528, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest APV A", "goal_id": "990088102", "check_kind": "nav", "read_ymd": "2030-01-21", "stated": 93985, "app": 93984, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest APV A", "goal_id": "990088102", "check_kind": "shares", "read_ymd": "2030-01-17", "stated": 45.6234, "app": 47, "diff": 1.3766000000000034, "status": "mismatch", "streak": 1},
+          {"account": "Vitest APV A", "goal_id": "990088102", "check_kind": "shares", "read_ymd": "2030-01-18", "stated": 45.6234, "app": 47, "diff": 1.3766000000000034, "status": "mismatch", "streak": 2},
+          {"account": "Vitest APV A", "goal_id": "990088102", "check_kind": "shares", "read_ymd": "2030-01-21", "stated": 45.6234, "app": 47, "diff": 1.3766000000000034, "status": "mismatch", "streak": 3},
+          {"account": "Vitest APV B", "goal_id": "990088103", "check_kind": "nav", "read_ymd": "2030-01-18", "stated": 0, "app": 0, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest APV B", "goal_id": "990088103", "check_kind": "nav", "read_ymd": "2030-01-21", "stated": 0, "app": 0, "diff": 0, "status": "ok", "streak": 0}
+        ],
+        "fintual_goal_sightings": [
+          {"goal_id": "990088104", "closure_ymd": "2030-01-15", "unit_value": 4158, "valuation_clp": 41580},
+          {"goal_id": "990088104", "closure_ymd": "2030-01-16", "unit_value": 4200, "valuation_clp": 42000},
+          {"goal_id": "990088104", "closure_ymd": "2030-01-17", "unit_value": 4263, "valuation_clp": 42630},
+          {"goal_id": "990088104", "closure_ymd": "2030-01-23", "unit_value": 4300, "valuation_clp": 43000}
+        ],
+        "fund_unit_daily": [
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-14", "unit_value": 1490, "note": "vitest", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-15", "unit_value": 1485, "note": "fintual:gql:shares-publish|import:fintual|goal=990088101", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-16", "unit_value": 1500, "note": "fintual:gql:shares-publish|import:fintual|goal=990088101", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-17", "unit_value": 1522.5, "note": "fintual:gql:shares-publish|import:fintual|goal=990088101", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-18", "unit_value": 1537.5, "note": "fintual:gql:shares-publish|import:fintual|goal=990088101", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-19", "unit_value": 1545, "note": "fintual:stand-in|from=2030-01-21", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-20", "unit_value": 1545, "note": "fintual:stand-in|from=2030-01-21", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-21", "unit_value": 1545, "note": "fintual:gql:shares-publish|import:fintual|goal=990088101", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-22", "unit_value": 1548, "note": "fintual:gql:shares-publish|import:fintual|goal=990088101", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-23", "unit_value": 1550, "note": "fintual:gql:shares-publish|import:fintual|goal=990088101", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088102", "day": "2030-01-15", "unit_value": 1979.9927, "note": "fintual:gql:shares-publish|import:fintual|goal=990088102", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088102", "day": "2030-01-16", "unit_value": 2000.0044, "note": "fintual:gql:shares-publish|import:fintual|goal=990088102", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088102", "day": "2030-01-17", "unit_value": 2030.0109, "note": "fintual:gql:shares-publish|import:fintual|goal=990088102", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088102", "day": "2030-01-18", "unit_value": 2050.0007, "note": "fintual:gql:shares-publish|import:fintual|goal=990088102", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088102", "day": "2030-01-19", "unit_value": 2059.9955, "note": "fintual:stand-in|from=2030-01-21", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088102", "day": "2030-01-20", "unit_value": 2059.9955, "note": "fintual:stand-in|from=2030-01-21", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088102", "day": "2030-01-21", "unit_value": 2059.9955, "note": "fintual:gql:shares-publish|import:fintual|goal=990088102", "currency": "clp", "cert_scratch": 0}
+        ],
+        "valuations": [],
+        "conditions": [
+          {"condition": "fintual-goal-shares:Vitest APV A", "title": "Fintual goal shares differ from the app", "body": "«Vitest APV A»: Fintual holds 45.6234 cuotas, the ledger 47 (ledger − Fintual = 1.3766000000000034), with no cash in transit, on 2 days in a row (a movement the mails never booked, or one booked twice).", "open": 1},
+          {"condition": "fintual-goal-nav:Vitest Reserva", "title": "Fintual goal value does not add up", "body": "«Vitest Reserva»: Fintual's goals API states $155750, its shares plus cash in transit $154500 (difference $1250), on 2 days in a row.", "open": 1}
+        ],
+        "sync_log": [],
+        "state": [
+          {"fintualLastPublishYmd": "2030-01-23", "fintualLastCheckSig": "990088101:155000", "fintualLastCheckYmd": "2030-01-23", "fintualLastAppliedYmd": "2030-01-23", "fintualLastAppliedPublishYmd": "2030-01-23", "fintualLastAppliedSig": "990088101:155000", "fintualEveningSettledYmd": "2030-01-23"}
+        ],
+        "snapshot": [
+          {"asOfDate": "2030-01-23", "goals": [{"id": "990088101", "name": "Vitest Reserva renombrada", "navClp": 155000, "matchedNotes": "import:fintual|goal=990088101"}]}
+        ]
+      }
+    },
+    {
+      "name": "the goal nobody tracked is declared: one serie's official prices carry its figures of five days",
+      "at": "2030-01-24T23:15:00.000Z",
+      "public": {
+        "series": [
+          {"id": 990088204, "name": "a", "managed_fund": {"id": 990088304, "name": "vitest fondo 990088304", "country": 1}, "tax_treatment": {"name": "General"}},
+          {"id": 990088205, "name": "b", "managed_fund": {"id": 990088305, "name": "vitest fondo 990088305", "country": 1}, "tax_treatment": {"name": "General"}}
+        ],
+        "prices": {
+          "990088204": [{"id": 1, "managed_fund_serie": 990088204, "date": "2030-01-15", "value": 4158}, {"id": 2, "managed_fund_serie": 990088204, "date": "2030-01-16", "value": 4200}, {"id": 3, "managed_fund_serie": 990088204, "date": "2030-01-17", "value": 4263}, {"id": 4, "managed_fund_serie": 990088204, "date": "2030-01-23", "value": 4300}, {"id": 5, "managed_fund_serie": 990088204, "date": "2030-01-24", "value": 4310}],
+          "990088205": [{"id": 1, "managed_fund_serie": 990088205, "date": "2030-01-15", "value": 4158}, {"id": 2, "managed_fund_serie": 990088205, "date": "2030-01-16", "value": 4200}, {"id": 3, "managed_fund_serie": 990088205, "date": "2030-01-17", "value": 4263}, {"id": 4, "managed_fund_serie": 990088205, "date": "2030-01-23", "value": 4300}, {"id": 5, "managed_fund_serie": 990088205, "date": "2030-01-24", "value": 4500}]
+        }
+      },
+      "answers": [
+        {"request": "NwTrackerGoals", "variables": {}, "body": {"me": {"id": "7"}, "clReserves": [{"id": "990088101", "name": "Vitest Reserva renombrada"}], "clGoals": [{"id": "990088104", "name": "Vitest sin seguir"}], "clApvAGoalsUserApvAGoal": null, "clApvBGoalsUserApvBGoal": null, "clApvDcGoalsUserApvDcGoal": null, "clCustomAllocatedInvestments": [], "clGroupGoals": [], "clUserLatestAccruedBalance": {"userAccruedBalancesBreakdown": {"reserveAccruedBalances": [{"reserveId": "990088101", "accruedValuationAmount": 155300}], "goalAccruedBalances": [{"goalId": "990088104", "accruedValuationAmount": 43100}], "apvAGoalAccruedBalances": null, "apvBGoalAccruedBalances": null}}}},
+        {"request": "NwTrackerGoalAccruedBalance", "variables": {"id": "990088101"}, "body": {"balance": {"calculatedAt": "2030-01-24T22:00:00Z", "closureDate": "2030-01-24", "accruedValuationAmount": 155300, "invested": {"closureDate": "2030-01-24", "sharesValuationAmount": 155300, "p0": {"closureDate": "2030-01-24", "portfolioSharesBalance": {"sharesValuationAmount": 155300, "sharesBreakdown": [{"sharesQuantity": 100, "ticker": "VITEST-R"}], "tickerValuationAmountsBreakdown": [{"amount": 155300, "ticker": "VITEST-R"}]}}}, "pending": {"pendingFulfillmentDepositsAmount": 0, "pendingFulfillmentWithdrawalsAmount": 0, "pendingPaymentWithdrawalsAmount": 0}}}},
+        {"request": "NwTrackerGoalAccruedBalance", "variables": {"id": "990088104"}, "body": {"balance": {"calculatedAt": "2030-01-24T22:00:00Z", "closureDate": "2030-01-24", "accruedValuationAmount": 43100, "invested": {"closureDate": "2030-01-24", "sharesValuationAmount": 43100, "p0": {"closureDate": "2030-01-24", "portfolioSharesBalance": {"sharesValuationAmount": 43100, "sharesBreakdown": [{"sharesQuantity": 10, "ticker": "VITEST-G"}], "tickerValuationAmountsBreakdown": [{"amount": 43100, "ticker": "VITEST-G"}]}}}, "pending": {"pendingFulfillmentDepositsAmount": 0, "pendingFulfillmentWithdrawalsAmount": 0, "pendingPaymentWithdrawalsAmount": 0}}}}
+      ],
+      "payload": {"broker": "fintual", "currency": "clp", "read_at": "2030-01-24T23:15:00.000Z", "goals": [{"goal_id": "990088101", "name": "Vitest Reserva renombrada", "goal_type": "inbox", "regime": null, "listed_value": 155300, "listed_by_itself": false, "balance": {"closure_ymd": "2030-01-24", "accrued_value": 155300, "shares_value": 155300, "funds": [{"ticker": "VITEST-R", "shares": 100, "value": 155300}], "pending": {"deposits": 0, "withdrawals_to_sell": 0, "withdrawals_to_pay": 0}}}, {"goal_id": "990088104", "name": "Vitest sin seguir", "goal_type": "investment", "regime": null, "listed_value": 43100, "listed_by_itself": false, "balance": {"closure_ymd": "2030-01-24", "accrued_value": 43100, "shares_value": 43100, "funds": [{"ticker": "VITEST-G", "shares": 10, "value": 43100}], "pending": {"deposits": 0, "withdrawals_to_sell": 0, "withdrawals_to_pay": 0}}}], "not_valued": []},
+      "expected": {
+        "accounts": [
+          {"name": "Vitest Reserva", "import_key": "import:fintual|goal=990088101", "notes": "import:fintual|goal=990088101", "group": "cash_eqs__fondo_reserva"},
+          {"name": "Vitest APV A", "import_key": "import:fintual|goal=990088102", "notes": "import:fintual|goal=990088102", "group": "retirement_apv_a__apv"},
+          {"name": "Vitest APV B", "import_key": "import:fintual|goal=990088103", "notes": "import:fintual|goal=990088103", "group": "retirement_apv_b__apv"},
+          {"name": "Vitest sin seguir", "import_key": "import:fintual|goal=990088104", "notes": "import:fintual|goal=990088104", "group": "brokerage_mutual_funds__fintual_risky_norris"}
+        ],
+        "fintual_goals": [
+          {"goal_id": "990088101", "import_key": "import:fintual|goal=990088101", "name": "Vitest Reserva", "category_slug": "fondo_reserva", "apv_leaf_slug": null, "name_words": "vitest reserva", "series_key": "fintual_goal_990088101", "public_serie": 990088101, "fund_name": "Fund Vitest Reserva", "rn_proxy": 0, "apv": 0},
+          {"goal_id": "990088102", "import_key": "import:fintual|goal=990088102", "name": "Vitest APV A", "category_slug": "apv_a", "apv_leaf_slug": "retirement_apv_a__apv", "name_words": "vitest apv a", "series_key": "fintual_goal_990088102", "public_serie": 990088102, "fund_name": "Fund Vitest APV A", "rn_proxy": 0, "apv": 1},
+          {"goal_id": "990088103", "import_key": "import:fintual|goal=990088103", "name": "Vitest APV B", "category_slug": "apv_b", "apv_leaf_slug": "retirement_apv_b__apv", "name_words": "vitest apv b", "series_key": "fintual_goal_990088103", "public_serie": 990088103, "fund_name": "Fund Vitest APV B", "rn_proxy": 0, "apv": 1},
+          {"goal_id": "990088104", "import_key": "import:fintual|goal=990088104", "name": "Vitest sin seguir", "category_slug": "fintual_risky_norris", "apv_leaf_slug": null, "name_words": "vitest sin seguir", "series_key": "fintual_goal_990088104", "public_serie": 990088204, "fund_name": "Vitest Fondo 990088304", "rn_proxy": 0, "apv": 0}
+        ],
+        "fintual_goal_names": [
+          {"name_key": "vitest reserva renombrada", "goal_id": "990088101", "name": "Vitest Reserva renombrada", "source": "goals_read"}
+        ],
+        "fintual_goal_navs": [
+          {"account": "Vitest Reserva", "goal_id": "990088101", "nav_amount": 155300, "currency": "clp", "polled_ymd": "2030-01-24"},
+          {"account": "Vitest sin seguir", "goal_id": "990088104", "nav_amount": 43100, "currency": "clp", "polled_ymd": "2030-01-24"}
+        ],
+        "fintual_goal_reads": [
+          {"account": "Vitest Reserva", "goal_id": "990088101", "check_kind": "nav", "read_ymd": "2030-01-18", "stated": 155000, "app": 153750, "diff": 1250, "status": "mismatch", "streak": 1},
+          {"account": "Vitest Reserva", "goal_id": "990088101", "check_kind": "nav", "read_ymd": "2030-01-21", "stated": 155750.4, "app": 154500, "diff": 1250.3999999999942, "status": "mismatch", "streak": 2},
+          {"account": "Vitest Reserva", "goal_id": "990088101", "check_kind": "shares", "read_ymd": "2030-01-16", "stated": 100, "app": 100, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest Reserva", "goal_id": "990088101", "check_kind": "shares", "read_ymd": "2030-01-17", "stated": 100, "app": 100, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest Reserva", "goal_id": "990088101", "check_kind": "shares", "read_ymd": "2030-01-18", "stated": 100, "app": 100, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest Reserva", "goal_id": "990088101", "check_kind": "shares", "read_ymd": "2030-01-21", "stated": 100, "app": 100, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest Reserva", "goal_id": "990088101", "check_kind": "shares", "read_ymd": "2030-01-22", "stated": 100, "app": 100, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest Reserva", "goal_id": "990088101", "check_kind": "shares", "read_ymd": "2030-01-23", "stated": 100, "app": 100, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest Reserva", "goal_id": "990088101", "check_kind": "shares", "read_ymd": "2030-01-24", "stated": 100, "app": 100, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest APV A", "goal_id": "990088102", "check_kind": "nav", "read_ymd": "2030-01-18", "stated": 93528, "app": 93528, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest APV A", "goal_id": "990088102", "check_kind": "nav", "read_ymd": "2030-01-21", "stated": 93985, "app": 93984, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest APV A", "goal_id": "990088102", "check_kind": "shares", "read_ymd": "2030-01-17", "stated": 45.6234, "app": 47, "diff": 1.3766000000000034, "status": "mismatch", "streak": 1},
+          {"account": "Vitest APV A", "goal_id": "990088102", "check_kind": "shares", "read_ymd": "2030-01-18", "stated": 45.6234, "app": 47, "diff": 1.3766000000000034, "status": "mismatch", "streak": 2},
+          {"account": "Vitest APV A", "goal_id": "990088102", "check_kind": "shares", "read_ymd": "2030-01-21", "stated": 45.6234, "app": 47, "diff": 1.3766000000000034, "status": "mismatch", "streak": 3},
+          {"account": "Vitest APV B", "goal_id": "990088103", "check_kind": "nav", "read_ymd": "2030-01-18", "stated": 0, "app": 0, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest APV B", "goal_id": "990088103", "check_kind": "nav", "read_ymd": "2030-01-21", "stated": 0, "app": 0, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest sin seguir", "goal_id": "990088104", "check_kind": "shares", "read_ymd": "2030-01-24", "stated": 10, "app": 0, "diff": -10, "status": "mismatch", "streak": 1}
+        ],
+        "fintual_goal_sightings": [],
+        "fund_unit_daily": [
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-14", "unit_value": 1490, "note": "vitest", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-15", "unit_value": 1485, "note": "fintual:gql:shares-publish|import:fintual|goal=990088101", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-16", "unit_value": 1500, "note": "fintual:gql:shares-publish|import:fintual|goal=990088101", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-17", "unit_value": 1522.5, "note": "fintual:gql:shares-publish|import:fintual|goal=990088101", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-18", "unit_value": 1537.5, "note": "fintual:gql:shares-publish|import:fintual|goal=990088101", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-19", "unit_value": 1545, "note": "fintual:stand-in|from=2030-01-21", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-20", "unit_value": 1545, "note": "fintual:stand-in|from=2030-01-21", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-21", "unit_value": 1545, "note": "fintual:gql:shares-publish|import:fintual|goal=990088101", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-22", "unit_value": 1548, "note": "fintual:gql:shares-publish|import:fintual|goal=990088101", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-23", "unit_value": 1550, "note": "fintual:gql:shares-publish|import:fintual|goal=990088101", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-24", "unit_value": 1553, "note": "fintual:gql:shares-publish|import:fintual|goal=990088101", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088102", "day": "2030-01-15", "unit_value": 1979.9927, "note": "fintual:gql:shares-publish|import:fintual|goal=990088102", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088102", "day": "2030-01-16", "unit_value": 2000.0044, "note": "fintual:gql:shares-publish|import:fintual|goal=990088102", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088102", "day": "2030-01-17", "unit_value": 2030.0109, "note": "fintual:gql:shares-publish|import:fintual|goal=990088102", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088102", "day": "2030-01-18", "unit_value": 2050.0007, "note": "fintual:gql:shares-publish|import:fintual|goal=990088102", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088102", "day": "2030-01-19", "unit_value": 2059.9955, "note": "fintual:stand-in|from=2030-01-21", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088102", "day": "2030-01-20", "unit_value": 2059.9955, "note": "fintual:stand-in|from=2030-01-21", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088102", "day": "2030-01-21", "unit_value": 2059.9955, "note": "fintual:gql:shares-publish|import:fintual|goal=990088102", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088104", "day": "2030-01-24", "unit_value": 4310, "note": "fintual:gql:shares-publish|import:fintual|goal=990088104", "currency": "clp", "cert_scratch": 0}
+        ],
+        "valuations": [],
+        "conditions": [
+          {"condition": "fintual-goal-shares:Vitest APV A", "title": "Fintual goal shares differ from the app", "body": "«Vitest APV A»: Fintual holds 45.6234 cuotas, the ledger 47 (ledger − Fintual = 1.3766000000000034), with no cash in transit, on 2 days in a row (a movement the mails never booked, or one booked twice).", "open": 1},
+          {"condition": "fintual-goal-nav:Vitest Reserva", "title": "Fintual goal value does not add up", "body": "«Vitest Reserva»: Fintual's goals API states $155750, its shares plus cash in transit $154500 (difference $1250), on 2 days in a row.", "open": 1}
+        ],
+        "sync_log": [
+          "- Fintual: goal 990088104 «Vitest sin seguir» was declared on Vitest Fondo 990088304 serie A (public serie 990088204), by its valor cuota of 5 days (2030-01-15 to 2030-01-24): valued from the next poll, its cuotas come from its certificado",
+          "    - Vitest Reserva renombrada (valor cuota): 2030-01-23 1.550 > 2030-01-24 1.553 (+3)",
+          "    - Vitest Reserva renombrada (posición): 2030-01-23 155.000 > 2030-01-24 155.300 (+300)",
+          "    - Vitest Reserva renombrada (goals API): 2030-01-23 155.000 > 2030-01-24 155.300 (+300)",
+          "    - Vitest sin seguir (goals API): 43.100 > 2030-01-24 43.100"
+        ],
+        "state": [
+          {"fintualLastPublishYmd": "2030-01-24", "fintualLastCheckSig": "990088101:155300|990088104:43100", "fintualLastCheckYmd": "2030-01-24", "fintualLastAppliedYmd": "2030-01-24", "fintualLastAppliedPublishYmd": "2030-01-24", "fintualLastAppliedSig": "990088101:155300|990088104:43100", "fintualEveningSettledYmd": "2030-01-24"}
+        ],
+        "snapshot": [
+          {"asOfDate": "2030-01-24", "goals": [{"id": "990088101", "name": "Vitest Reserva renombrada", "navClp": 155300, "matchedNotes": "import:fintual|goal=990088101"}, {"id": "990088104", "name": "Vitest sin seguir", "navClp": 43100, "matchedNotes": "import:fintual|goal=990088104"}]}
+        ]
+      }
+    },
+    {
+      "name": "the evening after: the declared goal is valued like any other",
+      "at": "2030-01-25T23:00:00.000Z",
+      "answers": [
+        {"request": "NwTrackerGoals", "variables": {}, "body": {"me": {"id": "7"}, "clReserves": [{"id": "990088101", "name": "Vitest Reserva renombrada"}], "clGoals": [{"id": "990088104", "name": "Vitest sin seguir"}], "clApvAGoalsUserApvAGoal": null, "clApvBGoalsUserApvBGoal": null, "clApvDcGoalsUserApvDcGoal": null, "clCustomAllocatedInvestments": [], "clGroupGoals": [], "clUserLatestAccruedBalance": {"userAccruedBalancesBreakdown": {"reserveAccruedBalances": [{"reserveId": "990088101", "accruedValuationAmount": 155600}], "goalAccruedBalances": [{"goalId": "990088104", "accruedValuationAmount": 43300}], "apvAGoalAccruedBalances": null, "apvBGoalAccruedBalances": null}}}},
+        {"request": "NwTrackerGoalAccruedBalance", "variables": {"id": "990088101"}, "body": {"balance": {"calculatedAt": "2030-01-25T22:00:00Z", "closureDate": "2030-01-25", "accruedValuationAmount": 155600, "invested": {"closureDate": "2030-01-25", "sharesValuationAmount": 155600, "p0": {"closureDate": "2030-01-25", "portfolioSharesBalance": {"sharesValuationAmount": 155600, "sharesBreakdown": [{"sharesQuantity": 100, "ticker": "VITEST-R"}], "tickerValuationAmountsBreakdown": [{"amount": 155600, "ticker": "VITEST-R"}]}}}, "pending": {"pendingFulfillmentDepositsAmount": 0, "pendingFulfillmentWithdrawalsAmount": 0, "pendingPaymentWithdrawalsAmount": 0}}}},
+        {"request": "NwTrackerGoalAccruedBalance", "variables": {"id": "990088104"}, "body": {"balance": {"calculatedAt": "2030-01-25T22:00:00Z", "closureDate": "2030-01-25", "accruedValuationAmount": 43300, "invested": {"closureDate": "2030-01-25", "sharesValuationAmount": 43300, "p0": {"closureDate": "2030-01-25", "portfolioSharesBalance": {"sharesValuationAmount": 43300, "sharesBreakdown": [{"sharesQuantity": 10, "ticker": "VITEST-G"}], "tickerValuationAmountsBreakdown": [{"amount": 43300, "ticker": "VITEST-G"}]}}}, "pending": {"pendingFulfillmentDepositsAmount": 0, "pendingFulfillmentWithdrawalsAmount": 0, "pendingPaymentWithdrawalsAmount": 0}}}}
+      ],
+      "payload": {"broker": "fintual", "currency": "clp", "read_at": "2030-01-25T23:00:00.000Z", "goals": [{"goal_id": "990088101", "name": "Vitest Reserva renombrada", "goal_type": "inbox", "regime": null, "listed_value": 155600, "listed_by_itself": false, "balance": {"closure_ymd": "2030-01-25", "accrued_value": 155600, "shares_value": 155600, "funds": [{"ticker": "VITEST-R", "shares": 100, "value": 155600}], "pending": {"deposits": 0, "withdrawals_to_sell": 0, "withdrawals_to_pay": 0}}}, {"goal_id": "990088104", "name": "Vitest sin seguir", "goal_type": "investment", "regime": null, "listed_value": 43300, "listed_by_itself": false, "balance": {"closure_ymd": "2030-01-25", "accrued_value": 43300, "shares_value": 43300, "funds": [{"ticker": "VITEST-G", "shares": 10, "value": 43300}], "pending": {"deposits": 0, "withdrawals_to_sell": 0, "withdrawals_to_pay": 0}}}], "not_valued": []},
+      "expected": {
+        "accounts": [
+          {"name": "Vitest Reserva", "import_key": "import:fintual|goal=990088101", "notes": "import:fintual|goal=990088101", "group": "cash_eqs__fondo_reserva"},
+          {"name": "Vitest APV A", "import_key": "import:fintual|goal=990088102", "notes": "import:fintual|goal=990088102", "group": "retirement_apv_a__apv"},
+          {"name": "Vitest APV B", "import_key": "import:fintual|goal=990088103", "notes": "import:fintual|goal=990088103", "group": "retirement_apv_b__apv"},
+          {"name": "Vitest sin seguir", "import_key": "import:fintual|goal=990088104", "notes": "import:fintual|goal=990088104", "group": "brokerage_mutual_funds__fintual_risky_norris"}
+        ],
+        "fintual_goals": [
+          {"goal_id": "990088101", "import_key": "import:fintual|goal=990088101", "name": "Vitest Reserva", "category_slug": "fondo_reserva", "apv_leaf_slug": null, "name_words": "vitest reserva", "series_key": "fintual_goal_990088101", "public_serie": 990088101, "fund_name": "Fund Vitest Reserva", "rn_proxy": 0, "apv": 0},
+          {"goal_id": "990088102", "import_key": "import:fintual|goal=990088102", "name": "Vitest APV A", "category_slug": "apv_a", "apv_leaf_slug": "retirement_apv_a__apv", "name_words": "vitest apv a", "series_key": "fintual_goal_990088102", "public_serie": 990088102, "fund_name": "Fund Vitest APV A", "rn_proxy": 0, "apv": 1},
+          {"goal_id": "990088103", "import_key": "import:fintual|goal=990088103", "name": "Vitest APV B", "category_slug": "apv_b", "apv_leaf_slug": "retirement_apv_b__apv", "name_words": "vitest apv b", "series_key": "fintual_goal_990088103", "public_serie": 990088103, "fund_name": "Fund Vitest APV B", "rn_proxy": 0, "apv": 1},
+          {"goal_id": "990088104", "import_key": "import:fintual|goal=990088104", "name": "Vitest sin seguir", "category_slug": "fintual_risky_norris", "apv_leaf_slug": null, "name_words": "vitest sin seguir", "series_key": "fintual_goal_990088104", "public_serie": 990088204, "fund_name": "Vitest Fondo 990088304", "rn_proxy": 0, "apv": 0}
+        ],
+        "fintual_goal_names": [
+          {"name_key": "vitest reserva renombrada", "goal_id": "990088101", "name": "Vitest Reserva renombrada", "source": "goals_read"}
+        ],
+        "fintual_goal_navs": [
+          {"account": "Vitest Reserva", "goal_id": "990088101", "nav_amount": 155600, "currency": "clp", "polled_ymd": "2030-01-25"},
+          {"account": "Vitest sin seguir", "goal_id": "990088104", "nav_amount": 43300, "currency": "clp", "polled_ymd": "2030-01-25"}
+        ],
+        "fintual_goal_reads": [
+          {"account": "Vitest Reserva", "goal_id": "990088101", "check_kind": "nav", "read_ymd": "2030-01-18", "stated": 155000, "app": 153750, "diff": 1250, "status": "mismatch", "streak": 1},
+          {"account": "Vitest Reserva", "goal_id": "990088101", "check_kind": "nav", "read_ymd": "2030-01-21", "stated": 155750.4, "app": 154500, "diff": 1250.3999999999942, "status": "mismatch", "streak": 2},
+          {"account": "Vitest Reserva", "goal_id": "990088101", "check_kind": "shares", "read_ymd": "2030-01-16", "stated": 100, "app": 100, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest Reserva", "goal_id": "990088101", "check_kind": "shares", "read_ymd": "2030-01-17", "stated": 100, "app": 100, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest Reserva", "goal_id": "990088101", "check_kind": "shares", "read_ymd": "2030-01-18", "stated": 100, "app": 100, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest Reserva", "goal_id": "990088101", "check_kind": "shares", "read_ymd": "2030-01-21", "stated": 100, "app": 100, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest Reserva", "goal_id": "990088101", "check_kind": "shares", "read_ymd": "2030-01-22", "stated": 100, "app": 100, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest Reserva", "goal_id": "990088101", "check_kind": "shares", "read_ymd": "2030-01-23", "stated": 100, "app": 100, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest Reserva", "goal_id": "990088101", "check_kind": "shares", "read_ymd": "2030-01-24", "stated": 100, "app": 100, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest Reserva", "goal_id": "990088101", "check_kind": "shares", "read_ymd": "2030-01-25", "stated": 100, "app": 100, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest APV A", "goal_id": "990088102", "check_kind": "nav", "read_ymd": "2030-01-18", "stated": 93528, "app": 93528, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest APV A", "goal_id": "990088102", "check_kind": "nav", "read_ymd": "2030-01-21", "stated": 93985, "app": 93984, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest APV A", "goal_id": "990088102", "check_kind": "shares", "read_ymd": "2030-01-17", "stated": 45.6234, "app": 47, "diff": 1.3766000000000034, "status": "mismatch", "streak": 1},
+          {"account": "Vitest APV A", "goal_id": "990088102", "check_kind": "shares", "read_ymd": "2030-01-18", "stated": 45.6234, "app": 47, "diff": 1.3766000000000034, "status": "mismatch", "streak": 2},
+          {"account": "Vitest APV A", "goal_id": "990088102", "check_kind": "shares", "read_ymd": "2030-01-21", "stated": 45.6234, "app": 47, "diff": 1.3766000000000034, "status": "mismatch", "streak": 3},
+          {"account": "Vitest APV B", "goal_id": "990088103", "check_kind": "nav", "read_ymd": "2030-01-18", "stated": 0, "app": 0, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest APV B", "goal_id": "990088103", "check_kind": "nav", "read_ymd": "2030-01-21", "stated": 0, "app": 0, "diff": 0, "status": "ok", "streak": 0},
+          {"account": "Vitest sin seguir", "goal_id": "990088104", "check_kind": "shares", "read_ymd": "2030-01-24", "stated": 10, "app": 0, "diff": -10, "status": "mismatch", "streak": 1},
+          {"account": "Vitest sin seguir", "goal_id": "990088104", "check_kind": "shares", "read_ymd": "2030-01-25", "stated": 10, "app": 0, "diff": -10, "status": "mismatch", "streak": 2}
+        ],
+        "fintual_goal_sightings": [],
+        "fund_unit_daily": [
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-14", "unit_value": 1490, "note": "vitest", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-15", "unit_value": 1485, "note": "fintual:gql:shares-publish|import:fintual|goal=990088101", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-16", "unit_value": 1500, "note": "fintual:gql:shares-publish|import:fintual|goal=990088101", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-17", "unit_value": 1522.5, "note": "fintual:gql:shares-publish|import:fintual|goal=990088101", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-18", "unit_value": 1537.5, "note": "fintual:gql:shares-publish|import:fintual|goal=990088101", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-19", "unit_value": 1545, "note": "fintual:stand-in|from=2030-01-21", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-20", "unit_value": 1545, "note": "fintual:stand-in|from=2030-01-21", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-21", "unit_value": 1545, "note": "fintual:gql:shares-publish|import:fintual|goal=990088101", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-22", "unit_value": 1548, "note": "fintual:gql:shares-publish|import:fintual|goal=990088101", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-23", "unit_value": 1550, "note": "fintual:gql:shares-publish|import:fintual|goal=990088101", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-24", "unit_value": 1553, "note": "fintual:gql:shares-publish|import:fintual|goal=990088101", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088101", "day": "2030-01-25", "unit_value": 1556, "note": "fintual:gql:shares-publish|import:fintual|goal=990088101", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088102", "day": "2030-01-15", "unit_value": 1979.9927, "note": "fintual:gql:shares-publish|import:fintual|goal=990088102", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088102", "day": "2030-01-16", "unit_value": 2000.0044, "note": "fintual:gql:shares-publish|import:fintual|goal=990088102", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088102", "day": "2030-01-17", "unit_value": 2030.0109, "note": "fintual:gql:shares-publish|import:fintual|goal=990088102", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088102", "day": "2030-01-18", "unit_value": 2050.0007, "note": "fintual:gql:shares-publish|import:fintual|goal=990088102", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088102", "day": "2030-01-19", "unit_value": 2059.9955, "note": "fintual:stand-in|from=2030-01-21", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088102", "day": "2030-01-20", "unit_value": 2059.9955, "note": "fintual:stand-in|from=2030-01-21", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088102", "day": "2030-01-21", "unit_value": 2059.9955, "note": "fintual:gql:shares-publish|import:fintual|goal=990088102", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088104", "day": "2030-01-24", "unit_value": 4310, "note": "fintual:gql:shares-publish|import:fintual|goal=990088104", "currency": "clp", "cert_scratch": 0},
+          {"series_key": "fintual_goal_990088104", "day": "2030-01-25", "unit_value": 4330, "note": "fintual:gql:shares-publish|import:fintual|goal=990088104", "currency": "clp", "cert_scratch": 0}
+        ],
+        "valuations": [],
+        "conditions": [
+          {"condition": "fintual-goal-shares:Vitest APV A", "title": "Fintual goal shares differ from the app", "body": "«Vitest APV A»: Fintual holds 45.6234 cuotas, the ledger 47 (ledger − Fintual = 1.3766000000000034), with no cash in transit, on 2 days in a row (a movement the mails never booked, or one booked twice).", "open": 1},
+          {"condition": "fintual-goal-nav:Vitest Reserva", "title": "Fintual goal value does not add up", "body": "«Vitest Reserva»: Fintual's goals API states $155750, its shares plus cash in transit $154500 (difference $1250), on 2 days in a row.", "open": 1},
+          {"condition": "fintual-goal-shares:Vitest sin seguir", "title": "Fintual goal shares differ from the app", "body": "«Vitest sin seguir»: Fintual holds 10 cuotas, the ledger 0 (ledger − Fintual = -10), with no cash in transit, on 2 days in a row (a movement the mails never booked, or one booked twice).", "open": 1}
+        ],
+        "sync_log": [
+          "    - Vitest Reserva renombrada (valor cuota): 2030-01-24 1.553 > 2030-01-25 1.556 (+3)",
+          "    - Vitest Reserva renombrada (posición): 2030-01-24 155.300 > 2030-01-25 155.600 (+300)",
+          "    - Vitest Reserva renombrada (goals API): 2030-01-24 155.300 > 2030-01-25 155.600 (+300)",
+          "    - Vitest sin seguir (valor cuota): 2030-01-24 4.310 > 2030-01-25 4.330 (+20)",
+          "    - Vitest sin seguir (goals API): 43.300 > 2030-01-25 43.300"
+        ],
+        "state": [
+          {"fintualLastPublishYmd": "2030-01-25", "fintualLastCheckSig": "990088101:155600|990088104:43300", "fintualLastCheckYmd": "2030-01-25", "fintualLastAppliedYmd": "2030-01-25", "fintualLastAppliedPublishYmd": "2030-01-25", "fintualLastAppliedSig": "990088101:155600|990088104:43300", "fintualEveningSettledYmd": "2030-01-25"}
+        ],
+        "snapshot": [
+          {"asOfDate": "2030-01-25", "goals": [{"id": "990088101", "name": "Vitest Reserva renombrada", "navClp": 155600, "matchedNotes": "import:fintual|goal=990088101"}, {"id": "990088104", "name": "Vitest sin seguir", "navClp": 43300, "matchedNotes": "import:fintual|goal=990088104"}]}
+        ]
+      }
+    }
+  ]
+}

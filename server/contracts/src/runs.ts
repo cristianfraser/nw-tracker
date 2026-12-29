@@ -106,6 +106,13 @@ export const LIDER_HAND_CHECK_COMMAND = "npm run fetch:lider-bci -w nw-tracker-i
  * (labels never change): the server finds the last read of the page by it in the runs' steps.
  */
 export const SANTANDER_PROMOS_STEP_LABEL = "Santander promotions";
+/**
+ * The step that reads Fintual's goals (`import:fintual-goals`), and the unit of the full sources poll it
+ * runs in. Stored, like every label: the server finds the read's failures by them (`fintualGoalsRead.ts`),
+ * and asks for the unit on the goals' own evening schedule.
+ */
+export const FINTUAL_GOALS_STEP_LABEL = "Fintual goals (apply)";
+export const FINTUAL_GOALS_UNIT = "fintual-goals";
 export type LiderLatch = (typeof LIDER_LATCHES)[number];
 
 export const ingestRunRequestSchema = z

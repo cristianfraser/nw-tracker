@@ -35,6 +35,8 @@ import { importCardStatements } from "./ccParsedStatementsApply.js";
 import { applyMerchantPurchaseDocument } from "./merchantPurchaseDocumentApply.js";
 import { applyPensionAccountBalance, applyPensionAccountCertificates, fetchPensionPrices } from "./pensionAccountCertificatesApply.js";
 import { applyUnemploymentFundBalance } from "./unemploymentFundBalanceApply.js";
+import type { FintualSerieLookups } from "./fintualGoalDiscovery.js";
+import { applyFintualGoals, prepareFintualGoals } from "./fintualGoalsApply.js";
 import { applyFintualWalletRead } from "./fintualWalletInterestApply.js";
 import { applyRacionalRead } from "./racionalMovementsImport.js";
 import { registerListedInstruments, type ListedInstrumentRegistration } from "./racionalPortfolio.js";
@@ -46,7 +48,7 @@ import { applyPayrollParameters } from "./payrollParametersApply.js";
 import { applyBrokerDj1929File } from "./brokerDj1929FileApply.js";
 import { applyExchangeAccountHistory, prepareExchangeCoins, type ExchangeCoinFacts } from "./exchangeHistoryApply.js";
 import { applyBrokerDividendStatement } from "./brokerDividendStatementApply.js";
-import { applyFundAccountTransactions } from "./fintualCertImport.js";
+import { applyFundAccountTransactions, prepareFintualCertificado, type FintualCertificadoLookups } from "./fintualCertificadoApply.js";
 import type { SpCesantiaRow } from "./afcCicSeries.js";
 import type { SpAfpFundUnitRow } from "./spAfpFundUnits.js";
 import { applyUnemploymentFundDocuments, fetchUnemploymentFundPrices } from "./afcCertImport.js";
@@ -161,7 +163,11 @@ const HANDLERS: IngestHandlerMap = {
     prepare: (payload) => fetchUnemploymentFundPrices(payload),
     apply: ({ payload, prepared }) => ({ details: applyUnemploymentFundDocuments(payload, prepared as SpCesantiaRow[]) }),
   },
-  "fund_account.transactions": { apply: ({ payload }) => ({ details: applyFundAccountTransactions(payload) }) },
+  "fund_account.transactions": {
+    // The public series and prices that declare a goal and value it.
+    prepare: (payload) => prepareFintualCertificado(payload),
+    apply: ({ payload, prepared }) => ({ details: applyFundAccountTransactions(payload, prepared as FintualCertificadoLookups) }),
+  },
   "broker.dividend_statement": { apply: ({ payload }) => ({ details: applyBrokerDividendStatement(payload) }) },
   "broker.dj1929_file": { apply: ({ payload }) => ({ details: applyBrokerDj1929File(payload) }) },
   "exchange.account_history": {
@@ -236,6 +242,10 @@ const HANDLERS: IngestHandlerMap = {
     // A buy named only by a fund the catalog resolves: its symbol registered before the plan.
     prepare: (payload, { dryRun }) => registerNotifiedFundSymbols(payload, { dryRun }),
     apply: ({ payload }) => ({ details: applyBrokerNotifications(payload) }),
+  },
+  "broker.goals": {
+    prepare: (payload) => prepareFintualGoals(payload),
+    apply: ({ payload, envelope, prepared }) => ({ details: applyFintualGoals(payload, prepared as FintualSerieLookups, envelope.dry_run) }),
   },
   "broker.catalog": {
     apply({ payload }) {

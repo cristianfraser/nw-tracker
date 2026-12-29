@@ -46,7 +46,7 @@ import type { StepRunner } from "./steps.js";
  *       │                                 ▼ barrier 2
  *       │   transfers → utility bills;  payment receipts;  MetLife receipts → read → Apple
  *       │                                 ▼
- *       └─ broker mail, Fintual catalog ─→ broker imports (after the transfers) → Racional → AFC → payslips
+ *       └─ broker mail, Fintual catalog ─→ broker imports (after the transfers) → Fintual goals;  Racional → AFC → payslips
  *                                         ▼ barrier 3: every unit settled
  *                                 statement JSON → mirrors, cupo check → ledger integrity;  cfraser backup
  * ```
@@ -252,13 +252,13 @@ export async function runSourcesPoll(x: StepRunner, o: SourcesPollOptions): Prom
   // ── Mail and the inbox (full) ─────────────────────────────────────────────────────────────────
 
   // Documents out of Gmail once more: Santander's monthly PDFs, Lider boletas, the BCI Lider
-  // statement, Fintual's Acciones documents, Apple's mails, the AFC's cartolas, the employer's
+  // statement, Fintual's Acciones documents and certificado, Apple's mails, the AFC's cartolas, the employer's
   // payslips. Ledger-keyed, so a no-op except when the mail poll missed something.
   const mail = full
     ? unit("mail", [], async (y) => {
         let afcCartolasSaved = 0;
         let payslipMailsSaved = 0;
-        for (const atom of [A.santanderDocs, A.liderBoletas, A.liderStatements, A.fintualDocs, A.appleMailFetch, A.afcCartolas, A.bukPayslipMails]) {
+        for (const atom of [A.santanderDocs, A.liderBoletas, A.liderStatements, A.fintualDocs, A.fintualCertificadoMail, A.appleMailFetch, A.afcCartolas, A.bukPayslipMails]) {
           // The bank documents create the cards and accounts the bank's own data names below.
           if (!dry && (atom === A.santanderDocs || atom === A.liderStatements)) {
             await fetchCreatingDocuments(y, atom);
@@ -501,6 +501,7 @@ export async function runSourcesPoll(x: StepRunner, o: SourcesPollOptions): Prom
         await runAtom(y, A.brokerCheck, "dry");
         await runAtom(y, A.fintualPositions, "dry");
         await runAtom(y, A.fintualEmails, "dry");
+        await runAtom(y, A.fintualCertificado, "dry");
         await runAtom(y, A.racionalEmails, "dry");
         await runAtom(y, A.budaHistory, "dry");
         await runAtom(y, A.budaApi, "dry");
@@ -509,6 +510,7 @@ export async function runSourcesPoll(x: StepRunner, o: SourcesPollOptions): Prom
       await runAtom(y, A.brokerCheck, "run");
       await runAtom(y, A.fintualPositions, "apply");
       await runAtom(y, A.fintualEmails, "apply");
+      await runAtom(y, A.fintualCertificado, "apply");
       await runAtom(y, A.fintualAcciones, "apply");
       await runAtom(y, A.dj1929Waiting, "apply");
       await runAtom(y, A.budaHistory, "apply");
@@ -521,6 +523,12 @@ export async function runSourcesPoll(x: StepRunner, o: SourcesPollOptions): Prom
         racionalListStaged: (racionalMail.result.racional_lists_staged ?? 0) > 0,
       };
     }, { racionalRead: false, racionalMailsWait: false, racionalListStaged: false });
+
+    // Fintual's goals and what each is worth. The server asks for this unit alone on the evening
+    // schedule their values follow; here it is one more read a day.
+    unit("fintual-goals", [brokerImports], async (y) => {
+      await runAtom(y, A.fintualGoals, dry ? "dry" : "apply");
+    });
 
     // Racional, only when the broker mail asked for it.
     const racional = unit("racional", [brokerImports], async (y) => {

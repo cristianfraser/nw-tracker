@@ -23,6 +23,7 @@ export * from "./kinds/cardPaymentReceipt.js";
 export * from "./kinds/brokerNotifications.js";
 export * from "./kinds/pendingArrivalsReport.js";
 export * from "./kinds/brokerMovements.js";
+export * from "./kinds/brokerGoals.js";
 export * from "./kinds/brokerPositions.js";
 export * from "./kinds/brokerBalances.js";
 export * from "./kinds/brokerHoldings.js";

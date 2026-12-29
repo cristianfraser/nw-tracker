@@ -82,8 +82,18 @@ export function jobById(id: number): JobRow | null {
   return (db.prepare(`SELECT * FROM jobs WHERE id = ?`).get(id) as JobRow | undefined) ?? null;
 }
 
+/** One queued job per unit of a poll run alone. */
+export const ingestUnitJobKey = (poll: string, unit: string): string => `${jobKindForIngestRun("unit")}:${poll}:${unit}`;
+
 export function queuedByDedupeKey(key: string): JobRow | null {
   return (db.prepare(`SELECT * FROM jobs WHERE status = 'queued' AND dedupe_key = ?`).get(key) as JobRow | undefined) ?? null;
+}
+
+/** The job of `key` that runs, else the one that waits. */
+export function unfinishedByDedupeKey(key: string): JobRow | null {
+  return (
+    (db.prepare(`SELECT * FROM jobs WHERE status IN ('queued', 'running') AND dedupe_key = ? ORDER BY status = 'running' DESC LIMIT 1`).get(key) as JobRow | undefined) ?? null
+  );
 }
 
 /**

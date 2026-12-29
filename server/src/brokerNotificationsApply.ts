@@ -13,6 +13,7 @@ import { recordBookedByDividendsAlone, recordDividendNames } from "./brokerInstr
 import { listedTradesDue, recordBookedByListAlone, recordListedTradesOfMails } from "./brokerListedTrades.js";
 import { applyFundNameLookups, carryOverBookedNames, recordFundNameTrade, settleFundNameContradictions, settleFundNameQuestions } from "./brokerFundNames.js";
 import { applyFintualEmailMovementsWithIds, onlyDividendsSayTicker, onlyListSaysTicker, settleAndPlanFintualMails, tickerFromFundName } from "./fintualEmailImport.js";
+import { learnGoalNamesFromCertificadoRows } from "./fintualCertificadoRows.js";
 import { recordPaidWithdrawals, stampMailTimes } from "./fintualPaidWithdrawals.js";
 import { judgeOverdueRetiros } from "./fintualSplitRetiros.js";
 import { listOverdueUnconfirmedSyntheticRetiros } from "./fintualSyntheticRetiros.js";
@@ -73,6 +74,7 @@ function applyFintualNotifications(payload: BrokerNotificationsPayload): BrokerN
   recordListedTradesOfMails(broker, notifications);
   carryOverBookedNames(broker, notifications);
   const fundNamesResolved = applyFundNameLookups(payload, (name) => tickerFromFundName(name, notifications) != null);
+  learnGoalNamesFromCertificadoRows(notifications);
   // A requested withdrawal is not a movement: a dollar one is kept until the wire's own mail
   // arrives, a peso one is a pending arrival until its paid retiro lands it.
   const { planned, covered } = settleAndPlanFintualMails(notifications.filter((n) => !NOT_MOVEMENTS.has(n.kind)));

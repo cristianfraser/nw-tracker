@@ -17,17 +17,17 @@
  * e-mail-dated row and a certificado-dated one for the same event recognise each other.
  */
 import type { FintualPlannedMovement } from "./fintualPlannedMovement.js";
-import { FINTUAL_UNITS_TOLERANCE, goalOfMail, isFintualGoalMail, onGoalAlone, planFintualGoalMails } from "./fintualGoalMails.js";
+import { FINTUAL_UNITS_TOLERANCE, GOAL_HISTORY_MISMATCH, goalOfMail, isFintualGoalMail, onGoalAlone, planFintualGoalMails, refuseOverdrawnGoals } from "./fintualGoalMails.js";
 import { ensureFintualNamedGoalAccount } from "./fintualNamedGoals.js";
 import { bankDocumentsCover } from "./bankDataCoverage.js";
-import { movementArrivesAs } from "./flows/flowFirstSeen.js";
+import { movementArrival, movementArrivesAs, type FlowArrival } from "./flows/flowFirstSeen.js";
 import { minorAmountSql } from "./moneySql.js";
 import { marketSymbol } from "./marketSymbols.js";
 import { addDaysIso, daysBetweenIso } from "nw-tracker-contracts";
 import { accountIdForEquityTicker, accountsWithEquityTicker, accountsWithEquityTickerAtBroker } from "./accountEquityTicker.js";
 import { createPanelAccount } from "./createPanelAccount.js";
 import { db } from "./db.js";
-import { insertMovement, promoteSingleLegToTransfer } from "./movementWrites.js";
+import { deleteMovements, insertMovement, promoteSingleLegToTransfer } from "./movementWrites.js";
 import { checkingAccountId } from "./checkingCartolaImport.js";
 import {
   accountOrNull,
@@ -59,6 +59,7 @@ import { requireAt } from "./requireAt.js";
 import { transferDayOfLine } from "./bankLineDay.js";
 import { recordDepositMailClaim, recordPromotedLine, retiroLineDays } from "./brokerMailTransfers.js";
 import { claimedMovementId, depositLinesAmbiguousReason, goalRowWaitsForLine, matchDepositCheckingLines, promoteCheckingLineToDeposit, releaseContestedDeposits, type DepositMailQuery, type StatedDeposit } from "./brokerDepositCheckingLines.js";
+import { certificadoRowsRunThrough, replaceableCertificadoRow } from "./fintualCertificadoRows.js";
 import { syntheticRetiroMovementIdForMessageId } from "./fintualSyntheticRetiros.js";
 import { bookedTradesOfMails, isNamedTrade, tradesOfSameFigures } from "./brokerBookedTrades.js";
 import { fundNameIsContradicted, fundNameLookupDue, storedSymbolForFundName } from "./brokerFundNames.js";
@@ -236,6 +237,13 @@ export function planFintualEmailMovement(
     duplicate_of: null as number | null,
     requires_manual: null as string | null,
   };
+  /** The sale on file, unless only the certificado says it: the mail's row then takes its place, planned as if it were not there. */
+  const saleOrReplaced = (sale: ReturnType<typeof retiroSaleOnFile>) =>
+    sale != null && sale.to_account_id == null && replaceableCertificadoRow(sale.id) ? { sale: null, replaces: { replaces_certificado_row: sale.id } } : { sale, replaces: {} };
+
+  /** A withdrawal nothing on file is, on a day the certificado's rows of the goal cover: the certificado lacks it. */
+  const mismatch = (goalAccountId: number | null, replaces: { replaces_certificado_row?: number }) =>
+    replaces.replaces_certificado_row == null && goalAccountId != null && occurred_on <= (certificadoRowsRunThrough(goalAccountId) ?? "") ? { ...base, requires_manual: GOAL_HISTORY_MISMATCH } : null;
 
   switch (event.kind) {
     case "dividend": {
@@ -377,9 +385,9 @@ export function planFintualEmailMovement(
               "the e-mail body does not name a single cuota count — enter the retiro by hand with its cuotas",
           };
         }
-        const sale = goalAccountId == null ? null : retiroSaleOnFile(goalAccountId, base.amount, event.units, base.occurred_on, taken);
-        const toBalance = { ...base, ...goalLeg, from_account_id: goalAccountId, to_account_id: fintualClpBalanceAccountId(), units_delta: event.units };
-        if (sale == null) return toBalance;
+        const { sale, replaces } = saleOrReplaced(goalAccountId == null ? null : retiroSaleOnFile(goalAccountId, base.amount, event.units, base.occurred_on, taken));
+        const toBalance = { ...base, ...replaces, ...goalLeg, from_account_id: goalAccountId, to_account_id: fintualClpBalanceAccountId(), units_delta: event.units };
+        if (sale == null) return mismatch(goalAccountId, replaces) ?? toBalance;
         // The certificado booked the goal's end alone: the mail says where the pesos went.
         if (sale.to_account_id == null) return { ...toBalance, occurred_on: sale.occurred_on, promote_movement_id: sale.id, promote_goal_row: true };
         return { ...toBalance, duplicate_of: sale.id };
@@ -390,7 +398,7 @@ export function planFintualEmailMovement(
       const synthesized = syntheticRetiroMovementIdForMessageId(event.message_id);
       if (synthesized != null) return { ...base, duplicate_of: synthesized };
       // The goal's pesos and cuotas left it on file already: into any account but the peso balance, that is this retiro.
-      const sold = goalAccountId == null ? null : retiroSaleOnFile(goalAccountId, base.amount, event.units, base.occurred_on, taken);
+      const { sale: sold, replaces } = saleOrReplaced(goalAccountId == null ? null : retiroSaleOnFile(goalAccountId, base.amount, event.units, base.occurred_on, taken));
       const balance = accountOrNull(() => fintualClpBalanceAccountId());
       if (sold != null && (sold.to_account_id == null || sold.to_account_id !== balance)) return { ...base, duplicate_of: sold.id };
       // Where the pesos landed: the account number a «Pagamos tu retiro» mail prints (the corriente
@@ -449,8 +457,11 @@ export function planFintualEmailMovement(
             "the e-mail body does not name a single cuota count — promote it by hand with the retiro's cuotas",
         };
       }
+      const lacking = mismatch(goalAccountId, replaces);
+      if (lacking != null) return lacking;
       return {
         ...base,
+        ...replaces,
         ...goalLeg,
         from_account_id: goalAccountId,
         to_account_id: unstated == null ? requireAt(bankAccountIds, 0, "the retiro's destination") : null,
@@ -529,7 +540,7 @@ function planOneRowPerRetiro(events: readonly BrokerNotification[]): FintualPlan
   while (open.length > 0) {
     const i = open.shift()!;
     const p = planned[i]!;
-    const id = p.duplicate_of ?? (p.promote_goal_row ? p.promote_movement_id : null);
+    const id = p.duplicate_of ?? (p.promote_goal_row ? p.promote_movement_id : null) ?? p.replaces_certificado_row;
     if (id == null || p.requires_manual != null) continue;
     const writer = (writtenFrom.get(id) as { message_id: string } | undefined)?.message_id;
     if (writer != null && writer !== p.source.message_id) {
@@ -845,7 +856,7 @@ export function planFintualEmailMails(events: readonly BrokerNotification[]): Fi
   // The deposits come after: a wire checking → goal on file is the arrival's row and its investment's too.
   const goals = planFintualGoalMails(events, stoodFor(moves));
   const deposits = markFintualDepositsOnFile([...moves, ...goals.rows]);
-  const planned = refusePartCollisions(joinGoalRowsToTheirBalance(matchFintualDepositLines(deposits))).sort((a, b) =>
+  const planned = refuseOverdrawnGoals(refusePartCollisions(joinGoalRowsToTheirBalance(matchFintualDepositLines(deposits)))).sort((a, b) =>
     byMailTime(a.source, b.source)
   );
   // A deposit mail with no amount that found its line is told by it.
@@ -894,9 +905,15 @@ export function applyFintualEmailMovementsWithIds(planned: readonly FintualPlann
     p.requires_manual != null ? null : (p.duplicate_of ?? null)
   );
   const writable = planned.filter((p) => p.duplicate_of == null && p.requires_manual == null);
+  /** What the certificado's row had arrived as, by the index of the mail's row in its place. */
+  const replacedArrivals = new Map<number, FlowArrival>();
   db.transaction(() => {
     for (const [index, p] of planned.entries()) {
       if (p.duplicate_of != null || p.requires_manual != null) continue;
+      if (p.replaces_certificado_row != null) {
+        replacedArrivals.set(index, movementArrival(p.replaces_certificado_row));
+        deleteMovements([p.replaces_certificado_row]);
+      }
       let toAccountId = p.to_account_id;
       let fromAccountId = p.from_account_id;
       if (p.create_account) {
@@ -1023,7 +1040,9 @@ export function applyFintualEmailMovementsWithIds(planned: readonly FintualPlann
     }
     for (const [index, p] of planned.entries()) {
       const id = movement_ids[index];
-      if (id != null && p.duplicate_of == null) movementArrivesAs(id, p.known_arrival);
+      if (id == null || p.duplicate_of != null) continue;
+      movementArrivesAs(id, p.known_arrival);
+      movementArrivesAs(id, replacedArrivals.get(index));
     }
   })();
   return { written: writable.length, movement_ids };

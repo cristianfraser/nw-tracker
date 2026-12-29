@@ -73,6 +73,7 @@ export const TRIAGE_FAMILY_SPECS = [
   { prefix: "fintual-login", tier: "none", reason: "only the person can sign in to Fintual; the message names the command" },
   { prefix: "fintual-goal-shares:", tier: "rules" },
   { prefix: "fintual-goal-nav:", tier: "rules" },
+  { prefix: "fintual-certificado:", tier: "none", reason: "a goal its certificado cannot declare, or whose ledger it does not close: only the person knows what is right, and the message says what differs" },
   { prefix: "fintual-goal-name:", tier: "none", reason: "a name two goals carry, or that may be another name of a tracked one: only the person can say which goal it is, and the message says how" },
   { prefix: "broker-fund-name:", tier: "none", reason: "a company name no ticker is certain for: only the person can say which it is, and the condition itself takes the answer" },
   { prefix: "broker-fund-name-contradicted:", tier: "none", reason: "the broker prints a name beside another ticker than the one on file: only the person can say which is right, and the condition itself takes the answer" },

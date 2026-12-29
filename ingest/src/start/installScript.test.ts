@@ -99,7 +99,8 @@ function newMac(): void {
   put("home/.nvm/nvm.sh", NVM);
 }
 
-describe("scripts/install.sh", () => {
+// Each run starts some thirty processes: 2 to 3 s alone, several times that on a busy machine.
+describe("scripts/install.sh", { timeout: 60_000 }, () => {
   it("installs nothing where nothing is missing, and names the setup or the start as what is next", () => {
     const first = run();
     expect(first).toMatchObject({ code: 0, out: expect.stringMatching(new RegExp(`run it yourself[\\s\\S]*cd "${at("home/nw")}" && npm run setup\\n$`)) });
@@ -246,7 +247,7 @@ describe("scripts/install.sh", () => {
   });
 });
 
-describe("scripts/npm-lock-check.mjs", () => {
+describe("scripts/npm-lock-check.mjs", { timeout: 60_000 }, () => {
   const check = (): { status: number | null; stdout: string } => spawnSync(process.execPath, [path.join(scripts, "npm-lock-check.mjs"), at("home/nw")], { encoding: "utf8" });
 
   it("holds when every package is at its version, an optional one aside", () => {

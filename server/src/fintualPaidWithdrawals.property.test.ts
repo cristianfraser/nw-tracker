@@ -15,7 +15,7 @@ import { declareFintualGoal } from "./fintualGoalDeclare.js";
 import { rolledBack } from "./ingestReceiver.js";
 import { cuentaVistaAccountId } from "./movementBalanceCashAccounts.js";
 import { importCheckingPartialMovements } from "./checkingPartialMovementsImport.js";
-import { brokerNotification, fintualRetiroPaid } from "./test/brokerNotificationFixtures.js";
+import { brokerNotification, fintualRetiroPaid, goalBoughtLongAgo } from "./test/brokerNotificationFixtures.js";
 
 const GOAL = "Vitest Retiro Orden";
 const NUMBER = "9900990077";
@@ -39,7 +39,7 @@ const paid = (d: Extract<Doc, { what: "mail" }>): BrokerNotification => ({
 /** What the ledger says of March once the documents arrived in this order; `rows` leaves the ids out. */
 function after(docs: readonly Doc[]) {
   return rolledBack(() => {
-    const goal = declareFintualGoal({ goalId: "990077001", name: GOAL, fundName: "Vitest Fund", publicSerie: 990077, apvRegime: null, categorySlug: "fintual_risky_norris", rnProxy: false }).accountId;
+    const goal = goalBoughtLongAgo(declareFintualGoal({ goalId: "990077001", name: GOAL, fundName: "Vitest Fund", publicSerie: 990077, apvRegime: null, categorySlug: "fintual_risky_norris", rnProxy: false }).accountId);
     const checking = checkingAccountId();
     db.prepare(`DELETE FROM bank_account_numbers WHERE account_id = ? AND currency = 'clp'`).run(checking);
     db.prepare(`INSERT INTO bank_account_numbers (account_id, issuer, number, currency) VALUES (?, 'santander', ?, 'clp')`).run(checking, NUMBER);

@@ -3,7 +3,8 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { fundAccountTransactionsKind } from "nw-tracker-contracts";
-import { fundAccountTransactionsPayload, parseFintualCertMoneyCell } from "./certificado.js";
+import { fundAccountTransactionsPayload, missingCertificadoNotices } from "./certificado.js";
+import { parseFintualCertMoneyCell } from "./certificadoFile.js";
 
 const HEADER =
   "Fecha,Hora,Id Inversión,Nombre Inversión,Nombre Fondo,Serie Fondo,Aporte Cuotas,Rescate Cuotas,Valor Cuota,Saldo Cuotas Final Dia,Aporte Pesos Chilenos,Rescate Pesos Chilenos,Medio,Saldo Pesos Chilenos Final Dia";
@@ -59,5 +60,15 @@ describe("fintual certificado → fund_account.transactions", () => {
     expect(parseFintualCertMoneyCell("1.000,1234")).toBe(1000.1234);
     expect(parseFintualCertMoneyCell("($1.000)")).toBe(-1000);
     expect(parseFintualCertMoneyCell("")).toBeNull();
+  });
+});
+
+describe("missingCertificadoNotices", () => {
+  it("asks for the certificado while mails name goals and none is on file", () => {
+    const investment = { kind: "goal_investment", goal_name: null } as const;
+    expect(missingCertificadoNotices(false, [investment])).toEqual([{ subject: "fintual", text: expect.stringMatching(/Ask for it in Fintual's app/), facts: ["certificado"] }]);
+    expect(missingCertificadoNotices(false, [{ kind: "withdrawal_paid", goal_name: "Vitest Casa" }])).toHaveLength(1);
+    expect(missingCertificadoNotices(true, [investment])).toEqual([]);
+    expect(missingCertificadoNotices(false, [{ kind: "withdrawal_paid", goal_name: null }, { kind: "buy", goal_name: null }])).toEqual([]);
   });
 });

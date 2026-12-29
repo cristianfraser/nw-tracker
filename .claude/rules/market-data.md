@@ -168,13 +168,18 @@ paths:
 - **A withdrawal the account's next stored valuation shows as emptying it closes with exactly the cuotas held.**
 - **Full price history:** `npm run backfill:afc-cic -w nw-tracker-server`.
 
-**Fintual** (`globalSyncAll.ts`, `fintualRealAssetNav.ts`, `fintualPublicSeriePrice.ts`, `fundUnitDaily.ts`,
+**Fintual** (`fintualGoalsApply.ts`, `fintualGoalsReadRequest.ts`, `fintualRealAssetNav.ts`, `fintualPublicSeriePrice.ts`, `fundUnitDaily.ts`,
 `fintualGoalNavs.ts`, `fintualGoalChecks.ts`)
 
 - **A closure day older than the applied one never moves the sync state back**: only that day's cuotas are written.
-- **The server never sends Fintual's password** (`fintualSignInCondition.ts`): the sync asks every 15 minutes and would
-  lock the account, and the API's sign-in is gone. The goals come from the web session a person's sign-in leaves
-  (`fintualWebGoals.ts`), or from an API token saved before, which cannot be made again: never delete its file.
+- **The server never asks Fintual for what is the person's.** Ingest reads the goals (`broker.goals`); the sync only
+  asks for that read, every 15 minutes while the source is stale. The ask is no success: the read is recorded when it
+  arrives, or as a failed attempt from the run's report (`fintualGoalsRead.ts`). What the server still fetches names
+  nobody: official serie prices, the list of series, the Risky Norris basket.
+- **A goals read is judged on the clock it was made at** (`read_at`), never the server's, and an older one than the last
+  applied changes nothing: the state holds one day, not a history.
+- **The sync saves only the state fields it changed** (`saveGlobalSyncStateChanges`): a goals read can be applied while
+  it waits on the network.
 - **A goal read from the web has no second statement of its NAV**, so its `nav` check is left unjudged.
 - **Valor cuota is Fintual's valuation divided by Fintual's own share count**, never by the ledger's cuotas, which lag
   while cash is in transit.
@@ -187,7 +192,7 @@ paths:
 - **The tracked goals are rows** (`fintual_goals`, `fintualGoals.ts`), never a list in code: an install has none until
   one is declared (`fintualGoalDeclare.ts`), which creates its account under `import:fintual|goal=<goal id>`. The goals
   from before the table keep `import:fintual|cert|key=…`, so a goal's key is told by `isFintualGoalImportKey`, never by
-  one prefix. Nothing declares a goal from a mail: no mail prints the goal's id or its public serie. A mail that names
+  one prefix. Nothing declares a goal from a mail's body: none prints the goal's id or its public serie. A mail that names
   a goal no account carries creates a valueless account under `import:fintual|goal-name=<name key>`
   (`fintualNamedGoals.ts`), which is not a goal key: declaring the goal of that name (or of a confirmed other name) gives the account the goal's key.
   Its `fintual_named_goals` row stays; only while the account is still known by name may its cuotas sum below zero
@@ -196,7 +201,10 @@ paths:
   valor cuota of every closure day the polls saw against those days' official prices of every Chilean serie of its tax
   kind, one serie alone on all of them and at least five days. The comparison has a tolerance, so one day proves
   nothing, and a day that disagrees is never dropped. Never pick the serie from the goal's or the fund's name, and never
-  fail the poll for a goal it cannot prove: that goal stays a note. A goal that holds no cuotas is declared by hand.
+  fail the poll for a goal it cannot prove: that goal stays a note. The certificado proves a goal the same way, one that
+  holds no cuotas today included («The certificado only adds»); with no certificado such a goal is declared by hand.
+- **The daily check of the official prices looks back its own window, and once to a goal's first movement**
+  (`fintualSeriesMissingEarlyPrices`), for a goal just declared.
 - **A certificate's scratch price is the `cert_scratch` column**, never read from the note: display readers skip it and
   have no fallback.
 

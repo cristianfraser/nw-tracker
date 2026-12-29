@@ -5,7 +5,7 @@ import {
   fintualMappedGoalsApiSignature,
   syncFintualFundUnitsFromResolutions,
 } from "./fintualApplyShared.js";
-import type { FintualGoalSnapshot } from "./fintualApiLib.js";
+import type { FintualGoalSnapshot } from "./fintualGoalsSnapshot.js";
 import type { FintualGoalNavResolution } from "./fintualRealAssetNav.js";
 import { db } from "./db.js";
 

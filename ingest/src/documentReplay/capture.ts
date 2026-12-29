@@ -11,12 +11,13 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { ccCardRegistrySchema } from "nw-tracker-contracts";
+import { ccCardRegistrySchema, SOURCE_IDS, type SourceId } from "nw-tracker-contracts";
 import { parseJsonWith } from "nw-tracker-contracts/formats/json";
 import { chileDayOf } from "nw-tracker-contracts/formats/dates";
 import { BUDA_DIR, BUDA_HISTORY_FILE, BUDA_TRADE_DETAILS_FILE } from "../buda/importHistory.js";
 import { AFC_CERTIFICATE } from "../afc/home.js";
 import { certificateRead, otherFiles } from "../afpUno/account.js";
+import { FINTUAL_CERTIFICADO_CANONICAL_NAME } from "../fintual/certificadoInbox.js";
 import { recognisePairs } from "../pensionCertificates/certificatePairs.js";
 import { pdfLayoutText } from "../pensionCertificates/certificates.js";
 import { ATOMS, type Atom } from "../runner/atoms.js";
@@ -187,8 +188,17 @@ export const DOCUMENT_RULES: readonly DocumentRule[] = [
   {
     kind: "checking-listing-xlsx",
     fetchedBy: "santanderSession",
-    // The archive's copies carry the fetch day before the bank's one name.
-    find: ({ root }) => filesIn(root, "checking-ultimos-movimientos/imported").map((name) => ({ day: dayOfName(name), from: path.join("checking-ultimos-movimientos/imported", name), to: path.join("inbox", name.replace(/^\d{4}-\d{2}-\d{2} /, "")) })),
+    // The archive's copies carry the fetch day before the bank's one name: the day goes behind it, where the importer still knows the file.
+    find: ({ root }) =>
+      filesIn(root, "checking-ultimos-movimientos/imported").map((name) => {
+        const from = path.join("checking-ultimos-movimientos/imported", name);
+        const [, day, base, ext] = /^(\d{4}-\d{2}-\d{2}) (.+)(\.xlsx)$/i.exec(name) ?? [];
+        if (day === undefined) throw new Error("checking-ultimos-movimientos/imported: a listing without its fetch day");
+        // The file's time is when the bank listed it: the importer orders and dates the listings by it.
+        const written = fs.statSync(path.join(root, from)).mtime.toISOString().slice(0, 10);
+        if (written !== day) throw new Error(`the checking listing of ${day} has the time of ${written}: the capture was copied without the files' times. Copy it again with them (cp -p, scp -p, rsync -a, or a backup's own tar -xf)`);
+        return { day, from, to: path.join("inbox", `${base} ${day}${ext}`) };
+      }),
   },
   { kind: "lider-card-feed", fetchedBy: "liderSession", find: files(["lider-card-feed", "lider-card-feed/imported"], "lider-card-feed", JSON_FILE) },
   { kind: "racional-read", fetchedBy: "racionalFetch", find: files(["racional-movements", "racional-movements/imported"], "racional-movements", JSON_FILE) },
@@ -262,7 +272,9 @@ export const DOCUMENT_RULES: readonly DocumentRule[] = [
     find: ({ root }) => ["metlife-captures", "metlife-readings"].flatMap((dir) => foldersIn(root, dir).filter((d) => d.startsWith("read-")).map((d) => ({ day: dayOfName(d), from: path.join(dir, d), to: path.join("metlife-readings", d) }))),
   },
   { kind: "fintual-reading", fetchedBy: "fintualPositions", find: readings("fintual-readings", /^positions-/) },
-  { kind: "fintual-reading", fetchedBy: "fintualWallet", find: readings("fintual-readings", /^(?!positions-|catalog-)/) },
+  { kind: "fintual-goals-reading", fetchedBy: "fintualGoals", find: readings("fintual-readings", /^goals-/) },
+  { kind: "fintual-wallet-list", fetchedBy: "fintualWallet", find: readings("fintual-readings", /^wallet-list-/) },
+  { kind: "fintual-reading", fetchedBy: "fintualWallet", find: readings("fintual-readings", /^(?!positions-|goals-|catalog-|wallet-list-)/) },
   { kind: "fintual-catalog", fetchedBy: "fintualCatalog", find: readings("fintual-readings", /^catalog-/) },
   // Beside the files put by hand (below): the server knows one event stated by both, whichever arrives first.
   { kind: "exchange-reading", fetchedBy: "budaApi", find: readings("buda-readings") },
@@ -275,6 +287,12 @@ export const DOCUMENT_RULES: readonly DocumentRule[] = [
       files([BUDA_DIR], BUDA_DIR)(ctx)
         .filter(({ to }) => to === `${BUDA_DIR}/${BUDA_HISTORY_FILE}` || BUDA_TRADE_DETAILS_FILE.test(path.basename(to)))
         .map((d) => ({ ...d, together: BUDA_DIR })),
+  },
+  {
+    kind: "fintual-transactions-certificate",
+    // Mailed or dropped by a person, it is installed under one name; the inbox installs it again.
+    fetchedBy: null,
+    find: ({ root }) => filesIn(root, ".").filter((n) => n === FINTUAL_CERTIFICADO_CANONICAL_NAME).map((from) => ({ day: null, from, to: path.join("inbox", "certificado_de_transacciones.csv") })),
   },
   { kind: "payslip", fetchedBy: "bukPayslipMails", find: inPlace("liquidaciones") },
   { kind: "payroll-parameters", fetchedBy: null, find: files(["previred-indicadores"], "previred-indicadores", PDF) },
@@ -290,14 +308,23 @@ export function holdsDocumentOf(atom: AtomKey, cfraser: string): boolean {
 const PUBLIC_KINDS: ReadonlySet<string> = new Set(["payroll-parameters", "fintual-catalog", "fund-name-lookup"]);
 
 /** What the setup wizard or a person wrote: carried whole. None holds a secret (those are in the Keychain). */
-const SETTINGS = /^(setup|[a-z-]+-fetch|organize-identifiers|inbox-not-statements)\.json$/;
+const SETTINGS = /^(setup|[a-z-]+-fetch|organize-identifiers|hoa-mail|inbox-not-statements)\.json$/;
 
 /** Top-level names that hold no raw document: state, caches, derived files, or what a sign-in left. */
 const NOT_DOCUMENTS = [
   /^\./, /\.log(\.\d+)?$/, /-traces$/, /^mail-(cursor|pending|first-read)$/, /^mail-pending-released\.jsonl$/, /^payment-receipt-mails$/,
   /^cc-statements-/, /-from-pdf\.json$/, /^inbox-organize-manifest\.json$/, /^payroll-parsing-output$/, /^scraper-diagnostics$/, /^racional-captures$/,
-  /^cmf-ffm-cartera$/, /^cc-cards\.json$/,
+  // Every row of the mailed certificates is in the installed one.
+  /^cmf-ffm-cartera$/, /^cc-cards\.json$/, /^fintual-certificado$/,
 ];
+
+/** The top-level folders the rules read. In a list of its own, so that a name in the summary is one the program writes. */
+export const RULE_FOLDERS: ReadonlySet<string> = new Set([
+  "credit-card-statements", "cartolas-cuenta-corriente", "cartolas-cuenta-corriente-me", "cartolas-cuenta-vista", "cartolas-linea-credito", "cartolas-otras-cuentas",
+  "certificados-depositos-a-plazo", "documents", "inbox", "santander-payment-receipts", "santander-movements", "santander-captures", "santander-statement-json",
+  "checking-ultimos-movimientos", "lider-card-feed", "racional-movements", "lider-boletas", "grocery-receipts", "fintual-acciones", "apple-mail", "broker-emails", "mail-cache",
+  "afc-certs", "afc-readings", "afp-uno-readings", "afp-uno-certs", "metlife-captures", "metlife-readings", "fintual-readings", "fund-name-readings", "buda", "buda-readings", "liquidaciones", "previred-indicadores",
+]);
 
 export type Capture = { root: string; settings: string[]; documents: CapturedDocument[]; leftOut: string[] };
 
@@ -325,17 +352,25 @@ export function readCapture(root: string, textOf?: (pdf: string) => string): Cap
   return { root, settings, documents, leftOut };
 }
 
+/** Every source's switch in the capture's own `setup.json`, one it does not name being off; null where there is no such file. */
+export function capturedSwitches(capture: Capture): Map<SourceId, boolean> | null {
+  if (!capture.settings.includes("setup.json")) return null;
+  const { sources } = jsonFile(path.join(capture.root, "setup.json")) as { sources: Partial<Record<SourceId, { enabled: boolean }>> };
+  return new Map(SOURCE_IDS.map((s) => [s, sources[s]?.enabled === true]));
+}
+
 /** The wizard's answers and what a person declared by hand, as they stood before the first run. */
 export function stageSettings(capture: Capture, cfraser: string, now: Date): void {
   ensureDir(cfraser);
   for (const name of capture.settings) fs.copyFileSync(path.join(capture.root, name), path.join(cfraser, name));
   const setupFile = path.join(cfraser, "setup.json");
   if (fs.existsSync(setupFile)) {
-    // A source whose session documents were kept was on when they were read, whatever its switch says now.
+    // A source whose documents were kept was on when they were read, whatever its switch says now; so was the mail.
     const setup = jsonFile(setupFile) as { sources: Record<string, { enabled: boolean }> };
     for (const d of capture.documents) {
       const source = d.fetchedBy === null ? undefined : (ATOMS[d.fetchedBy] as Atom).source;
       if (source) setup.sources[source] = { ...setup.sources[source], enabled: true };
+      if (isFromMail(d)) setup.sources.mail = { ...setup.sources.mail, enabled: true };
     }
     fs.writeFileSync(setupFile, `${JSON.stringify(setup, null, 2)}\n`);
   }
@@ -344,6 +379,11 @@ export function stageSettings(capture: Capture, cfraser: string, now: Date): voi
   fs.writeFileSync(path.join(cfraser, "cc-cards.json"), `${JSON.stringify(declared, null, 2)}\n`);
   // The month's check of the holidays against a web page: marked as made, a replay reaches no site.
   fs.writeFileSync(path.join(cfraser, ".holiday-calendars-state.json"), `${JSON.stringify({ last_check_month: chileDayOf(now).slice(0, 7) })}\n`);
+}
+
+/** Whether the mailbox is where `d` came from. */
+export function isFromMail(d: CapturedDocument): boolean {
+  return d.kind === "stream-mail" || (d.fetchedBy !== null && (ATOMS[d.fetchedBy] as Atom).resource === "gmail");
 }
 
 /** Files of a staged folder that an import wrote beside the document. */

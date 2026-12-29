@@ -6,9 +6,9 @@
  * table, never the file.
  *
  * An installation with no setup file states none and has every source on: that is stored as such, so
- * **no rows means only that ingest has stated nothing yet**. What the server reads itself then waits
+ * **no rows means only that ingest has stated nothing yet**. The global sync's goals source then waits
  * (`sourceStatedOn`): a new installation's first market sync can run before the statement arrives.
- * What it asks ingest for does not wait, since ingest leaves a switched-off source's steps out.
+ * What is asked of ingest otherwise does not wait, since ingest leaves a switched-off source's steps out.
  */
 import { SOURCE_IDS, type SourceId, type SourceSwitches } from "nw-tracker-contracts";
 import { resolveAppMessages } from "./appMessages.js";
@@ -23,7 +23,7 @@ export function storeReportedSourceSwitches(switches: SourceSwitches | undefined
     db.prepare(`DELETE FROM source_switches`).run();
     const insert = db.prepare(`INSERT INTO source_switches (source, enabled, reported_at) VALUES (?, ?, ?)`);
     for (const source of SOURCE_IDS) insert.run(source, stated(source) ? 1 : 0, now.toISOString());
-    // The sync's Fintual read is the server's own: nothing of a run report ends its failure streak or its missing sign-in.
+    // Switched off, the goals are no longer asked for: no later read would end their failure streak or the missing sign-in.
     if (!stated("fintual")) {
       dropSyncSourceFailureStreak("fintual");
       resolveAppMessages("sync:fintual");
@@ -39,7 +39,7 @@ export function sourceSwitchedOff(source: SourceId): boolean {
 }
 
 /**
- * Whether ingest stated `source` as on: what a read that signs in from the server itself asks. False
+ * Whether ingest stated `source` as on: what the global sync's goals source asks. False
  * until something was stated, unlike `!sourceSwitchedOff`.
  */
 export function sourceStatedOn(source: SourceId): boolean {

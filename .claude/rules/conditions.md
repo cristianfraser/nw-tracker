@@ -48,7 +48,7 @@ paths:
 `mortgage-field-differs:<loan>:<field>`, `mortgage-cuota-day-missing:<loan>`,
 `mortgage-agreed-payment-outdated:<loan>`, `mortgage-grace-missing:<loan>`, `mortgage-charged-outside-differs:<loan>`,
 `mortgage-fill-stopped:<loan>`,
-`fintual-login`, `fintual-goal-shares:<account>`, `fintual-goal-nav:<account>`, `fintual-goal-name:<name>`, `broker-fund-name:<broker>:<name>`, `broker-fund-name-contradicted:<broker>:<name>`, `pension-transfer:<account>`, `pension-history:<account>`, `pension-pair-contradicted:<movement>`, `retiro-unlisted:<movement>`, `deposit-unlisted:<movement>`, `deposit-line-tie:<movement>`, `card-payment-tie:<account>`, `card-payment-tie:<account>:relisted`, `card-closed-contradicted:<account>`, `broker-lines:<broker>`, `broker-lines:withdrawals`, `broker-lines:sent-back-wires`, `withdrawal-answer:<movement>`, `own-transfer:<account>`, `unemployment-fund:<account>`,
+`fintual-login`, `fintual-goal-shares:<account>`, `fintual-goal-nav:<account>`, `fintual-goal-name:<name>`, `fintual-certificado:<goal id>`, `broker-fund-name:<broker>:<name>`, `broker-fund-name-contradicted:<broker>:<name>`, `pension-transfer:<account>`, `pension-history:<account>`, `pension-pair-contradicted:<movement>`, `retiro-unlisted:<movement>`, `deposit-unlisted:<movement>`, `deposit-line-tie:<movement>`, `card-payment-tie:<account>`, `card-payment-tie:<account>:relisted`, `card-closed-contradicted:<account>`, `broker-lines:<broker>`, `broker-lines:withdrawals`, `broker-lines:sent-back-wires`, `withdrawal-answer:<movement>`, `own-transfer:<account>`, `unemployment-fund:<account>`,
 `unemployment-fund-month:<account>`, `unemployment-fund-statements-waiting`, `unemployment-fund-payments-waiting`, `unemployment-fund-withdrawals-differ`, `dj1929-broker:<broker>:<tax year>`, `bank-interest:<tax year>`, `savings-row-kinds:<account>`,
 `late-document:<account>:<kind>:<currency>:<month>`, `late-document-check`, `reminder:<id>`,
 `shipment-carrier:<id>`, `grocery-receipt:<root>/<dir>`,
@@ -121,14 +121,15 @@ paths:
   reported as `logged`, never as a notice.
 - **A skipped step is no pass.** A unit's key resolves only once every step that failed has passed since, in any poll:
   one label is one check. A step that judges less in some poll is listed in `LABELS_JUDGING_LESS` (`runUnits.ts`).
-- **A unit run by hand never raises or resolves `ingest:<poll>`.**
+- **A unit run never raises or resolves `ingest:<poll>`.** One the server asked for writes no message either: the
+  goals' read fails as `sync:fintual`, or `fintual-login` when it needs a sign-in.
 - **A keyed notice resolves by family, not step label.** A command reports the families it judged even with nothing to
   list (`reportKeyedNotices`), with `scopes` when it saw only some subjects. A command that did not judge says nothing.
 - **A notice subject is a slug, never an amount or free text**, built with `ingestNoticeSubject`, which never throws: a
   notice must not fail the import that reports it.
 - **A step that failed on a latched login is `latched`, not a loud failure**: `bank-login:` carries it.
 - **`failure_class` comes from the error's class, a typed throw or an exit status, never from message text**
-  (`stepFailure.ts`). Only the triage reads it.
+  (`stepFailure.ts`). Only the triage reads it, and `fintualGoalsRead.ts` for `fintual-login`.
 - **A dry run raises and resolves nothing.**
 - **A source the installation switched off raises nothing and its open keys end** (`sourceSwitches.ts`): `bank-login:`
   of that bank, a unit's key whose failed steps are now left out by the switch, `sync:fintual`, `fintual-login`. The switches come from

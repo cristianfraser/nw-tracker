@@ -22,8 +22,8 @@
  *
  * **What is on file** is an inflow of the goal of the same pesos within the settlement window, or one of
  * any goal with the same cuotas too (Fintual lets a goal be renamed, and its old mails print the old
- * name). A goal Fintual's read declared has a ledger that must add up: an investment it does not hold,
- * in the middle of its history, is for a person.
+ * name). A row only the certificado wrote is replaced by its mail's. A declared goal has a ledger that must add
+ * up: an investment that the certificado, or a history a person keeps, does not hold is for a person.
  */
 import { addDaysIso, daysBetweenIso, type BrokerNotification, type GoalAllocation } from "nw-tracker-contracts";
 import { accountOrNull, BROKER_SETTLEMENT_WINDOW_DAYS, fintualClpBalanceAccountId } from "./brokerAdapter.js";
@@ -35,6 +35,9 @@ import { db } from "./db.js";
 import { DEPOSIT_FLOW_KIND_STATE } from "./depositFlowKind.js";
 import { eventTimeMessageId } from "./movementEventTimes.js";
 import type { FintualPlannedMovement } from "./fintualPlannedMovement.js";
+import { certificadoRowSql, certificadoRowsRunThrough, replaceableCertificadoRow } from "./fintualCertificadoRows.js";
+import { loadExistingFlows } from "./fintualCertImport.js";
+import { isDocumentGoalAccount } from "./fintualGoals.js";
 import { fintualGoalAccountIds, fintualGoalAccountsNamed, fintualGoalNameCommand, fintualGoalNameKey, fintualGoalsNameMayMean, isFintualGoalKnownByNameOnly } from "./fintualNamedGoals.js";
 import { claimLedgerRows, type LedgerCandidate } from "./matching/ledgerClaims.js";
 import { minorAmountSql } from "./moneySql.js";
@@ -167,18 +170,29 @@ function goalCandidates(side: "in" | "out", amount: number, units: string | null
     .filter(({ row, account_id }) =>
       account_id === goalAccountId || (units != null && row.units_delta != null && Math.abs(Math.abs(Number(row.units_delta)) - Number(units)) < FINTUAL_UNITS_TOLERANCE)
     )
-    .map(({ row }) => ({ id: row.id, distance: Math.abs(daysBetweenIso(day, row.occurred_on)) }));
+    .map(({ row }) => ({ id: row.id, distance: Math.abs(daysBetweenIso(day, row.occurred_on)) + (isAnotherCertificadoRow(row, units) ? BROKER_SETTLEMENT_WINDOW_DAYS : 0) }));
 }
 
-const stmtHistoryAround = db.prepare(
-  `SELECT EXISTS (SELECT 1 FROM movements WHERE ? IN (account_id, from_account_id, to_account_id) AND occurred_on < ?) AS before,
-          EXISTS (SELECT 1 FROM movements WHERE ? IN (account_id, from_account_id, to_account_id) AND occurred_on > ?) AS after`
-);
+/** A row of the certificado with other cuotas than the mail's: another flow of the same pesos, taken only when no row has them. */
+const isAnotherCertificadoRow = (row: GoalRow, units: string | null): boolean =>
+  units != null && row.units_delta != null && Math.abs(Math.abs(Number(row.units_delta)) - Number(units)) >= FINTUAL_UNITS_TOLERANCE && replaceableCertificadoRow(row.id);
+
+/** `ofPerson`: only the rows no mail and no automatic certificado import explains. */
+const historyAround = (ofPerson: boolean) => {
+  const rows = `SELECT 1 FROM movements m WHERE ? IN (m.account_id, m.from_account_id, m.to_account_id)
+    ${ofPerson ? `AND NOT EXISTS (SELECT 1 FROM movement_event_times t WHERE t.movement_id = m.id) AND NOT ${certificadoRowSql("m")}` : ""}`;
+  return db.prepare(`SELECT EXISTS (${rows} AND m.occurred_on < ?) AS before, EXISTS (${rows} AND m.occurred_on > ?) AS after`);
+};
+const stmtHistoryAround = historyAround(false);
+const stmtPersonsHistoryAround = historyAround(true);
 
 /** Whether a declared goal's ledger runs through the day: what it lacks there is a mismatch, not a mail to book. */
 function declaredHistoryRunsThrough(goalAccountId: number | null, day: string): boolean {
   if (goalAccountId == null || isFintualGoalKnownByNameOnly(goalAccountId)) return false;
-  const r = stmtHistoryAround.get(
+  const documents = isDocumentGoalAccount(goalAccountId);
+  // Its mails may arrive in any order: one missing between two others is no mismatch, unless the certificado covers its day.
+  if (documents && day <= (certificadoRowsRunThrough(goalAccountId) ?? "")) return true;
+  const r = (documents ? stmtPersonsHistoryAround : stmtHistoryAround).get(
     goalAccountId,
     addDaysIso(day, -BROKER_SETTLEMENT_WINDOW_DAYS),
     goalAccountId,
@@ -187,7 +201,7 @@ function declaredHistoryRunsThrough(goalAccountId: number | null, day: string): 
   return r.before === 1 && r.after === 1;
 }
 
-const HISTORY_MISMATCH = "the goal's movements on file run through that day and none is this one — compare it with the goal's certificado";
+export const GOAL_HISTORY_MISMATCH = "the goal's movements on file run through that day and none is this one — compare it with the goal's certificado";
 
 /** One goal's leg of a row before its ledger check. */
 type GoalLeg = { row: FintualPlannedMovement; side: "in" | "out"; units: string | null; goal_account_id: number | null };
@@ -361,11 +375,13 @@ export function planFintualGoalMails(events: readonly BrokerNotification[], take
   );
   // A row with a kind of its own (a state bonus) came from nowhere on file.
   const isSingleLeg = db.prepare(`SELECT 1 FROM movements WHERE id = ? AND account_id IS NOT NULL AND flow_kind IS NULL`);
+  const isOnAccount = db.prepare(`SELECT 1 FROM movements WHERE id = ? AND account_id = ?`);
   const settled = legs.map((l, i): FintualPlannedMovement => {
     const onFile = own[i] ?? (l.side === "in" ? inflows : outflows)[i] ?? null;
     if (l.row.requires_manual != null) return l.row;
+    if (onFile != null && replaceableCertificadoRow(onFile) && isOnAccount.get(onFile, l.goal_account_id) !== undefined) return { ...l.row, replaces_certificado_row: onFile };
     if (onFile != null) return { ...l.row, duplicate_of: onFile, ...(isSingleLeg.get(onFile) !== undefined ? { duplicate_is_single_leg: true } : {}) };
-    if (declaredHistoryRunsThrough(l.goal_account_id, l.row.occurred_on)) return { ...l.row, requires_manual: HISTORY_MISMATCH };
+    if (declaredHistoryRunsThrough(l.goal_account_id, l.row.occurred_on)) return { ...l.row, requires_manual: GOAL_HISTORY_MISMATCH };
     return l.row;
   });
   // The rows of one mail are booked together or not at all: a part on file means the rest is there in another shape.
@@ -395,13 +411,57 @@ export function planFintualGoalMails(events: readonly BrokerNotification[], take
       return [{ ...row, duplicate_of: onFile }];
     }),
     ...whole,
-    ...announcedAlone.map(({ row }, i): FintualPlannedMovement => {
+    ...announcedAlone.flatMap(({ row }, i): FintualPlannedMovement[] => {
       const onFile = inflows[legs.length + i];
-      return onFile != null
+      // Only the certificado says it settled: its row takes no time from this mail, for the investment's own mail may still replace it.
+      if (onFile != null && replaceableCertificadoRow(onFile)) {
+        covered.push(row.source);
+        return [];
+      }
+      return [onFile != null
         ? { ...row, duplicate_of: onFile }
-        : { ...row, requires_manual: "the mail announces a deposit, and no mail on file states the goal and the cuotas it bought — enter it by hand on its goal" };
+        : { ...row, requires_manual: "the mail announces a deposit, and no mail on file states the goal and the cuotas it bought — enter it by hand on its goal" }];
     }),
   ];
   const deposits = [...legs.map((l) => l.row), ...funding].filter((r) => r.checking_line != null && r.source.kind === "goal_investment");
   return { rows, covered, deposits };
+}
+
+const GOAL_OVERDRAWN = "the goal's movements on file and in the mails bought fewer cuotas than it had sold by that day — import the goal's certificado";
+
+/** The cuotas a row to be written moves in or out of the goal; null when it moves none, or restates a row that states them. */
+function writtenCuotas(p: FintualPlannedMovement, goalAccountId: number): number | null {
+  if (p.duplicate_of != null || p.requires_manual != null || p.promote_goal_row || p.units_delta == null) return null;
+  if (p.from_account_id === goalAccountId) return -Math.abs(Number(p.units_delta));
+  return p.to_account_id === goalAccountId || p.account_id === goalAccountId ? Number(p.units_delta) : null;
+}
+
+/**
+ * Leaves for a person every sale that would take the ledger of a goal declared from documents below zero on some
+ * day: it lacks a purchase, and no page can value such a goal (`fintualGoalUnits.ts`). A goal known by name alone
+ * may go below, for nothing values it yet. The rows of one mail are refused together.
+ */
+export function refuseOverdrawnGoals(planned: readonly FintualPlannedMovement[]): FintualPlannedMovement[] {
+  const refused = new Set<string>();
+  const sellers = new Set(planned.flatMap((p) => (p.from_account_id != null && p.duplicate_of == null && p.requires_manual == null ? [p.from_account_id] : [])));
+  for (const goal of fintualGoalAccountIds()) {
+    if (!sellers.has(goal) || !isDocumentGoalAccount(goal)) continue;
+    const superseded = new Set(planned.flatMap((p) => (p.duplicate_of != null || p.requires_manual != null ? [] : [p.replaces_certificado_row, p.joins_goal_row])));
+    const cuotas = loadExistingFlows([goal]).flatMap((f) => (f.units == null || superseded.has(f.movementId) ? [] : [{ day: f.ymd, units: Math.sign(f.signedClp) * Math.abs(f.units) }]));
+    const sales: { day: string; units: number; messageId: string }[] = [];
+    for (const p of planned) {
+      const units = writtenCuotas(p, goal);
+      if (units == null) continue;
+      if (units < 0) sales.push({ day: p.occurred_on, units, messageId: p.source.message_id });
+      else cuotas.push({ day: p.occurred_on, units });
+    }
+    const heldOn = (day: string) => cuotas.reduce((sum, c) => (c.day <= day ? sum + c.units : sum), 0);
+    for (const sale of sales.sort((a, b) => a.day.localeCompare(b.day))) {
+      const days = [sale.day, ...cuotas.flatMap((c) => (c.day > sale.day ? [c.day] : []))];
+      if (days.some((day) => Math.round((heldOn(day) + sale.units) * 1e4) < 0)) refused.add(sale.messageId);
+      else cuotas.push(sale);
+    }
+  }
+  if (refused.size === 0) return [...planned];
+  return planned.map((p) => (refused.has(p.source.message_id) && p.duplicate_of == null && p.requires_manual == null ? { ...p, requires_manual: GOAL_OVERDRAWN } : p));
 }
