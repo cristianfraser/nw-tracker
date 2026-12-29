@@ -286,6 +286,8 @@ describe("racional reads — incomplete rows, read isolation, coverage", () => {
       `DELETE FROM movements WHERE occurred_on LIKE '2097-07-%'
          AND (account_id IN (?, ?) OR from_account_id IN (?, ?) OR to_account_id IN (?, ?))`
     ).run(usd.id, equity, usd.id, equity, usd.id, equity);
+    // What a read could not book waits in its own table, which no account deletes.
+    db.prepare(`DELETE FROM broker_unbooked_cash WHERE broker = 'racional' AND occurred_on LIKE '2097-07-%'`).run();
     db.prepare(`DELETE FROM accounts WHERE id = ?`).run(equity);
     usd.cleanup();
     db.prepare(`DELETE FROM broker_read_coverage WHERE broker = 'racional'`).run();
