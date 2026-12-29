@@ -199,7 +199,7 @@ describe("the list beside what else says a name's ticker", () => {
   });
 
   it("tells apart two tickers the catalog prints beside one name, says so, and ends the same in any order", () => {
-    const [first, ...rest] = ends([LIST, () => catalog("VLTA", "VLTB")]);
+    const [first, ...rest] = [...ends([LIST, () => catalog("VLTA", "VLTB")]), ...ends([LIST, () => catalog("VLTA", "VLTB")], [dividend("VLTA")])];
     expect(first).toMatchObject({ booked: [{ symbol: "VLTA" }, { symbol: "VLTA" }], names: [{ symbol: "VLTA" }], contradicted: true });
     for (const e of rest) expect(e).toEqual(first);
   });
