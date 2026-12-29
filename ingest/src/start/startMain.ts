@@ -1,7 +1,7 @@
 /**
  * `npm start` (repo root): a personal installation in one terminal. It starts the ingest service and
  * the server (the app's one address, the API, the scheduler), prints what is running, and stops
- * both on Ctrl+C. What it starts and why is `startPlan.ts`; the tree it keeps is `supervisor.ts`.
+ * both on Ctrl+C or a closed window. What it starts and why is `startPlan.ts`; the tree it keeps is `supervisor.ts`.
  *
  *
  * `npm start -- --check` prints what it would do and what is missing, and starts nothing.

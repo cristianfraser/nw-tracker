@@ -83,10 +83,11 @@ the password, signs in to Fintual and downloads what reads Lider BCI's site, eac
 it builds the pages when they are missing or out of date, then runs the server (the API and the pages, on
 <http://127.0.0.1:3001>, this computer only), the ingest service that fetches and imports, and the
 schedule that asks it to. It prints the address to open, the sources that are on, and one line whenever
-what it is doing changes. **Ctrl+C** in that terminal stops everything, browsers of a fetch under way
-included; so does closing the window. Nothing is restarted by itself: if one part stops, the rest is stopped and the terminal names
-the log to read (`cfraser/server.log`, `cfraser/ingest-service.log`). Nothing runs while the terminal is
-closed, so leave it open, or start it again later: a run that was missed is made at the next start.
+what it is doing changes. **Ctrl+C** in that terminal, or closing its window, stops everything, browsers of
+a fetch under way included. Nothing is restarted by itself: if one part stops, the rest is stopped and the
+terminal names the log to read (`cfraser/server.log`, `cfraser/ingest-service.log`). Nothing runs while the
+terminal is closed, so leave it open, or start it again later: a run that was missed is made at the next
+start.
 
 **The first start** makes the first import by itself, in this order, each step shown in the terminal and
 under "Activity" on the app's first page:

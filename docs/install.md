@@ -30,7 +30,7 @@ nothing. Both can be run again at any time.
 | 10 | **Start it** | `curl -s http://127.0.0.1:3001/api/health` answers `"ok":true` | `npm start`, and leave that window open | You, in your own window |
 | 11 | **Open it:** <http://127.0.0.1:3001> in your browser. Only this Mac can open it | | | You |
 
-- From step 6 on, in every new terminal window first type `cd ~/nw-tracker && nvm use`.
+- From step 9 on, in every new terminal window first type `cd ~/nw-tracker && nvm use`.
 - For the setup, have at hand: a Gmail **app password** (not your own password; the setup says how to make one), your
   RUT, and the web password of each site you want read. Every source can be skipped and added later.
 - `npm ci` ends with a count of vulnerabilities and offers `npm audit fix`. Do not run it: it changes the versions the
