@@ -14,7 +14,8 @@
  *    The database keeps no code for these, so they are never counted under a reason above.
  *
  * Not counted, since no row is left of it: a Fintual trade mail without its amount or shares (`incomplete`, in the
- * broker's notice), a list's row that conflicts with the ledger and a list that could not be planned (both fail their step).
+ * broker's notice), a trade only Fintual's wallet list states (a comparison with the ledger, `broker_list_compares`), a Racional
+ * row that conflicts with the ledger and a Racional list that could not be planned (both fail their step).
  */
 import type { WaitingTradeReason } from "nw-tracker-contracts";
 import { addDaysIso } from "nw-tracker-contracts/formats/dates";

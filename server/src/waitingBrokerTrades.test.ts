@@ -76,6 +76,15 @@ it("gives a trade no reason of a name whose figures are of another trade", () =>
   expect(waiting).toEqual({ mail_not_placed: { "1812-03": 1 }, "fund_name:lookup_failed": { "1812-05": 1 } });
 });
 
+it("gives two names of one day, both waiting, a reason each", () => {
+  const waiting = waitingAfter(() => {
+    question("zzfake one", "lookup_failed", [{ day: "1812-03-02", kind: "buy", units: "10", price: 4 }]);
+    question("zzfake two", "several_listings", [{ day: "1812-03-02", kind: "buy", units: "20", price: 2 }]);
+    unbooked("fintual", "mail", [trade("m1", "1812-03-02"), trade("m2", "1812-03-02")]);
+  });
+  expect(waiting).toEqual({ "fund_name:lookup_failed": { "1812-03": 1 }, "fund_name:several_listings": { "1812-03": 1 } });
+});
+
 it("says the reason is unclear when the names of a day and the trades that wait do not pair up", () => {
   const waiting = waitingAfter(() => {
     question("zzfake one", "lookup_failed", [{ day: "1812-03-02", kind: "buy" }, { day: "1812-05-02", kind: "buy" }]);
@@ -87,8 +96,10 @@ it("says the reason is unclear when the names of a day and the trades that wait 
 
 it("says the reason is unclear when the trade a name lists may be the one on file", () => {
   const waiting = waitingAfter(() => {
-    const [cash, position] = db.prepare(`SELECT id FROM accounts ORDER BY id LIMIT 2`).all() as { id: number }[];
-    insertMovement({ fromAccountId: cash!.id, toAccountId: position!.id, amount: 40, currency: "usd", occurredOn: "1812-03-03", note: "vitest", unitsDelta: "10", flowKind: "stock_buy", evidence: GENERATED_EVIDENCE });
+    const account = (name: string) =>
+      Number(db.prepare(`INSERT INTO accounts (asset_group_id, name, exclude_from_group_totals, created_at, import_key) SELECT id, ?, 0, datetime('now'), ? FROM asset_groups ORDER BY id LIMIT 1`).run(name, name).lastInsertRowid);
+    const [cash, position] = [account("vitest-waiting-cash"), account("vitest-waiting-position")];
+    insertMovement({ fromAccountId: cash, toAccountId: position, amount: 40, currency: "usd", occurredOn: "1812-03-03", note: "vitest", unitsDelta: "10", flowKind: "stock_buy", evidence: GENERATED_EVIDENCE });
     question("zzfake one", "booked_on_other", [{ day: "1812-03-02", kind: "buy", units: "10", price: 4 }]);
     unbooked("fintual", "mail", [trade("m1", "1812-03-02")]);
   });
