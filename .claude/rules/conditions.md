@@ -53,7 +53,7 @@ paths:
 `late-document:<account>:<kind>:<currency>:<month>`, `late-document-check`, `reminder:<id>`,
 `shipment-carrier:<id>`, `grocery-receipt:<root>/<dir>`,
 `negative-units:<account>`, `position-opening:<broker>`, `split-notice:<account>:<ex date>`, `cash-opening:<broker>`, `checking-anchor:<account>`, `history-gaps:<account>`, `foreign-keys`, `flow-evidence`,
-`card-history:<account>:<month>[:<currency>]`, `contribution-credit:<afp|afc>:<month>`, `unexplained-flows:<month>`,
+`card-history:<account>:<month>[:<currency>]`, `card-parts:<account>:<currency>`, `contribution-credit:<afp|afc>:<month>`, `unexplained-flows:<month>`,
 `series-identity:<unit>`, `pl-identity:<unit>`, `cache-canary:<unit>`, `check-failed:<check>[:<part>]`, `cache-warm`,
 `db-backup`, `db-backup-secondary`, `scheduler-next:<job>`, `scheduler-run:<job>`, `error:<hash>`, `error:overflow`,
 `server-down`, `demo-market-publish`, `demo-rebuild`, `condition-triage`

@@ -24,7 +24,8 @@
  * it uses something, docs/history/card-statement-streams-plan.md §B) are the previous facturación's unpaid
  * part, the open cycle's purchases (its owed amount less the cuotas it bills, plus the cuota
  * purchases still waiting for their count) and the cuota months, each in the side's currency. They
- * must add up to the side's used cupo: a difference throws with the figures, never a balancing segment.
+ * must add up to the side's used cupo: a side where they do not has none (never a balancing segment), its page shows what it
+ * owes in one piece, and the nightly check says so (`ccGlancePartsProblems`, `card-parts:`).
  */
 import { daysBetweenIso } from "nw-tracker-contracts";
 import type { CcCardPayments } from "./dashboardCcUpcomingPayments.js";
@@ -79,7 +80,8 @@ export type CcGlanceSide = {
   used_share: number;
   /**
    * The side's segments in its currency, left to right (zero amounts left out): the billing currency's
-   * always, any other side's when its stream has cuota plans or it uses something; else null.
+   * always, any other side's when its stream has cuota plans or it uses something; else null, as for a
+   * side whose parts do not add up ({@link ccGlancePartsProblems}).
    */
   segments: CcGlanceSegment[] | null;
   /**
@@ -170,8 +172,17 @@ function billingFirst<T extends { currency: string }>(entries: readonly T[], bil
   return [...entries.filter((e) => e.currency === billing), ...entries.filter((e) => e.currency !== billing)];
 }
 
+/** A side whose parts do not add up to what it uses: drawn whole, and reported by the nightly check (`card-parts:`). */
+export type CcGlancePartsProblem = { currency: string; detail: string };
+
 /** The block for one card; null when it has no open facturación (a card that stopped billing). */
 export function ccGlanceFromInputs(inp: CcGlanceInputs): CcGlance | null {
+  return glanceWithProblems(inp)?.glance ?? null;
+}
+
+/** {@link ccGlanceFromInputs} with the sides whose parts do not add up. */
+function glanceWithProblems(inp: CcGlanceInputs): { glance: CcGlance; problems: CcGlancePartsProblem[] } | null {
+  const problems: CcGlancePartsProblem[] = [];
   const billing = inp.billingCurrency;
   const { open, latestClosed } = openAndLatestClosedFacturacion(inp.facturaciones);
   if (!open) return null;
@@ -204,7 +215,7 @@ export function ccGlanceFromInputs(inp: CcGlanceInputs): CcGlance | null {
         `before the open one (${latestClosed?.billing_month ?? "none"})`
     );
   }
-  const segAmounts = sideSegments(inp, {
+  const frame = sideSegments(inp, {
     currency: billing,
     remainder: inp.remainderByMonth,
     pendingCuotaPurchases: inp.pendingCuotaPurchases,
@@ -234,7 +245,7 @@ export function ccGlanceFromInputs(inp: CcGlanceInputs): CcGlance | null {
       // Every side with cuota plans or something it uses is built by the one rule (a side in credit has no segments).
       const remainder = inp.streamRemainders.get(currency);
       if (remainder || used > 0) {
-        side.segments = sideSegments(inp, {
+        const parts = sideSegments(inp, {
           currency,
           remainder: remainder ?? [],
           pendingCuotaPurchases: inp.streamPendingCuotaPurchases?.get(currency) ?? [],
@@ -244,11 +255,17 @@ export function ccGlanceFromInputs(inp: CcGlanceInputs): CcGlance | null {
           openOwed,
           latestClosed,
           open,
-        }).map((s) => ({ ...s, share: share(s.amount) }));
+        });
+        if ("problem" in parts) problems.push({ currency, detail: parts.problem });
+        else side.segments = parts.segments.map((s) => ({ ...s, share: share(s.amount) }));
       }
       return side;
     }
-    side.segments = segAmounts.map((s) => ({ ...s, share: share(s.amount) }));
+    if ("problem" in frame) {
+      problems.push({ currency, detail: frame.problem });
+      return side;
+    }
+    side.segments = frame.segments.map((s) => ({ ...s, share: share(s.amount) }));
     // The bracket spans the open facturación's segments: its purchases and its own month's cuotas.
     let start = 0;
     let width = 0;
@@ -301,7 +318,7 @@ export function ccGlanceFromInputs(inp: CcGlanceInputs): CcGlance | null {
       )
     : null;
 
-  return {
+  const glance: CcGlance = {
     billing_currency: billing,
     open: {
       billing_month: open.billing_month,
@@ -314,6 +331,7 @@ export function ccGlanceFromInputs(inp: CcGlanceInputs): CcGlance | null {
     sides,
     total_owed,
   };
+  return { glance, problems };
 }
 
 /**
@@ -323,8 +341,9 @@ export function ccGlanceFromInputs(inp: CcGlanceInputs): CcGlance | null {
  * feed-typed cuota purchases of unknown count, which it does not owe as a bill), the stream's cuota
  * months and the next cycle's purchases (a Santander close day; a next cycle whose credits outweigh
  * its purchases lowers the open cycle's purchases first, then the previous facturación's unpaid
- * part), zero amounts left out. They must add up to the side's used cupo: a difference, or a
- * negative segment, throws.
+ * part), zero amounts left out. They must add up to the side's used cupo: with a difference, or a
+ * negative segment (an open-cycle credit larger than the previous facturación's unpaid part, on a side
+ * with cuotas billing in the open month), the side has no segments and says why.
  */
 function sideSegments(
   inp: CcGlanceInputs,
@@ -339,7 +358,7 @@ function sideSegments(
     latestClosed: CcFacturacionRow | null;
     open: CcFacturacionRow;
   }
-): Omit<CcGlanceSegment, "share">[] {
+): { segments: Omit<CcGlanceSegment, "share">[] } | { problem: string } {
   const { currency, latestClosed, open } = s;
   const lastClosed = inp.owed.last_closed_billing_month;
   // Sums of amounts in a currency with cents carry float noise: every step rounds to the side's coin.
@@ -377,30 +396,23 @@ function sideSegments(
       credit = toCoin(credit - used);
     }
     if (credit !== 0) {
-      throw new Error(
-        `Account ${inp.accountId}: the next cycle ${next.billing_month}'s ${currency.toUpperCase()} credits (${-next.net}) exceed the open and previous facturaciones`
-      );
+      return { problem: `the next cycle ${next.billing_month}'s ${currency.toUpperCase()} credits (${-next.net}) exceed the open and previous facturaciones` };
     }
   }
   for (let i = segAmounts.length - 1; i >= 0; i--) if (segAmounts[i]!.amount === 0) segAmounts.splice(i, 1);
-  // Known open case (left throwing on purpose): an open-cycle credit larger than the previous
-  // facturación's unpaid part, on a side with cuotas billing in the open month, leaves a negative
-  // «purchases» segment here; on the frame side the same state reads cupo used below zero, which the
-  // segments-vs-used check below refuses. Both sides throw; nothing nets the excess credit yet.
   const negative = segAmounts.find((x) => x.amount < 0);
   if (negative) {
-    throw new Error(
-      `Account ${inp.accountId}: ${currency.toUpperCase()} glance segment ${negative.kind} ${negative.billing_month} is negative (${negative.amount})`
-    );
+    return { problem: `the ${currency.toUpperCase()} part «${negative.kind}» of ${negative.billing_month} is negative (${negative.amount})` };
   }
   const segSum = toCoin(segAmounts.reduce((acc, x) => acc + x.amount, 0));
   if (segSum !== toCoin(s.used)) {
-    throw new Error(
-      `Account ${inp.accountId}: the ${currency.toUpperCase()} side's segments add up to ${segSum} ` +
-        `(${segAmounts.map((x) => `${x.kind} ${x.billing_month} ${x.amount}`).join(", ")}), but the cupo frame uses ${s.used}`
-    );
+    return {
+      problem:
+        `the ${currency.toUpperCase()} parts add up to ${segSum} ` +
+        `(${segAmounts.map((x) => `${x.kind} ${x.billing_month} ${x.amount}`).join(", ")}), but the card owes ${s.used}`,
+    };
   }
-  return segAmounts;
+  return { segments: segAmounts };
 }
 
 /**
@@ -409,6 +421,15 @@ function sideSegments(
  * (`cardHasOpenCycle`, the «Upcoming» rule).
  */
 export function buildCcGlanceForAccount(accountId: number): CcGlance | null {
+  return glanceWithProblemsForAccount(accountId)?.glance ?? null;
+}
+
+/** The sides of a card's block whose parts do not add up, as of today; none for a card with no open cycle. */
+export function ccGlancePartsProblems(accountId: number): CcGlancePartsProblem[] {
+  return glanceWithProblemsForAccount(accountId)?.problems ?? [];
+}
+
+function glanceWithProblemsForAccount(accountId: number): { glance: CcGlance; problems: CcGlancePartsProblem[] } | null {
   if (!cardHasOpenCycle(accountId)) return null;
   const billingCurrency = cardBillingCurrency(accountId);
   const today = chileCalendarTodayYmd();
@@ -429,7 +450,7 @@ export function buildCcGlanceForAccount(accountId: number): CcGlance | null {
     facturaciones
       .filter((f) => f.is_next_cycle)
       .map((f) => ({ billing_month: f.billing_month, net: nextCycleOneShotNet(accountId, f.billing_month, currency) }));
-  return ccGlanceFromInputs({
+  return glanceWithProblems({
     accountId,
     billingCurrency,
     today,

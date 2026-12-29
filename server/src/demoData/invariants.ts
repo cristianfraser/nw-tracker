@@ -38,7 +38,7 @@ import { buildLatestMovements } from "../latestMovements.js";
 import { cardPaymentMoney, loadCardPaymentTransfers } from "../latestCardPayments.js";
 import type { Acct, Ledger } from "./simulate.js";
 import { creditCardInstallmentsResponse } from "../creditCardInstallments.js";
-import { buildCcGlanceForAccount } from "../ccGlance.js";
+import { buildCcGlanceForAccount, ccGlancePartsProblems } from "../ccGlance.js";
 import { ccGroupLanesResponse } from "../ccGroupLanes.js";
 import { CREDIT_CARD_GROUP_SLUG } from "../navTreeModel.js";
 import { buildDashboardCcUpcomingPayments } from "../dashboardCcUpcomingPayments.js";
@@ -794,6 +794,7 @@ function checkCardPlans(ledger: Ledger, ids: Map<Acct, number>, today: Ymd, prob
     }
     if (cardStoppedBilling(cardId)) continue;
     if (buildCcGlanceForAccount(cardId) == null) problems.push(`${label}: no glance`);
+    for (const p of ccGlancePartsProblems(cardId)) problems.push(`${label}: ${p.detail}`);
     for (const unit of ["clp", "usd", "eur"] as const) { // convention-ok: the demo's lanes are checked in every core display unit
       const lane = ccGroupLanesResponse(CREDIT_CARD_GROUP_SLUG, unit).cards.find((c) => c.account_id === cardId);
       if (lane == null) problems.push(`${label}: no lane on the credit-card group in ${unit}`);
