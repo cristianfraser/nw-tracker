@@ -25,8 +25,12 @@
  * broker `racional`; once applied it is archived with any older one and the next read is due 28 days
  * later (`.racional-catalog-state.json`). A difference never fails the step.
  *
- * Exit status: non-zero when a read cannot be decoded (an unmapped kind, a changed API shape) or
- * the server reports a problem (a blocked row, a ledger disagreement) — data errors that must reach the run's notification.
+ * A row that does not decode, or whose detail was not read, sets aside its day and nothing else: the read stays staged, the
+ * cursor does not move past it, and `ingest-notice:racional-unread:racional` stands until a later crawl lists it whole (the
+ * crawl asks for its day again, also below the cursor) or the ledger holds it by another way.
+ *
+ * Exit status: non-zero when a list cannot be decoded (a changed API shape) or
+ * the server reports a problem (a ledger disagreement) — data errors that must reach the run's notification.
  */
 import path from "node:path";
 import {
@@ -46,13 +50,14 @@ import {
   archiveRacionalHoldings,
   archiveRacionalRead,
   decodeStagedRacionalHoldings,
-  decodeStagedRacionalRead,
+  decodeStagedRacionalReads,
+  listRacionalReadsAppliedAfter,
   listStagedRacionalHoldings,
   listStagedRacionalReads,
   type StagedRacionalHoldings,
 } from "./stagedReads.js";
 import type { RacionalHoldingsRead } from "./holdingsRead.js";
-import { heldRowsNotices } from "./heldRows.js";
+import { heldRowsNotices, setAsideNotices, type SetAsideRow } from "./heldRows.js";
 import { resolveCfraserDir } from "../paths.js";
 import { settleWaiting } from "../waitingSince.js";
 import { reportKeyedNotices, reportStepResult } from "../stepResult.js";
@@ -193,22 +198,25 @@ async function sendMovementReads(reads: ReturnType<typeof listStagedRacionalRead
   let inserted = 0;
   const held: NonNullable<BrokerMovementsApplyDetails["held"]> = [];
   const waiting = new Map<string, string>();
-  for (const read of reads) {
+  const setAside: SetAsideRow[] = [];
+  const lists = decodeStagedRacionalReads(reads, listRacionalReadsAppliedAfter(reads));
+  for (const [i, read] of reads.entries()) {
     const name = path.basename(read.movements_file);
-    let decoded;
-    try {
-      decoded = decodeStagedRacionalRead(read);
-    } catch (err) {
-      console.log(`\n${read.stamp}: NOT sent — ${err instanceof Error ? err.message : String(err)}`);
+    const decoded = lists[i]!;
+    if ("error" in decoded) {
+      console.log(`\n${read.stamp}: NOT sent — ${decoded.error}`);
       failed += 1;
       continue;
     }
+    const partialDays = [...new Set([...decoded.unread.map((r) => r.occurred_on), ...decoded.answered_days])].sort();
     let details: BrokerMovementsApplyDetails;
     try {
       const payload = brokerMovementsKind.payload.parse({
         broker: "racional",
         read_at: read.read_at,
         movements: decoded.movements,
+        ...(partialDays.length > 0 ? { partial_days: partialDays } : {}),
+        ...(decoded.unread.length > 0 ? { unread_days: [...new Set(decoded.unread.map((r) => r.occurred_on))].sort() } : {}),
       });
       const result = await client.send(brokerMovementsKind, payload, { channel: "web_session", ref: name, fetched_at: read.read_at }, { dryRun: !apply });
       details = result.details as BrokerMovementsApplyDetails;
@@ -222,7 +230,10 @@ async function sendMovementReads(reads: ReturnType<typeof listStagedRacionalRead
       const units = m.units ? ` · ${m.units} units` : "";
       console.log(`  ${m.occurred_on}  ${m.kind.padEnd(16)} ${String(m.amount).padStart(12)} ${m.currency}  ${m.legs}${units}  [${m.state}]${m.detail ? ` ${m.detail}` : ""}`);
     }
-    if (details.movements_blocked) console.log("  → the list was NOT imported: nothing from it is written and the cursor does not move past it");
+    for (const day of decoded.answered_days) console.log(`  ${day}: left to a later staged read, which lists its rows whole`);
+    const rowsAside = [...decoded.unread, ...(details.set_aside ?? [])];
+    for (const r of rowsAside) console.log(`  SET ASIDE ${r.occurred_on} «${r.title}»: ${r.reason}; the rest of its day waits with it and the cursor does not move past it`);
+    setAside.push(...rowsAside);
     if (apply) inserted += details.inserted;
     if (apply) console.log(`  → ${details.inserted} inserted, ${details.duplicates} already present, ${details.breakdowns_written} dividend breakdown(s) written`);
     for (const a of details.accounts_created ?? []) console.log(`  ${apply ? "created" : "would create"} the account «${a.name}»: the list states it and none was on file`);
@@ -238,13 +249,16 @@ async function sendMovementReads(reads: ReturnType<typeof listStagedRacionalRead
         console.log(`  → crawl cursor: ${decoded.first_row_key}`);
       }
     }
-    if (details.clean) console.log(`  → archived ${archiveRacionalRead(read).length} file(s) to imported/`);
+    // Nothing of it is left but the days a later read brings.
+    const answered = decoded.answered_days.length > 0 && rowsAside.length === 0 && details.problems.length === 0 && !details.held && !details.waiting;
+    if (details.clean || answered) console.log(`  → archived ${archiveRacionalRead(read).length} file(s) to imported/`);
   }
   if (apply) {
     reportStepResult({ inserted });
-    // Only a run that read every staged list judged them all.
+    // Told by a failing step too, which ends none of them: only a run that read every staged list judged them all.
+    reportKeyedNotices("racional-held", heldRowsNotices(held));
+    reportKeyedNotices("racional-unread", setAsideNotices(setAside));
     if (failed === 0) {
-      reportKeyedNotices("racional-held", heldRowsNotices(held));
       const overdue = settleWaiting(path.join(resolveCfraserDir(), ".racional-waiting.json"), waiting);
       for (const o of overdue) console.log(`  PROBLEM: ${o}`);
       failed += overdue.length;

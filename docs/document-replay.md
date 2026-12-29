@@ -28,6 +28,7 @@ the summary computes this on a copy, brought up to this version's schema and del
 `waiting_trades`, each reason a problem: broker trades read and not booked, by reason and month (`waitingBrokerTrades.ts` lists the reasons, and
 what leaves nothing to count). `portfolio_purchase` waits until about a month after the whole portfolio is sold, so a replay of an installation that still holds one always ends non-zero;
 so may one with `--gaps` that lost what a trade needs. `fund_name:lookup_failed` means no usable kept answer; a site reached for is its own problem.
+`unbooked_documents` counts what the notices left open at the end (`payslip-unread`, `racional-unread`) say was read and not booked, by kind: each a problem.
 
 `sources_with_nothing_captured` and `kinds_not_sent` say what the capture lacks (`captureCoverage.ts`): each reader of a site
 or a key with nothing kept, and each kind the server never took, by its answers to the replay's commands (`recordAnswers.mjs`; a conflict is a refusal), per source where
@@ -126,6 +127,11 @@ wait for a person after the files.
 deleted. A replay also gets a mail its source's search no longer returns, if the source still takes its subject. The cache
 is in no backup: after a lost disk, only what the mailboxes still hold comes back.
 
+**Payslips** of layouts the parser no longer reads exist only as stored readings
+(`payroll-parsing-output/per-pdf/<SHA-256 of the PDF>.json`), so a capture must hold that folder. A reading comes with the
+payslip whose bytes and path it names; one that contradicts its own file name stops the replay, and one of no captured
+payslip is named as left out. A payslip that has one is not parsed: a replay tests the parser only on those that have none.
+
 ## State outside the database
 
 A copy of `cfraser/` on an empty database imports little: these files say a document was already handled,
@@ -133,4 +139,4 @@ so a capture never takes them (`DOCUMENT_RULES` in `capture.ts` lists what it ta
 is named in the output). `.scraper-documents.json`, the `imported/` and `archive/` folders, the
 `imported.json` and `parsed.json` stamps, `.recorded.json`, `.waiting.json`, `.racional-waiting.json`, `.sent.json`, `mail-cursor/`, `mail-pending/`,
 `mail-first-read/`, `.broker-email-state.json`, `.cartola-pending.json`, `inbox-organize-manifest.json`, the
-parsers' output folders and the Lider card numbers learned in `cc-cards.json`.
+card parser's output folder, the payslip parser's index and the Lider card numbers learned in `cc-cards.json`.

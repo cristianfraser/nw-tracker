@@ -9,8 +9,9 @@
  *   name no paying account; they read card lines only, as they always did.
  * - a **link** (`loan_cuota_links`): one bank movement (its flow) paid one loan. Written when a
  *   movement first fits a matcher (`syncLoanCuotaLinks`, run with the expense links after every
- *   import and write) or when the person ties one by hand, and never rewritten by the sync: a
- *   movement the person untied stays `refused`, so running it again changes nothing.
+ *   import and write) or when the person ties one by hand. The sync never touches a person's: a
+ *   movement they untied stays `refused`. Its own it takes back only from a movement older than the
+ *   loan's cuotas (`firstCuotaDay`): what the lender charged before them set the loan up.
  *
  * A link says who was paid, not how the payment splits: principal, interest and insurance are what
  * the lender states (`loan_payments`). A linked movement and the ledger cuota of exactly its pesos
@@ -18,13 +19,19 @@
  * expense; a linked movement with no cuota in the ledger yet is listed on the loan as waiting for
  * its detail.
  */
+import { addCalendarMonths, addDaysIso } from "nw-tracker-contracts";
 import { lenderMerchantPatternsOfLoan, propertyLoanPairsWithLoan } from "./accountRoles.js";
 import { normalizeCcExpenseMerchantKey } from "./ccExpenseCategories.js";
 import { db } from "./db.js";
 import { dbStateMemo } from "./dbStateMemo.js";
+import type { DeptoMortgageSheetRow } from "./deptoDividendosLedger.js";
+import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
 import { flowIdForKey } from "./flows/flowIdentity.js";
 import { keyTarget } from "./flows/flowKeyedAssignments.js";
 import { InputError } from "./inputError.js";
+import { BALANCE_TOLERANCE, firstPaidCuota, numericCuota } from "./loanSchedule.js";
+import { loanTerms } from "./loanTerms.js";
+import { MATCH_WINDOWS } from "./matching/windows.js";
 
 export type LoanCuotaMatcher = { id: number; loan_account_id: number; paying_account_id: number; pattern: string };
 
@@ -66,7 +73,51 @@ export function bankTextHasWords(key: string, words: readonly string[]): boolean
   return words.every((w) => have.has(w));
 }
 
-type LinkableLine = { source: string; account_id: number; purchase_key: string; merchant: string | null; amount_clp: number };
+type LinkableLine = {
+  source: string;
+  account_id: number;
+  purchase_key: string;
+  merchant: string | null;
+  amount_clp: number;
+  purchase_on?: string | null;
+  occurred_on: string;
+};
+
+const lineDay = (line: Pick<LinkableLine, "purchase_on" | "occurred_on">): string => line.purchase_on ?? line.occurred_on;
+
+/**
+ * How many cuotas were due before the first one the ledger holds. The loan's own terms say which number paid first
+ * (`firstPaidCuota`). While nobody stated them, a lender that numbers the months of grace and a ledger that lacks
+ * its first receipts look alike, and the balance tells them apart: when the first cuota finds at least what the row
+ * before it left owed, nothing was paid between them. Without that proof every earlier number is taken for a cuota
+ * the ledger lacks: a set-up cost tied for it is one to untie, a cuota left out would go unseen.
+ */
+function cuotasLackingBefore(loanAccountId: number, number: number, first: DeptoMortgageSheetRow, before: DeptoMortgageSheetRow | undefined): number {
+  const firstPaid = firstPaidCuota(loanTerms(loanAccountId));
+  if (firstPaid != null) return Math.max(0, number - firstPaid);
+  const left = before?.credito_restante_uf;
+  const stated = db.prepare(`SELECT 1 FROM loan_payments WHERE loan_account_id = ? AND leg = 'loan' AND cuota = ? AND balance_derived = 0`).get(loanAccountId, first.cuota);
+  if (left != null && stated != null && first.credito_restante_uf != null && first.amortizacion_total_uf != null) {
+    if (first.credito_restante_uf + first.amortizacion_total_uf >= left - BALANCE_TOLERANCE) return 0;
+  }
+  return number - 1;
+}
+
+/**
+ * The first day a bank line can have paid a cuota of the loan, or null while its ledger states no cuota: then nothing
+ * tells what came before them. It is the day of the ledger's first cuota less the days a line may precede the cuota it
+ * pairs with; for each cuota the ledger lacks before it one month, and one more, since a cuota is paid on any day of its month.
+ */
+export function firstCuotaDay(loanAccountId: number): string | null {
+  const rows = [...deptoLedgerForLoan(loanAccountId)].sort((a, b) => a.occurred_on.localeCompare(b.occurred_on));
+  const at = rows.findIndex((r) => numericCuota(r.cuota) != null);
+  const first = rows[at];
+  const number = first && numericCuota(first.cuota);
+  if (first == null || number == null) return null;
+  const lacking = cuotasLackingBefore(loanAccountId, number, first, rows[at - 1]);
+  const day = lacking === 0 ? first.occurred_on : `${addCalendarMonths(first.occurred_on.slice(0, 7), -lacking - 1)}-01`;
+  return addDaysIso(day, -MATCH_WINDOWS.mortgage_cuota_stored_link.daysBefore);
+}
 
 /** The loans whose matchers fit a bank line: declared ones on its account, lender patterns on a card line. */
 function loansMatchingLine(line: LinkableLine, loans: readonly number[]): number[] {
@@ -94,23 +145,35 @@ function loansWithMatchers(): number[] {
 const BANK_LINE_SOURCES: ReadonlySet<string> = new Set(["cc", "checking"]);
 
 /**
- * Links each bank line that fits exactly one loan's matchers and carries no link yet. A line that
- * fits two loans is left for the person. Insert-only: a link on file, `refused` included, is never
- * touched, so a second run writes nothing.
+ * Links each bank line that fits exactly one loan's matchers, carries no link yet and is not older than that loan's
+ * cuotas. A line that fits two loans is left for the person. A link a rule made to an older line is dropped, unless a
+ * lender's receipt proves the payment; one a person made or refused is never touched.
  */
 export function syncLoanCuotaLinks(lines: readonly LinkableLine[]): void {
   const loans = loansWithMatchers();
   if (loans.length === 0) return;
-  const has = db.prepare(`SELECT 1 FROM loan_cuota_links WHERE flow_id = ?`);
+  const firstDays = new Map(loans.map((loan) => [loan, firstCuotaDay(loan)]));
+  const tooEarly = (loan: number, line: LinkableLine) => lineDay(line) < (firstDays.get(loan) ?? "");
+  const linkOf = db.prepare(`SELECT loan_account_id, link_source FROM loan_cuota_links WHERE flow_id = ?`);
+  const drop = db.prepare(
+    `DELETE FROM loan_cuota_links WHERE flow_id = ? AND link_source = 'auto'
+       AND flow_id NOT IN (SELECT flow_id FROM mortgage_payment_receipts WHERE flow_id IS NOT NULL)`
+  );
   const insert = db.prepare(
     `INSERT INTO loan_cuota_links (flow_id, loan_account_id, status, link_source) VALUES (?, ?, 'linked', 'auto')`
   );
   for (const line of lines) {
     if (!BANK_LINE_SOURCES.has(line.source) || !(line.amount_clp > 0)) continue;
     const fit = loansMatchingLine(line, loans);
-    if (fit.length !== 1) continue;
+    if (fit.length === 0) continue;
     const flowId = keyTarget(line.purchase_key, true).flowId;
-    if (has.get(flowId) == null) insert.run(flowId, fit[0]);
+    const link = linkOf.get(flowId) as { loan_account_id: number; link_source: string } | undefined;
+    if (link != null) {
+      if (link.link_source === "auto" && tooEarly(link.loan_account_id, line)) drop.run(flowId);
+      continue;
+    }
+    const inTime = fit.filter((loan) => !tooEarly(loan, line));
+    if (inTime.length === 1) insert.run(flowId, inTime[0]);
   }
 }
 

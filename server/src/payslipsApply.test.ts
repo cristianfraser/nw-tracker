@@ -119,7 +119,7 @@ describe("employment.payslips apply", () => {
     expect(stored()).toMatchObject({ pay_period_label: "Enero de 2099", movement_id: movementId, link_source: "manual", earning_type: "severance" });
   });
 
-  it("stores each line's kind, and a label no rule covers fails the import before anything is written", () => {
+  it("stores each line's kind, and a label no rule covers leaves its payslip as it was", () => {
     apply(payslip());
     const kinds = db
       .prepare(`SELECT l.kind FROM payslip_lines l JOIN payroll_work_earnings p ON p.id = l.payslip_id WHERE p.source_pdf = ? ORDER BY l.position`)
@@ -127,7 +127,10 @@ describe("employment.payslips apply", () => {
       .map((r) => (r as { kind: string }).kind);
     expect(kinds).toEqual(["base_salary", "allowance", "allowance", "pension", "health", "income_tax", "unemployment", "advance"]);
     const unknown = LINES.map((l) => (l.position === 7 ? { ...l, label: "Cuota sindical" } : l));
-    expect(() => apply(payslip({ pay_period_label: "Otro", lines: unknown }))).toThrow(/no cl kind for the descuento «Cuota sindical»/);
+    expect(apply(payslip({ pay_period_label: "Otro", lines: unknown }))).toMatchObject({
+      payslips: 0,
+      refused: [{ document: DOC, reason: expect.stringMatching(/no cl kind for the descuento «Cuota sindical»/) as string }],
+    });
     expect(stored()).toMatchObject({ pay_period_label: "Enero 2099" });
     expect(lines()).toEqual(LINES);
   });
@@ -185,6 +188,9 @@ describe("employment.payslips apply", () => {
       const before = writeRows("payroll_work_earnings");
       apply(p);
       expect(writeRows("payroll_work_earnings")).toBe(before);
+      expect(row()).toEqual({ movement_id: creditId, link_source: "auto" });
+      // Another payslip of that pay sent without this one (not read this time): the deposit stays its own.
+      expect(apply(payslip({ document: DOC, period_month: "2020-03", pay_period_label: "Marzo 2020" }))).toMatchObject({ linked: 0, unmatched: [{ document: DOC }] });
       expect(row()).toEqual({ movement_id: creditId, link_source: "auto" });
     } finally {
       db.prepare(`DELETE FROM payroll_work_earnings WHERE source_pdf = ?`).run(doc);

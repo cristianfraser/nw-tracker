@@ -350,13 +350,51 @@ describe("racional reads — incomplete rows, read isolation, coverage", () => {
     expect(planned[0]).toMatchObject({ duplicate_of: existing, blocked: null, conflict: null });
   });
 
-  it("a blocked read writes nothing and covers nothing; a later read still applies", () => {
-    const blocked = read("2097-07-02T01:00:00.000Z", [unopenedBuy, interest("2097-07-01", 0.05)]);
-    expect(blocked.movements_blocked).toBe(true);
-    expect(blocked.problems[0]).toMatch(new RegExp(`«Compra ${TICKER}» — share count unknown .* no ledger movement matches it`));
-    // Nothing from the blocked list is written — not even its writable interest row.
+  it("a row that cannot be written sets aside its whole day, and the read covers nothing; the other days and a later read are written", () => {
+    const list = (movements: Parameters<typeof read>[1]) => read("2097-07-02T01:00:00.000Z", movements);
+    const first = list([interest("2097-07-02", 0.03), unopenedBuy, interest("2097-07-01", 0.05)]);
+    expect(first).toMatchObject({
+      problems: [],
+      movements_blocked: true,
+      clean: false,
+      clean_through: null,
+      inserted: 1,
+      set_aside: [{ occurred_on: "2097-07-01", kind: "buy", reason: expect.stringMatching(/^share count unknown .* no ledger movement matches it$/) as string }],
+    });
+    expect(first.movements.map((m) => m.state)).toEqual(["new", "blocked", "set_aside"]);
+    expect(interestOn("2097-07-02")).toHaveLength(1);
     expect(interestOn("2097-07-01")).toEqual([]);
-    expect(blocked).toMatchObject({ clean: false, clean_through: null, inserted: 0 });
+    // Opened by the next crawl: the day is whole, and all of it is written.
+    const opened = list([interest("2097-07-02", 0.03), { ...unopenedBuy, units: "3.5", incomplete: null }, interest("2097-07-01", 0.05)]);
+    expect(opened).toMatchObject({ problems: [], movements_blocked: false, clean: true, inserted: 2, duplicates: 1 });
+    db.prepare(`DELETE FROM broker_read_coverage WHERE broker = 'racional'`).run();
+  });
+
+  it("two trades of one instrument on one day, written while another day waits, are on file when the read is sent again", () => {
+    const buy = (amount: number, units: string, at: string) => ({ ...unopenedBuy, occurred_on: "2097-07-02", occurred_at: `2097-07-02T${at}:00.000Z`, amount, units, incomplete: null });
+    const list = () => read("2097-07-02T01:00:00.000Z", [buy(100, "1", "15:00"), buy(250.5, "2.5", "16:00"), unopenedBuy]);
+    expect(list()).toMatchObject({ problems: [], inserted: 2 });
+    expect(list()).toMatchObject({ problems: [], inserted: 0, duplicates: 2 });
+  });
+
+  it("two equal trades of one day with one on file: the other is a problem, never taken for the same", () => {
+    seedBuy();
+    const buy = { ...unopenedBuy, units: "3.5", incomplete: null };
+    const { movements, problems } = read("2097-07-02T01:00:00.000Z", [buy, { ...buy }]);
+    expect(movements.map((m) => m.state)).toEqual(["duplicate", "conflict"]);
+    expect(problems).toHaveLength(1);
+  });
+
+  it("writes nothing new of a day the read says it does not carry whole", () => {
+    const rows = [interest("2097-07-02", 0.03), interest("2097-07-01", 0.05)];
+    const send = (partial_days?: string[]) => applyRacionalRead({ broker: "racional", read_at: "2097-07-02T01:00:00.000Z", movements: rows, partial_days }, "movements-vitest-partial.json");
+    expect(send(["2097-07-01"])).toMatchObject({ problems: [], movements_blocked: true, clean: false, clean_through: null, inserted: 1 });
+    expect(interestOn("2097-07-01")).toEqual([]);
+    expect(send()).toMatchObject({ clean: true, inserted: 1, duplicates: 1 });
+  });
+
+  it("a later read applies while an older one has a row set aside", () => {
+    expect(read("2097-07-02T01:00:00.000Z", [unopenedBuy])).toMatchObject({ clean: false, inserted: 0 });
 
     const later = read("2097-07-03T01:00:00.000Z", [interest("2097-07-02", 0.07)]);
     expect(later).toMatchObject({ clean: true, problems: [], inserted: 1 });

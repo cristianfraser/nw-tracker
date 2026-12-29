@@ -22,7 +22,7 @@ import { parseJsonWith } from "nw-tracker-contracts/formats/json";
 import { isPdfFileName } from "nw-tracker-contracts/formats/pdfFileName";
 import { hasDocument, recordDocument } from "../documentLedger.js";
 import { sendEachItem, type ItemOutcome } from "../email/pendingSend.js";
-import { ensureDir, resolveCfraserDir, writeFileAtomic } from "../paths.js";
+import { createAnswerFile, resolveCfraserDir } from "../paths.js";
 import { ingestPython, pythonDir } from "../pythonEnv.js";
 
 /** The name carries the payload's version: a certificate sent before the bank's real interest was read is sent once more. */
@@ -49,8 +49,8 @@ export function depositCertificatesToSend(all = false): string[] {
 
 /** File a certificate under the name its parser gives it, as the inbox organizer does: one already there stays. Returns its path. */
 export function fileDepositCertificate(name: string, content: Buffer): string {
-  const file = path.join(ensureDir(certificatesDir()), name);
-  if (!fs.existsSync(file)) writeFileAtomic(file, content);
+  const file = path.join(certificatesDir(), name);
+  if (!fs.existsSync(file)) createAnswerFile(file, content);
   return file;
 }
 

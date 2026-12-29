@@ -16,6 +16,7 @@ import { openCatalog, openHoldings, openHome, openMovements, takeHoldingsRead, t
 import { brokerCatalogKind } from "nw-tracker-contracts";
 import { listStagedRacionalCatalogs, racionalCatalogAssets, racionalCatalogDue, readRacionalCatalogState } from "./catalog.js";
 import { readRacionalCrawlCursor } from "./crawlCursor.js";
+import { racionalDaysToAskAgain } from "./stagedReads.js";
 import type { RunOptions, StepResult } from "../runTypes.js";
 import { noteStepFailure } from "../stepFailure.js";
 
@@ -64,7 +65,7 @@ export async function runRacional(opts: RunOptions): Promise<number> {
 
       // The crawl cursor: read only back to the first row of the last read the server applied.
       await step(recorder, page, results, "movements", opts.only, "movements", () =>
-        openMovements(page, recorder, readRacionalCrawlCursor()?.last_row_key ?? null),
+        openMovements(page, recorder, readRacionalCrawlCursor()?.last_row_key ?? null, racionalDaysToAskAgain()),
       );
       await step(recorder, page, results, "positions", opts.only, "positions", () => openHoldings(page, recorder));
       catalog = await readCatalogWhenDue(recorder, page, opts);

@@ -207,7 +207,15 @@ paths:
   - A new session asks for this device's passkey, which needs a person at the screen: any fetch run in a terminal waits for it.
   - A staged row keeps the key the old app printed (`racionalListRowKey`), or the stored cursor stops matching and the
     whole window is read again.
-  - A row that cannot be decoded is never sent and fails the step.
+  - **A row that does not decode or was not opened sets aside its whole day, never the list**, since movements on file
+    are recognised by their day's sum. The read stays staged, the cursor does not move past it, and
+    `ingest-notice:racional-unread:racional` stands until a later read lists that day whole (`decodeStagedRacionalReads`);
+    each crawl asks again for such days below the cursor (`rowsAskedAgain`), and leaves out one still not whole, or its own
+    read would be held too. The ledger ends it as well: an unopened «Retiro» is on file as the portfolio sale and caja of its
+    day that add up to it, or as the one bank payment of its day and amount (`unopenedWithdrawalOnFile`): never the latter
+    while the wallet lacks the money, for a sale that arrived and left again is two «Retiro» of one amount. Until it ends,
+    no opening balance of Racional's cash is inferred from an overdraft after that day.
+    A list of which no row decodes fails the step: its shape changed.
   - A deposit or withdrawal to a bank is never written from here. The mails usually booked it already
     (`markCashLegDuplicate`); otherwise it waits for mirror pairs.
   - **The list creates the positions and the caja it states** (`racionalPortfolio.ts`): a fund a managed portfolio bought
@@ -521,8 +529,9 @@ paths:
   is decided over the whole set. A pairing made by hand is never overwritten.
   - Pairing reads the income lines, which include the daily feed's credits, so a payslip pairs the night the salary
     lands. The nightly imports with `--no-strict`: an unpaired payslip is normal until then.
-  - **An unknown line label fails the import** (`payslipLineKinds.ts`), and so do lines that do not add up to the
-    printed totals.
+  - **A payslip that is not read, does not add up or prints a line of no known kind holds back only itself**, and is
+    named in a `payslip-unread` notice, one per kind of fault. So a request may lack payslips that are on file: the
+    deposit of one it does not carry stays taken.
   - The printed AFP line holds two things: 10 % of the taxable base is savings, the rest is the AFP's commission.
   - A finiquito is a payslip too, `<YYYY-MM>-finiquito.pdf` beside the month's.
   - A contribution's payroll month is `pension_contribution_periods`, never the movement's date: one payment may cover
@@ -536,7 +545,7 @@ paths:
   constant: the AFP rates, the employer's share into the account and the minimum wage all change inside a year. A month
   older than the newest published one with no parameters throws.
 - **Two sources per Buk month, held to each other** (`payslipCopies.ts`): the mail and the portal bring different PDF
-  files, compared by what they print. A copy that reads differently fails the month.
+  files, compared by what they print. A copy that reads differently holds back the month.
   - When only a newer parser makes a copy read differently, read the payslip again: it re-reads its copies too (the
     command is under «A new document a parser misread»).
   - Each employer has its own Buk address, so it is the install's (`"site"` in `buk-fetch.json`, `buk/site.ts`), never
@@ -790,8 +799,9 @@ paths:
   `mortgage-cuota-ambiguous:<loan>:<cuota>` until the person picks on the loan's page; the condition is raised and
   resolved after the sync's savepoint, which an unchanged sync rolls back.
 - **Which bank lines pay a loan is stored in `loan_cuota_links`, for any lender** (`loanCuotaLinks.ts`), written when a
-  line fits a matcher the person declared on the loan (paying account and words) or is tied by hand. The sync only
-  inserts: a `refused` row is a person's «not a payment» and must survive every run. A `lender_pattern` role is the
+  line fits a matcher the person declared on the loan (paying account and words) or is tied by hand. The sync never
+  touches a person's tie: a `refused` row is their «not a payment» and must survive every run. By rule it ties no line
+  older than the ledger's first cuota (`firstCuotaDay`): the lender's name is on what setting the loan up cost too. A `lender_pattern` role is the
   matcher of a loan that has none declared, on card lines only. A line is never tied by a lender's name in
   its text alone: only a receipt of those pesos and days may read it.
 - **A link says who was paid, never the cuota's split**: principal, interest and insurance are only what the lender
@@ -1066,7 +1076,8 @@ paths:
   purchase does not, since the bank's figure may be older than it.
 - **The bank's own deposit-account balances are checked too** (`bankAccountBalances.ts`), only for numbers declared in
   `bank_account_numbers`. A foreign cuenta corriente the summary lists is declared from it, and created when the app has
-  none: its cartola prints the number but not the currency. The dollar feed takes its account number from the same summary.
+  none: its cartola prints the number but not the currency. The dollar feed takes its account number from the same summary, or
+  from the last twelve digits of the sixteen its own request names (`usdAccountNumberOfRequest`).
 - **Santander names a card by its contract number, and only its own documents say whose it is** (`card_contracts`,
   `cards/documentAccount.ts`): learned from the balances and the statement headers, which state the plastic too. A
   plastic no card carries is refused, so a card's statement is imported before its first listing.
@@ -1123,7 +1134,7 @@ paths:
 - **Dividends are booked NET** (`movementDividendDetails.ts`): it is what was credited and the one figure every source
   agrees on. Gross and withholding go in `movement_dividend_details`, only as printed, never computed.
 - **Trap: Racional's «Recibiste USD $X en dividendos» mail states the GROSS.** It only asks for a crawl; never book it.
-- **One Racional read never blocks another.** A row without units or instrument blocks only its own read, and the crawl
+- **One Racional read never blocks another.** A row without units or instrument sets aside only its day, and the crawl
   cursor does not move past it (`crawlCursor.ts`). A corporate event with no split on the ledger yet waits by itself, as
   above.
 

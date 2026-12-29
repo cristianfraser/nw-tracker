@@ -22,7 +22,7 @@ import { db } from "./db.js";
 import { toMinorIn } from "./displayUnits.js";
 import { minorAmountSql } from "./moneySql.js";
 import { PAYSLIP_LINES_SQL } from "./payslipLines.js";
-import { payslipLineKind, type PayslipLineSide } from "./payslipLineKinds.js";
+import { payslipLineKind, UnknownPayslipLineError, type PayslipLineKind, type PayslipLineSide } from "./payslipLineKinds.js";
 import { findPayrollAutoLinkMovement, findUsPayrollAutoLinkMovement, listPayrollLinkCandidates } from "./payrollWorkEarningsLinking.js";
 
 const UPSERT_SQL = `
@@ -272,14 +272,22 @@ export function applyEmploymentPayslips(payload: EmploymentPayslipsPayload): Emp
   const insertLine = db.prepare(
     `INSERT INTO payslip_lines (payslip_id, position, side, section, label, amount_minor, kind) VALUES (?, ?, ?, ?, ?, ?, ?)`
   );
-  // Every line's kind is decided before anything is written: an unknown label fails the import.
-  const kinds = new Map(
-    payload.payslips.map((p) => [p.document, importedLines(p).map((l) => payslipLineKind(l.side, l.label, p.jurisdiction))])
-  );
+  // Every line's kind is decided before anything is written: an unknown label refuses its payslip, whole, and no other.
+  const kinds = new Map<string, PayslipLineKind[]>();
+  const refused: EmploymentPayslipsApplyDetails["refused"] = [];
+  for (const p of payload.payslips) {
+    try {
+      kinds.set(p.document, importedLines(p).map((l) => payslipLineKind(l.side, l.label, p.jurisdiction)));
+    } catch (err) {
+      if (!(err instanceof UnknownPayslipLineError)) throw err;
+      refused.push({ document: p.document, reason: err.message });
+    }
+  }
+  const payslips = payload.payslips.filter((p) => kinds.has(p.document));
 
   // What a re-import changes, field by field (a dry run prints it; the writes follow).
   const changes: string[] = [];
-  for (const p of payload.payslips) {
+  for (const p of payslips) {
     const stored = selectStored.get(p.document) as Record<string, unknown> | undefined;
     if (!stored) {
       changes.push(`new ${p.document}`);
@@ -301,24 +309,23 @@ export function applyEmploymentPayslips(payload: EmploymentPayslipsPayload): Emp
   }
 
   const candidates = listPayrollLinkCandidates();
-  const taken = new Set<number>(
-    (
-      db
-        .prepare(`SELECT movement_id FROM payroll_work_earnings WHERE movement_id IS NOT NULL AND link_source = 'manual'`)
-        .all() as { movement_id: number }[]
-    ).map((r) => r.movement_id)
-  );
+  // Held: a deposit paired by hand, and one of a payslip this request does not book (one no longer read, or refused).
+  const paired = db
+    .prepare(`SELECT source_pdf, movement_id, link_source FROM payroll_work_earnings WHERE movement_id IS NOT NULL`)
+    .all() as { source_pdf: string; movement_id: number; link_source: string | null }[];
+  const taken = new Set(paired.filter((r) => r.link_source === "manual" || !kinds.has(r.source_pdf)).map((r) => r.movement_id));
   const details: EmploymentPayslipsApplyDetails = {
-    payslips: payload.payslips.length,
+    payslips: payslips.length,
     linked: 0,
     links: [],
     unmatched: [],
     ambiguous: [],
+    refused,
     changes,
   };
 
   db.transaction(() => {
-    for (const p of payload.payslips) {
+    for (const p of payslips) {
       const before = selectStored.get(p.document) as Record<string, unknown> | undefined;
       const beforeManual = before?.link_source === "manual";
       const beforeMovement = (before?.movement_id as number | null | undefined) ?? null;

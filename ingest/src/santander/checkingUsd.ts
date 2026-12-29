@@ -100,6 +100,15 @@ export function requestNamesUsdAccount(request: TransactionsRequestAccount, usdA
   return true;
 }
 
+/**
+ * The dollar account's number, from the bank's own request for it: an account of 16 digits is the office's four and
+ * the contract's twelve, the number the product summary lists. Null for any other form or currency, never a guess.
+ */
+export function usdAccountNumberOfRequest(request: TransactionsRequestAccount): string | null {
+  const inDollars = request.route === "apigee" && request.currency !== null && /^usd$/i.test(request.currency.trim());
+  return inDollars ? (/^\d{4}(\d{12})$/.exec(request.account.trim())?.[1] ?? null) : null;
+}
+
 export type UsdTransactionsCall = {
   url: string;
   status: number;

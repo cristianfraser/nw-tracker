@@ -15,6 +15,7 @@ beforeEach(() => {
     CREATE TABLE flow_links (kind TEXT, flow_id INTEGER, counterpart_flow_id INTEGER);
     CREATE TABLE cc_statements (currency TEXT);
     CREATE TABLE app_messages (condition_key TEXT, resolved_at TEXT);
+    CREATE TABLE condition_facts (condition_key TEXT, facts_json TEXT);
     CREATE TABLE jobs (status TEXT);
     CREATE TABLE pension_account_reads (id INTEGER);
     INSERT INTO asset_groups VALUES (1, 'cash_eqs__cuenta_corriente', NULL), (3, 'brokerage_acciones', NULL), (2, 'brokerage_acciones__zzfake', 3),
@@ -44,6 +45,15 @@ it("counts by kind and names no security, account or subject", () => {
   expect(s.tables).not.toHaveProperty("jobs");
   expect(s.tables).not.toHaveProperty("pension_account_reads");
   expect(JSON.stringify(s)).not.toMatch(/zzfake|invented|bitcoin/i);
+});
+
+it("counts the documents an open notice says were not booked, by its kind", () => {
+  expect(documentReplaySummary(db, { own_money_pairing: {}, waiting_trades: {} }).unbooked_documents).toEqual({});
+  db.exec(`INSERT INTO app_messages VALUES ('ingest-notice:payslip-unread:layout', NULL), ('ingest-notice:payslip-unread:scan', '2026-01-02'), ('ingest-notice:racional-unread:racional', NULL);
+    INSERT INTO condition_facts VALUES ('ingest-notice:payslip-unread:layout', '["invented/a.pdf","invented/b.pdf"]'), ('ingest-notice:racional-unread:racional', '["2097-03-12 «Retiro»"]')`);
+  const s = documentReplaySummary(db, { own_money_pairing: {}, waiting_trades: {} });
+  expect(s.unbooked_documents).toEqual({ "payslip-unread:layout": 2, "racional-unread:racional": 1 });
+  expect(JSON.stringify(s)).not.toMatch(/invented|2097/i);
 });
 
 it("labels a condition by its family, never its subject", () => {

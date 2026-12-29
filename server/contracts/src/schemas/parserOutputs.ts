@@ -46,7 +46,8 @@ export const parsedPayrollRowSchema = z.looseObject({
 export const parsedPayrollIndexSchema = z.looseObject({
   parser_version: z.string().optional(),
   rows: z.array(parsedPayrollRowSchema).optional(),
-  failures: z.union([z.array(z.unknown()), z.number()]).optional(),
+  /** The payslips it did not read: `unknown_layout`, `no_text` (a scan), or `unread` for any other fault. */
+  failures: z.array(z.object({ document: z.string(), code: z.enum(["unknown_layout", "no_text", "unread"]), reason: z.string() })),
   waiting: z.array(z.object({ document: z.string(), since: z.string() })).optional(),
 });
 
@@ -188,6 +189,7 @@ export const parsedTermDepositCertificatesSchema = z.looseObject({
 
 export type ParsedTermDepositCertificate = z.infer<typeof parsedTermDepositCertificatesSchema>["certificates"][number];
 export type ParsedPayrollRowContract = z.infer<typeof parsedPayrollRowSchema>;
+export type ParsedPayrollFailure = z.infer<typeof parsedPayrollIndexSchema>["failures"][number];
 export type ParsedCartolaPdfEntry = z.infer<typeof parsedCartolaPdfEntrySchema>;
 export type ParsedForeignCartolaPdfEntry = z.infer<typeof parsedForeignCartolaPdfEntrySchema>;
 export type ParsedGroceryReceiptContract = z.infer<typeof parsedGroceryReceiptSchema>;

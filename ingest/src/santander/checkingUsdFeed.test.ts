@@ -179,14 +179,22 @@ describe("captures on disk", () => {
     expect(() => santanderUsdMovementsPayload(pesos, USD_NUMBER)).toThrow(/not the dollar account/);
   });
 
-  it("sets apart a capture whose meta.json does not state the account's number", () => {
-    const body = { accountId: `0401${USD_NUMBER}`, currency: "USD" };
-    const older = writeCapture("2026-10-10T01-00-25-usd", body);
-    fs.writeFileSync(path.join(older, "meta.json"), JSON.stringify({ fetchedAt: "2026-10-10T01:01:17.055Z", slideIndex: 2 }));
-    const newer = writeCapture("2026-10-11T01-00-25-usd", body);
-    const { named, unnamed } = splitUsdCapturesByNumber([older, newer].map(readUsdCapture));
-    expect(named.map((c) => [c.dir, c.accountNumber])).toEqual([[newer, USD_NUMBER]]);
-    expect(unnamed.map((c) => c.dir)).toEqual([older]);
+  it("takes the number from the bank's request when meta.json does not state it, and sets the capture apart when that does not tell it", () => {
+    const older = (name: string, body: Record<string, unknown>) => {
+      const dir = writeCapture(name, body);
+      fs.writeFileSync(path.join(dir, "meta.json"), JSON.stringify({ fetchedAt: "2026-10-10T01:01:17.055Z", slideIndex: 2 }));
+      return dir;
+    };
+    const told = older("a-usd", { accountId: `0401${USD_NUMBER}`, currency: "USD" });
+    const another = older("b-usd", { accountId: "0777009900445566", currency: "USD" });
+    const untold = [
+      older("c-usd", { accountId: USD_NUMBER, currency: "USD" }),
+      older("d-usd", { accountId: `0401${USD_NUMBER}` }),
+      older("e-usd", { accountId: `0401${USD_NUMBER}`, currency: "CLP" }),
+    ];
+    const { named, unnamed } = splitUsdCapturesByNumber([told, another, ...untold].map(readUsdCapture));
+    expect(named.map((c) => [c.dir, c.accountNumber])).toEqual([[told, USD_NUMBER], [another, "009900445566"]]);
+    expect(unnamed.map((c) => c.dir)).toEqual(untold);
   });
 
   it("lists the -usd capture directories oldest first and nothing else", () => {

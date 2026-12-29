@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { BrokerMovement, BrokerNotification, BrokerNotificationsApplyDetails } from "nw-tracker-contracts";
+import type { BrokerMovement, BrokerMovementsPayload, BrokerNotification, BrokerNotificationsApplyDetails } from "nw-tracker-contracts";
 import { equityShareUnitsThroughYmd } from "./brokerageEquityMtm.js";
 import { accountWithRoleOptional } from "./accountRoles.js";
 import { settleBrokerCashOpenings, settleBrokerPositionOpenings, applyBrokerNotifications } from "./brokerNotificationsApply.js";
 import { cashOpeningBalance, supplyCashOpeningByHand } from "./cashOpeningBalances.js";
+import { listCheckingRoleAccountIds } from "./checkingCartolaLoaders.js";
 import { clpCashBalanceLive } from "./clpCashAccounts.js";
 import { db } from "./db.js";
 import { loadEquityTaxLotEvents } from "./equityTaxLotEvents.js";
@@ -172,11 +173,11 @@ describe("a Racional list that names what no account holds", () => {
     });
   });
 
-  it("holds a commission while there is no caja, and leaves no account behind a blocked list", () => {
+  it("holds a commission while there is no caja, and leaves no account behind for rows set aside", () => {
     onFreshInstall(() => {
       registerFund();
       expect(list([fee("2098-05-22")]).held).toHaveLength(1);
-      const blocked = list([sale, cajaOut, brokerMovement({ kind: "interest", title: "Interés", occurred_on: "2098-02-01", amount: 1, currency: "usd", incomplete: "vitest: its detail was not read" })]);
+      const blocked = list([sale, cajaOut, brokerMovement({ kind: "interest", title: "Interés", occurred_on: sale.occurred_on, amount: 1, currency: "usd", incomplete: "vitest: its detail was not read" })]);
       expect(blocked).toMatchObject({ movements_blocked: true, inserted: 0 });
       expect(blocked.accounts_created).toBeUndefined();
       expect(() => racionalEquityAccountId(FUND)).toThrow(/found 0/);
@@ -412,6 +413,65 @@ describe("an overdraft of Racional's pesos while a portfolio's sale waits for it
       mails([deposit, { ...conversion, occurred_at: "2098-07-20T15:00:00Z" }]);
       list(LIST, NO_ANSWER);
       expect(opening()).toEqual({ basis: "implied", amount: 27_000 });
+    });
+  });
+
+  /** The «Retiro» as a list states it when the crawl could not open it. */
+  const unopened = brokerMovement({ kind: "withdrawal", title: "Retiro", occurred_on: SOLD, amount: 1_027_000, currency: "clp", incomplete: "vitest: its detail was not read" });
+  const sendUnopened = (rows: BrokerMovement[] = [unopened]) => list(rows, null, "2098-07-26T00:00:00.000Z");
+  const byHand = (fromAccountId: number, toAccountId: number, amount: number, flowKind: string | null, day = SOLD) =>
+    insertMovement({ fromAccountId, toAccountId, amount, currency: "clp", occurredOn: day, note: "vitest hand", unitsDelta: flowKind === "stock_sell" ? 730 : null, flowKind, evidence: APP_EVIDENCE });
+  const bank = () => (db.prepare(`SELECT id FROM accounts WHERE id IN (${[...listCheckingRoleAccountIds()].join(",")}) ORDER BY id LIMIT 1`).get() as { id: number }).id;
+  /** The fund and the caja, as another «Retiro» left them. */
+  const portfolio = () => {
+    registerFund();
+    list([{ ...sale, occurred_on: "2098-05-02", amount: 10 }, { ...cajaOut, occurred_on: "2098-05-02", amount: 10 }]);
+  };
+
+  it("cannot be judged while a «Retiro» nobody opened, or a day nobody could read, may have brought the money", () => {
+    onFreshInstall(() => {
+      mails([deposit, conversion]);
+      expect(opening()).toEqual({ basis: "implied", amount: 27_000 });
+      expect(sendUnopened()).toMatchObject({ clean: false, problems: [], set_aside: [{ kind: "withdrawal" }] });
+      expect(opening()).toBeNull();
+    });
+    onFreshInstall(() => {
+      mails([deposit, conversion]);
+      const read = (days: Partial<BrokerMovementsPayload>) => {
+        applyRacionalRead({ broker: "racional", read_at: READ_AT, movements: [], ...days }, "vitest-list.json", null);
+        settleBrokerCashOpenings("racional");
+      };
+      read({ partial_days: [SOLD], unread_days: [SOLD] });
+      expect(opening()).toBeNull();
+      // A later read lists the day whole: this one has nothing left to say of it.
+      read({ partial_days: [SOLD] });
+      expect(opening()).toEqual({ basis: "implied", amount: 27_000 });
+    });
+  });
+
+  it("an unopened «Retiro» is on file once the portfolio's sale and caja of its day add up to it", () => {
+    onFreshInstall(() => {
+      portfolio();
+      byHand(racionalEquityAccountId(FUND), racionalClp(), 980_000, "stock_sell");
+      expect(sendUnopened()).toMatchObject({ clean: false });
+      byHand(portfolioCajaClpAccountId()!, racionalClp(), 47_000, null);
+      expect(sendUnopened()).toMatchObject({ clean: true, inserted: 0, duplicates: 1 });
+      expect(sendUnopened([unopened, { ...unopened }])).toMatchObject({ clean: false });
+    });
+  });
+
+  it("an unopened «Retiro» is on file as the one bank payment of its day and amount that the wallet funds without it", () => {
+    onFreshInstall(() => {
+      list([interest, fee("2098-05-22")]);
+      byHand(racionalClp(), bank(), 1_027_000, null);
+      settleBrokerCashOpenings("racional");
+      // The wallet never had that money: this «Retiro» may be the sale that brought it.
+      expect(sendUnopened()).toMatchObject({ clean: false });
+      expect(sendUnopened()).toMatchObject({ clean: false });
+      byHand(bank(), racionalClp(), 3_000_000, null, "2098-04-06");
+      expect(sendUnopened()).toMatchObject({ clean: true, inserted: 0, duplicates: 1 });
+      byHand(racionalClp(), bank(), 1_027_000, null);
+      expect(sendUnopened()).toMatchObject({ clean: false });
     });
   });
 

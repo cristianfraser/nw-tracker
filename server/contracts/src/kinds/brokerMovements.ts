@@ -138,6 +138,13 @@ export const brokerMovementsKind = defineIngestKind({
       broker: z.enum(["racional", "fintual"]),
       read_at: z.iso.datetime({ offset: true }),
       movements: z.array(brokerMovementSchema),
+      /**
+       * Racional only: the days of which `movements` lacks a listed row (one the feeder could not decode, or one it
+       * leaves to a later read). Movements are told apart by their day's sums, so nothing new of such a day is written.
+       */
+      partial_days: z.array(z.iso.date()).min(1).optional(),
+      /** Racional only: of `partial_days`, those whose missing rows no later read brings. What moved on them is not known. */
+      unread_days: z.array(z.iso.date()).min(1).optional(),
       /** Fintual only: the dollar balance the wallet stated with this list (see above). */
       wallet_balance: z.number().nonnegative().optional(),
       /** Fintual only, with `wallet_balance`: the shares Fintual stated when the list was read (see above). */
@@ -146,6 +153,12 @@ export const brokerMovementsKind = defineIngestKind({
     .strict()
     .refine((p) => p.broker !== "fintual" || p.wallet_balance != null || p.movements.every((m) => m.kind === "interest"), {
       message: "a Fintual read without its wallet balance carries interest movements only",
+    })
+    .refine((p) => p.partial_days == null || p.broker === "racional", {
+      message: "only a Racional read has partial days",
+    })
+    .refine((p) => (p.unread_days ?? []).every((day) => p.partial_days?.includes(day)), {
+      message: "an unread day is one of the read's partial days",
     })
     .refine((p) => p.holdings == null || p.wallet_balance != null, {
       message: "holdings ride only on a Fintual wallet list (with its wallet balance)",
@@ -182,11 +195,14 @@ export type BrokerMovementsApplyDetails = {
     currency: "clp" | "usd"; // convention-ok: Racional and Fintual hold broker cash in pesos and dollars only
     legs: string;
     units: string | null;
-    /** new | duplicate | manual | conflict | blocked | held | waiting */
+    /** new | duplicate | manual | conflict | blocked | set_aside | held | waiting */
     state: string;
     detail: string | null;
   }[];
-  /** True when a listed movement that must be written cannot be: nothing from the list was written. */
+  /**
+   * True when a listed movement that must be written cannot be, or a day is partial: nothing new of those days was
+   * written, the other days were, and the crawl must list them again.
+   */
   movements_blocked: boolean;
   inserted: number;
   duplicates: number;
@@ -198,15 +214,20 @@ export type BrokerMovementsApplyDetails = {
    */
   held?: { occurred_on: string; kind: BrokerMovement["kind"]; ticker: string | null; reason: string }[];
   /**
+   * Racional only: rows that must be written and cannot be (absent when none), each with why. The other new rows of
+   * their day wait with them; the other days were written.
+   */
+  set_aside?: { occurred_on: string; kind: BrokerMovement["kind"]; title: string; reason: string }[];
+  /**
    * Racional only: rows that name no instrument and wait for the document that says what they were (absent when none).
    * The others were written, as with `held`.
    */
   waiting?: { occurred_on: string; kind: BrokerMovement["kind"]; reason: string }[];
   /** Racional only: the accounts this read created from what it lists (absent when none). */
   accounts_created?: { name: string; account_id: number }[];
-  /** Data errors that fail the step: blocked rows, ledger disagreements, an unmapped movement. */
+  /** Data errors that fail the step: ledger disagreements, a list that could not be planned. */
   problems: string[];
-  /** The read applied with nothing to fix (no problem, nothing held or waiting, and the list was read). */
+  /** The read applied with nothing to fix (no problem, nothing set aside, held or waiting, no partial day, and the list was read). */
   clean: boolean;
   /** Notifications sent before this instant are answered by a read (the server's coverage after this one). */
   clean_through: string | null;

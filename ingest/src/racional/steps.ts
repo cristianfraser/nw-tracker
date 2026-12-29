@@ -20,6 +20,7 @@ import {
   type RacionalApiListPage,
 } from "./appData.js";
 import { gotoOnceMore } from "../navigation.js";
+import { racionalRowsComplete } from "./stagedReads.js";
 import { RACIONAL_SEARCH_PAGE, RACIONAL_SEARCH_TYPE_ALL, walkRacionalCatalog, type RacionalCatalogWalk } from "./catalog.js";
 
 /**
@@ -111,6 +112,31 @@ export function rowsAboveWatermark(
   return { fresh: cutoff >= 0 ? rows.slice(0, cutoff) : [...rows], reached: cutoff >= 0 };
 }
 
+/** Rows below the cursor one crawl opens again, at most. */
+export const ROWS_ASKED_AGAIN_MAX = 10;
+
+/**
+ * The rows below the cursor of the days an earlier read lacks a row of, newest day first and each day whole, while no more
+ * than {@link ROWS_ASKED_AGAIN_MAX} of them need opening. A day the page may cut (its oldest, with older pages) is left out.
+ */
+export function rowsAskedAgain(
+  rows: readonly RacionalMovementRow[],
+  freshCount: number,
+  days: ReadonlySet<string>,
+  olderPages: boolean,
+): { day: string; indexes: number[] }[] {
+  const oldest = rows.at(-1)?.occurred_on;
+  let left = ROWS_ASKED_AGAIN_MAX;
+  return [...days].sort().reverse().flatMap((day) => {
+    if (olderPages && day === oldest) return [];
+    const indexes = rows.flatMap((r, i) => (i >= freshCount && r.occurred_on === day ? [i] : []));
+    const toOpen = indexes.filter((i) => racionalTypeNeedsDetail(rows[i]!.api_type ?? "")).length;
+    if (indexes.length === 0 || toOpen > left) return [];
+    left -= toOpen;
+    return [{ day, indexes }];
+  });
+}
+
 type RenderedRow = { label: string; amount: string };
 
 /** The list's rendered rows in order: label and amount of every clickable row. */
@@ -143,8 +169,8 @@ async function waitForRenderedRows(page: Page, count: number): Promise<RenderedR
  * The rendered list is checked against the answer's rows up to that position (label and amount)
  * before the click, so a re-render can never open a neighbour. A detail that does not arrive
  * leaves the row `unopened`, never dropped: a dropped row lets the watermark pass it for good,
- * while a flagged one makes the importer look for it in the ledger and fail only if it would
- * have to write it.
+ * while a flagged one makes the importer look for it in the ledger and set aside its day only if it
+ * would have to write it.
  */
 async function readRowDetail(page: Page, rows: readonly RacionalMovementRow[], index: number): Promise<void> {
   const row = rows[index]!;
@@ -189,9 +215,10 @@ async function readRowDetail(page: Page, rows: readonly RacionalMovementRow[], i
 /**
  * Read the movements list, newest first, stopping at the watermark, and the detail of every new
  * row that needs one (a trade's fill, a dividend's breakdown, what a Retiro sold). The first page
- * holds 100 rows; a watermark below it stages the whole page and says so.
+ * holds 100 rows; a watermark below it stages the whole page and says so. The days of `askedDays` below the watermark are
+ * read again; one not read whole is left out, since the read that lacks it still stands and this one must not.
  */
-export async function openMovements(page: Page, recorder: Recorder, watermarkKey: string | null): Promise<string> {
+export async function openMovements(page: Page, recorder: Recorder, watermarkKey: string | null, askedDays: ReadonlySet<string>): Promise<string> {
   logStep("racional — movements");
   lastScrapedMovements = [];
   const before = recorder.calls.length;
@@ -229,10 +256,18 @@ export async function openMovements(page: Page, recorder: Recorder, watermarkKey
   // One keyed notice while crawls stage rows unopened; the first crawl that opens every new row ends it.
   reportKeyedNotices(
     "racional-detail",
-    unopened > 0 ? [{ subject: "racional", text: `Racional: ${unopened} new movement row(s) staged unopened (the detail was not read); the import fails if it must write one.` }] : []
+    unopened > 0 ? [{ subject: "racional", text: `Racional: ${unopened} new movement row(s) staged unopened (the detail was not read); one no movement on file matches sets aside its day at the import.` }] : []
   );
-  lastScrapedMovements = fresh;
-  return `${fresh.length} new row(s)${unopened > 0 ? `, ${unopened} staged unopened (detail not read)` : ""}`;
+  const again: RacionalMovementRow[] = [];
+  for (const { day, indexes } of rowsAskedAgain(rows, fresh.length, askedDays, listPage.next_cursor != null)) {
+    for (const i of indexes) if (racionalTypeNeedsDetail(rows[i]!.api_type ?? "")) await readRowDetail(page, rows, i);
+    const ofDay = indexes.map((i) => rows[i]!);
+    const whole = racionalRowsComplete(ofDay);
+    log(`movements: ${day} asked for again (${ofDay.length} row(s)) — ${whole ? "read whole" : "still not whole, left out"}`);
+    if (whole) again.push(...ofDay.map((r) => ({ ...r, asked_again: true as const })));
+  }
+  lastScrapedMovements = [...fresh, ...again];
+  return `${fresh.length} new row(s)${again.length > 0 ? `, ${again.length} of earlier days asked for again` : ""}${unopened > 0 ? `, ${unopened} staged unopened (detail not read)` : ""}`;
 }
 
 /** Rows from the most recent {@link openMovements}, for the runner to persist. */

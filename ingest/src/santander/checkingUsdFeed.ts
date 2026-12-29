@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { BankAccountMovement, BankAccountMovementsPayload } from "nw-tracker-contracts";
-import { requestNamesUsdAccount, transactionsRequestAccount } from "./checkingUsd.js";
+import { requestNamesUsdAccount, transactionsRequestAccount, usdAccountNumberOfRequest } from "./checkingUsd.js";
 
 /**
  * The dollar cuenta corriente's movements, from the capture the `checking-usd-movements` step
@@ -198,7 +198,7 @@ export type UsdCapture = {
   request: { url: string; body: string | null };
   response: unknown;
   fetchedAt: string | null;
-  /** The dollar account's number as the session's product summary stated it (`meta.json`). */
+  /** The dollar account's number: as the session's product summary stated it (`meta.json`), else as the captured request names it. */
   accountNumber: string | null;
 };
 
@@ -223,13 +223,17 @@ export function readUsdCapture(dir: string): UsdCapture {
     if (isRecord(meta) && typeof meta.fetchedAt === "string") fetchedAt = meta.fetchedAt;
     if (isRecord(meta) && typeof meta.accountNumber === "string") accountNumber = meta.accountNumber;
   }
+  if (accountNumber === null) {
+    const asked = transactionsRequestAccount(request.url, body);
+    accountNumber = asked && usdAccountNumberOfRequest(asked);
+  }
   const stamp = path.basename(dir).replace(/-usd$/, "");
   return { dir, stamp, request: { url: request.url, body }, response, fetchedAt, accountNumber };
 }
 
 /**
- * The captures that state their account's number, and those written before the step recorded it
- * (`meta.json` had only the fetch time), which name no account to send them for.
+ * The captures that name their account, and those that do not: written before the step recorded the number
+ * (`meta.json` had only the fetch time), with a request of a form its number cannot be read from.
  */
 export function splitUsdCapturesByNumber(captures: readonly UsdCapture[]): {
   named: (UsdCapture & { accountNumber: string })[];

@@ -45,6 +45,7 @@ import { tallyRoutes, type RouteStatuses } from "./routeStatuses.js";
 import { serverAnswers } from "./serverAnswers.js";
 import { selectDocuments, shuffledBatches } from "./selection.js";
 import { summaryDiff, summaryText, type ReplaySummary } from "./summaryDiff.js";
+import { unbookedDocumentProblems } from "./unbookedDocuments.js";
 import { unprovenGoalProblems } from "./unprovenGoals.js";
 import { waitingTradeProblems } from "./waitingTrades.js";
 import { inWorkFolder } from "./workFolder.js";
@@ -312,6 +313,7 @@ async function replay(work: string): Promise<number> {
     if (counts.open_jobs !== 0) failure.push(`${String(counts.open_jobs)} job(s) left in the queue`);
     failure.push(...waitingTradeProblems(counts.waiting_trades));
     failure.push(...unprovenGoalProblems(counts.open_conditions));
+    failure.push(...unbookedDocumentProblems(counts.unbooked_documents));
     const built = new Set(sourcesOf("replay").on_file);
     const coverage = captureCoverage({
       captured: capture.documents,

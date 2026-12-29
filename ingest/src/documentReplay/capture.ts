@@ -9,6 +9,7 @@
  * Never carried: the ledgers, cursors, stamps, parse caches and archives (all of them say «already
  * done»), browser profiles, traces and screenshots.
  */
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { ccCardRegistrySchema, SOURCE_IDS, type SourceId } from "nw-tracker-contracts";
@@ -137,6 +138,34 @@ const afpFilesByText = (wholeLife: boolean) => (ctx: RuleContext): Found[] =>
   [...ctx.afpByText()].filter(([, f]) => f.wholeLife === wholeLife).map(([rel, { day }]) => ({ day, from: rel, to: rel, together: afpArrival(ctx, day) }));
 const JSON_FILE = /\.json$/;
 
+const PAYSLIP_READINGS = "payroll-parsing-output/per-pdf";
+
+/** The captured payslips, each its own arrival with its reading. */
+const payslips = (ctx: RuleContext): Found[] => inPlace("liquidaciones")(ctx).map((d) => ({ ...d, together: d.from }));
+
+/**
+ * The stored readings of payslips: of the older layouts the parser no longer reads, the only ones. A reading's name is
+ * the SHA-256 of the PDF it read, so it is taken only with a captured payslip of those bytes, at the path it names
+ * (the parser reads any other again).
+ */
+function payslipReadings(ctx: RuleContext): { taken: Found[]; orphans: string[] } {
+  const taken: Found[] = [];
+  const orphans: string[] = [];
+  const names = filesIn(ctx.root, PAYSLIP_READINGS).filter((n) => JSON_FILE.test(n));
+  if (names.length === 0) return { taken, orphans };
+  const bytesOf = new Map(payslips(ctx).map((d) => [d.from, { ...d, sha: createHash("sha256").update(fs.readFileSync(path.join(ctx.root, d.from))).digest("hex") }]));
+  for (const name of names) {
+    const rel = path.join(PAYSLIP_READINGS, name);
+    const said = jsonFile(path.join(ctx.root, rel));
+    const sha = textField(said, "pdf_sha256", rel);
+    if (name !== `${sha}.json`) throw new Error(`${rel}: this payslip reading names another PDF than its file name does`);
+    const payslip = bytesOf.get(textField(said, "source_pdf", rel));
+    if (payslip?.sha === sha) taken.push({ day: payslip.day, from: rel, to: rel, together: payslip.from });
+    else orphans.push(rel);
+  }
+  return { taken, orphans };
+}
+
 export const DOCUMENT_RULES: readonly DocumentRule[] = [
   // Bank PDFs go back to the inbox: placing them is the organizer's work, and part of what a replay tests.
   {
@@ -182,7 +211,7 @@ export const DOCUMENT_RULES: readonly DocumentRule[] = [
   {
     kind: "santander-usd-capture",
     fetchedBy: "santanderSession",
-    find: ({ root }) => ["santander-captures", "santander-captures/imported"].flatMap((dir) => foldersIn(root, dir).filter((d) => d.endsWith("-usd")).map((d) => ({ day: dayOfName(d), from: path.join(dir, d), to: path.join("santander-captures", d) }))),
+    find: ({ root }) => ["santander-captures", "santander-captures/imported", "santander-captures/unnamed"].flatMap((dir) => foldersIn(root, dir).filter((d) => d.endsWith("-usd")).map((d) => ({ day: dayOfName(d), from: path.join(dir, d), to: path.join("santander-captures", d) }))),
   },
   { kind: "santander-statement-json", fetchedBy: "santanderSession", find: files(["santander-statement-json", "santander-statement-json/archive"], "santander-statement-json", JSON_FILE) },
   {
@@ -294,7 +323,9 @@ export const DOCUMENT_RULES: readonly DocumentRule[] = [
     fetchedBy: null,
     find: ({ root }) => filesIn(root, ".").filter((n) => n === FINTUAL_CERTIFICADO_CANONICAL_NAME).map((from) => ({ day: null, from, to: path.join("inbox", "certificado_de_transacciones.csv") })),
   },
-  { kind: "payslip", fetchedBy: "bukPayslipMails", find: inPlace("liquidaciones") },
+  { kind: "payslip", fetchedBy: "bukPayslipMails", find: payslips },
+  // Of its payslip's kind, so that a gap in one is a gap in the other.
+  { kind: "payslip", fetchedBy: null, find: (ctx) => payslipReadings(ctx).taken },
   { kind: "payroll-parameters", fetchedBy: null, find: files(["previred-indicadores"], "previred-indicadores", PDF) },
 ];
 
@@ -313,7 +344,7 @@ const SETTINGS = /^(setup|[a-z-]+-fetch|organize-identifiers|hoa-mail|inbox-not-
 /** Top-level names that hold no raw document: state, caches, derived files, or what a sign-in left. */
 const NOT_DOCUMENTS = [
   /^\./, /\.log(\.\d+)?$/, /-traces$/, /^mail-(cursor|pending|first-read)$/, /^mail-pending-released\.jsonl$/, /^payment-receipt-mails$/,
-  /^cc-statements-/, /-from-pdf\.json$/, /^inbox-organize-manifest\.json$/, /^payroll-parsing-output$/, /^scraper-diagnostics$/, /^racional-captures$/,
+  /^cc-statements-/, /-from-pdf\.json$/, /^inbox-organize-manifest\.json$/, /^scraper-diagnostics$/, /^racional-captures$/,
   // Every row of the mailed certificates is in the installed one.
   /^cmf-ffm-cartera$/, /^cc-cards\.json$/, /^fintual-certificado$/,
 ];
@@ -323,7 +354,7 @@ export const RULE_FOLDERS: ReadonlySet<string> = new Set([
   "credit-card-statements", "cartolas-cuenta-corriente", "cartolas-cuenta-corriente-me", "cartolas-cuenta-vista", "cartolas-linea-credito", "cartolas-otras-cuentas",
   "certificados-depositos-a-plazo", "documents", "inbox", "santander-payment-receipts", "santander-movements", "santander-captures", "santander-statement-json",
   "checking-ultimos-movimientos", "lider-card-feed", "racional-movements", "lider-boletas", "grocery-receipts", "fintual-acciones", "apple-mail", "broker-emails", "mail-cache",
-  "afc-certs", "afc-readings", "afp-uno-readings", "afp-uno-certs", "metlife-captures", "metlife-readings", "fintual-readings", "fund-name-readings", "buda", "buda-readings", "liquidaciones", "previred-indicadores",
+  "afc-certs", "afc-readings", "afp-uno-readings", "afp-uno-certs", "metlife-captures", "metlife-readings", "fintual-readings", "fund-name-readings", "buda", "buda-readings", "liquidaciones", "payroll-parsing-output", "previred-indicadores",
 ]);
 
 export type Capture = { root: string; settings: string[]; documents: CapturedDocument[]; leftOut: string[] };
@@ -349,7 +380,9 @@ export function readCapture(root: string, textOf?: (pdf: string) => string): Cap
   const settings = top.filter((n) => SETTINGS.test(n));
   // A known folder with nothing to replay (MetLife's supervised captures alone) is left out by name too.
   const leftOut = top.filter((n) => !used.has(n) && !settings.includes(n) && !NOT_DOCUMENTS.some((re) => re.test(n)));
-  return { root, settings, documents, leftOut };
+  // The parser's index is written again by each run.
+  const { orphans } = payslipReadings(ctx);
+  return { root, settings, documents, leftOut: [...leftOut.filter((n) => n !== "payroll-parsing-output"), ...orphans] };
 }
 
 /** Every source's switch in the capture's own `setup.json`, one it does not name being off; null where there is no such file. */

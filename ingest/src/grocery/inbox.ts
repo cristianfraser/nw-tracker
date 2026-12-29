@@ -102,7 +102,7 @@ export function stageReceiptDocument(
   if (fs.existsSync(dir)) {
     throw new Error(`grocery receipt staging: staged dir ${dir} already exists without a meta.json — inspect it by hand`);
   }
-  fs.mkdirSync(dir, { recursive: true });
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const originalFile = `receipt${path.extname(d.originalName).toLowerCase()}`;
   const meta: GenericStagedMeta = {
     source: d.source,

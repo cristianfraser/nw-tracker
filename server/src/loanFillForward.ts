@@ -40,7 +40,7 @@ import { roundToCurrency } from "./displayUnits.js";
 import { exactSimulationFee, feeAbove, knownFeeOf, prepaymentSimulation, waitingPrepayments, type CapitalDebit } from "./loanCapitalPayments.js";
 import { loanFieldValue } from "./loanFieldStatements.js";
 import { balanceSourceOf, stateLenderBalance, type BalanceStater } from "./loanPaymentBalanceSource.js";
-import { BALANCE_TOLERANCE, LEAST_CAPITAL_SHARE, LONGEST_CUOTA_GAP, writePrepaymentRow, type StatedSplit } from "./loanPrepaymentLedger.js";
+import { LEAST_CAPITAL_SHARE, LONGEST_CUOTA_GAP, writePrepaymentRow, type StatedSplit } from "./loanPrepaymentLedger.js";
 import { dropStatedPrepayment, statedPrepayments, type CapitalSource, type StatedPrepayment } from "./loanStatedPrepayments.js";
 import {
   MissingLenderRateError,
@@ -53,7 +53,7 @@ import {
   type HistoryRow,
   type LenderCurrencies,
 } from "./mortgageLenderStatementApply.js";
-import { numericCuota } from "./loanSchedule.js";
+import { BALANCE_TOLERANCE, numericCuota } from "./loanSchedule.js";
 import type { LenderReading } from "./mortgageWaitingReadings.js";
 
 /** What years of cuotas, each rounded to the coin, miss a stated balance by; the most a cuota's own may be off (`mortgagePaymentCompute.ts`). */

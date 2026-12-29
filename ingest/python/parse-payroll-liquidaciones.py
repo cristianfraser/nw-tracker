@@ -5,7 +5,7 @@ Parse Chilean payroll liquidación PDFs under cfraser/liquidaciones/ into JSON c
 
 System tools: poppler (`pdftotext`). Formats read: Buk's liquidación (`buk`) and the Dirección del
 Trabajo's electronic finiquito (`dt_finiquito`); a PDF with no text layer (a scan) or any other
-layout fails. Payslips of earlier employers are on file as read (their stored readings).
+layout is left out and named in the index (`failures`), and the others go on. Payslips of earlier employers are on file as read (their stored readings).
 
 From repo root:
   npm run parse:payroll-liquidaciones
@@ -59,6 +59,18 @@ from statement_values import parse_clp_amount as parse_clp_amount_printed  # noq
 from pdf_files import pdf_files  # noqa: E402
 
 
+class ToolMissing(RuntimeError):
+    """A program the parser needs is not installed: no payslip's own fault, so the run fails."""
+
+
+class PayslipUnread(ValueError):
+    """A payslip that is not read, with the kind of fault the importer sorts its notice by."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
 def parser_version_hash() -> str:
     h = hashlib.sha256()
     for p in PARSER_VERSION_FILES:
@@ -77,7 +89,7 @@ def pdftotext_layout(path: Path) -> str:
             stderr=subprocess.PIPE,
         )
     except FileNotFoundError as e:
-        raise RuntimeError("pdftotext not found (install poppler)") from e
+        raise ToolMissing("pdftotext not found (install poppler)") from e
     except subprocess.CalledProcessError as e:
         raise RuntimeError(f"pdftotext failed for {path}: {e.stderr.decode()}") from e
     return out.decode("utf-8", errors="replace")
@@ -87,7 +99,7 @@ def extract_payroll_pdf_text(path: Path) -> str:
     """The PDF's text layer; a PDF without one (an image scan) is not read."""
     text = pdftotext_layout(path)
     if len(text.strip()) < 40:
-        raise ValueError("no text layer (an image scan is not read)")
+        raise PayslipUnread("no_text", "no text layer (an image scan is not read)")
     return text
 
 
@@ -157,7 +169,7 @@ def detect_format(text: str) -> str:
         return "dt_finiquito"
     if "LIQUIDACION DE SUELDO" in normalized and "LIQUIDO A RECIBIR" in normalized and "BUK.CL" in normalized:
         return "buk"
-    raise ValueError("unknown payroll PDF layout")
+    raise PayslipUnread("unknown_layout", "unknown payroll PDF layout")
 
 
 def buk_amount(text: str, label: str, required: bool = True) -> Optional[int]:
@@ -576,6 +588,8 @@ def load_cache(path: Path) -> Optional[Dict[str, Any]]:
             f"its stored reading {cache_file} is unreadable ({e.__class__.__name__}: {e}); "
             "restore it from a backup of payroll-parsing-output (or --reparse the payslip)"
         ) from None
+    if data.get("pdf_sha256") != cache_file.stem:
+        raise RuntimeError(f"its stored reading {cache_file.name} is of another PDF; restore it from a backup of payroll-parsing-output")
     if data.get("source_pdf") != rel_source_pdf(path):
         return None
     return data.get("parsed")
@@ -686,7 +700,7 @@ def main() -> int:
     print(f"Found {len(pdfs)} PDF(s) under {LIQUIDACIONES_DIR}")
 
     parsed_rows: List[Dict[str, Any]] = []
-    failures: List[str] = []
+    failures: List[Dict[str, str]] = []
     skipped: List[str] = []
     waiting: List[Dict[str, str]] = []
 
@@ -701,8 +715,10 @@ def main() -> int:
             parsed_rows.append(parsed)
             if fresh:
                 print(f"  ok {rel} liquido={parsed['liquido_clp']:,} ({parsed['format']})")
+        except ToolMissing:
+            raise
         except Exception as e:
-            failures.append(f"{rel}: {e}")
+            failures.append({"document": rel, "code": e.code if isinstance(e, PayslipUnread) else "unread", "reason": str(e) or e.__class__.__name__})
             print(f"  FAIL {rel}: {e}", file=sys.stderr)
 
     for orphan in orphan_copy_paths():
@@ -722,9 +738,7 @@ def main() -> int:
         },
     )
     print(f"\nWrote {index_path} ({len(parsed_rows)} parsed, {len(failures)} failed, {len(skipped)} skipped)")
-
-    if failures:
-        return 1
+    # One that does not read is the importer's to report: the others are booked.
     return 0
 
 

@@ -4,7 +4,7 @@
  *
  * The rules are data, one set per jurisdiction: one regular expression per kind over the label
  * without accents, lowercased and without Talana's « (LQ)» suffix, first match wins. A label no
- * rule of its jurisdiction covers fails the import — a US label on a Chilean liquidación as much as
+ * rule of its jurisdiction covers refuses its payslip — a US label on a Chilean liquidación as much as
  * an unknown one —, so a new layout or a new line is looked at, never guessed. The two
  * jurisdictions' kinds are disjoint, so a reader can tell a line's jurisdiction by its kind.
  */
@@ -151,12 +151,15 @@ const US_RULES: readonly Rule[] = [
 
 const RULES_BY_JURISDICTION: Record<PayrollJurisdiction, readonly Rule[]> = { cl: CL_RULES, us: US_RULES };
 
+/** A printed line of no kind the rules know: its payslip is not booked until one covers the label. */
+export class UnknownPayslipLineError extends Error {}
+
 export function payslipLineKind(side: PayslipLineSide, label: string, jurisdiction: PayrollJurisdiction): PayslipLineKind {
   if (side === "memo" && jurisdiction === "cl") throw new Error(`payslip line: a memo line («${label}») on a Chilean payslip`);
   const norm = normalizePayslipLabel(label);
   const rule = RULES_BY_JURISDICTION[jurisdiction].find((r) => r.side === side && r.pattern.test(norm));
   if (!rule) {
-    throw new Error(`payslip line: no ${jurisdiction} kind for the ${side} «${label}» — add a rule to payslipLineKinds.ts`);
+    throw new UnknownPayslipLineError(`the app has no ${jurisdiction} kind for the ${side} «${label}»`);
   }
   return rule.kind;
 }

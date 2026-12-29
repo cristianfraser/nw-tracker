@@ -58,14 +58,13 @@ import { DEPTO_LOAN_CURRENCY, DEPTO_PAYMENT_CURRENCY, loanPaymentMinor, loanToPa
 import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
 import { prepaymentMissingBefore } from "./loanCapitalPayments.js";
 import { currencySmallestCoin, roundToCurrency } from "./displayUnits.js";
-import { BALANCE_TOLERANCE } from "./loanPrepaymentLedger.js";
 import { balanceSourceOf, stateLenderBalance } from "./loanPaymentBalanceSource.js";
 import { storedPairRate } from "./rates.js";
 import { IngestConflict, IngestRefusal } from "./ingestReceiver.js";
 import { commitMortgagePayment } from "./mortgagePaymentCreate.js";
 import { loanPaymentType, loanTerms } from "./loanTerms.js";
 import { syncLoanPaymentFlowParts } from "./flows/loanPaymentParts.js";
-import { numericCuota } from "./loanSchedule.js";
+import { BALANCE_TOLERANCE, numericCuota } from "./loanSchedule.js";
 import { computeMortgagePaymentRow } from "./mortgagePaymentCompute.js";
 import type { MortgagePaymentInput } from "./mortgagePaymentTypes.js";
 import { isQuoteFromBeforePrepayment, mortgageLenderQuoteOfPaidCuota, type StoredLenderQuote } from "./mortgageLenderQuotes.js";

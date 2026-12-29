@@ -81,6 +81,8 @@ export type RacionalScrapedRow = {
   fill?: RacionalDetailFields | null;
   /** A Retiro's detail as read: the liquidation, or null for cash sent to a bank. */
   liquidation?: RacionalLiquidationDetail | null;
+  /** Below the crawl cursor, listed again with its whole day for a row an earlier read lacks (`rowsAskedAgain`): never the cursor's row. */
+  asked_again?: true;
 };
 
 /**

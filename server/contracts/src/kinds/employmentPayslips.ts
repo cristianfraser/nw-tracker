@@ -214,6 +214,8 @@ export type EmploymentPayslipsApplyDetails = {
   unmatched: { document: string; net_pay: number; period_month: string }[];
   /** Several deposits could pay it; none was chosen. */
   ambiguous: { document: string; movement_ids: number[] }[];
+  /** Left as they were, each with why: a printed line no kind is known for. The others were booked. */
+  refused: { document: string; reason: string }[];
   /** Dry run: each stored field the import would change, per payslip («new <document>» for a payslip not stored yet;
    * «lines <document>: …» when its printed lines differ from the stored ones). */
   changes: string[];

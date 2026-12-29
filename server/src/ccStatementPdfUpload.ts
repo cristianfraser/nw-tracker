@@ -150,9 +150,12 @@ function persistUploadedCcStatementPdfs(opts: {
     const last4 = first.card_last4 ?? "";
     const usd = first.currency === "usd"; // convention-ok: the PDF parser's statements are peso or dollar only
     const destDir = resolveCcStatementSlotDir(last4, usd);
-    fs.mkdirSync(destDir, { recursive: true });
+    // Personal: the owner's alone, also in a folder or over a copy made open before.
+    fs.mkdirSync(destDir, { recursive: true, mode: 0o700 });
+    fs.chmodSync(destDir, 0o700);
     const destPath = path.join(destDir, ccStatementFileName(first.period_to, usd, last4));
     fs.copyFileSync(tmpSrc, destPath);
+    fs.chmodSync(destPath, 0o600);
     const newBase = path.basename(destPath);
     saved.push(newBase);
 
@@ -188,7 +191,7 @@ export async function importCcStatementPdfsForAccount(
   try {
     for (const f of files) {
       const name = isPdfFileName(f.originalname) ? f.originalname : `${f.originalname}.pdf`;
-      fs.writeFileSync(path.join(tmp, name), f.buffer);
+      fs.writeFileSync(path.join(tmp, name), f.buffer, { mode: 0o600 });
       uploadedNames.push(name);
     }
 

@@ -2,8 +2,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { employmentPayslipsKind } from "nw-tracker-contracts";
-import { payslipsPayload, readPayrollParseIndex, type ParsedPayrollRow } from "./payslips.js";
+import { employmentPayslipsKind, INGEST_RUN_STEP_LINE_MAX } from "nw-tracker-contracts";
+import { heldPayslipNotices, readPayrollParseIndex, type ParsedPayrollRow } from "./payslips.js";
 
 const ROW: ParsedPayrollRow = {
   source_pdf: "liquidaciones/2099/2099-01.pdf",
@@ -58,10 +58,12 @@ function index(body: unknown): string {
 const WAITS = { document: "2030-02.mail.pdf", since: "2030-03-01T00:00:00.000Z" };
 
 describe("payroll parse index → employment.payslips", () => {
+  const OTHER = "liquidaciones/2099/2099-02.pdf";
+
   it("maps each parsed payslip onto the contract", () => {
-    const payload = employmentPayslipsKind.payload.parse(
-      payslipsPayload(readPayrollParseIndex(index({ parser_version: "abc", rows: [ROW], failures: [], waiting: [WAITS] }), new Date("2030-03-20T00:00:00Z"))!)
-    );
+    const { payslips, held, parser_version } = readPayrollParseIndex(index({ parser_version: "abc", rows: [ROW], failures: [], waiting: [WAITS] }), new Date("2030-03-20T00:00:00Z"));
+    expect(held).toEqual([]);
+    const payload = employmentPayslipsKind.payload.parse({ parser_version, payslips });
     expect(payload).toMatchObject({ parser_version: "abc" });
     expect(payload.payslips[0]).toMatchObject({
       document: "liquidaciones/2099/2099-01.pdf",
@@ -74,26 +76,36 @@ describe("payroll parse index → employment.payslips", () => {
     expect(payload.payslips[0]!.lines).toHaveLength(6);
   });
 
-  it("the contract refuses lines that do not add up to the payslip's totals", () => {
-    const parse = (row: ParsedPayrollRow) =>
-      employmentPayslipsKind.payload.safeParse(payslipsPayload({ parser_version: "abc", rows: [row] }));
-    expect(parse(ROW).success).toBe(true);
-    const short = { ...ROW, lines: ROW.lines!.slice(0, -1) };
-    expect(JSON.stringify(parse(short).error?.issues)).toMatch(/descuentos lines add up to 180, total 186/);
-    const noTotals = { ...short, total_descuentos_clp: null };
-    expect(JSON.stringify(parse(noTotals).error?.issues)).toMatch(/haberes − descuentos = 850, net pay 844/);
+  it.each([
+    { why: "whose lines do not add up to a total", bad: { lines: ROW.lines!.slice(0, -1) }, reason: /descuentos lines add up to 180, total 186/ },
+    { why: "whose lines do not give the net pay", bad: { lines: ROW.lines!.slice(0, -1), total_descuentos_clp: null }, reason: /haberes − descuentos = 850, net pay 844/ },
+    { why: "read without lines", bad: { lines: [] }, reason: /./ },
+    { why: "of a shape no longer known", bad: { liquido_clp: "844" }, reason: /./ },
+  ])("a payslip $why is held, and the others are booked", ({ bad, reason }) => {
+    const { payslips, held } = readPayrollParseIndex(index({ rows: [{ ...ROW, source_pdf: OTHER, ...bad }, ROW], failures: [] }));
+    expect(payslips.map((p) => p.document)).toEqual([ROW.source_pdf]);
+    expect(held).toEqual([{ document: OTHER, code: "unread", reason: expect.stringMatching(reason) as string }]);
   });
 
-  it("refuses a parse without lines", () => {
-    expect(() => payslipsPayload({ parser_version: "abc", rows: [{ ...ROW, lines: [] }] })).toThrow(/no lines/);
+  it("a payslip the parser did not read is held with its fault, and so is a copy past its wait", () => {
+    const failure = { document: OTHER, code: "unknown_layout", reason: "unknown payroll PDF layout" };
+    const { payslips, held } = readPayrollParseIndex(index({ rows: [ROW], failures: [failure], waiting: [WAITS] }), new Date("2030-04-16T00:00:00Z"));
+    expect(payslips).toHaveLength(1);
+    expect(held).toEqual([failure, { document: WAITS.document, code: "copy", reason: expect.stringMatching(/not on file/) as string }]);
   });
 
-  it("refuses an index with failures or without payslips", () => {
-    expect(() => readPayrollParseIndex(index({ rows: [ROW], failures: ["x.pdf"] }))).toThrow(/1 failure/);
-    expect(() => readPayrollParseIndex(index({ rows: [] }))).toThrow(/no parsed payslips/);
-    const waits = index({ rows: [], failures: [], waiting: [WAITS] });
-    expect(readPayrollParseIndex(waits, new Date("2030-04-14T00:00:00Z"))).toBeNull();
-    expect(() => readPayrollParseIndex(waits, new Date("2030-04-16T00:00:00Z"))).toThrow(/2030-02.mail.pdf: a copy whose payslip is not on file/);
+  it("refuses a missing index and one with nothing in it", () => {
+    expect(() => readPayrollParseIndex(index({ rows: [], failures: [] }))).toThrow(/no parsed payslips/);
     expect(() => readPayrollParseIndex("/nonexistent/all.json")).toThrow(/run npm run parse:payroll-liquidaciones/);
+    expect(readPayrollParseIndex(index({ rows: [], failures: [], waiting: [WAITS] }), new Date("2030-04-14T00:00:00Z"))).toMatchObject({ payslips: [], held: [] });
+  });
+
+  it("many payslips of one fault are one notice, whose facts name each", () => {
+    const held = Array.from({ length: 60 }, (_, i) => ({ document: `liquidaciones/${2030 + i}/${2030 + i}-01.pdf`, code: "unknown_layout" as const, reason: "x" }));
+    const notices = heldPayslipNotices([...held, { document: OTHER, code: "no_text", reason: "x" }]);
+    expect(notices.map((n) => [n.subject, n.facts?.length])).toEqual([["layout", 60], ["scan", 1]]);
+    expect(notices[0]!.text).toMatch(/^60 payslip\(s\) not booked.*and \d+ more\.$/);
+    expect(notices[0]!.text.length).toBeLessThanOrEqual(INGEST_RUN_STEP_LINE_MAX);
+    expect(heldPayslipNotices([])).toEqual([]);
   });
 });

@@ -102,11 +102,13 @@ export class AnswerNotKeptError extends Error {
   }
 }
 
-/** Creates a file of a site's answers, whole or not at all, in a folder and with a mode that are the owner's alone. One that is there already throws. */
+/** Creates a file of personal content (a site's answer, a document handed in), whole or not at all, in a folder and with a mode that are the owner's alone. One that is there already throws. */
 export function createAnswerFile(file: string, data: string | Buffer): void {
   const tmp = tempBeside(file);
   try {
     fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+    // One that was there, made before this rule.
+    fs.chmodSync(path.dirname(file), 0o700);
     try {
       fs.writeFileSync(tmp, data, { mode: 0o600 });
       // A rename would replace another run's file.

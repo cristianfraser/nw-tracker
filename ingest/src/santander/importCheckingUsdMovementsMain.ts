@@ -49,7 +49,7 @@ async function main(): Promise<number> {
   for (const capture of unnamed) {
     // Nothing is lost: the server only confirms rows, and the next session lists the account again.
     if (!dryRun) archiveSent(capture.dir, path.join(capturesDir, "unnamed"));
-    console.log(`  ${path.basename(capture.dir)}: does not state the account's number, not sent${dryRun ? "" : "; moved to unnamed/"}`);
+    console.log(`  ${path.basename(capture.dir)}: does not name its account, not sent${dryRun ? "" : "; moved to unnamed/"}`);
   }
   const docs = named.map((capture) => ({
     dir: capture.dir,

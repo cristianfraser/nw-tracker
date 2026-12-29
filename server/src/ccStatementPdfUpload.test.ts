@@ -152,6 +152,8 @@ describe("importCcStatementPdfsForAccount", () => {
     });
     const saved = path.join(archive, LAST4, "clp", canonical);
     expect(fs.readFileSync(saved, "utf8")).toBe("%PDF-vitest upload (2).pdf");
+    // The owner's alone.
+    expect([path.dirname(saved), saved].map((p) => fs.statSync(p).mode & 0o777)).toEqual([0o700, 0o600]);
     expect(db.prepare(`SELECT source_pdf FROM cc_statements WHERE account_id = ?`).all(card)).toEqual([{ source_pdf: canonical }]);
   });
 

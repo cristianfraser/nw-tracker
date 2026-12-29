@@ -26,6 +26,7 @@ import {
   bankTextHasWords,
   cuotaMatcherPatternFromBankText,
   declareLoanCuotaMatcher,
+  firstCuotaDay,
   isRefusedCuotaLine,
   linkedFlowsOfLoan,
   linkedLoanOfPurchaseKey,
@@ -165,8 +166,9 @@ export function previewLoanCuotaMatcher(loanAccountId: number, purchaseKey: stri
   const from = lineOfKey(purchaseKey);
   const text = matcherPattern(from, pattern);
   const words = text.split(" ");
+  const firstDay = firstCuotaDay(loanAccountId) ?? "";
   const lines = bankLines()
-    .filter((l) => l.account_id === from.account_id)
+    .filter((l) => l.account_id === from.account_id && dayOf(l) >= firstDay)
     .filter((l) => bankTextHasWords(normalizeCcExpenseMerchantKey(l.merchant ?? ""), words))
     // Tied to no loan, and not one a person marked «not a payment»: the sync never ties those.
     .filter((l) => linkedLoanOfPurchaseKey(l.purchase_key) == null && !isRefusedCuotaLine(l.purchase_key))

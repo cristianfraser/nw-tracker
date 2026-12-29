@@ -46,6 +46,10 @@ describe("receipt uploads", () => {
     expect(meta.photo_taken_on).toBeUndefined();
     expect(fs.readFileSync(path.join(d.stagedDir, first.dir, "receipt.jpg"), "utf8")).toBe("receipt one");
 
+    // The owner's alone.
+    const staged = path.join(d.stagedDir, first.dir);
+    expect([staged, path.join(staged, "receipt.jpg")].map((p) => fs.statSync(p).mode & 0o777)).toEqual([0o700, 0o600]);
+
     // A phone names every photo image.jpg: only the bytes tell documents apart.
     expect(stageGroceryReceiptUpload(upload("receipt one", "other.jpg"), d, NOW)).toEqual({ status: "duplicate", dir: first.dir });
     expect(stageGroceryReceiptUpload(upload("receipt two"), d, NOW).status).toBe("staged");

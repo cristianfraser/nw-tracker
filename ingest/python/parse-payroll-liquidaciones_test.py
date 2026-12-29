@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import sys
 import tempfile
 import unittest
@@ -242,6 +243,72 @@ class StoredReadingTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, f"{cache_file.name} is unreadable"):
             mod.stored_or_parsed(self.pdf, "v2")
         self.assertEqual(self.reads, 1)
+
+
+class RunTest(unittest.TestCase):
+    """One payslip that cannot be read holds back none of the others: the run ends well and names it."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(self.tmp.name)
+        names = ("CFRASER_DIR", "LIQUIDACIONES_DIR", "PARSE_CACHE_DIR", "PARSE_CACHE_PER_PDF_DIR", "pdftotext_layout")
+        self.saved = {n: getattr(mod, n) for n in names}
+        mod.CFRASER_DIR = root
+        mod.LIQUIDACIONES_DIR = root / "liquidaciones"
+        mod.PARSE_CACHE_DIR = root / "out"
+        mod.PARSE_CACHE_PER_PDF_DIR = root / "out" / "per-pdf"
+        mod.pdftotext_layout = lambda path: path.read_text(encoding="utf-8")
+
+    def tearDown(self) -> None:
+        for name, value in self.saved.items():
+            setattr(mod, name, value)
+        self.tmp.cleanup()
+
+    def put(self, name: str, text: str) -> Path:
+        path = mod.LIQUIDACIONES_DIR / "2030" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    def run_main(self) -> dict:
+        argv, sys.argv = sys.argv, ["parse"]
+        try:
+            self.assertEqual(mod.main(), 0)
+        finally:
+            sys.argv = argv
+        return json.loads((mod.PARSE_CACHE_DIR / "all.json").read_text(encoding="utf-8"))
+
+    def test_each_unread_payslip_is_named_with_its_kind_of_fault(self) -> None:
+        self.put("2030-09.pdf", BUK_TEXT)
+        self.put("2030-08.pdf", "Comprobante de remuneraciones de otro sistema de sueldos")
+        self.put("2030-07.pdf", "")
+        self.put("2030-06.pdf", BUK_TEXT.replace("$ 1.793.000", "$ 1.793.001"))
+        index = self.run_main()
+        self.assertEqual([r["source_pdf"] for r in index["rows"]], ["liquidaciones/2030/2030-09.pdf"])
+        self.assertEqual(
+            {f["document"].rsplit("/", 1)[1]: f["code"] for f in index["failures"]},
+            {"2030-08.pdf": "unknown_layout", "2030-07.pdf": "no_text", "2030-06.pdf": "unread"},
+        )
+
+    def test_a_missing_tool_fails_the_run(self) -> None:
+        self.put("2030-09.pdf", BUK_TEXT)
+
+        def missing(_path: Path) -> str:
+            raise mod.ToolMissing("pdftotext not found")
+
+        mod.pdftotext_layout = missing
+        with self.assertRaises(mod.ToolMissing):
+            self.run_main()
+
+    def test_a_stored_reading_of_other_bytes_is_refused(self) -> None:
+        pdf = self.put("2030-09.pdf", BUK_TEXT)
+        self.run_main()
+        reading = mod.cache_path_for_pdf(pdf)
+        stored = json.loads(reading.read_text(encoding="utf-8"))
+        reading.write_text(json.dumps({**stored, "pdf_sha256": "0" * 64}), encoding="utf-8")
+        index = self.run_main()
+        self.assertEqual(index["rows"], [])
+        self.assertIn("is of another PDF", index["failures"][0]["reason"])
 
 
 if __name__ == "__main__":

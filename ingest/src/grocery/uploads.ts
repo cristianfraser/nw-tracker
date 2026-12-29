@@ -71,7 +71,7 @@ export function stageGroceryReceiptUpload(
     (dest) => {
       // Written beside it and renamed: the parser never sees half a file.
       const tmp = path.join(path.dirname(dest), `.upload-${process.pid}.tmp`);
-      fs.writeFileSync(tmp, upload.content);
+      fs.writeFileSync(tmp, upload.content, { mode: 0o600 });
       fs.renameSync(tmp, dest);
     }
   );

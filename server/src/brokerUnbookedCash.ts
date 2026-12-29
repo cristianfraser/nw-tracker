@@ -10,7 +10,9 @@
  * the one of the same money within the broker's settlement window that no document of the row's own kind booked, for that
  * would be another trade ({@link dropBookedCash}, run by every settle of the broker's cash). One trade that waits both in a mail and in the
  * list is counted once. A list's own deposits and withdrawals are not here: they are left to the bank's side
- * by design and their read is not sent again, so nothing would ever take them out.
+ * by design and their read is not sent again, so nothing would ever take them out. The exceptions state no amount, so
+ * that nothing is read from an overdraft after them: a «Retiro» whose detail was not read (it may have sold a portfolio), and
+ * a day of which the list has a row nobody could read.
  */
 import type { BrokerNotification } from "nw-tracker-contracts";
 import { daysBetweenIso } from "nw-tracker-contracts/formats/dates";

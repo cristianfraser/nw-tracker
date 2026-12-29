@@ -6,6 +6,7 @@
  */
 import crypto from "node:crypto";
 import type Database from "better-sqlite3";
+import { INGEST_NOTICE_FACTS_MAX, INGEST_NOTICE_KEY_PREFIX, ingestNoticeFamilyOfKey, type IngestNoticeFamily } from "nw-tracker-contracts";
 import { triageFamilyOf } from "nw-tracker-contracts/requests/conditionFindings";
 import { accountKinds } from "./accountKindNames.js";
 import { countAllTables, DEMO_MARKET_TABLES } from "./demoData/demoMarketArtifact.js";
@@ -40,6 +41,8 @@ export type DocumentReplaySummary = {
   statements: Record<string, number>;
   /** Open «Needs attention» conditions by family. */
   open_conditions: Record<string, number>;
+  /** Documents an open notice says were not booked, by the notice's kind and subject (a fault, a broker). */
+  unbooked_documents: Record<string, number>;
   /** Jobs not finished: queued or running. */
   open_jobs: number;
   tables: Record<string, number>;
@@ -56,6 +59,23 @@ function tally(labels: Iterable<string>): Record<string, number> {
   const out: Record<string, number> = {};
   for (const l of labels) out[l] = (out[l] ?? 0) + 1;
   return Object.fromEntries(Object.entries(out).sort(([a], [b]) => a.localeCompare(b)));
+}
+
+/** The notices whose facts are documents, or rows of one, that were read and not booked. */
+const UNBOOKED_DOCUMENT_NOTICES: ReadonlySet<string | null> = new Set<IngestNoticeFamily>(["payslip-unread", "racional-unread"]);
+
+function unbookedDocuments(db: Database.Database, open: readonly string[]): Record<string, number> {
+  const factsOf = db.prepare("SELECT json_array_length(facts_json) AS n FROM condition_facts WHERE condition_key = ?");
+  return Object.fromEntries(
+    open
+      .filter((key) => UNBOOKED_DOCUMENT_NOTICES.has(ingestNoticeFamilyOfKey(key)))
+      .sort()
+      .map((key) => {
+        const held = factsOf.get(key) as { n: number } | undefined;
+        if (held === undefined) throw new Error(`${key}: the open notice states no documents (more than ${INGEST_NOTICE_FACTS_MAX}, or a raiser that lists none)`);
+        return [key.slice(INGEST_NOTICE_KEY_PREFIX.length), held.n];
+      })
+  );
 }
 
 function grouped(db: Database.Database, sql: string): Record<string, number> {
@@ -91,6 +111,7 @@ export function documentReplaySummary(db: Database.Database, counted: CountedByT
     ...counted,
     statements: grouped(db, "SELECT 'card ' || currency AS label, COUNT(*) AS n FROM cc_statements GROUP BY 1 ORDER BY 1"),
     open_conditions: tally(open.map((o) => conditionFamilyLabel(o.key))),
+    unbooked_documents: unbookedDocuments(db, open.map((o) => o.key)),
     open_jobs: (db.prepare("SELECT COUNT(*) AS n FROM jobs WHERE status IN ('queued', 'running')").get() as { n: number }).n,
     tables: Object.fromEntries(documentTables(db).flatMap((t) => (counts.get(t)! > 0 ? [[t, counts.get(t)!]] : []))),
   };

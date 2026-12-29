@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -95,6 +96,45 @@ describe("a capture put back as its fetchers left it", () => {
     expect(read("broker-emails/scan-1.json")).toEqual([mail("b", "2025-01-01")]);
     stageDocuments(capture, [a!], work);
     expect(read("broker-emails/scan-1.json")).toEqual([mail("b", "2025-01-01"), mail("a", "2024-01-01")]);
+  });
+
+  describe("payslips' stored readings", () => {
+    const sha = (text: string) => createHash("sha256").update(text).digest("hex");
+    const reading = (of: string, pdf: string, inner = sha(pdf)) => put(`payroll-parsing-output/per-pdf/${sha(pdf)}.json`, { source_pdf: of, pdf_sha256: inner, parsed: {} });
+    const MARCH = "liquidaciones/2030/2030-03.pdf";
+    const COPY = "liquidaciones/2030/sources/2030-03.mail.pdf";
+
+    it("are taken with the payslip, or the copy of one, whose bytes and path they name, in its arrival", () => {
+      put(MARCH, "march");
+      put(COPY, "march, mailed");
+      reading(MARCH, "march");
+      reading(COPY, "march, mailed");
+      put("payroll-parsing-output/all.json", {});
+      const { documents, leftOut } = readCapture(captured);
+      expect(documents.map((d) => [d.kind, d.day, d.to, d.together])).toEqual([
+        ["payslip", "2030-03-31", MARCH, MARCH],
+        ["payslip", "2030-03-31", COPY, COPY],
+        ...[["march", MARCH], ["march, mailed", COPY]]
+          .map(([pdf, of]) => ["payslip", "2030-03-31", `payroll-parsing-output/per-pdf/${sha(pdf!)}.json`, of])
+          .sort((a, b) => (a[2]! < b[2]! ? -1 : 1)),
+      ]);
+      expect(leftOut).toEqual([]);
+    });
+
+    it("are left out by name when no captured payslip has those bytes at that path", () => {
+      put(MARCH, "march, replaced");
+      reading(MARCH, "march");
+      reading("liquidaciones/2030/2030-04.pdf", "march, replaced");
+      const { documents, leftOut } = readCapture(captured);
+      expect(documents.map((d) => d.to)).toEqual([MARCH]);
+      expect(leftOut).toEqual([sha("march"), sha("march, replaced")].sort().map((h) => `payroll-parsing-output/per-pdf/${h}.json`));
+    });
+
+    it("are refused when the file's name is not the PDF it says it read", () => {
+      put(MARCH, "march");
+      reading(MARCH, "march", sha("another"));
+      expect(() => readCapture(captured)).toThrow(/names another PDF/);
+    });
   });
 
   it("turns on a source whose session documents were kept", () => {

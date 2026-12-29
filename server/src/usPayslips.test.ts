@@ -122,10 +122,10 @@ describe("US payslips", () => {
     ]);
   });
 
-  it("a Chilean label on a US stub fails the import before anything is written", () => {
+  it("a Chilean label on a US stub refuses the stub, and nothing of it is written", () => {
     const s = stub("2026-03-06");
     s.lines[1] = { ...s.lines[1]!, label: "Impuesto Unico" };
-    expect(() => apply([s])).toThrow(/no us kind for the descuento «Impuesto Unico»/);
+    expect(apply([s]).refused).toEqual([{ document: s.document, reason: expect.stringMatching(/no us kind for the descuento «Impuesto Unico»/) as string }]);
     expect(db.prepare(`SELECT COUNT(*) AS n FROM payroll_work_earnings WHERE source_pdf LIKE '${PREFIX}%'`).get()).toEqual({ n: 0 });
   });
 

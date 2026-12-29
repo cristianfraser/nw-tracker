@@ -12,10 +12,11 @@
  * applied as a safety net: a read sent again must not double-import.
  *
  * **One read never blocks another.** Ingest sends each staged read on its own and keeps the
- * ones that did not apply cleanly for the next run, so a read that cannot be imported (a trade
- * listed without its share count that the ledger does not already hold, an unmapped kind) is
- * reported and fails the step while later reads still apply — until
- * 2026-09-27 one unopened row threw in planning and blocked everything behind it every night.
+ * ones that did not apply cleanly for the next run, while later reads still apply.
+ *
+ * **A row that cannot be written sets aside its day, not its list** (a trade listed without its share count that
+ * the ledger does not already hold). Its whole day, because a movement on file is recognised by the sum of its day
+ * between two accounts (`markDuplicates`): with half a day booked, the day listed whole later would disagree with it.
  *
  * **A row that lacks its account holds back only itself** (`held`): the position or caja the list states is
  * created first (`racionalPortfolio.ts`), and a row whose instrument nothing resolves waits, with the rest of
@@ -31,6 +32,9 @@ import type {
 } from "nw-tracker-contracts";
 import { chileCalendarTodayYmd, chileWallClockAt } from "./chileDate.js";
 import { recordUnbookedCash, type BrokerUnbookedCash, type UnbookedCashKind } from "./brokerUnbookedCash.js";
+import { brokerCashLedgerBalance } from "./brokerBalances.js";
+import { cashOpeningBalance } from "./cashOpeningBalances.js";
+import { listCheckingRoleAccountIds } from "./checkingCartolaLoaders.js";
 import { clpCashBalanceLive } from "./clpCashAccounts.js";
 import { brokerCleanThrough, recordBrokerCleanRead } from "./brokerReadCoverage.js";
 import { db } from "./db.js";
@@ -86,10 +90,12 @@ export type RacionalPlannedMovement = {
   /**
    * The movement would have to be WRITTEN, and cannot be: it is incomplete (a trade listed
    * without its share count, a dividend without its paying position — see
-   * `RacionalMovement.incomplete`) and no ledger movement already covers it. Fails the whole
-   * file: nothing from it is written and the watermark does not move past it.
+   * `RacionalMovement.incomplete`) and no ledger movement already covers it. Nothing new of its
+   * day is written and the watermark does not move past it.
    */
   blocked: string | null;
+  /** A new row that waits for the rest of its day: one of it is `blocked`, or the read does not carry all of it. */
+  set_aside?: string;
   /** The row's account is not on file and could not be created: nothing is written for it, the other rows are. */
   held?: string;
   /** What the row waits for: a document that says what it was. Nothing is written for it, the other rows are. */
@@ -323,8 +329,7 @@ const findCashMovementsOnDay = {
  * or out of (withdrawal) the Racional cash account with that amount on either leg, not
  * claimed by an earlier row of the plan, is it; none or several stay manual. Each ledger row is
  * claimed once (`claimed`): two same-day deposits of one amount against one booked transfer leave
- * the second for mirror pairs. An unopened «Retiro» is not matched: whether it sold a portfolio
- * is what its detail decides (`blockedReason`).
+ * the second for mirror pairs. An unopened «Retiro» is judged after every other row (`unopenedWithdrawalOnFile`).
  */
 function markCashLegDuplicate(p: RacionalPlannedMovement, claimed: Set<number>): RacionalPlannedMovement {
   if (p.account_id == null || p.source.incomplete != null) return p;
@@ -346,6 +351,52 @@ function markCashLegDuplicate(p: RacionalPlannedMovement, claimed: Set<number>):
   claimed.add(hits[0]!.id);
   return { ...p, duplicate_of: hits[0]!.id, requires_manual: null };
 }
+
+const findArrivalsOnDay = db.prepare(
+  `SELECT id, ${minorAmountSql("amount_minor", "currency")} AS amount, from_account_id, flow_kind FROM movements
+   WHERE occurred_on = ? AND to_account_id = ? AND currency = ? ORDER BY id`
+);
+const findPaymentsOnDay = db.prepare(
+  `SELECT m.id, ${minorAmountSql("m.amount_minor", "m.currency")} AS amount, m.to_account_id FROM movements m
+   WHERE m.occurred_on = ? AND m.from_account_id = ? AND m.currency = ?
+     AND NOT EXISTS (SELECT 1 FROM flow_event_times t WHERE t.flow_id = m.flow_id AND t.source = 'racional_movements')`
+);
+
+/** What the wallet held at the end of a day by its documents alone: an opening nobody entered may be the very money a «Retiro» brought. */
+function documentedCash(accountId: number, currency: string, day: string): number {
+  const opening = cashOpeningBalance(accountId);
+  const inferred = opening != null && opening.basis !== "manual" && opening.first_day <= day ? opening.amount : 0;
+  return brokerCashLedgerBalance(accountId, currency, day) - inferred;
+}
+
+/**
+ * The movement that proves a «Retiro» whose detail was never read is on file, or null. Its detail says whether it sold a
+ * portfolio into the wallet or paid a bank, and either is recognised: the portfolio sales and caja transfer of its day that add
+ * up to it, or the one payment to a bank of its day and amount. That payment may be another «Retiro» that took out what this
+ * one brought in, so it counts only when the wallet's documents fund it without this one and no row of a list was it.
+ * Two such rows, or two payments, are never told apart.
+ */
+function unopenedWithdrawalOnFile(p: RacionalPlannedMovement, planned: readonly RacionalPlannedMovement[]): number | null {
+  const wallet = p.account_id;
+  if (wallet == null) throw new Error(`Racional «${p.source.title}» of ${p.source.occurred_on} was planned without its cash account`);
+  const { occurred_on: day } = p.source;
+  const want = Math.abs(p.amount);
+  const same = (amount: number) => Math.abs(amount - want) <= AMOUNT_TOLERANCE;
+  if (planned.some((o) => o !== p && isUnopenedWithdrawal(o) && o.source.occurred_on === day && o.currency === p.currency && same(Math.abs(o.amount)))) return null;
+  const taken = new Set(planned.map((o) => o.duplicate_of));
+  const caja = portfolioCajaClpAccountId();
+  const arrivals = (findArrivalsOnDay.all(day, wallet, p.currency) as { id: number; amount: number; from_account_id: number | null; flow_kind: string | null }[]).filter(
+    (r) => !taken.has(r.id) && (r.flow_kind === "stock_sell" || (caja != null && r.from_account_id === caja))
+  );
+  if (arrivals.some((r) => r.flow_kind === "stock_sell") && same(arrivals.reduce((sum, r) => sum + r.amount, 0))) return arrivals[0]!.id;
+  const banks = listCheckingRoleAccountIds();
+  const payments = (findPaymentsOnDay.all(day, wallet, p.currency) as { id: number; amount: number; to_account_id: number | null }[]).filter(
+    (r) => !taken.has(r.id) && r.to_account_id != null && banks.has(r.to_account_id) && same(r.amount)
+  );
+  return payments.length === 1 && documentedCash(wallet, p.currency, day) >= 0 ? payments[0]!.id : null;
+}
+
+const isUnopenedWithdrawal = (p: RacionalPlannedMovement): boolean => p.source.kind === "withdrawal" && p.source.incomplete != null;
 
 /** How far from its listed day a portfolio commission may stand in the ledger. */
 const COMMISSION_DAY_WINDOW = 3;
@@ -372,10 +423,23 @@ function commissionsOnFile(planned: readonly RacionalPlannedMovement[]): (number
   );
 }
 
+/** The plan's transfers of one day between the same two accounts; null for a row that knows no two. */
+function transferDay(p: RacionalPlannedMovement): string | null {
+  return p.held != null || p.from_account_id == null || p.to_account_id == null ? null : `${p.source.occurred_on}|${p.from_account_id}|${p.to_account_id}|${p.currency}`;
+}
+
 export function markDuplicates(planned: RacionalPlannedMovement[]): RacionalPlannedMovement[] {
   const claimedCashLegs = new Set<number>();
+  /** Ledger rows and whole days that a row of the plan already is: two equal trades of a day are two. */
+  const claimedTransfers = new Set<number>();
+  const claimedDays = new Set<string>();
+  const listedOnDay = new Map<string, number>();
+  for (const p of planned) {
+    const day = transferDay(p);
+    if (day != null) listedOnDay.set(day, (listedOnDay.get(day) ?? 0) + p.amount);
+  }
   const commissions = commissionsOnFile(planned);
-  return planned.map((p, i) => {
+  const marked = planned.map((p, i): RacionalPlannedMovement => {
     if (p.held != null) return p;
     if (commissions[i] != null) return { ...p, duplicate_of: commissions[i]! };
     if (p.source.kind === "deposit" || p.source.kind === "withdrawal") return markCashLegDuplicate(p, claimedCashLegs);
@@ -416,8 +480,16 @@ export function markDuplicates(planned: RacionalPlannedMovement[]): RacionalPlan
 
     const sum = existing.reduce((acc, r) => acc + Number(r.amount ?? 0), 0);
     const ids = existing.map((r) => r.id);
-    if (Math.abs(sum - p.amount) <= AMOUNT_TOLERANCE) {
+    const day = transferDay(p)!;
+    if (Math.abs(sum - listedOnDay.get(day)!) <= AMOUNT_TOLERANCE) {
+      // All the day's listed rows are on file, each as its own row where one has its amount.
+      const own = existing.find((r) => !claimedTransfers.has(r.id) && Math.abs(Number(r.amount) - p.amount) <= AMOUNT_TOLERANCE);
+      if (own) claimedTransfers.add(own.id);
+      return { ...p, duplicate_of: own?.id ?? ids[0]! };
+    }
+    if (Math.abs(sum - p.amount) <= AMOUNT_TOLERANCE && !claimedDays.has(day)) {
       // Already represented — as one row, or split across several that add up.
+      claimedDays.add(day);
       return { ...p, duplicate_of: ids[0]! };
     }
     return {
@@ -427,6 +499,10 @@ export function markDuplicates(planned: RacionalPlannedMovement[]): RacionalPlan
         `totalling ${sum.toFixed(2)} ${p.currency} vs the feed's ${p.amount.toFixed(2)} ` +
         `(movement${ids.length > 1 ? "s" : ""} ${ids.join(", ")}) — reconcile before importing`,
     };
+  });
+  return marked.map((p) => {
+    const onFile = isUnopenedWithdrawal(p) ? unopenedWithdrawalOnFile(p, marked) : null;
+    return onFile == null ? p : { ...p, duplicate_of: onFile, requires_manual: null };
   });
 }
 
@@ -449,10 +525,17 @@ function blockedReason(p: RacionalPlannedMovement): string | null {
   // opened: whether it is cash to a bank or a liquidated portfolio is exactly what its detail
   // view decides, so it must not pass as a bank withdrawal (a portfolio liquidation once did).
   if (p.requires_manual != null && p.source.kind !== "withdrawal") return null;
-  return (
-    `${p.source.incomplete}, and no ledger movement matches it. Book it by hand, or let the ` +
-    `next crawl re-open it (it re-lists the row while it is rendered above the cursor)`
-  );
+  return `${p.source.incomplete}, and no ledger movement matches it`;
+}
+
+/** Whether the plan would write the row. */
+const isNew = (p: RacionalPlannedMovement): boolean =>
+  p.duplicate_of == null && p.requires_manual == null && p.conflict == null && p.held == null && p.waiting == null && p.blocked == null && p.set_aside == null;
+
+/** Every new row of a day that is not whole waits with it: see the header. */
+function setAsideWholeDays(planned: readonly RacionalPlannedMovement[], partialDays: readonly string[]): RacionalPlannedMovement[] {
+  const days = new Set([...partialDays, ...planned.filter((p) => p.blocked != null).map((p) => p.source.occurred_on)]);
+  return planned.map((p) => (isNew(p) && days.has(p.source.occurred_on) ? { ...p, set_aside: "waits for the rest of its day, which this read does not state whole" } : p));
 }
 
 /** Newest first, matching the app's own ordering. */
@@ -475,14 +558,19 @@ function holdWholeRows(planned: readonly RacionalPlannedMovement[], unresolved: 
 /**
  * Plan a read's movements (no writes). Duplicate detection runs BEFORE anything is judged
  * incomplete: a trade listed without its share count that the ledger already holds is simply
- * present, and only one that would be written is `blocked`. A row whose account is not on file is
+ * present, and only one that would be written is `blocked`, and sets aside its day. A row whose account is not on file is
  * `held`; `unresolved` says why its symbol got none.
  */
-export function planRacionalMovements(movements: readonly RacionalMovement[], unresolved: ReadonlyMap<string, string> = new Map()): RacionalImportResult {
-  const planned = holdWholeRows(markDuplicates(newestFirst(movements).map(planRacionalMovement)), unresolved).map((p) => ({
+export function planRacionalMovements(
+  movements: readonly RacionalMovement[],
+  unresolved: ReadonlyMap<string, string> = new Map(),
+  partialDays: readonly string[] = []
+): RacionalImportResult {
+  const judged = holdWholeRows(markDuplicates(newestFirst(movements).map(planRacionalMovement)), unresolved).map((p) => ({
     ...p,
     blocked: p.blocked ?? blockedReason(p),
   }));
+  const planned = setAsideWholeDays(judged, partialDays);
   return { planned, inserted: 0, duplicates: planned.filter((p) => p.duplicate_of != null).length, details: [] };
 }
 
@@ -519,13 +607,7 @@ function dividendDetailInput(
  * every file of the run.
  */
 export function applyRacionalMovements(result: RacionalImportResult, sourceRef: string): RacionalImportResult {
-  const blocked = result.planned.filter((p) => p.blocked != null);
-  if (blocked.length > 0) {
-    throw new Error(`${sourceRef} has ${blocked.length} movement(s) that cannot be written — it must not be applied`);
-  }
-  const toWrite = result.planned.filter(
-    (p) => p.duplicate_of == null && p.requires_manual == null && p.conflict == null && p.held == null && p.waiting == null
-  );
+  const toWrite = result.planned.filter(isNew);
   const chronological = [...toWrite].reverse();
   const details: RacionalImportResult["details"] = [];
 
@@ -564,7 +646,8 @@ export function applyRacionalMovements(result: RacionalImportResult, sourceRef: 
     }
     for (const p of result.planned) {
       // A row already on file (from the mail) takes the list's instant as well.
-      if (p.duplicate_of != null && !p.source.occurred_at.endsWith("T00:00:00.000Z")) {
+      // An unopened «Retiro» names no movement: which of the two it was is not known.
+      if (p.duplicate_of != null && !isUnopenedWithdrawal(p) && !p.source.occurred_at.endsWith("T00:00:00.000Z")) {
         recordFlowEventTimeForMovement(p.duplicate_of, p.source.occurred_at, "racional_movements", sourceRef);
       }
       if (p.duplicate_of == null || !p.source.dividend) continue;
@@ -621,6 +704,7 @@ function plannedLegs(p: RacionalPlannedMovement): string {
 
 function movementState(p: RacionalPlannedMovement): { state: string; detail: string | null } {
   if (p.blocked) return { state: "blocked", detail: p.blocked };
+  if (p.set_aside) return { state: "set_aside", detail: p.set_aside };
   if (p.held) return { state: "held", detail: p.held };
   if (p.waiting) return { state: "waiting", detail: p.waiting };
   if (p.conflict) return { state: "conflict", detail: p.conflict };
@@ -632,30 +716,40 @@ function movementState(p: RacionalPlannedMovement): { state: string; detail: str
   return { state: "new", detail: breakdown };
 }
 
-/** Undoes the accounts created for a list that turned out blocked; carries the plan out. */
-class BlockedList extends Error {
+/** Undoes the accounts created for rows that turned out set aside; carries the plan out. */
+class SetAsideRows extends Error {
   constructor(readonly plan: RacionalImportResult) {
-    super("the list is blocked");
+    super("rows of the list are set aside");
   }
 }
 
 type PlannedRead = { plan: RacionalImportResult; created: { name: string; account_id: number }[] };
 
-/** The read's plan once the accounts it states exist; a blocked list writes nothing, so it leaves no account either. */
-function createAccountsAndPlan(movements: readonly RacionalMovement[], registration: ListedInstrumentRegistration | null): PlannedRead {
-  try {
-    return db.transaction((): PlannedRead => {
+const isSetAside = (p: RacionalPlannedMovement): boolean => p.blocked != null || p.set_aside != null;
+
+/** The read's plan once the accounts it states exist. A row set aside writes nothing, so it leaves no account either. */
+function createAccountsAndPlan(payload: BrokerMovementsPayload, registration: ListedInstrumentRegistration | null): PlannedRead {
+  const partialDays = payload.partial_days ?? [];
+  const plan = (movements: readonly RacionalMovement[], setAside: readonly RacionalPlannedMovement[]): PlannedRead =>
+    db.transaction((): PlannedRead => {
       const cash = ensureBrokerCashAccounts("racional", movements.map((m) => pesosOrDollars(m.currency, "broker.movements (racional)")));
       const listed = ensureListedAccounts(movements, registration);
-      const plan = planRacionalMovements(movements, listed.unresolved);
-      if (plan.planned.some((p) => p.blocked != null)) throw new BlockedList(plan);
-      return { plan, created: [...cash, ...listed.created].map(({ name, account_id }) => ({ name, account_id })) };
+      const read = planRacionalMovements(movements, listed.unresolved, partialDays);
+      if (read.planned.some(isSetAside)) throw new SetAsideRows(read);
+      const planned = [...read.planned, ...setAside].sort((a, b) => b.source.occurred_at.localeCompare(a.source.occurred_at));
+      return { plan: { ...read, planned }, created: [...cash, ...listed.created].map(({ name, account_id }) => ({ name, account_id })) };
     })();
+  try {
+    return plan(payload.movements, []);
   } catch (e) {
-    if (e instanceof BlockedList) return { plan: e.plan, created: [] };
-    throw e;
+    if (!(e instanceof SetAsideRows)) throw e;
+    const setAside = e.plan.planned.filter(isSetAside);
+    const left = new Set(setAside.map((p) => p.source));
+    return plan(payload.movements.filter((m) => !left.has(m)), setAside);
   }
 }
+
+const RACIONAL_CASH_CURRENCIES = ["clp", "usd"] as const; // convention-ok: Racional holds cash in pesos and dollars only
 
 const LIST_CASH_KIND: Partial<Record<BrokerMovement["kind"], UnbookedCashKind>> = {
   buy: "stock_buy",
@@ -666,14 +760,15 @@ const LIST_CASH_KIND: Partial<Record<BrokerMovement["kind"], UnbookedCashKind>> 
 };
 
 /**
- * What the rows of a list that this read leaves unbooked move in Racional's cash: the held ones, and all of a list
- * that could not be written. A fee is charged to the caja, and a bank's deposit or withdrawal is the bank side's to book.
+ * What the rows of a list that this read leaves unbooked move in Racional's cash: the held ones and those set aside. A fee is charged to the caja, and a bank's deposit or withdrawal is the bank side's to book.
  */
-function unbookedCashOfList(planned: readonly RacionalPlannedMovement[], listBlocked: boolean): BrokerUnbookedCash[] {
+function unbookedCashOfList(planned: readonly RacionalPlannedMovement[]): BrokerUnbookedCash[] {
   return planned.flatMap((p): BrokerUnbookedCash[] => {
     const { kind, movement_id, occurred_on } = p.source;
     const onFile = p.duplicate_of != null || p.conflict != null;
-    if (onFile || p.requires_manual != null || (p.held == null && !listBlocked)) return [];
+    // A «Retiro» that may have sold a portfolio brought in what nobody knows.
+    if (!onFile && isUnopenedWithdrawal(p)) return [{ document_key: movement_id, flow_kind: null, occurred_on, currency: p.currency, direction: "in", amount: null }];
+    if (onFile || p.requires_manual != null || (p.held == null && !isSetAside(p))) return [];
     if (kind === "corporate_action" || kind === "deposit" || kind === "withdrawal" || (kind === "fee" && isHomeCurrency(p.currency))) return [];
     const amount = Math.abs(p.amount);
     const flowKind = LIST_CASH_KIND[kind] ?? null;
@@ -681,11 +776,28 @@ function unbookedCashOfList(planned: readonly RacionalPlannedMovement[], listBlo
   });
 }
 
+const stmtListRowsOfDay = db.prepare(`SELECT DISTINCT document_key FROM broker_unbooked_cash WHERE broker = 'racional' AND document_kind = 'list' AND occurred_on = ?`);
+
+/**
+ * Records what the read leaves unbooked. An unread day is money of no known amount in either currency, under the read's own
+ * key; what an earlier send left on a day the read now leaves to a later one goes, since that one states it.
+ */
+function recordListUnbookedCash(payload: BrokerMovementsPayload, planned: readonly RacionalPlannedMovement[]): void {
+  const unread = payload.unread_days ?? [];
+  const readKey = `unread:${payload.read_at}`;
+  const answered = (payload.partial_days ?? []).filter((day) => !unread.includes(day));
+  const left = answered.flatMap((day) => (stmtListRowsOfDay.all(day) as { document_key: string }[]).map((r) => r.document_key));
+  const unknown = unread.flatMap((occurred_on) =>
+    RACIONAL_CASH_CURRENCIES.map((currency): BrokerUnbookedCash => ({ document_key: readKey, flow_kind: null, occurred_on, currency, direction: "in", amount: null }))
+  );
+  recordUnbookedCash("racional", "list", new Set([...payload.movements.map((m) => m.movement_id), readKey, ...left]), [...unbookedCashOfList(planned), ...unknown]);
+}
+
 /**
  * Plan and write one read (a dry run is the ingest receiver's rollback): the accounts it states and no
- * document created before, then its movements (one that must be written and cannot be blocks the list; one
+ * document created before, then its movements (one that must be written and cannot be sets aside its day; one
  * whose account is not on file is held alone), each dividend row's gross / withholding breakdown with it. A
- * read applied with nothing to fix and nothing held or waiting moves the coverage forward to its `read_at`.
+ * read applied with nothing to fix and nothing set aside, held or waiting moves the coverage forward to its `read_at`.
  */
 export function applyRacionalRead(
   payload: BrokerMovementsPayload,
@@ -706,7 +818,7 @@ export function applyRacionalRead(
 
   let planned: RacionalImportResult | null = null;
   try {
-    const read = createAccountsAndPlan(payload.movements, registration);
+    const read = createAccountsAndPlan(payload, registration);
     planned = read.plan;
     if (read.created.length > 0) out.accounts_created = read.created;
   } catch (err) {
@@ -733,19 +845,20 @@ export function applyRacionalRead(
       });
       const what = `${p.source.occurred_on} ${p.source.kind} ${p.amount} ${p.currency}`;
       if (p.conflict) problems.push(`${what} — ${p.conflict}`);
-      if (p.blocked) problems.push(`${what} «${p.source.title}» — ${p.blocked}`);
     }
-    out.movements_blocked = planned.planned.some((p) => p.blocked != null);
+    const blocked = planned.planned.filter((p) => p.blocked != null);
+    if (blocked.length > 0) {
+      out.set_aside = blocked.map((p) => ({ occurred_on: p.source.occurred_on, kind: p.source.kind, title: p.source.title, reason: p.blocked! }));
+    }
+    out.movements_blocked = blocked.length > 0 || payload.partial_days !== undefined;
     out.duplicates = planned.duplicates;
-    if (!out.movements_blocked) {
-      const result = applyRacionalMovements(planned, sourceRef);
-      out.inserted = result.inserted;
-      out.breakdowns_written += result.details.filter((d) => d.outcome !== "unchanged").length;
-    }
-    recordUnbookedCash("racional", "list", new Set(payload.movements.map((m) => m.movement_id)), unbookedCashOfList(planned.planned, out.movements_blocked));
+    const result = applyRacionalMovements(planned, sourceRef);
+    out.inserted = result.inserted;
+    out.breakdowns_written += result.details.filter((d) => d.outcome !== "unchanged").length;
+    recordListUnbookedCash(payload, planned.planned);
   }
 
-  out.clean = problems.length === 0 && out.held === undefined && out.waiting === undefined;
+  out.clean = problems.length === 0 && !out.movements_blocked && out.held === undefined && out.waiting === undefined;
   if (out.clean) recordBrokerCleanRead("racional", payload.read_at);
   out.clean_through = brokerCleanThrough("racional");
   return out;

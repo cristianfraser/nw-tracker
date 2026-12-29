@@ -35,12 +35,12 @@ import { samePayment } from "./loanFillForward.js";
 import { deletePayments, isNamedElsewhere, isPrepayment, ledgerPayments, letWait, nameOf, personsLinksTo, type BankLink, type LedgerPayment } from "./loanLedgerPayments.js";
 import { refuseLoanLenderCredit, type LenderCredit } from "./loanLenderCredits.js";
 import { markBalanceDerived } from "./loanPaymentBalanceSource.js";
-import { BALANCE_TOLERANCE, LEAST_CAPITAL_SHARE, LONGEST_CUOTA_GAP, paymentMovementIds, writePrepaymentRow } from "./loanPrepaymentLedger.js";
+import { LEAST_CAPITAL_SHARE, LONGEST_CUOTA_GAP, paymentMovementIds, writePrepaymentRow } from "./loanPrepaymentLedger.js";
 import { forgetLendersFigures, keepStatedPrepayment, statedPrepayments, type StatedPrepayment } from "./loanStatedPrepayments.js";
 import { applyWaitingLenderReadings, creditKeysOfLoan, loanWaitsForItsReadings } from "./mortgageLenderReadings.js";
 import { mortgageLenderQuoteOfPaidCuota } from "./mortgageLenderQuotes.js";
 import { mortgageBalanceConditionKey, storedCuotaOf } from "./mortgageLenderStatementApply.js";
-import { numericCuota } from "./loanSchedule.js";
+import { BALANCE_TOLERANCE, numericCuota } from "./loanSchedule.js";
 import { appliedLenderReadings, waitingLenderReadings, type WaitingLenderReading } from "./mortgageWaitingReadings.js";
 import { restateBankRowDocument } from "./movementWrites.js";
 

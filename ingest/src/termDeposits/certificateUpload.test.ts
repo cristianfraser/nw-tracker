@@ -104,6 +104,13 @@ describe("a deposit certificate uploaded in the app", () => {
     expect(ledger.santander["site-deposit-certificate"]).toBeUndefined();
   }, SLOW);
 
+  it("is filed for its owner alone, also in a folder made open before", async () => {
+    const folder = path.join(dir, "certificados-depositos-a-plazo");
+    fs.mkdirSync(folder, { mode: 0o755 });
+    await uploadDepositCertificate(pdfs.ours, server(applied).client);
+    expect([folder, path.join(folder, NAME)].map((p) => fs.statSync(p).mode & 0o777)).toEqual([0o700, 0o600]);
+  }, SLOW);
+
   it("uploaded again is on file already, and the file stays as it was", async () => {
     const { client } = server(applied, result({ status: "duplicate", details: applied.details }));
     await uploadDepositCertificate(pdfs.ours, client);

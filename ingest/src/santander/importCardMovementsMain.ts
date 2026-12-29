@@ -6,15 +6,14 @@
  *
  * Each file becomes one `card.unbilled_movements` payload (`cardFeed.ts`); the server applies it
  * and answers with what it did. A file moves to `imported/` only once the server has applied it;
- * the first failure stops the run and leaves that file and the later ones staged for the next.
+ * the first failure stops the run and leaves that file and the later ones staged for the next. The
+ * deposit-account balances of those are sent all the same (`feedBalances.ts`): no card explains them.
  */
 import { isHomeCurrency } from "nw-tracker-contracts/dto/apiConstants";
 import fs from "node:fs";
 import path from "node:path";
 import {
-  bankAccountBalancesKind,
   cardUnbilledMovementsKind,
-  type BankAccountBalancesApplyDetails,
   type CardUnbilledMovementsApplyDetails,
 } from "nw-tracker-contracts";
 import { resolveMovementsDir } from "../paths.js";
@@ -24,6 +23,7 @@ import { reportKeyedNotices, reportStepResult } from "../stepResult.js";
 import { listingJudgedSubjectPrefixes, listingShortNotices, printListingPlan } from "../cards/listingPlanPrint.js";
 import { chileDayOf } from "nw-tracker-contracts/formats/dates";
 import { reportWaitingFeed } from "./bankFeedWaiting.js";
+import { balancesPayloadOf, sendFeedBalances, sendHeldBackBalances } from "./feedBalances.js";
 import { santanderAccountBalances, santanderCardFeedPayload, type SantanderMovementsFile } from "./cardFeed.js";
 
 const dryRun = process.argv.includes("--dry-run");
@@ -149,10 +149,9 @@ async function main(): Promise<number> {
       const raw = JSON.parse(fs.readFileSync(file, "utf8")) as SantanderMovementsFile;
       // Validated here too, so a decoding problem names the file before any request.
       const payload = cardUnbilledMovementsKind.payload.parse(santanderCardFeedPayload(raw));
-      const balances = santanderAccountBalances(raw);
-      const balancesPayload = balances.payload ? bankAccountBalancesKind.payload.parse(balances.payload) : null;
+      const balances = balancesPayloadOf(raw);
       console.log(name);
-      if (!balancesPayload) console.log(`  bank balances: none — ${balances.reason}`);
+      if (!balances.payload) console.log(`  bank balances: none — ${balances.reason}`);
       const result = await client.send(cardUnbilledMovementsKind, payload, {
         channel: "web_session",
         ref: name,
@@ -160,25 +159,16 @@ async function main(): Promise<number> {
         ...(Number.isNaN(Date.parse(raw.fetchedAt)) ? {} : { fetched_at: raw.fetchedAt }),
       });
       printDetails(result.details as CardUnbilledMovementsApplyDetails);
-      if (balancesPayload) {
-        const sentBalances = await client.send(bankAccountBalancesKind, balancesPayload, {
-          channel: "web_session",
-          ref: name,
-          label: name,
-          fetched_at: balancesPayload.observed_at,
-        });
-        const d = sentBalances.details as BankAccountBalancesApplyDetails;
-        for (const k of d.known) {
-          console.log(`  bank balance: account ${k.account_id} ${k.currency.toUpperCase()} ${k.balance}`);
-        }
-        if (d.unknown.length > 0) {
-          console.log(`  bank balances not declared on any account: ${d.unknown.map((u) => `${u.label} (${u.currency})`).join(", ")}`);
-        }
-      }
+      if (balances.payload) await sendFeedBalances(client, name, balances.payload);
       return result;
     },
     report: () => undefined,
   });
+  if (exitCode !== 0 || waiting) {
+    // What stopped the cards says nothing of the accounts. In the files' order: the newest reading is the one judged.
+    const left = files.filter((file) => fs.existsSync(file));
+    if (!(await sendHeldBackBalances(client, left))) return 1;
+  }
   if (exitCode === 0) {
     // json-ok: the staged file this run just decoded and sent
     const fetchedAt = waiting ? (JSON.parse(fs.readFileSync(waiting.doc, "utf8")) as SantanderMovementsFile).fetchedAt : null;

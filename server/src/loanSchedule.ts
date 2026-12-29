@@ -19,6 +19,9 @@
 import { currencySmallestCoin, roundToCurrency } from "./displayUnits.js";
 import type { LoanTerms } from "./loanTerms.js";
 
+/** Two balances of the lender agree within its own rounding of the capital, in the loan's currency. */
+export const BALANCE_TOLERANCE = 0.01;
+
 type Numbering = Pick<LoanTerms, "grace_cuotas" | "first_cuota_number">;
 type OutsideTerms = Pick<LoanTerms, "charged_outside_balance" | "outside_balance_owed">;
 

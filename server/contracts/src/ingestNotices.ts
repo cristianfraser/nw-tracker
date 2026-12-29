@@ -30,6 +30,8 @@ export const INGEST_NOTICE_FAMILIES = [
   "racional-detail",
   // Racional movements whose account is not on file and could not be created (the Racional movements import).
   "racional-held",
+  // Racional movements listed but not read whole, whose days are not booked (the Racional movements import).
+  "racional-unread",
   // A managed portfolio's fund whose purchase mail states no shares, so its pesos are not booked (the Racional mail import).
   "racional-portfolio-shares",
   // Card-payment receipts whose bank document, or whose card or account, has not come (the Santander receipts import), by payment month.
@@ -55,6 +57,8 @@ export const INGEST_NOTICE_FAMILIES = [
   "deposit-certificate-pending",
   // A past income year whose deposit certificate the bank neither gave nor denied (the Santander session), by year.
   "deposit-certificate-missing",
+  // Payslips not booked: a layout the parser does not know, a scan, one that does not add up (the payslips import), by fault.
+  "payslip-unread",
   // A MetLife receipt mail that does not decode (the MetLife receipts step), by mail.
   "metlife-receipt-undecoded",
   // A broker's mails that were not booked: those a person must settle, those that wait, those no template reads
@@ -135,6 +139,7 @@ const INGEST_NOTICE_FAMILY_TITLES: Record<IngestNoticeFamily, string> = {
   "santander-checking-usd": "Santander USD account not reached",
   "racional-detail": "Racional detail not read",
   "racional-held": "Racional movements without an account",
+  "racional-unread": "Racional movements not read whole",
   "racional-portfolio-shares": "Racional portfolio purchase without its shares",
   "payment-receipt-waiting": "card payment waiting for its bank statement",
   "santander-statement-waiting": "Santander statement waiting for its card",
@@ -147,6 +152,7 @@ const INGEST_NOTICE_FAMILY_TITLES: Record<IngestNoticeFamily, string> = {
   "cartola-month-unserved": "past cartolas not obtained",
   "deposit-certificate-pending": "deposit certificate not imported",
   "deposit-certificate-missing": "deposit certificate not obtained",
+  "payslip-unread": "payslips not booked",
   "metlife-receipt-undecoded": "MetLife receipt not read",
   "broker-mail-review": "broker mail not booked",
   "broker-dividend-gap": "old dividends missing from history",
