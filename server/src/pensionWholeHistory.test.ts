@@ -1,4 +1,5 @@
 import { pensionAccountCertificatesKind, type PensionAccountCertificatesPayload, type PensionMovement } from "nw-tracker-contracts";
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { getMergedDepositInflowEventsForAccount } from "./accountDeposits.js";
 import { accountMarkClpAtYmd } from "./accountMarkClpAtYmd.js";
@@ -57,6 +58,8 @@ const EARLIER = [
 const OWN = ["2022-04-11", "2022-06-10", "2022-08-11", "2022-10-12"].map((day, i) => row("kappa", "110101", day, 1 + i));
 const ownThrough = (day: string) => OWN.filter((r) => r.period <= day.slice(0, 7));
 const total = (day: string) => Math.round((AT_KAPPA.cuotas + ownThrough(day).reduce((t, r) => t + r.cuotas, 0)) * 100) / 100;
+
+const tuesdayAfter = (day: string) => chileCalendarAddDays(day, (9 - new Date(`${day}T12:00:00Z`).getUTCDay()) % 7);
 
 /** The pair read on a day, a Tuesday: the whole life unless `from` starts it later. The site's price is Friday's. */
 function read(readDay: string, { from = "2020-01", rows = [...EARLIER, ...OWN], stated = total(readDay), ...rest }: { from?: string; rows?: PensionMovement[]; stated?: number; balance_source?: "certificate" } = {}): PensionAccountCertificatesPayload {
@@ -305,6 +308,52 @@ describe("certificates that do not prove the whole life", () => {
       expect(stays()).toEqual([]);
     });
   });
+});
+
+/** The ingest side deletes a nightly's pair when the others state every row and month of it (`certificateRetention.ts`). */
+describe("the pairs the retention leaves build the ledger all of them do", () => {
+  const months = Array.from({ length: 22 }, (_, i) => new Date(Date.UTC(2021, 1 + i, 1)).toISOString().slice(0, 7));
+  const life = months.map((m, i) => row("kappa", "110101", tuesdayAfter(`${m}-08`), 1 + (i % 5)));
+  const moved = [...EARLIER, ...life.slice(13)];
+  const yearBefore = (m: string) => `${Number(m.slice(0, 4)) - 1}${m.slice(4)}`;
+  const nightly = (rows: PensionMovement[], m: string, whole: boolean) => {
+    const listed = rows.filter((r) => r.period <= m && r.valor_cuota >= LEVEL.kappa!);
+    const stated = Math.round(listed.reduce((t, r) => t + r.cuotas, 0) * 100) / 100;
+    return read(tuesdayAfter(`${m}-22`), { rows, stated, ...(whole ? {} : { from: yearBefore(m) }) });
+  };
+  const statesOf = (p: PensionAccountCertificatesPayload) => {
+    const [m] = p.movements;
+    const covered = months.filter((x) => x >= m!.from_period && x <= m!.to_period);
+    return [...covered, ...m!.rows.map((r) => JSON.stringify(r)), ...p.contributions.rows.map((r) => JSON.stringify(r))];
+  };
+  const ledgerOf = (pairs: readonly PensionAccountCertificatesPayload[]) => {
+    let out: unknown;
+    fresh(() => {
+      for (const p of pairs) expect(send(p).problems).toEqual([]);
+      out = [rows(), prices(), stays(), told()];
+    });
+    return out;
+  };
+
+  it.each([
+    ["a first read in full, of one manager", life, true, 0],
+    ["a first read in full, of a member who changed manager", moved, true, 14],
+    ["only years of certificates", life, false, 11],
+  ] as const)("%s", (_what, listed, firstWhole, firstMonth) => {
+    const all = months.slice(firstMonth).map((m, i) => nightly([...listed], m, firstWhole && i === 0));
+    const expected = ledgerOf(all);
+    fc.assert(
+      fc.property(fc.shuffledSubarray(all.slice(0, -1)), (candidates) => {
+        const left = new Set(all);
+        for (const p of candidates) {
+          const others = new Set([...left].filter((o) => o !== p).flatMap(statesOf));
+          if (statesOf(p).every((s) => others.has(s))) left.delete(p);
+        }
+        expect(ledgerOf([...left])).toEqual(expected);
+      }),
+      { numRuns: 15 }
+    );
+  }, 60_000);
 });
 
 it("an install that already holds the earlier manager's account keeps its accounts as they are", () => {
