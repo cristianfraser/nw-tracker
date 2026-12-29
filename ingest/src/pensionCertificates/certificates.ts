@@ -1,9 +1,10 @@
 import { spawnSync } from "node:child_process";
 import type { PensionAccountCertificatesPayload, PensionContribution, PensionMovement } from "nw-tracker-contracts";
-import { parseChileanNumber, parsePensionFundCode } from "nw-tracker-contracts";
+import { parseChileanNumber, parsePensionFundCode, PENSION_ISSUERS, type PensionIssuer } from "nw-tracker-contracts";
 
 /**
- * AFP UNO's two certificates, read from `pdftotext -layout` text.
+ * An AFP's two certificates, read from `pdftotext -layout` text. Which AFP is what the document prints
+ * (`PENSION_ISSUERS`); the layout is AFP UNO's, and AFP Modelo's contributions certificate prints the same one.
  *
  * - «Certificado cotizaciones»: one line per contribution — período, type, fecha caja, pesos,
  *   cuotas, valor cuota, payer RUT, fund.
@@ -14,7 +15,7 @@ import { parseChileanNumber, parsePensionFundCode } from "nw-tracker-contracts";
  *
  * The fund is the last column of both, whatever its code (`parsePensionFundCode`).
  *
- * Both fail on anything they cannot account for — a row with two RUTs, a line that looks like a
+ * Both fail on anything they cannot account for — an issuer or a column they do not know, a row with two RUTs, a line that looks like a
  * row and does not parse, a row count that does not match the lines that start one.
  */
 
@@ -106,22 +107,68 @@ function issuedOn(text: string): string {
   return `${m[3]}-${pad2(month)}-${pad2(Number(m[1]))}`;
 }
 
-function folio(text: string): string {
-  const m = /Folio de Certificaci[oó]n N[ºo°]?\s*:\s*([0-9A-F]+)/i.exec(text);
-  if (!m) throw new Error("Certificate folio not found");
+const literal = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+function folio(text: string, issuer: PensionIssuer): string {
+  const m = new RegExp(String.raw`${literal(issuer.folio_label)}\s*:\s*([0-9A-F]+)`, "i").exec(text);
+  if (!m) throw new Error(`Certificate folio («${issuer.folio_label}») not found`);
   return m[1]!;
 }
 
-export type CertificateHeader = { folio: string; issued_on: string; from_period: string; to_period: string };
+/** Who issues it: «AFP UNO, certifica que …». */
+export function certificateIssuer(text: string): PensionIssuer {
+  const printed = /^\s*(\S.*?)\s*,\s*certifica que\b/im.exec(text)?.[1];
+  if (printed === undefined) throw new Error("the certificate does not say which AFP issues it («…, certifica que»)");
+  const issuer = PENSION_ISSUERS.find((i) => i.printed === collapse(printed));
+  if (!issuer) throw new Error(`«${collapse(printed)}» issues the certificate, an AFP whose certificates are not read yet (${PENSION_ISSUERS.map((i) => i.name).join(", ")})`);
+  return issuer;
+}
+
+/** The words of the table's heading, from the line it starts on to the first row: one not known is a column nobody reads. */
+function refuseOtherColumns(text: string, heading: RegExp, row: RegExp, known: readonly string[]): void {
+  const lines = text.split("\n");
+  const start = lines.findIndex((l) => heading.test(l));
+  const end = lines.findIndex((l) => row.test(l));
+  if (start < 0 || end < start) return;
+  const words = lines.slice(start, end).join(" ").split(/\s+/).filter(Boolean);
+  const other = words.find((w) => !known.includes(w));
+  if (other !== undefined) throw new Error(`the certificate's table has a column that is not known: «${other}»`);
+}
+
+const TABLE_WORDS = ["Período", "Periodo", "Tipo", "de", "Movimiento", "Fecha", "Caja", "Monto", "Pesos", "Cuotas", "Valor", "Cuota", "Rut", "R.U.T.", "Pagador", "Empleador", "Fondo", "Cargo", "Abono", "Cotización"];
+
+const nonNull = (rut: string | undefined): string | null => (rut === undefined ? null : normalizeRut(rut));
+
+export type CertificateHeader = {
+  /** The issuing fund manager (`PENSION_ISSUERS`). */
+  manager: string;
+  /** The RUT of the member it certifies, where it reads. Never sent. */
+  member: string | null;
+  folio: string;
+  issued_on: string;
+  from_period: string;
+  to_period: string;
+};
 
 export type ContributionsCertificate = CertificateHeader & { rows: PensionContribution[] };
-export type MovementsCertificate = CertificateHeader & { rows: PensionMovement[] };
+export type MovementsCertificate = CertificateHeader & { joined_system_on?: string; rows: PensionMovement[] };
+
+const CONTRIBUTIONS_TITLE = /CERTIFICADO COTIZACIONES/;
+const MOVEMENTS_TITLE = /CERTIFICADO DE MOVIMIENTOS CUENTA/;
+
+/** Which of the two it is, by its title; null for any other document. */
+export function certificateKind(text: string): "contributions" | "movements" | null {
+  if (MOVEMENTS_TITLE.test(text)) return "movements";
+  return CONTRIBUTIONS_TITLE.test(text) ? "contributions" : null;
+}
 
 const CONTRIBUTION_ROW =
   /^\s*(\d{2})-(\d{4})\s+(.+?)\s+(\d{2})\/(\d{2})\/(\d{4})\s+(\d{1,3}(?:\.\d{3})*)\s+(\d{1,3}(?:\.\d{3})*,\d{2})\s+(\d{1,3}(?:\.\d{3})*,\d{2})\s+(\d{1,3}(?:\.\d{3})*-[\dkK])\s+(\S+)\s*$/;
 
 export function parseContributionsCertificate(text: string): ContributionsCertificate {
-  if (!/CERTIFICADO COTIZACIONES/.test(text)) throw new Error("Not an AFP contributions certificate (no «CERTIFICADO COTIZACIONES»)");
+  if (!CONTRIBUTIONS_TITLE.test(text)) throw new Error("Not an AFP contributions certificate (no «CERTIFICADO COTIZACIONES»)");
+  const issuer = certificateIssuer(text);
+  refuseOtherColumns(text, /^\s*Fecha\s+Monto\b/, /^\s*\d{2}-\d{4}\s/, TABLE_WORDS);
   const flat = collapse(text);
   const range = /entre (\d{2})\/(\d{4}) y (\d{2})\/(\d{4})/.exec(flat);
   if (!range) throw new Error("Contributions certificate: período range not found");
@@ -145,7 +192,9 @@ export function parseContributionsCertificate(text: string): ContributionsCertif
   }
   if (rows.length !== starts) throw new Error(`Contributions certificate: ${starts} row lines, ${rows.length} rows read`);
   return {
-    folio: folio(text),
+    manager: issuer.manager,
+    member: nonNull(/R\.?U\.?T\.?\s*:?\s*(\d{1,3}(?:\.\d{3})*-[\dkK])/.exec(flat)?.[1]),
+    folio: folio(text, issuer),
     issued_on: issuedOn(text),
     from_period: period(range[1]!, range[2]!),
     to_period: period(range[3]!, range[4]!),
@@ -233,7 +282,9 @@ function movementFromBlob(per: string, direction: "Abono" | "Cargo", blob: strin
 }
 
 export function parseMovementsCertificate(text: string): MovementsCertificate {
-  if (!/CERTIFICADO DE MOVIMIENTOS CUENTA/.test(text)) throw new Error("Not an AFP movements certificate (no «CERTIFICADO DE MOVIMIENTOS CUENTA»)");
+  if (!MOVEMENTS_TITLE.test(text)) throw new Error("Not an AFP movements certificate (no «CERTIFICADO DE MOVIMIENTOS CUENTA»)");
+  const issuer = certificateIssuer(text);
+  refuseOtherColumns(text, /^\s*Per[íi]odo\s+Cargo\b/, /^\s*\d{2}-\d{4}\s*(?:Abono|Cargo)/, TABLE_WORDS);
   const flat = collapse(text);
   const from = /Desde (\d{2})\/(\d{4})/.exec(flat);
   const to = /Hasta (\d{2})\/(\d{4})/.exec(flat);
@@ -257,9 +308,13 @@ export function parseMovementsCertificate(text: string): MovementsCertificate {
   }
   if (current) blobs.push(current);
   const rows = blobs.map((b) => movementFromBlob(b.per, b.direction, collapse(b.text)));
+  const joined = /Fecha Afiliaci[óo]n al Sistema\s*:\s*(\d{2})\/(\d{2})\/(\d{4})/.exec(flat);
   return {
-    folio: folio(text),
+    manager: issuer.manager,
+    member: nonNull(/(\d{1,3}(?:\.\d{3})*-[\dkK])\.? Registra en su/i.exec(flat)?.[1]),
+    folio: folio(text, issuer),
     issued_on: issuedOn(text),
+    ...(joined ? { joined_system_on: `${joined[3]}-${joined[2]}-${joined[1]}` } : {}),
     from_period: period(from[1]!, from[2]!),
     to_period: period(to[1]!, to[2]!),
     rows,
@@ -276,7 +331,7 @@ export function movementsByFund(
   named: readonly { fund: string; history: "full" | "recent" }[],
   recentFrom: string
 ): PensionAccountCertificatesPayload["movements"] {
-  const { rows, ...header } = certificate;
+  const { rows, manager: _manager, member: _member, ...header } = certificate;
   const others = named.every((f) => f.history === "full") ? "full" : "recent";
   const history = new Map(rows.map((r) => [r.fund, others as "full" | "recent"]));
   for (const f of named) history.set(f.fund, f.history);

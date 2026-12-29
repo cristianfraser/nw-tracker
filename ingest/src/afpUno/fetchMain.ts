@@ -28,8 +28,8 @@
  *
  * The home page's two answers are kept as received (`cfraser/afp-uno-readings/`, `account.ts`), before
  * anything reads them; never the headers. `--stored` sends what is kept, oldest first: each
- * read's certificates with its account, then the newest account. Certificates from before the answers were
- * kept (2026-12-26) have no account to go with and are left out.
+ * read's certificates with its account, then the newest account. Certificates of any name with no account of their
+ * read are told by their text; they go alone once a pair of the whole life did, else they are left out (`storedSends`).
  *
  * `--whole-history` (`wholeHistory.ts`) asks for both certificates in full, whatever the ledger holds, and keeps
  * them (`afp-uno-certs/whole-<instant>-*.pdf`) before the server sees them, with or without `--apply`. Kept
@@ -73,10 +73,13 @@ import {
   MOVEMENTS_ANSWER,
   movementsOf,
   recentPeriods,
+  otherFiles,
+  pairsWithoutAccount,
   storedSends,
   type Home,
 } from "./account.js";
-import { pdfLayoutText } from "./certificates.js";
+import { recognisePairs } from "../pensionCertificates/certificatePairs.js";
+import { pdfLayoutText } from "../pensionCertificates/certificates.js";
 import { pruneCertificates } from "./certificateRetention.js";
 import { tryLogin } from "./login.js";
 import { printBalance, printDetails, reportOtherAccounts, sendBalance, sendCertificates, sendStoredRead } from "./send.js";
@@ -280,12 +283,17 @@ async function main(): Promise<number> {
 /** Sends what earlier reads kept (`--stored`): nothing is fetched, moved or deleted. */
 async function sendStored(): Promise<number> {
   const [whole, reads] = [keptReads(certsDir(), "whole"), keptReads(certsDir(), "read")];
-  const { sends, unread } = storedSends([...storedReadings(ACCOUNT_READING)], { ofDays: keptCertificates(certsDir()), reads: reads.pairs, whole: whole.pairs });
+  const readings = [...storedReadings(ACCOUNT_READING)];
+  const kept = { ofDays: keptCertificates(certsDir()), reads: reads.pairs, whole: whole.pairs };
+  const alone = pairsWithoutAccount(readings, kept).flatMap((p) => [p.contributions, p.movements]);
+  const { pairs, leftOut } = recognisePairs([...alone, ...otherFiles(certsDir())], (file) => pdfLayoutText(fs.readFileSync(file)));
+  for (const why of leftOut) log(`AFP UNO: left out, ${why}`);
+  const { sends, unread } = storedSends(readings, { ...kept, unread: pairs });
   for (const name of [...whole.halves, ...reads.halves]) log(`AFP UNO: ${name} is left out: the other certificate of its read is not kept`);
-  for (const when of unread) log(`AFP UNO: the certificates of ${when} are left out: no reading of the account is kept from then`);
+  for (const when of unread) log(`AFP UNO: the certificates of ${when} are left out: no reading of the account is kept from then, nor certificates of the whole life from before`);
   if (sends.length === 0) {
-    log("AFP UNO: no reading of the account is kept");
-    reportStepResult({ nothing_to_do: "no reading of the account is kept" });
+    log("AFP UNO: nothing that can be sent is kept");
+    reportStepResult({ nothing_to_do: "nothing that can be sent is kept" });
     return 0;
   }
   let failed = false;
@@ -301,8 +309,8 @@ async function sendStored(): Promise<number> {
       failedForGood = true;
     }
   }
-  const newest = sends.at(-1);
-  return (newest && reportOtherAccounts(newest.home)) || failed || failedForGood ? 1 : 0;
+  const newest = sends.findLast((s) => s.home !== null)?.home;
+  return (newest && reportOtherAccounts(newest)) || failed || failedForGood ? 1 : 0;
 }
 
 /** `--whole-history`: kept once, and sent from the files, in the run that read them too. */

@@ -16,7 +16,9 @@ import { parseJsonWith } from "nw-tracker-contracts/formats/json";
 import { chileDayOf } from "nw-tracker-contracts/formats/dates";
 import { BUDA_DIR, BUDA_HISTORY_FILE, BUDA_TRADE_DETAILS_FILE } from "../buda/importHistory.js";
 import { AFC_CERTIFICATE } from "../afc/home.js";
-import { certificateRead } from "../afpUno/account.js";
+import { certificateRead, otherFiles } from "../afpUno/account.js";
+import { recognisePairs } from "../pensionCertificates/certificatePairs.js";
+import { pdfLayoutText } from "../pensionCertificates/certificates.js";
 import { ATOMS, type Atom } from "../runner/atoms.js";
 import { ensureDir } from "../paths.js";
 import { readingInstant } from "../rawReadings.js";
@@ -39,7 +41,8 @@ export type CapturedDocument = {
 };
 
 type Found = Omit<CapturedDocument, "kind" | "fetchedBy">;
-type RuleContext = { root: string; liderCards: ReadonlySet<string> };
+/** `afpByText`: the AFP's certificates whose name says nothing of their read (`certificatePairs.ts`), relative to the root. */
+type RuleContext = { root: string; liderCards: ReadonlySet<string>; afpByText: () => ReadonlyMap<string, { day: string | null; wholeLife: boolean }> };
 type DocumentRule = { kind: string; fetchedBy: AtomKey | null; find: (ctx: RuleContext) => Found[] };
 
 /** The day a name states: `YYYY-MM-DD`, else the last day of its `YYYY-MM` or its leading `YYYY`. */
@@ -106,10 +109,31 @@ function textField(value: unknown, key: string, file: string): string {
 
 const PDF = /\.pdf$/i;
 
+const AFP_CERTIFICATES = "afp-uno-certs";
+
 /** With a whole history kept, all of the AFP's documents: the server does not take one that states where the money came from after a year's certificates opened the ledger. */
-function afpArrival({ root }: RuleContext, day: string | null): string {
-  return filesIn(root, "afp-uno-certs").some((n) => certificateRead(n)?.scope === "whole") ? "afp-uno" : `afp-uno ${day}`;
+function afpArrival({ root, afpByText }: RuleContext, day: string | null): string {
+  const whole = filesIn(root, AFP_CERTIFICATES).some((n) => certificateRead(n)?.scope === "whole") || [...afpByText().values()].some((f) => f.wholeLife);
+  return whole ? "afp-uno" : `afp-uno ${day}`;
 }
+
+function afpCertificatesByText(root: string, textOf: (file: string) => string): ReturnType<RuleContext["afpByText"]> {
+  const others = otherFiles(path.join(root, AFP_CERTIFICATES));
+  const { pairs } = recognisePairs(others, textOf);
+  const pairOf = (file: string) => pairs.find((p) => p.contributions === file || p.movements === file);
+  return new Map(others.map((file) => {
+    const pair = pairOf(file);
+    return [path.relative(root, file), { day: pair ? chileDayOf(pair.at) : null, wholeLife: pair?.wholeLife ?? false }];
+  }));
+}
+
+function ruleContext(root: string, liderCards: ReadonlySet<string>, textOf: (pdf: string) => string = (file) => pdfLayoutText(fs.readFileSync(file))): RuleContext {
+  let afp: ReturnType<RuleContext["afpByText"]> | undefined;
+  return { root, liderCards, afpByText: () => (afp ??= afpCertificatesByText(root, textOf)) };
+}
+
+const afpFilesByText = (wholeLife: boolean) => (ctx: RuleContext): Found[] =>
+  [...ctx.afpByText()].filter(([, f]) => f.wholeLife === wholeLife).map(([rel, { day }]) => ({ day, from: rel, to: rel, together: afpArrival(ctx, day) }));
 const JSON_FILE = /\.json$/;
 
 export const DOCUMENT_RULES: readonly DocumentRule[] = [
@@ -220,7 +244,7 @@ export const DOCUMENT_RULES: readonly DocumentRule[] = [
     // Nothing without an account: they do not say that the source was read.
     fetchedBy: null,
     find: (ctx) =>
-      files(["afp-uno-certs"], "afp-uno-certs", PDF)(ctx).flatMap((d) => {
+      files([AFP_CERTIFICATES], AFP_CERTIFICATES, PDF)(ctx).flatMap((d) => {
         const name = path.basename(d.from);
         const read = certificateRead(name);
         if (read === null && !/^\d{4}-\d{2}-\d{2}-(?:cotizaciones|movimientos)\.pdf$/.test(name)) return [];
@@ -228,6 +252,9 @@ export const DOCUMENT_RULES: readonly DocumentRule[] = [
         return [{ ...d, day, together: afpArrival(ctx, day) }];
       }),
   },
+  // A pair of the whole life is enough to build the account, with no reading of it.
+  { kind: "afp-uno-reading", fetchedBy: "afpUno", find: afpFilesByText(true) },
+  { kind: "afp-uno-reading", fetchedBy: null, find: afpFilesByText(false) },
   {
     kind: "metlife-reading",
     fetchedBy: "metlifeRead",
@@ -255,7 +282,7 @@ export const DOCUMENT_RULES: readonly DocumentRule[] = [
 
 /** Whether a replay's `cfraser/` holds anything that this atom's fetch brought. */
 export function holdsDocumentOf(atom: AtomKey, cfraser: string): boolean {
-  const ctx: RuleContext = { root: cfraser, liderCards: new Set() };
+  const ctx = ruleContext(cfraser, new Set());
   return DOCUMENT_RULES.some((rule) => rule.fetchedBy === atom && rule.find(ctx).length > 0);
 }
 
@@ -279,8 +306,8 @@ function readCardRegistry(root: string) {
   return parseJsonWith(ccCardRegistrySchema, fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "{}", file);
 }
 
-export function readCapture(root: string): Capture {
-  const ctx: RuleContext = { root, liderCards: new Set(readCardRegistry(root).lider_filename_last4s) };
+export function readCapture(root: string, textOf?: (pdf: string) => string): Capture {
+  const ctx = ruleContext(root, new Set(readCardRegistry(root).lider_filename_last4s), textOf);
   const documents = DOCUMENT_RULES.flatMap((rule) =>
     rule.find(ctx).map((d): CapturedDocument => ({ kind: rule.kind, fetchedBy: rule.kind === "card-statement" && path.basename(d.to).startsWith("lider-") ? "liderStatements" : rule.fetchedBy, ...d }))
   );

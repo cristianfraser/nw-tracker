@@ -144,6 +144,24 @@ describe("a capture put back as its fetchers left it", () => {
     expect(documents.map((d) => [d.day, d.from === d.to, d.together])).toEqual([["2025-05-12", true, "afp-uno"], ["2025-08-10", true, "afp-uno"], ["2025-05-12", true, "afp-uno"], ["2025-05-12", true, "afp-uno"]]);
   });
 
+  it("takes AFP certificates of any name by what they print: a whole life is a source of its own", () => {
+    put("setup.json", { version: 1, sources: {} });
+    const certificate = (title: string, day: string, from: string, row: string) => `${title}\nFolio de Certificación Nº: 1A\n${day}
+AFP UNO, certifica que el afiliado PERSONA DE PRUEBA R.U.T.: 11.111.111-1. Registra en su cuenta
+comprendido entre ${from} y 05/2025. Desde ${from} Hasta 05/2025 Fecha Afiliación al Sistema : 02/03/2020\n${row}\n`;
+    put("afp-uno-certs/one (2).pdf", certificate("CERTIFICADO COTIZACIONES", "12 de mayo de 2025", "01/2020", " 04-2025 NORMAL 12/05/2025 1.000 10,00 100,00 22.222.222-2 G1"));
+    put("afp-uno-certs/two.pdf", certificate("CERTIFICADO DE MOVIMIENTOS CUENTA", "12 de mayo de 2025", "01/2020", " 04-2025 Abono 110101 Cotizacion 1.000 10,00 100,00 22.222.222-2 G1"));
+    put("afp-uno-certs/holiday.pdf");
+    put("afp-uno-certs/2025-08-10-movimientos.pdf");
+    const { documents } = readCapture(captured, (file) => fs.readFileSync(file, "utf8"));
+    expect(documents.map((d) => [path.basename(d.to), d.day, d.fetchedBy, d.together])).toEqual([
+      ["2025-08-10-movimientos.pdf", "2025-08-10", null, "afp-uno"],
+      ["one (2).pdf", "2025-05-12", "afpUno", "afp-uno"],
+      ["two.pdf", "2025-05-12", "afpUno", "afp-uno"],
+      ["holiday.pdf", null, null, "afp-uno"],
+    ]);
+  });
+
   it("takes an exchange's history and the details of its trades, which no fetch brings", () => {
     const kept = ["buda/buda-history.csv", "buda/buda-trade-details-2025-05-12.json"];
     for (const rel of [...kept, "buda/notes.txt"]) put(rel);

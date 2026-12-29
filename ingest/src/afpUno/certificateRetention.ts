@@ -9,7 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { RawReading } from "../rawReadings.js";
 import { certificateRead, homeOf, type CertificateScope } from "./account.js";
-import { parseContributionsCertificate, parseMovementsCertificate, pdfLayoutText, type CertificateHeader } from "./certificates.js";
+import { parseContributionsCertificate, parseMovementsCertificate, pdfLayoutText, type CertificateHeader } from "../pensionCertificates/certificates.js";
 
 /** The certificates of one read, one of them alone when the site did not serve the other. `states`: null for what cannot be read. */
 type Kept = { scope: CertificateScope; at: Date; files: string[]; states: ReadonlySet<string> | null };

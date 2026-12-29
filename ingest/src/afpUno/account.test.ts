@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RawReading, storedReadings } from "../rawReadings.js";
+import { issuedAt } from "../pensionCertificates/certificatePairs.js";
 import {
   ACCOUNT_READING,
   BALANCE_ANSWER,
@@ -70,6 +71,9 @@ const MOVEMENTS_TEXT = `     CERTIFICADO DE MOVIMIENTOS CUENTA
                                                                                        Folio de Certificación Nº: 9F8E7D6C5B
                                                                                            Santiago, 12 de Mayo de 2030
 
+AFP UNO, certifica que el afiliado Sr(a). PERSONA DE PRUEBA, RUT
+11.111.111-1. Registra en su           CUENTA OBLIGATORIA, los siguientes movimientos,
+
 Período Informado                                            : Desde                05/2029
                                                              : Hasta                05/2030
 
@@ -110,7 +114,7 @@ it("keeps of the portal's «consulta» answers only the one that states the acco
 });
 
 describe("storedSends", () => {
-  it("sends each day's certificates with that day's account, then the newest account, and names the days with none", () => {
+  it("sends each day's certificates with that day's account, then the newest account, and goes on with the ones that have none only after a whole life", () => {
     const certs = path.join(root, "afp-uno-certs");
     fs.mkdirSync(certs);
     for (const day of ["2030-04-10", "2030-05-12"]) for (const name of ["cotizaciones", "movimientos"]) fs.writeFileSync(path.join(certs, `${day}-${name}.pdf`), "");
@@ -120,8 +124,19 @@ describe("storedSends", () => {
     const cutShort = RawReading.live(ACCOUNT_READING, new Date("2030-05-21T02:30:00.000Z"));
     cutShort.store(MOVEMENTS_ANSWER, {}, MOVEMENTS);
     const { sends, unread } = storedSends([...storedReadings(ACCOUNT_READING)], { ofDays: keptCertificates(certs) });
-    expect(sends.map((s) => [s.home.funds[0]?.saldoCuota, s.certificates && path.basename(s.certificates.movements)])).toEqual([[1.86, "2030-05-12-movimientos.pdf"], [3, null]]);
-    expect(unread).toEqual(["2030-04-10"]);
+    expect(sends.map((s) => [s.home?.funds[0]?.saldoCuota, s.certificates && path.basename(s.certificates.movements)])).toEqual([[1.86, "2030-05-12-movimientos.pdf"], [3, null]]);
+    expect(unread).toEqual([]);
+    // Certificates alone say nothing of what was held before them, unless they start with the member's first month.
+    const alone = (day: string, wholeLife: boolean) => ({ at: issuedAt(day), contributions: "c", movements: "m", wholeLife });
+    const planned = (...pairs: ReturnType<typeof alone>[]) => {
+      const p = storedSends([...storedReadings(ACCOUNT_READING)], { ofDays: keptCertificates(certs), unread: pairs });
+      return [p.sends.map((s) => [s.at.toISOString().slice(0, 10), s.home !== null, s.certificates?.whole ?? null]), p.unread];
+    };
+    expect(planned(alone("2030-04-10", false))).toEqual([[["2030-05-13", true, false], ["2030-05-20", true, null]], ["2030-04-10"]]);
+    expect(planned(alone("2030-05-16", false), alone("2030-04-10", true), alone("2030-02-10", true), alone("2030-03-10", false))).toEqual([
+      [["2030-04-10", false, true], ["2030-05-13", true, false], ["2030-05-16", false, false], ["2030-05-20", true, null]],
+      [],
+    ]);
     fs.rmSync(path.join(certs, "2030-04-10-movimientos.pdf"));
     expect(() => keptCertificates(certs)).toThrow(/2030-04-10-movimientos\.pdf/);
   });
