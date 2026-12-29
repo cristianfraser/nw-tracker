@@ -21,6 +21,15 @@ export const BUDA_DIR = "buda";
 export const BUDA_HISTORY_FILE = "buda-history.csv";
 export const BUDA_TRADE_DETAILS_FILE = /^buda-trade-details-.*\.json$/;
 const SUBJECT = ingestNoticeSubject("buda");
+const BUDA_FETCH_COMMAND = "npm run fetch:buda -w nw-tracker-ingest";
+/** Of the API's route, whose first applied send judges it over. */
+const FIRST_APPLY_NOTICE: KeyedNotice = {
+  subject: "api-buda-first-apply",
+  text:
+    "A Buda API key is stored, and this installation already holds Buda movements from another source: the nightly run writes nothing until you apply it once. " +
+    `Read what it would add with ${BUDA_FETCH_COMMAND}, then run ${BUDA_FETCH_COMMAND} -- --apply.`,
+  facts: ["the first apply"],
+};
 
 export type Send = (payload: ExchangeAccountHistoryPayload, dryRun: boolean) => Promise<IngestResult>;
 const sendAs = (channel: "file" | "api", ref: string): Send => (payload, dryRun) => ingestClient().send(exchangeAccountHistoryKind, payload, { channel, ref }, { dryRun });
@@ -32,6 +41,8 @@ export type BudaImport = {
   result: StepResult;
   /** The standing notice of what the history leaves open (none: nothing is); null when this run did not judge it. */
   notices: KeyedNotice[] | null;
+  /** What the server left open, of a history it read. */
+  gaps?: Gaps;
 };
 
 export async function importBudaHistory(o: { apply: boolean; dir?: string; send?: Send; print?: (line: string) => void }): Promise<BudaImport> {
@@ -89,6 +100,11 @@ export async function sendBudaHistory(payload: ExchangeAccountHistoryPayload, o:
     out(`WAITING — ${waitingFor}. The history is sent again by the next daily run.`);
     return { exitCode: 0, result: { nothing_to_do: `waiting for: ${waitingFor}` }, notices: null };
   }
+  if (d.waiting_for_first_apply) {
+    out("WAITING — nothing was read nor written: this installation holds Buda movements from another source.");
+    out(`Read what this route would add with ${BUDA_FETCH_COMMAND}, then apply it once with ${BUDA_FETCH_COMMAND} -- --apply. The nightly run goes on by itself after that.`);
+    return { exitCode: 0, result: { nothing_to_do: "waiting for you to apply Buda's API history once" }, notices: [FIRST_APPLY_NOTICE] };
+  }
   if (d.accounts_created.length > 0) out(`Account(s) created: ${d.accounts_created.join(", ")}`);
   let written = 0;
   for (const [account, kinds] of Object.entries(d.written)) {
@@ -96,6 +112,7 @@ export async function sendBudaHistory(payload: ExchangeAccountHistoryPayload, o:
     written += Object.values(kinds).reduce((a, b) => a + b, 0);
   }
   out(`${written} movement(s) ${o.apply ? "written" : "to write"}; ${d.on_file} event(s) on file already.`);
+  if (!o.apply) for (const e of d.new_events) out(`  to write: ${e.day} ${UNCLEAR_WORDS[e.type]} ${e.amount} ${e.asset.toUpperCase()}`);
   if (d.differing.length > 0) {
     out(`${d.differing.length} event(s) on file differ from the history and were left as they are:`);
     for (const t of d.differing) out(`  ${t.day} ${t.trade_id ?? "send"}: on file ${t.on_file}; the history says ${t.stated}`);
@@ -110,18 +127,21 @@ export async function sendBudaHistory(payload: ExchangeAccountHistoryPayload, o:
     exitCode: 0,
     result: { inserted: o.apply ? written : 0, ...(d.differing.length > 0 ? { logged: [`${d.differing.length} Buda event(s) on file differ from the exchange's history`] } : {}) },
     notices: o.noticesOf(d.gaps),
+    gaps: d.gaps,
   };
 }
 
 const UNCLEAR_WORDS = { cash_deposit: "deposited", cash_withdrawal: "withdrew", coin_send: "sent", coin_receive: "received", trade: "traded" } as const;
 
 /** One notice of everything the history leaves open, or none. */
-export function gapNotices(gaps: Gaps, subject: string = SUBJECT): KeyedNotice[] {
+export function gapNotices(gaps: Gaps, subject: string = SUBJECT, held: readonly string[] = []): KeyedNotice[] {
   const unclear = gaps.unclear.map((g) => `not written, a row on file may be it: ${g.day} ${UNCLEAR_WORDS[g.type]} ${g.amount} ${g.asset.toUpperCase()}`);
   const items = [
     ...gaps.sends_without_fee.map((g) => `${g.day} sent ${g.units} ${g.coin.toUpperCase()}`),
     ...gaps.receives_without_cost.map((g) => `${g.day} received ${g.units} ${g.coin.toUpperCase()}`),
     ...unclear,
+    ...gaps.fees_unsettled.map((g) => `${g.day} sent ${g.units} ${g.coin.toUpperCase()}, network fee ${g.fee} not on file`),
+    ...held,
   ];
   // Two equal ones of a day are two.
   const times = new Map<string, number>();
@@ -131,6 +151,8 @@ export function gapNotices(gaps: Gaps, subject: string = SUBJECT): KeyedNotice[]
     `Buda's history leaves ${items.length} move(s) open. A send does not state its network fee, so the balance is over ` +
       `by it: enter the fee on the coin's account, on the day of the send. A coin received does not state what it cost or whether it is one sent before, so it is left out of every gain.` +
       (unclear.length > 0 ? ` A move that a row on file may already be is not written: if it is that row, give it the day and amount below; if it is not, enter the move by hand.` : "") +
+      (gaps.fees_unsettled.length > 0 ? " A network fee the exchange states is not added beside a send you entered: enter it on the day of the send, unless it is on file in another form." : "") +
+      (held.length > 0 ? " An event the app cannot read is not written: enter it by hand if it moved money." : "") +
       " Open:",
     [...times].map(([item, n]) => (n > 1 ? `${item} (${n} times)` : item))
   );
