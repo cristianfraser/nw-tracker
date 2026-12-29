@@ -94,6 +94,11 @@ export type BucketSettlementInput<L extends SettledLine = SettledLine> = {
    * bucket credit's.
    */
   pendingPrepaymentCredits: readonly number[];
+  /**
+   * The card's listings state no close (the Lider BCI site), so one may rename a purchase while it settles with nothing to
+   * prove the first name gone: both stay in the bucket. The one the statement bills then stands for the other.
+   */
+  renamesUnproved?: boolean;
 };
 
 /** What the statement does to the bucket ({@link planBucketSettlement}). */
@@ -143,7 +148,9 @@ export type BucketSettlementPlan = {
  *    pre-authorization snapshots that don't line up one-to-one with settled lines (several
  *    grocery pre-auths collapse into one charge), so a statement line of the same currency within
  *    four days that has a matching merchant (another amount) or the same amount (another name)
- *    means the statement carries it under another shape → that line's row (`restatedBy`). With no
+ *    means the statement carries it under another shape → that line's row (`restatedBy`); so does the
+ *    one bucket line of its day and money the statement settles, where a rename goes unproved
+ *    (`renamesUnproved`). With no
  *    such line the bank voided the purchase and billed nothing for it: it is kept as an ANNULLED
  *    purchase (basis `statement_close`, annulled on the close day; `ccAnnulledPurchases.ts`).
  *    A cuota line, a line a plan covers, a payment and a credit or cuota-tagged line with no
@@ -302,6 +309,15 @@ export function planBucketSettlement<L extends SettledLine>(input: BucketSettlem
   const restatedBy: BucketSettlementPlan["restatedBy"] = [];
   const credits: { line: L; iso: string }[] = [];
   const tagged: { line: L; iso: string }[] = [];
+  const lineOf = new Map(input.buckets.flatMap((b) => b.lines).map((l) => [l.id, l]));
+  /** The statement line of the one settled purchase of the line's day and money, when the line alone is left beside it. */
+  const settledUnderOtherName = (line: L, iso: string): number | null => {
+    const samePurchase = (o: L): boolean =>
+      o.amount != null && line.amount != null && linePurchaseIso(o) === iso && o.currency === line.currency && sameCoin(o.amount, line.amount, line.currency);
+    const settled = settledBy.filter((s) => samePurchase(lineOf.get(s.fromLineId)!));
+    const left = inCycleUnmatched.filter((u) => !sameLetters.has(u.line.id) && samePurchase(u.line));
+    return settled.length === 1 && left.length === 1 ? settled[0]!.toLineId : null;
+  };
   for (const { line, purchaseIso, sourceKind } of inCycleUnmatched) {
     remove(line, purchaseIso);
     if (sameLetters.has(line.id)) continue;
@@ -324,6 +340,11 @@ export function planBucketSettlement<L extends SettledLine>(input: BucketSettlem
     );
     if (restating) {
       restatedBy.push({ fromLineId: line.id, toLineId: restating.id });
+      continue;
+    }
+    const renamed = input.renamesUnproved ? settledUnderOtherName(line, purchaseIso) : null;
+    if (renamed != null) {
+      restatedBy.push({ fromLineId: line.id, toLineId: renamed });
       continue;
     }
     const annulledOn = closedPeriod!.to;

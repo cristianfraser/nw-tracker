@@ -419,6 +419,7 @@ describe("planCardStatementLines (pure)", () => {
       header_payments: [],
       prepayment_roles: [],
       pending_prepayment_credits: [],
+      renames_unproved: false,
     };
   }
 

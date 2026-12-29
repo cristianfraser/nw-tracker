@@ -187,6 +187,8 @@ export type CardStatementLinePlanInput = {
   prepayment_roles: [number, PlanPrepaymentLineRole][];
   /** Peso refunds of prepaid plans whose credit is not on file yet (`cc_plan_prepayments.credit_line_id` null). */
   pending_prepayment_credits: number[];
+  /** The card's listings state no close (`planBucketSettlement`'s `renamesUnproved`). */
+  renames_unproved: boolean;
 };
 
 // ── output ───────────────────────────────────────────────────────────────────────────────────────
@@ -581,6 +583,7 @@ export function planCardStatementLines(input: CardStatementLinePlanInput): CardS
         return l.kind;
       },
       pendingPrepaymentCredits: input.pending_prepayment_credits,
+      renamesUnproved: input.renames_unproved,
     });
   };
 

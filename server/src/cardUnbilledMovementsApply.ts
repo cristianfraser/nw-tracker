@@ -15,7 +15,8 @@ import type { ListingLinePlanReport } from "./cards/listingLinePlanApply.js";
 import { listAnnulledPurchases } from "./ccAnnulledPurchases.js";
 
 import { ymCompare } from "./calendarMonth.js";
-import { billingMonthContainingPurchase } from "./cards/facturacion.js";
+import { billingMonthContainingPurchase, targetBillingMonthForManualImports } from "./cards/facturacion.js";
+import { chileCalendarTodayYmd } from "./chileDate.js";
 import { listCcStatementsForAccount } from "./ccStatementsDb.js";
 import { db } from "./db.js";
 import { billingDetailCacheForAccount } from "./ccBillingDetailCache.js";
@@ -188,6 +189,16 @@ export function feedLineBillingMonths(
     const own = billingMonthContainingPurchase(accountId, line.transaction_date, statements);
     return ymCompare(own, feedBillingMonth) > 0 ? own : feedBillingMonth;
   });
+}
+
+/**
+ * The facturación each row of a listing that states no close is filed under when the listing arrives after its cycle: the
+ * cycle it was read in, or a later one the row is dated in. In today's open facturación the statement of that cycle, once it
+ * comes, would not settle them. Undefined for a listing of today's open cycle, whose rows `listingStatements` files.
+ */
+function lateBillingMonths(accountId: number, lines: readonly CcListingLine[], readOn: string): string[] | undefined {
+  const readIn = billingMonthContainingPurchase(accountId, readOn);
+  return readOn < chileCalendarTodayYmd() && ymCompare(readIn, targetBillingMonthForManualImports(accountId)) < 0 ? feedLineBillingMonths(accountId, lines, readIn) : undefined;
 }
 
 /**
@@ -397,7 +408,7 @@ function applyCardListing(
     { lines, errors: [] },
     batchKind,
     {
-      ...(applied ? { targetBillingMonth: applied.close.rows_billing_month, lineBillingMonths: applied.lineBillingMonths } : {}),
+      ...(applied ? { targetBillingMonth: applied.close.rows_billing_month, lineBillingMonths: applied.lineBillingMonths } : { lineBillingMonths: lateBillingMonths(accountId, lines, fetchedOnIso) }),
       ...(card.listing_order ? { listingOrder: card.listing_order } : {}),
       listing: { windowStartIso, provedCurrencies: new Set(older ? [] : Object.keys(proof)), ...(prove ? { prove } : {}) },
     }

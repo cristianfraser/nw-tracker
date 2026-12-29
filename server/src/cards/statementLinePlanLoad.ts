@@ -46,6 +46,7 @@ import {
 import {
   billingMonthForManualLedgerPurchase,
   nextPeriodStartIsoForBillingMonth,
+  latestFeedBillingClose,
   targetBillingMonthForManualImports,
 } from "./facturacion.js";
 import { misplacedBucketLineTarget, openWebPasteSourcePdf, parseOpenWebPasteBillingMonth } from "../ccOpenWebPasteRepair.js";
@@ -277,6 +278,7 @@ export function loadCardStatementLinePlanInput(
     header_payments: afterHeaders.headerPayments,
     prepayment_roles,
     pending_prepayment_credits,
+    renames_unproved: latestFeedBillingClose(accountId) == null,
   };
 }
 

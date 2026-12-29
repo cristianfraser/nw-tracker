@@ -150,6 +150,21 @@ describe("a card listing that arrives late", () => {
     expect(ledger.annulled).toEqual([]);
   });
 
+  it("a purchase the Lider site renames while its statement is missing between two others is the one that statement bills", () => {
+    vi.setSystemTime(new Date("2026-07-28T15:00:00Z"));
+    const ledger = sameInEveryOrder("bci", (c) => ({
+      first: [may(c)],
+      any: [
+        listingDocument(c, "2026-06-10T15:00:00.000Z", [listingLine("2026-06-10", "COMERCIAL INDUSTRIAL ALFA LIMITADA", 7_000)]),
+        listingDocument(c, "2026-06-11T15:00:00.000Z", [listingLine("2026-06-10", "TIENDA ALFA CENTRO", 7_000)]),
+        statementDocument(c, JUNE, [billedLine("2026-06-10", "TIENDA ALFA CENTRO", 7_000)]),
+        statementDocument(c, { from: "2026-06-20", close: "2026-07-19" }, [billedLine("2026-07-04", "LIBRERIA DEMO", 5_000)]),
+      ],
+    }));
+    expect(ledger.lines).toHaveLength(3);
+    expect(ledger.annulled).toEqual([]);
+  });
+
   it("dollars: a purchase under another name is the one the dollar statement bills, also when the peso statement comes first", () => {
     const ledger = sameInEveryOrder("santander", (c) => ({
       first: [may(c)],
