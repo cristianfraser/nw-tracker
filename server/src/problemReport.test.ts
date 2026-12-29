@@ -88,7 +88,8 @@ function personalFiles(i: Install): void {
 const setupFile = (i: Install, sources: Record<string, { enabled: boolean }>, rut = "12345678-5"): void =>
   fs.writeFileSync(path.join(i.cfraser, "setup.json"), JSON.stringify({ version: 1, rut, sources, fintual: { email: "zzmarker@example.com" }, bcentral: { email: "zzmarker@example.com" }, backups: { enabled: false } }));
 
-describe("the problem report", () => {
+// Each test runs the whole command, some of them three times.
+describe("the problem report", { timeout: 300_000 }, () => {
   it("says what is wrong, with none of the text beside it", () => {
     const i = install("used");
     setupFile(i, { mail: { enabled: true }, santander: { enabled: true }, racional: { enabled: false } });
