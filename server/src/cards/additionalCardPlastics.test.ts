@@ -75,6 +75,7 @@ describe("additional cards the documents show", () => {
     const orders = [
       () => [may(), juneListing(), june(), julyListing()],
       () => [may(), june(), juneListing(), julyListing()],
+      () => [julyListing(), june(), may(), juneListing()],
     ];
     const ledgers = orders.map((documents) => {
       for (const importOne of documents()) importOne();
@@ -87,6 +88,7 @@ describe("additional cards the documents show", () => {
       return ledger;
     });
     expect(ledgers[1]).toEqual(ledgers[0]);
+    expect(ledgers[2]).toEqual(ledgers[0]);
   });
 
   it("a plastic a statement only prints is not taken for an additional card's", () => {

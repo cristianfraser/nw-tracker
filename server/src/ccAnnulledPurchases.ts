@@ -105,6 +105,8 @@ const insAnnulled = db.prepare(
    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 );
 
+const insLastListed = db.prepare(`INSERT INTO card_annulment_last_listed (annulled_purchase_id, listed_at) VALUES (?, ?)`);
+
 /**
  * Record open-bucket lines of a card as annulled purchases and return the line plan that deletes
  * them (the caller applies it inside its card-line write, which re-syncs the card). Only one-shot
@@ -162,7 +164,8 @@ export function annulOpenBucketLines(
     if (rebuilt !== purchaseKey) {
       throw new Error(`annulOpenBucketLines: line ${lineId}'s key «${purchaseKey}» cannot be rebuilt (got «${rebuilt}»)`);
     }
-    const lastListed = opts.droppedAfterSeq == null ? null : lineLastListed(lineId);
+    const onRecord = lineLastListed(lineId);
+    const lastListed = opts.droppedAfterSeq == null ? null : onRecord;
     const res = insAnnulled.run(
       accountId,
       line.currency,
@@ -179,6 +182,7 @@ export function annulOpenBucketLines(
       lastListed?.through_seq ?? opts.droppedAfterSeq ?? null,
       lastListed?.listed_on ?? null
     );
+    if (onRecord?.listed_at) insLastListed.run(res.lastInsertRowid, onRecord.listed_at);
     annulled.push(annulledPurchaseById(Number(res.lastInsertRowid))!);
   }
   return { plan: { deleteLineIds: [...lineIds] }, annulled };

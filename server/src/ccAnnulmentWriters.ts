@@ -262,7 +262,10 @@ export function statementLineRestatingBucketLine<S extends StatementChargeLike>(
 }
 
 /** An annulled purchase as the statement settlement reads it. */
-export type AnnulmentForSettlement = Pick<CcAnnulledPurchase, "id" | "currency" | "amount" | "merchant" | "purchase_date" | "bank_credit" | "flow_id" | "purchase_key">;
+export type AnnulmentForSettlement = Pick<CcAnnulledPurchase, "id" | "currency" | "amount" | "merchant" | "purchase_date" | "bank_credit" | "flow_id" | "purchase_key"> & {
+  /** Annulled when its facturación closed, with no statement of its currency on file to say what the bank billed. */
+  no_statement_yet?: boolean;
+};
 
 /** What a statement does to one annulment ({@link planAnnulmentSettlements}). */
 export type AnnulmentSettlementDecision<A extends AnnulmentForSettlement> =
@@ -275,6 +278,8 @@ export type AnnulmentSettlementDecision<A extends AnnulmentForSettlement> =
  *  - it bills the purchase after all (a charge of the same currency and amount, a matching
  *    merchant, within `MATCH_WINDOWS.feed_mirror` days of the purchase day) → the annulment goes
  *    and the billed line takes its flow, so the user's category, note and big group follow;
+ *  - it is the first statement of the currency for an annulment written without one (`no_statement_yet`): the purchase may be
+ *    billed under another name, as a bucket line's may, so what the names leave pairs by money and day, one to one or not at all;
  *  - it carries a real credit for it (a nota de crédito: a credit of the same currency and amount,
  *    a matching merchant, dated on/after the purchase and within 180 days) → the bank refunded with
  *    a real line, so the annulment is kept as the PURCHASE and its synthetic refund is dropped
@@ -299,19 +304,28 @@ export function planAnnulmentSettlements<A extends AnnulmentForSettlement>(
     const v = s.amount;
     return v != null && sign * v > 0 && sameCoin(Math.abs(v), a.amount, s.currency);
   };
+  const billsNear = (a: A, s: StatementChargeLike): boolean =>
+    !taken.has(s.id) && sameMoney(a, s, 1) && Math.abs(daysBetweenIso(a.purchase_date, s.iso!)) <= window;
+  const settled = new Set<A>();
   for (const a of open) {
-    const billed = free.find(
-      (s) =>
-        !taken.has(s.id) &&
-        sameMoney(a, s, 1) &&
-        Math.abs(daysBetweenIso(a.purchase_date, s.iso!)) <= window &&
-        merchantsMatchForCrossDedupe(a.merchant, s.merchant)
-    );
-    if (billed) {
-      taken.add(billed.id);
-      out.push({ annulment: a, outcome: "billed", statement_line_id: billed.id });
-      continue;
-    }
+    const billed = free.find((s) => billsNear(a, s) && merchantsMatchForCrossDedupe(a.merchant, s.merchant));
+    if (!billed) continue;
+    taken.add(billed.id);
+    settled.add(a);
+    out.push({ annulment: a, outcome: "billed", statement_line_id: billed.id });
+  }
+  const unnamed = open.filter((a) => a.no_statement_yet && !settled.has(a));
+  const byMoney = unnamed.flatMap((a) => {
+    const lines = free.filter((s) => billsNear(a, s));
+    return lines.length === 1 && unnamed.filter((b) => billsNear(b, lines[0]!)).length === 1 ? [{ a, line: lines[0]! }] : [];
+  });
+  for (const { a, line } of byMoney) {
+    taken.add(line.id);
+    settled.add(a);
+    out.push({ annulment: a, outcome: "billed", statement_line_id: line.id });
+  }
+  for (const a of open) {
+    if (settled.has(a)) continue;
     const credit = free.find(
       (s) =>
         !taken.has(s.id) &&

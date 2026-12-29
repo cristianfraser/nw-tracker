@@ -245,6 +245,13 @@ export function loadCardStatementLinePlanInput(
     };
   });
 
+  /** The closes the bank's statements on file print, by currency. */
+  const closesOnFile = new Set(
+    listCcStatementsForAccount(accountId).flatMap((st) => {
+      const close = isStatementSourceKind(st.source_kind) ? closedPeriodIsoRange([st])?.to : null;
+      return close ? [`${st.currency}|${close}`] : [];
+    })
+  );
   return {
     account_id: accountId,
     headers_on_file: headersOnFile,
@@ -260,7 +267,11 @@ export function loadCardStatementLinePlanInput(
     plan_source_lines: [...sourceLinesOfPlans(accountId)],
     closed_months: afterHeaders.closedMonths,
     open_billing_month: afterHeaders.openBillingMonth,
-    annulments: listAnnulledPurchases(accountId).map((a) => ({ ...a, arrival: arrivalOf(a.flow_id) })),
+    annulments: listAnnulledPurchases(accountId).map((a) => ({
+      ...a,
+      no_statement_yet: a.basis === "statement_close" && !closesOnFile.has(`${a.currency}|${a.annulled_on}`),
+      arrival: arrivalOf(a.flow_id),
+    })),
     planted_payments: planted,
     card_payments: cardPaymentsOnFile(accountId, planted),
     header_payments: afterHeaders.headerPayments,

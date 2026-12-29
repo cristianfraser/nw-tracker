@@ -1,0 +1,173 @@
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { db } from "../db.js";
+import { billedLine, cardLedger, listingDocument, statementDocument, type TestCard } from "../test/cardDocuments.js";
+import { listingLine } from "../test/cardListingPayloads.js";
+import { snapshotCardDerivedTables } from "../test/snapshotTables.js";
+import { createTempCardMaster, deleteTempCardMaster } from "../test/tempCardMaster.js";
+
+/** A card's documents leave the same ledger in whatever order they arrive (`olderListing.ts`). */
+const restoreDerivedCardState = snapshotCardDerivedTables();
+afterAll(() => restoreDerivedCardState());
+
+const LAST4 = "4971";
+const NUMBER = "000049710000";
+type Issuer = TestCard["issuer"];
+type Document = () => void;
+
+function orders<T>(items: readonly T[]): T[][] {
+  if (items.length <= 1) return [[...items]];
+  return items.flatMap((x, i) => orders([...items.slice(0, i), ...items.slice(i + 1)]).map((rest) => [x, ...rest]));
+}
+
+describe("a card listing that arrives late", () => {
+  let card: TestCard | null = null;
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-06-28T15:00:00Z"));
+  });
+  afterEach(() => {
+    drop();
+    vi.useRealTimers();
+  });
+
+  function open(issuer: Issuer): TestCard {
+    const accountId = createTempCardMaster({ issuer, last4: LAST4, key: "vitest-older-listing" });
+    if (issuer === "santander") {
+      db.prepare(`INSERT INTO card_contracts (issuer, contract_number, account_id, card_last4) VALUES ('santander', ?, ?, ?)`).run(NUMBER, accountId, LAST4);
+    }
+    return (card = { accountId, issuer, number: issuer === "santander" ? NUMBER : LAST4, last4: LAST4 });
+  }
+  function drop(): void {
+    if (card) deleteTempCardMaster(card.accountId);
+    card = null;
+  }
+
+  /** The ledger after `first`, then the documents in order; the same for every order of them. */
+  function sameInEveryOrder(issuer: Issuer, documents: (c: TestCard) => { first?: Document[]; any: Document[] }) {
+    const count = documents(open(issuer)).any.length;
+    drop();
+    const inTime = orders([...Array(count).keys()]);
+    let expected: ReturnType<typeof cardLedger> | null = null;
+    for (const order of inTime) {
+      const c = open(issuer);
+      const { first, any } = documents(c);
+      for (const d of first ?? []) d();
+      for (const i of order) any[i]!();
+      const ledger = cardLedger(c.accountId);
+      expected ??= ledger;
+      expect(ledger, `order ${order.join(",")}`).toEqual(expected);
+      drop();
+    }
+    return expected!;
+  }
+
+  const MAY = { from: "2026-04-20", close: "2026-05-19" };
+  const JUNE = { from: "2026-05-20", close: "2026-06-19" };
+  const may = (c: TestCard) => statementDocument(c, MAY, [billedLine("2026-05-04", "PANADERIA DEMO", 2_000)]);
+
+  for (const issuer of ["santander", "bci"] as const) {
+    const stated = issuer === "santander" ? { close: { date: "2026-05-19", clp: 2_000 } } : {};
+
+    it(`${issuer}: a purchase under the shop's legal name, a payment and a refund are the ones the statement bills`, () => {
+      const ledger = sameInEveryOrder(issuer, (c) => ({
+        first: [may(c)],
+        any: [
+          listingDocument(
+            c,
+            "2026-06-10T15:00:00.000Z",
+            [
+              listingLine("2026-06-03", "COMERCIAL INDUSTRIAL ALFA LIMITADA", 7_000),
+              listingLine("2026-06-04", "LIBRERIA DEMO", 5_000),
+              listingLine("2026-06-05", "PAGO TARJETA WEB", -2_000),
+              listingLine("2026-06-08", "LIBRERIA DEMO", -1_500),
+            ],
+            stated
+          ),
+          statementDocument(c, JUNE, [
+            billedLine("2026-06-03", "TIENDA ALFA CENTRO", 7_000),
+            billedLine("2026-06-04", "LIBRERIA DEMO", 5_000),
+            billedLine("2026-06-05", "MONTO CANCELADO", -2_000),
+            billedLine("2026-06-08", "NOTA DE CREDITO", -1_500),
+          ]),
+          listingDocument(c, "2026-06-25T15:00:00.000Z", [listingLine("2026-06-24", "CINE DEMO", 8_000)], issuer === "santander" ? { close: { date: "2026-06-19", clp: 10_500 } } : {}),
+        ],
+      }));
+      expect(ledger.lines).toHaveLength(6);
+      expect(ledger.annulled).toEqual([]);
+    });
+
+    it(`${issuer}: two equal purchases of one day both stay`, () => {
+      const ledger = sameInEveryOrder(issuer, (c) => ({
+        first: [may(c)],
+        any: [
+          listingDocument(c, "2026-06-10T15:00:00.000Z", [listingLine("2026-06-03", "CAFE DEMO", 3_000), listingLine("2026-06-03", "CAFE DEMO", 3_000)], stated),
+          statementDocument(c, JUNE, [billedLine("2026-06-03", "CAFE DEMO", 3_000), billedLine("2026-06-03", "CAFE DEMO", 3_000, { n: 1 })]),
+        ],
+      }));
+      expect(ledger.lines).toHaveLength(3);
+      expect(ledger.annulled).toEqual([]);
+    });
+  }
+
+  it("dollars: a purchase under another name is the one the dollar statement bills, also when the peso statement comes first", () => {
+    const ledger = sameInEveryOrder("santander", (c) => ({
+      first: [may(c)],
+      any: [
+        listingDocument(
+          c,
+          "2026-06-10T15:00:00.000Z",
+          [listingLine("2026-06-03", "ALFA HOLDINGS INC", 12.5, { currency: "usd" }), listingLine("2026-06-04", "BETA SOFTWARE", 9.99, { currency: "usd" })],
+          { close: { date: "2026-05-19", clp: 2_000, usd: 0 } }
+        ),
+        statementDocument(c, JUNE, [billedLine("2026-06-03", "ALFA STORE", 12.5, { currency: "usd" }), billedLine("2026-06-04", "BETA SOFTWARE", 9.99, { currency: "usd" })], "usd"),
+        statementDocument(c, JUNE, [billedLine("2026-06-04", "LIBRERIA DEMO", 5_000)]),
+      ],
+    }));
+    expect(ledger.lines).toHaveLength(4);
+    expect(ledger.annulled).toEqual([]);
+  });
+
+  it("a purchase of the close day, listed before the bank rolled its list, waits in the next cycle", () => {
+    const ledger = sameInEveryOrder("santander", (c) => ({
+      first: [may(c)],
+      any: [
+        listingDocument(c, "2026-06-20T01:00:00.000Z", [listingLine("2026-06-04", "LIBRERIA DEMO", 5_000), listingLine("2026-06-19", "CINE DEMO", 8_000)], {
+          close: { date: "2026-05-19", clp: 2_000 },
+        }),
+        statementDocument(c, JUNE, [billedLine("2026-06-04", "LIBRERIA DEMO", 5_000)]),
+      ],
+    }));
+    expect(ledger.lines.filter((l) => l.startsWith("listing_open"))).toEqual(["listing_open | 20/07/2026 | 19/06/2026 | CINE DEMO | clp | 8000 | 4971 | card_purchase"]);
+    expect(ledger.annulled).toEqual([]);
+  });
+
+  it("a purchase the bank dropped before the close stays as an annulled one, dated by the first listing without it", () => {
+    const ledger = sameInEveryOrder("santander", (c) => ({
+      first: [may(c)],
+      any: [
+        listingDocument(c, "2026-06-08T13:00:00.000Z", [listingLine("2026-06-07", "HOTEL DEMO", 90_000), listingLine("2026-06-04", "LIBRERIA DEMO", 5_000)], {
+          close: { date: "2026-05-19", clp: 2_000 },
+        }),
+        listingDocument(c, "2026-06-10T13:00:00.000Z", [listingLine("2026-06-04", "LIBRERIA DEMO", 5_000)], { close: { date: "2026-05-19", clp: 2_000 } }),
+        listingDocument(c, "2026-06-12T13:00:00.000Z", [listingLine("2026-06-04", "LIBRERIA DEMO", 5_000)], { close: { date: "2026-05-19", clp: 2_000 } }),
+        statementDocument(c, JUNE, [billedLine("2026-06-04", "LIBRERIA DEMO", 5_000)]),
+      ],
+    }));
+    expect(ledger.annulled).toEqual(["2026-06-07 | 2026-06-10 | HOTEL DEMO | clp | 90000 | feed_drop | 0"]);
+  });
+
+  it("listings of the open cycle in any order: the newest is what the card shows, and what it dropped is annulled", () => {
+    const close = { close: { date: "2026-06-19", clp: 5_000 } };
+    const ledger = sameInEveryOrder("santander", (c) => ({
+      first: [may(c), statementDocument(c, JUNE, [billedLine("2026-06-04", "LIBRERIA DEMO", 5_000)])],
+      any: [
+        listingDocument(c, "2026-06-22T13:00:00.000Z", [listingLine("2026-06-21", "HOTEL DEMO", 90_000), listingLine("2026-06-21", "VIVERO", 3_000)], close),
+        listingDocument(c, "2026-06-24T13:00:00.000Z", [listingLine("2026-06-21", "HOTEL DEMO", 90_000), listingLine("2026-06-21", "VIVERO DEMO", 3_000)], close),
+        listingDocument(c, "2026-06-25T13:00:00.000Z", [listingLine("2026-06-21", "VIVERO DEMO", 3_000), listingLine("2026-06-25", "CINE DEMO", 8_000)], close),
+      ],
+    }));
+    expect(ledger.annulled).toEqual(["2026-06-21 | 2026-06-25 | HOTEL DEMO | clp | 90000 | feed_drop | 0"]);
+    expect(ledger.lines.filter((l) => l.startsWith("listing_open"))).toHaveLength(2);
+  });
+});

@@ -280,6 +280,10 @@ paths:
 
 **What a listing proves, and what it may remove**
 
+- **A listing that arrives late adds only what it alone knows** (`cards/olderListing.ts`): read before a close whose statement
+  is on file, or before a listing already applied. Never let one reach the mirror, the cupo gap or a restate: it would
+  book the statement's purchases again under the shop's legal name and delete newer lines. A new step of
+  `applyCardListing` that judges the present skips it (`older`), and gets a two-order test (`test/cardDocuments.ts`).
 - **A line missing from a listing counts as dropped only in a currency the listing proves complete.** Santander proves
   it by its SALDO INICIAL or the cupo identity (`feedMirrorCurrencies`), Lider BCI by the cupo identity alone
   (`ccListingCupoIdentity.ts`). A tab that failed to load proves nothing.

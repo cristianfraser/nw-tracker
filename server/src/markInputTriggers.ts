@@ -456,7 +456,7 @@ export const UNLOGGED_TABLES: readonly string[] = [
   // Fintual's paid withdrawals as mailed: read only by a bank document's import, which logs the movements it pairs.
   "fintual_paid_withdrawals",
   // When a card's line was last listed, and a joined re-listing's undo: read only by the card imports, which log what they write.
-  "card_line_last_listed", "cc_relisted_purchases",
+  "card_line_last_listed", "cc_relisted_purchases", "card_listing_reads", "card_annulment_last_listed",
   // Read only while a lender's document looks for its loan.
   "loan_lender_credit_refusals",
   // Which mail a deposit's transfer stands for: written with the movement it names, in the same apply (logged).

@@ -44,7 +44,7 @@ import { runPayslipsAnyEmployer616 } from "./migrationHooks/payslipsAnyEmployer6
 import { runUnbookedBrokerCash604 } from "./migrationHooks/unbookedBrokerCash604.js";
 import { runCardClosings605 } from "./migrationHooks/cardClosings605.js";
 import { runCryptoCoinsReceived606 } from "./migrationHooks/cryptoCoinsReceived606.js";
-import { runAdditionalCardPlastics612 } from "./migrationHooks/additionalCardPlastics612.js";
+import { runCardDocumentFacts612 } from "./migrationHooks/cardDocumentFacts612.js";
 import { runRestatedDepositArrivals607 } from "./migrationHooks/restatedDepositArrivals607.js";
 import { runStatementGaps597 } from "./migrationHooks/statementGaps597.js";
 import { runUnemploymentFundTrueUps601 } from "./migrationHooks/unemploymentFundTrueUps601.js";
@@ -249,7 +249,7 @@ const POST_MIGRATION_HOOKS: Record<string, (dbi: DatabaseType) => void> = {
   "607_restated_deposit_arrivals.sql": runRestatedDepositArrivals607,
   // The `pension_manager_change` flow kind joined the trigger's kind map.
   "611_pension_account_stays.sql": (dbi) => void reinstallMovementFlowInsertTrigger(dbi, "migration 611"),
-  "612_additional_card_plastics.sql": runAdditionalCardPlastics612,
+  "612_card_document_facts.sql": runCardDocumentFacts612,
   "615_refund_pays_several_purchases.sql": runRefundPurchases615,
   "616_payslips_any_employer.sql": runPayslipsAnyEmployer616,
 };
