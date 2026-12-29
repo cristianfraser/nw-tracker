@@ -294,6 +294,44 @@ describe("exchange.account_history", () => {
     });
   });
 
+  describe("an event the feeder could not state whole", () => {
+    const withHeld = (events: ExchangeEvent[], held: ExchangeEvent[]) => {
+      storeRates();
+      return applyExchangeAccountHistory({ ...payload(events), held }, PREPARED, "api");
+    };
+    const movements = () => db.prepare(`SELECT COUNT(*) FROM movements`).pluck().get();
+
+    it("is found by what is on file, and never written", () => {
+      emptyInstall(() => {
+        apply([...HISTORY, DEPOSIT]);
+        const before = movements();
+        const d = withHeld([DEPOSIT, buyBtc], [HISTORY[0]!, buy("order-9", 4), { ...DEPOSIT, day: D(20) }]);
+        expect(d.held_on_file).toEqual([0, 1]);
+        expect(d.new_events).toEqual([]);
+        expect(movements()).toBe(before);
+      });
+    });
+
+    it("changes nothing of what is said and written of the stated ones, though it reads another coin's rows", () => {
+      const result = (held: ExchangeEvent[] | null) =>
+        emptyInstall(() => {
+          apply();
+          storeRates();
+          const { held_on_file: _, ...rest } = applyExchangeAccountHistory({ ...payload([DEPOSIT]), ...(held ? { held } : {}) }, PREPARED, "api");
+          return { rest, eth: coinRows(ETH), rows: movements() };
+        });
+      expect(result([buy("order-9", 4)])).toEqual(result(null));
+    });
+
+    it("takes no row of an event that is stated, nor opens an account", () => {
+      emptyInstall(() => {
+        apply([DEPOSIT]);
+        const d = withHeld([DEPOSIT], [DEPOSIT, buyBtc]);
+        expect(d).toMatchObject({ on_file: 1, written: {}, held_on_file: [], accounts_created: [] });
+      });
+    });
+  });
+
   describe("the first write of the API's route", () => {
     const movements = () => db.prepare(`SELECT COUNT(*) FROM movements`).pluck().get() as number;
     const scheduled = (events: ExchangeEvent[]) => applyApi(events, { unattended: true });

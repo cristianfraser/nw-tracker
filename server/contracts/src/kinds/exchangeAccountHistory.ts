@@ -97,6 +97,8 @@ export const exchangeAccountHistoryKind = defineIngestKind({
       exchange: z.enum(["buda"]),
       /** In the order they happened; two of one day whose order is not stated, in the feeder's. */
       events: z.array(exchangeEventSchema).min(1),
+      /** What the feeder could not state whole, as far as it knows it: looked for on file, never written. Left out when empty. */
+      held: z.array(exchangeEventSchema).min(1).optional(),
       /**
        * Set by a scheduled read of the API: nothing is written while the accounts hold movements of another origin and no
        * person has applied this route once (`waiting_for_first_apply`).
@@ -128,6 +130,8 @@ export type ExchangeAccountHistoryApplyDetails = {
   written: Record<string, Record<string, number>>;
   /** Events whose movements were on file already. */
   on_file: number;
+  /** Which of the payload's `held` are on file, by their place there; left out when it has none. */
+  held_on_file?: number[];
   /** Nothing was read nor written: a scheduled send of the API's route, which a person has to apply once here first. */
   waiting_for_first_apply?: true;
   /** The events written, as stated: what a person reads in a dry run. */

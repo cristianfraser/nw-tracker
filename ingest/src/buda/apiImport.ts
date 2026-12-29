@@ -46,12 +46,8 @@ export function gapsNotInFiles(gaps: Gaps, files: ExchangeAccountHistoryPayload 
 function checkLine(c: CurrencyCheck): string {
   const name = c.currency.toUpperCase();
   if (c.moving) return `  ${name}: its balance was moving, so it is not compared`;
-  const [only, ...others] = c.closes;
-  const ways = (w: CurrencyCheck["closes"][number]) => Object.entries(w).map(([q, r]) => `${q} fee ${r === "on_top" ? "on top of the amount" : "inside the amount"}`).join(", ");
   if (c.difference === null) return `  ${name}: the history moves it, and Buda states no balance of it`;
-  if (only === undefined) return `  ${name}: the history and the balance differ by ${c.difference} (each fee read as proven, an open one inside its amount), under every reading`;
-  if (others.length > 0) return `  ${name}: the balance fits more than one reading of its fees`;
-  return `  ${name}: the history makes the balance${ways(only) === "" ? "" : `, with ${ways(only)}`}`;
+  return c.closes ? `  ${name}: the history makes the balance` : `  ${name}: the history and the balance differ by ${c.difference}`;
 }
 
 function report(h: BudaApiHistory, out: (line: string) => void): void {
@@ -68,13 +64,13 @@ function report(h: BudaApiHistory, out: (line: string) => void): void {
     if (items.length > 0) out(`${items.length} ${what}: ${items.join(", ")}`);
   }
   out("Each currency, its history against its balance:");
-  for (const c of h.fees.checks) out(checkLine(c));
+  for (const c of h.checks) out(checkLine(c));
 }
 
 /** A balance the history does not make, one notice per currency and difference: a new difference is a new one, and an old one that stays is not repeated. */
 function balanceNotices(h: BudaApiHistory): KeyedNotice[] {
-  return h.fees.checks
-    .filter((c) => !c.moving && c.closes.length === 0)
+  return h.checks
+    .filter((c) => !c.moving && !c.closes)
     .map((c) => {
       const name = c.currency.toUpperCase();
       const sign = c.difference?.startsWith("-") ? "-" : "";
@@ -119,16 +115,29 @@ export async function importBudaApi(o: {
     // An old one is a gap of the history, and stands as a notice; a recent one fails the step until it is settled or old.
     const isRecent = (day: string | null) => day === null || lateIsRecent(day, chileDayOf(now));
     const words = (h: BudaApiHistory["held"][number]) => `${h.day ?? "no date"} ${h.what}: ${h.why}`;
-    const old = history.held.filter((h) => !isRecent(h.day)).map(words);
-    const recent = history.held.filter((h) => isRecent(h.day)).map(words);
-    const noticesOf = (gaps: Gaps) => [...gapNotices(gapsNotInFiles(gaps, files), BUDA_API_GAP_SUBJECT, old), ...balanceNotices(history)];
+    // The server looks for them on file as it does for the rest: one that is there is not open.
+    const sought = history.held.flatMap((h) => (h.facts ? [{ held: h, facts: h.facts }] : []));
+    const openHeld = (d?: ExchangeAccountHistoryApplyDetails) => {
+      const found = new Set((d?.held_on_file ?? []).map((i) => sought[i]?.held));
+      return history.held.filter((h) => !found.has(h));
+    };
+    const noticesOf = (gaps: Gaps, d?: ExchangeAccountHistoryApplyDetails) => [
+      ...gapNotices(gapsNotInFiles(gaps, files), BUDA_API_GAP_SUBJECT, openHeld(d).filter((h) => !isRecent(h.day)).map(words)),
+      ...balanceNotices(history),
+    ];
     const judged = [BUDA_API_GAP_SUBJECT, ...history.still.map((c) => `balance-buda-${c}-`)];
     const sent: BudaImport =
       history.payload === null
         ? { exitCode: 0, result: { nothing_to_do: "Buda states nothing settled" }, notices: noticesOf({ sends_without_fee: [], receives_without_cost: [], unclear: [], fees_unsettled: [] }) }
-        : await sendBudaHistory({ ...history.payload, ...(o.scheduled ? { unattended: true } : {}) }, { apply: o.apply, send: o.send ?? sendApiHistory(now), print: out, noticesOf });
+        : await sendBudaHistory(
+            { ...history.payload, ...(sought.length > 0 ? { held: sought.map((s) => s.facts) } : {}), ...(o.scheduled ? { unattended: true } : {}) },
+            { apply: o.apply, send: o.send ?? sendApiHistory(now), print: out, noticesOf: (d) => noticesOf(d.gaps, d) }
+          );
     // Refused, or waiting: nothing of the history was judged.
-    if (history.payload !== null && sent.gaps === undefined) return { ...sent, judged };
+    if (history.payload !== null && sent.details === undefined) return { ...sent, judged };
+    const recent = openHeld(sent.details).filter((h) => isRecent(h.day)).map(words);
+    const known = sent.details?.held_on_file?.length ?? 0;
+    if (known > 0) out(`${known} of the held event(s) on file already, and left as they are.`);
     const logged = [
       ...(sent.result.logged ?? []),
       ...(history.retained.length > 0 ? [`${history.retained.length} Buda move(s) retained by the exchange, left out`] : []),
@@ -137,7 +146,7 @@ export async function importBudaApi(o: {
     const result = { ...sent.result, ...(logged.length > 0 ? { logged } : {}) };
     const problems: string[] = [];
     if (recent.length > 0) problems.push(`${recent.length} recent Buda event(s) not sent: ${inShort(recent)}`);
-    const unclear = (sent.gaps?.unclear ?? []).filter((g) => isRecent(g.day)).map((g) => `${g.day} ${g.type} of ${g.asset.toUpperCase()}`);
+    const unclear = (sent.details?.gaps.unclear ?? []).filter((g) => isRecent(g.day)).map((g) => `${g.day} ${g.type} of ${g.asset.toUpperCase()}`);
     if (unclear.length > 0) problems.push(`${unclear.length} recent Buda event(s) not written, since a row on file may be each: ${inShort(unclear)}. The notice says how to settle them.`);
     if (problems.length === 0) return { ...sent, result, judged };
     for (const p of problems) out(`FAILED — ${p}`);

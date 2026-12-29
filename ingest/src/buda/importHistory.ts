@@ -41,8 +41,8 @@ export type BudaImport = {
   result: StepResult;
   /** The standing notice of what the history leaves open (none: nothing is); null when this run did not judge it. */
   notices: KeyedNotice[] | null;
-  /** What the server left open, of a history it read. */
-  gaps?: Gaps;
+  /** What the server did with a history it read. */
+  details?: ExchangeAccountHistoryApplyDetails;
 };
 
 export async function importBudaHistory(o: { apply: boolean; dir?: string; send?: Send; print?: (line: string) => void }): Promise<BudaImport> {
@@ -67,7 +67,7 @@ export async function importBudaHistory(o: { apply: boolean; dir?: string; send?
   }
   if (files === null) throw new Error(`${BUDA_HISTORY_FILE} is gone from ${dir}`);
   out(`${BUDA_HISTORY_FILE}: ${files.executed} executed event(s), ${files.rejected} rejected and left out; ${detailNames.length} file(s) of trade details.`);
-  return sendBudaHistory(files.payload, { apply: o.apply, send: o.send ?? sendAs("file", BUDA_HISTORY_FILE), print: out, noticesOf: gapNotices });
+  return sendBudaHistory(files.payload, { apply: o.apply, send: o.send ?? sendAs("file", BUDA_HISTORY_FILE), print: out, noticesOf: (d) => gapNotices(d.gaps) });
 }
 
 type BudaFiles = { payload: ExchangeAccountHistoryPayload; executed: number; rejected: number };
@@ -84,7 +84,7 @@ export function readBudaFiles(dir: string = path.join(resolveCfraserDir(), BUDA_
 type Gaps = ExchangeAccountHistoryApplyDetails["gaps"];
 
 /** Sends a history, whichever route read it, and says what the server did with it. */
-export async function sendBudaHistory(payload: ExchangeAccountHistoryPayload, o: { apply: boolean; send: Send; print: (line: string) => void; noticesOf: (gaps: Gaps) => KeyedNotice[] }): Promise<BudaImport> {
+export async function sendBudaHistory(payload: ExchangeAccountHistoryPayload, o: { apply: boolean; send: Send; print: (line: string) => void; noticesOf: (details: ExchangeAccountHistoryApplyDetails) => KeyedNotice[] }): Promise<BudaImport> {
   const out = o.print;
   let d: ExchangeAccountHistoryApplyDetails;
   try {
@@ -129,8 +129,8 @@ export async function sendBudaHistory(payload: ExchangeAccountHistoryPayload, o:
   return {
     exitCode: 0,
     result: { inserted: o.apply ? written : 0, ...(d.differing.length > 0 ? { logged: [`${d.differing.length} Buda event(s) on file differ from the exchange's history`] } : {}) },
-    notices: o.noticesOf(d.gaps),
-    gaps: d.gaps,
+    notices: o.noticesOf(d),
+    details: d,
   };
 }
 
@@ -155,7 +155,7 @@ export function gapNotices(gaps: Gaps, subject: string = SUBJECT, held: readonly
       `by it: enter the fee on the coin's account, on the day of the send. A coin received does not state what it cost or whether it is one sent before, so it is left out of every gain.` +
       (unclear.length > 0 ? ` A move that a row on file may already be is not written: if it is that row, give it the day and amount below; if it is not, enter the move by hand.` : "") +
       (gaps.fees_unsettled.length > 0 ? " A network fee the exchange states is not added beside a send you entered: enter it on the day of the send, unless it is on file in another form." : "") +
-      (held.length > 0 ? " An event the app cannot read is not written: enter it by hand if it moved money." : "") +
+      (held.length > 0 ? " An event the app cannot read is not written, and may be on file already: look for it around its day, and enter it by hand only if it is missing and moved money." : "") +
       " Open:",
     [...times].map(([item, n]) => (n > 1 ? `${item} (${n} times)` : item))
   );
