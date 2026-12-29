@@ -865,6 +865,12 @@ paths:
 - **`npm start` is a personal installation's whole runtime** (`ingest/src/start/`): the ingest service and the server
   with the built client and the scheduler on, as children it stops and never restarts. What it turns on is set in
   its children's environment (`startPlan.ts`), never as a default the home server's LaunchAgents would inherit.
+- **`npm run report` is an allow-list, never a mask** (`ingest/src/report/`): a line holds only what `shown.ts` makes (a
+  word of a list in the code, a count, an instant). A text read off the installation is left out or counted as not
+  listed; an error's message is replaced by the published source's own sentence. `writtenInCode` is for text the code
+  wrote, never for a stored value. Its last check only refuses: a pattern added there is no reason to let text in.
+  Its database script (`server/scripts/problem-report-db.ts`) imports nothing that reaches `db.ts`, which would
+  migrate the database it describes.
 - **The first import is the scheduler's own first full poll**, never a run `npm start` asks for: a database with no
   run finds the last daily slot unanswered. It only waits for the dollar history (`server/src/firstImport.ts`).
 - **Copies that leave the machine follow `setup.json`'s `backups`** (`backupsSkip`): off unless answered yes, and the

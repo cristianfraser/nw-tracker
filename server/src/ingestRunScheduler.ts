@@ -50,8 +50,8 @@ import {
   markIngestRunRequested,
   markIngestRunSkipped,
 } from "./ingestRuns.js";
+import { INGEST_SERVICE_RESOURCE } from "./jobKinds.js";
 import {
-  INGEST_SERVICE_RESOURCE,
   claimJob,
   enqueueJob,
   ingestRunKindOfJob,

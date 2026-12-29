@@ -9,20 +9,15 @@
  * On a database with no import yet the server's scheduler asks for the first full run by itself;
  * this command only shows it. The services' own output goes to their log files under `cfraser/`.
  */
-import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
-import net from "node:net";
 import path from "node:path";
-import { DEFAULT_INGEST_SERVICE_PORT, DEFAULT_SERVER_PORT } from "nw-tracker-contracts";
 import type { ActivityFeedResponse } from "nw-tracker-contracts/dto/sync";
-import { parsePort } from "../numberArgs.js";
 import { buildLiderReader, LIDER_READER_BUILD_COMMAND, liderReaderState } from "../lider/readerEnv.js";
 import { ensureDir, resolveRepoRoot } from "../paths.js";
 import { foreignDescendantGroups, readProcessTable } from "../processTree.js";
-import { liderSignInNeeded } from "../runner/liderState.js";
-import { backupsSkip, loadSetupConfig } from "../setup/setupConfig.js";
-import { readMachineFacts } from "./machineFacts.js";
-import { planStart, startCheckLines, type ServiceSpec, type StartFacts } from "./startPlan.js";
+import { buildStampFile, headCommit, readFacts } from "./startFacts.js";
+import { planStart, startCheckLines, type ServiceSpec } from "./startPlan.js";
 import { statusLine } from "./status.js";
 import { superviseServices, type ServiceChild } from "./supervisor.js";
 
@@ -33,42 +28,6 @@ const STOP_GRACE_MS = 20_000;
 const say = (line = ""): void => void process.stdout.write(`${line}\n`);
 const stamp = (): string => new Date().toTimeString().slice(0, 5);
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
-
-function portFree(port: number): Promise<boolean> {
-  return new Promise((resolve) => {
-    const probe = net.createServer();
-    probe.once("error", () => resolve(false));
-    probe.listen(port, "127.0.0.1", () => probe.close(() => resolve(true)));
-  });
-}
-
-/** The marker `npm start` leaves in the build it made: the commit it was built from. */
-const buildStampFile = (repoRoot: string): string => path.join(repoRoot, "client", "dist", ".nw-start-build");
-
-const headCommit = (repoRoot: string): string => execFileSync("git", ["rev-parse", "HEAD"], { cwd: repoRoot, encoding: "utf8" }).trim();
-
-async function readFacts(repoRoot: string): Promise<StartFacts> {
-  const dist = path.join(repoRoot, "client", "dist");
-  const built = fs.existsSync(path.join(dist, "index.html"));
-  const stampFile = buildStampFile(repoRoot);
-  const builtFor = built && fs.existsSync(stampFile) ? fs.readFileSync(stampFile, "utf8").trim() : null;
-  const setup = loadSetupConfig();
-  return {
-    ...readMachineFacts(repoRoot),
-    repoRoot,
-    setup,
-    backups: backupsSkip() === null,
-    databaseExists: fs.existsSync(path.join(repoRoot, "server", "data", "nw-tracker.db")),
-    env: process.env,
-    liderSignInNeeded: setup?.sources.lider?.enabled === true && liderSignInNeeded(),
-    portFree: {
-      server: await portFree(parsePort("PORT", process.env.PORT, DEFAULT_SERVER_PORT)),
-      ingest: await portFree(parsePort("INGEST_SERVICE_PORT", process.env.INGEST_SERVICE_PORT, DEFAULT_INGEST_SERVICE_PORT)),
-    },
-    clientBuild: !built ? "missing" : builtFor === headCommit(repoRoot) ? "current" : "stale",
-    clientDistIsLink: fs.existsSync(dist) && fs.lstatSync(dist).isSymbolicLink(),
-  };
-}
 
 /** Build the client the server will serve; its output is kept in a log and shown only when it fails. */
 function buildClient(repoRoot: string): void {

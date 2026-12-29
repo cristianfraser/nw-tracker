@@ -4,10 +4,9 @@ import { serverConfig } from "./config.js";
 import { requestSourceSwitches } from "./ingestFeeder.js";
 import { dispatchIngestJob, ingestJobSlot, requestFeederRun, type IngestDispatchContext } from "./ingestRunScheduler.js";
 import { markIngestRunLostForJob, markIngestRunSkipped } from "./ingestRuns.js";
+import { JOB_KINDS, isJobKind, type JobKind } from "./jobKinds.js";
 import {
-  JOB_KINDS,
   ingestRunKindOfJob,
-  isJobKind,
   deferQueuedJob,
   jobById,
   listJobsByStatus,
@@ -16,7 +15,6 @@ import {
   queuedForPolicy,
   runningForPolicy,
   supersedeJob,
-  type JobKind,
   type JobRow,
 } from "./jobQueue.js";
 import { settleJobQueueConditions } from "./jobQueueConditions.js";

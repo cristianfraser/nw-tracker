@@ -47,6 +47,9 @@ cfraser.xlsx
 # personal data-pipeline docs (imported by CLAUDE.md; backed up outside git)
 PARSERS.md
 
+# The problem report (npm run report): sent by hand, never committed
+problem-report.txt
+
 # Build-time version stamp (written by scripts/version-info.mjs; server reads it in prod)
 version.json
 

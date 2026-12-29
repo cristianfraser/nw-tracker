@@ -202,4 +202,6 @@ Tests run per-workspace:
 cd server && npm run test
 ```
 
+Something fails, or you have a fix to send: [CONTRIBUTING.md](CONTRIBUTING.md).
+
 See `AGENTS.md` for architecture and conventions; each area's detail is in its topic file under `.claude/rules/`, listed at the top of `AGENTS.md`.
