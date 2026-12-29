@@ -150,6 +150,7 @@ export function cardPaymentDebitConflict(debitFlowId: number, dbHandle: Database
   if (has(`SELECT 1 FROM flow_refunds WHERE flow_id = ?`)) return "the debit is marked as a refund of spending";
   if (has(`SELECT 1 FROM flow_links WHERE flow_id = ? AND kind = 'bill'`)) return "the debit is linked to a bill";
   if (has(`SELECT 1 FROM flow_parts WHERE flow_id = ?`)) return "the debit is split into pieces";
+  if (has(`SELECT 1 FROM card_refund_links WHERE purchase_flow_id = ?`)) return "a refund is linked to the debit";
   if (has(`SELECT 1 FROM flow_links WHERE flow_id = ? AND ${HAND_DEPOSIT_LINK_SQL}`)) return "the debit is linked by hand to a deposit";
   return null;
 }

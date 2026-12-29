@@ -31,6 +31,7 @@ import { runFintualGoalRoles520 } from "./migrationHooks/fintualGoalRoles520.js"
 import { runSavingsRowKinds555 } from "./migrationHooks/savingsRowKinds555.js";
 import { runFintualGoals484 } from "./migrationHooks/fintualGoals484.js";
 import { runCashWithdrawals582 } from "./migrationHooks/cashWithdrawals582.js";
+import { runRefundPurchases615 } from "./migrationHooks/refundPurchases615.js";
 import { runWithdrawalAnswers583 } from "./migrationHooks/withdrawalAnswers583.js";
 import { runTermDepositRenewals588 } from "./migrationHooks/termDepositRenewals588.js";
 import { runOneOpenConditionRow591 } from "./migrationHooks/oneOpenConditionRow591.js";
@@ -246,6 +247,7 @@ const POST_MIGRATION_HOOKS: Record<string, (dbi: DatabaseType) => void> = {
   "607_restated_deposit_arrivals.sql": runRestatedDepositArrivals607,
   // The `pension_manager_change` flow kind joined the trigger's kind map.
   "611_pension_account_stays.sql": (dbi) => void reinstallMovementFlowInsertTrigger(dbi, "migration 611"),
+  "615_refund_pays_several_purchases.sql": runRefundPurchases615,
 };
 
 /**

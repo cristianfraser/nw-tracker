@@ -66,10 +66,8 @@ export function linkCardRefund(opts: { accountId: number; lineId: number; purcha
   }
   const purchase = candidate.line;
   db.transaction(() => {
-    db.prepare(
-      `INSERT INTO card_refund_links (flow_id, purchase_flow_id) VALUES (?, ?)
-       ON CONFLICT (flow_id) DO UPDATE SET purchase_flow_id = excluded.purchase_flow_id`
-    ).run(refund.flow_id!, purchase.flow_id!);
+    db.prepare(`DELETE FROM card_refund_links WHERE flow_id = ?`).run(refund.flow_id!);
+    db.prepare(`INSERT INTO card_refund_links (flow_id, purchase_flow_id) VALUES (?, ?)`).run(refund.flow_id!, purchase.flow_id!);
     if (refund.category_slug === "unclassified" && purchase.category_slug !== "unclassified") {
       assignFlowExpenseLineCategory({ lineId: refund.statement_line_id, source: "cc", unique: true, categorySlug: purchase.category_slug });
     }
