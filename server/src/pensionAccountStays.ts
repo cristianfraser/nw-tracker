@@ -75,8 +75,9 @@ export function managerChanges(stays: readonly WholeHistoryStay[]): ManagerChang
   });
 }
 
+/** Writes the row; a stay on file whose row was deleted names the new one. */
 export function insertManagerChange(accountId: number, change: ManagerChange): number {
-  return insertMovement({
+  const id = insertMovement({
     accountId,
     amount: 0,
     currency: HOME_CURRENCY,
@@ -86,6 +87,8 @@ export function insertManagerChange(accountId: number, change: ManagerChange): n
     flowKind: FLOW_KIND_PENSION_MANAGER_CHANGE,
     evidence: APP_EVIDENCE,
   });
+  db.prepare(`UPDATE pension_account_stays SET movement_id = ? WHERE account_id = ? AND afp = ? AND from_day = ? AND movement_id IS NULL`).run(id, accountId, change.to, change.occurred_on);
+  return id;
 }
 
 /** Records the stays and prices the account by its own series. `changeIds` are the rows of the changes, in order. */

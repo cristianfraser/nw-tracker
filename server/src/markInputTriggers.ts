@@ -432,7 +432,7 @@ export function markInputRuleForSource(source: string): MarkInputRule {
 export const UNLOGGED_TABLES: readonly string[] = [
   // Why a pair converted by itself, and the link it replaced: written with the conversion, read by the settle and an undo.
   "automatic_mirror_rules", "movement_mirror_merge_links",
-  // Which pension transfers and openings the matcher made and what a certificate says left: read by the matcher and the price sync alone, which log the movements and prices they write.
+  // Which pension transfers and openings the matcher made and what a certificate says left: read by the matcher, the price sync and the position card's units, and written beside movements and prices, which are logged.
   "pension_manager_transfer_matches", "pension_arrival_openings", "pension_arrival_statements", "pension_account_stays",
   // The history gaps change only with a cartola month or a movement, both logged (bankHistoryGaps.ts).
   "bank_history_gaps", "bank_history_gap_movements",

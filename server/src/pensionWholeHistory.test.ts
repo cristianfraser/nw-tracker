@@ -14,6 +14,8 @@ import { loadFundTaxLotEvents } from "./fundTaxLotEvents.js";
 import { rolledBack } from "./ingestReceiver.js";
 import { ledgerMovementDirection, listedLedgerMovements } from "./latestMovements.js";
 import { getMarketSeriesPayload } from "./marketSeries.js";
+import { listAccountMovementsForApi } from "./accountMovementsApi.js";
+import { deleteMovements } from "./movementWrites.js";
 import { minorAmountSql } from "./moneySql.js";
 import { applyPensionAccountBalance, applyPensionAccountCertificates } from "./pensionAccountCertificatesApply.js";
 import { upsertSpAfpFundUnits, type SpAfpFundUnitRow } from "./spAfpFundUnits.js";
@@ -147,6 +149,10 @@ describe("the whole life of a member who changed manager, on an install with not
       const monthly = valuationSeriesMonthlyPerformance(kappa())!.monthly;
       const change = monthly.find((m) => m.as_of_date.startsWith("2021-06"))!;
       expect(change.net_capital_flow).toBe(0);
+      // Two price levels a factor of two apart: read as one price, the month would double.
+      expect(Math.abs(change.nominal_pl! / change.prior_closing!)).toBeLessThan(0.02);
+      const ofAccount = listAccountMovementsForApi(kappa()).filter((r) => r.flow_kind === "pension_manager_change");
+      expect(ofAccount.map((r) => r.money_direction)).toEqual([null, null]);
       const { openLots, disposals } = realizeTaxLots(loadFundTaxLotEvents(kappa(), (n) => n), "fifo");
       expect(disposals).toEqual([]);
       expect(openLots.reduce((t, l) => t + l.units, 0)).toBeCloseTo(total("2022-11-22"), 6);
@@ -181,6 +187,19 @@ describe("the whole life of a member who changed manager, on an install with not
       expect(send(later)).toMatchObject({ applied: true, inserted: 1, problems: [] });
       expect(send(read("2022-08-23"))).toMatchObject({ applied: true, inserted: 0, problems: [] });
       expect(rows()).toHaveLength(9);
+    });
+  });
+
+  it("puts back the change of manager that was deleted, not another", () => {
+    fresh(() => {
+      send(read("2022-11-22"));
+      const [, second] = db.prepare(`SELECT movement_id FROM pension_account_stays WHERE account_id = ? AND movement_id IS NOT NULL ORDER BY seq`).pluck().all(kappa()) as number[];
+      deleteMovements([second!]);
+      expect(send(read("2022-11-22"))).toMatchObject({ applied: true, inserted: 1, problems: [] });
+      expect(rows().slice(0, 5)).toEqual(WHOLE);
+      // The stay names it again, so a year's certificates know it.
+      expect(send(read("2022-11-22", { from: "2022-01" }))).toMatchObject({ applied: true, inserted: 0, problems: [] });
+      expect(db.prepare(`SELECT COUNT(*) FROM pension_account_stays WHERE account_id = ? AND movement_id IS NULL`).pluck().get(kappa())).toBe(1);
     });
   });
 
@@ -241,6 +260,16 @@ describe("a pair no reading came with", () => {
       expect(send(alone)).toMatchObject({ applied: true, problems: [], inserted: 5, funds: [{ opening: null }] });
       expect(send(alone)).toMatchObject({ applied: true, problems: [], inserted: 0 });
       expect(told()).toEqual([]);
+    });
+  });
+
+  it("empties the account when it says everything left", () => {
+    fresh(() => {
+      send(read("2022-08-23", { balance_source: "certificate" }));
+      const paidOut = row("kappa", "122774", "2022-09-13", -total("2022-08-23"));
+      const p = read("2022-09-27", { rows: [...EARLIER, ...ownThrough("2022-08-23"), paidOut], stated: 0, balance_source: "certificate" });
+      expect(send(p)).toMatchObject({ applied: true, problems: [], inserted: 1 });
+      expect(rows().reduce((t, r) => t + r.cuotas, 0)).toBeCloseTo(0, 4);
     });
   });
 

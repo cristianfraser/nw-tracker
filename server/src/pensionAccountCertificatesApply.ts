@@ -517,6 +517,12 @@ function usableHistory({ stays }: WholeHistory, accountId: number): UsableHistor
   return { ...usable, onFile: false, openingId };
 }
 
+function changeOf(whole: UsableHistory, r: PensionExpectedRow): ManagerChange {
+  const change = whole.changes.find((c) => c.occurred_on === r.occurred_on && c.cuotas === r.cuotas);
+  if (!change) throw new Error(`pension: the change of manager of ${r.occurred_on} is not one of the certificates'`);
+  return change;
+}
+
 const UNWHOLE_KEY_PREFIX = "pension-history:";
 
 /** Says why an account opens with a balance instead of the years before; ended once it holds them. */
@@ -677,9 +683,8 @@ function applyCertificates(
       const perFund = new Map<string, number>();
       for (const p of plans) {
         let n = writePensionOpening(p.accountId, p.openingId, p.plan.opening);
-        const swaps = planned.whole?.accountId === p.accountId ? [...planned.whole.changes] : [];
         for (const r of p.plan.rows.filter((x) => x.state === "new" && !isMoveRow(x))) {
-          r.movement_id = r.kind === MANAGER_CHANGE_ROW ? insertManagerChange(p.accountId, swaps.shift()!) : insertPensionRow(p.accountId, r);
+          r.movement_id = r.kind === MANAGER_CHANGE_ROW ? insertManagerChange(p.accountId, changeOf(planned.whole!, r)) : insertPensionRow(p.accountId, r);
           n += 1;
         }
         if (planned.whole?.accountId === p.accountId && !planned.whole.onFile) {

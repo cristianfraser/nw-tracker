@@ -2,7 +2,7 @@ import { minorAmountSql } from "./moneySql.js";
 import { deptoPieMovementIdSet } from "./deptoDividendosLedger.js";
 import { compareFlowRowsForDisplay } from "./brokerageFlowMovement.js";
 import type { FlowTypeName } from "nw-tracker-contracts/dto/flowTypeNames";
-import { movementFlowTypeFromRow, movementFlowTypeName } from "./movementFlowType.js";
+import { FLOW_KIND_PENSION_MANAGER_CHANGE, movementFlowTypeFromRow, movementFlowTypeName } from "./movementFlowType.js";
 import { accountBucketKindSlug } from "./accountBucket.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { db } from "./db.js";
@@ -69,10 +69,12 @@ const movementsForAccountStmt = db.prepare(
 /**
  * Whether the movement put money into the viewing account or took it out: a transfer by its
  * leg, any other movement by its signed amount in its own currency, else by its units (a
- * unit-only row of zero pesos). A movement of nothing (zero amount, no units) has none; any
- * other movement none of those decides is bad data and throws.
+ * unit-only row of zero pesos). A movement of nothing (zero amount, no units) has none, nor has a change of
+ * pension manager, whose units are the same money in others; any other movement none of those decides is bad
+ * data and throws.
  */
 export function moneyDirectionForAccount(row: MovementTransferRow, accountId: number): "in" | "out" | null {
+  if (row.flow_kind === FLOW_KIND_PENSION_MANAGER_CHANGE) return null;
   const leg = transferDirectionForAccount(row, accountId);
   if (leg) return leg;
   const signed = isHomeCurrency(row.currency)
