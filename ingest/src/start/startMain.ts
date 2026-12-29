@@ -171,6 +171,11 @@ async function main(): Promise<number> {
   };
   process.on("SIGINT", requestStop);
   process.on("SIGTERM", requestStop);
+  // A closed terminal window. The services lead groups of their own, so it is not said to them: without this they
+  // go on running, unseen, and hold the ports. What is written to the window from then on fails, and is dropped.
+  process.on("SIGHUP", requestStop);
+  process.stdout.on("error", () => {});
+  process.stderr.on("error", () => {});
   let ended = false;
   void supervisor.done.then(() => (ended = true));
 
