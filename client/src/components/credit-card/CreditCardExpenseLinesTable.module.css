@@ -600,6 +600,18 @@
   gap: var(--space-3);
 }
 
+/* A long name gives way, not the day or the amount beside it. */
+.refundLink :global(.mono) {
+  white-space: nowrap;
+}
+
+/* In sight while the lines' own scroll box cuts the picker short. */
+.refundError {
+  position: sticky;
+  bottom: 0;
+  background: var(--surface);
+}
+
 .refundCandidates {
   display: grid;
   gap: 1px;
