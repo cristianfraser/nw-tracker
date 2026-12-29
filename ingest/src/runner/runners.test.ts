@@ -35,6 +35,7 @@ describe("runSourcesPoll, full profile", () => {
       "fetch:lider-boletas",
       "fetch:lider-statements",
       "fetch:fintual-docs",
+      "fetch:fintual-certificado",
       "fetch:apple-mail",
       "fetch:afc-cartolas",
       "fetch:buk-payslip-mails",
@@ -64,12 +65,14 @@ describe("runSourcesPoll, full profile", () => {
       "check:broker-emails",
       "import:fintual-positions --apply",
       "import:fintual-emails --apply",
+      "import:fintual-cert --automatic --apply",
       "import:fintual-acciones --apply",
       "import:dj1929-broker-files --apply --waiting",
       "import:buda-history --apply",
       "fetch:buda --apply --scheduled",
       "import:fintual-wallet --apply",
       "import:racional-emails --apply",
+      "import:fintual-goals --apply",
       "fetch:holiday-calendars",
       "fetch:market-sessions",
       "fetch:sec-issuers",
@@ -101,8 +104,9 @@ describe("runSourcesPoll, full profile", () => {
   it("fetches Racional only when the e-mail check named it, and keeps going after a failure", async () => {
     const { x, calls } = fakeRunner({ "import:racional-emails": { read_brokers: ["racional"] } }, ["fetch:santander"]);
     const result = await runSourcesPoll(x, NIGHTLY);
-    expect(calls.slice(-12)).toEqual([
+    expect(calls.slice(-13)).toEqual([
       "import:racional-emails --apply",
+      "import:fintual-goals --apply",
       "fetch:racional",
       "import:racional-movements --apply",
       "fetch:holiday-calendars",

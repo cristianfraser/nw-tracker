@@ -320,9 +320,6 @@ export const LIVE_ENV_VARS = [
   "BCENTRAL_EMAIL",
   "BCENTRAL_PASSWORD",
   "COINGECKO_API_KEY",
-  "FINTUAL_COOKIE",
-  "FINTUAL_EMAIL",
-  "FINTUAL_PASSWORD",
   "INGEST_TOKEN",
   "DEMO_MARKET_PUBLISH_TOKEN",
   // A secret: whoever has the address can deploy the demo.

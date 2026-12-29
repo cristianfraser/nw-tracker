@@ -17,6 +17,7 @@ import { canonicalAccount, formatRut, normalizeRut, rutVerifierHolds } from "nw-
 import { loadMailInboxes, mailInboxesConfigPath, mailInboxOf, mailProviderOf, saveMailInboxes, type MailInbox, type MailProvider } from "../email/emailConfig.js";
 import { DB_BACKUP_KEYCHAIN_ACCOUNT, DB_BACKUP_KEYCHAIN_SERVICE } from "../backup/dbMailBackup.js";
 import { BUDA_KEY_ACCOUNT, BUDA_KEYCHAIN_SERVICE, BUDA_SECRET_ACCOUNT } from "../buda/keychainItems.js";
+import { resolveFintualCertificadoCsvPath } from "../fintual/certificado.js";
 import { FINTUAL_KEYCHAIN_SERVICE } from "../fintual/session.js";
 import { LIDER_HAND_CHECK_COMMAND } from "nw-tracker-contracts";
 import { FINTUAL_SESSION_COMMAND } from "nw-tracker-contracts/fintualSession";
@@ -917,6 +918,9 @@ export async function runSetupWizard(deps: SetupDeps): Promise<"done" | "unsuppo
   }
   t.say("Next, start it: npm start");
   t.say("That one command runs the app, the fetchers and their schedule, and makes the first import by itself.");
+  if (resolveFintualCertificadoCsvPath() === null) {
+    t.say("If you keep savings goals at Fintual, ask for the \"certificado de transacciones\" in its app: it is mailed to you, and read from there.");
+  }
   t.say("It prints the address to open. Keep its terminal open: Ctrl+C there stops everything.");
   t.say("Run npm run setup again to change anything.");
   return "done";

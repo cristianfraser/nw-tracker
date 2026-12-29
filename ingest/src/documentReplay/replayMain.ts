@@ -17,8 +17,9 @@
  *
  * The capture and the reference database are only read. The reference, the same installation's, gives
  * the public prices, rates and symbol facts the server would have fetched. Exit status: non-zero when
- * a site was reached for, a job is left, a trade that was read is not booked, or `--twice` changed
- * something; a step that fails is in the summary, as it would be in the app.
+ * a site was reached for, a job is left, a trade that was read is not booked, a source in use has
+ * nothing in the capture or never reached the server (`captureCoverage.ts`), a step's last run
+ * failed, or `--twice` changed something.
  */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
@@ -27,20 +28,24 @@ import os from "node:os";
 import path from "node:path";
 import { chileDayOf } from "nw-tracker-contracts/formats/dates";
 import { parseEnvFlag } from "nw-tracker-contracts/formats/flags";
-import { DOCUMENT_REPLAY_RESULT_PREFIX, DOCUMENT_REPLAY_WORK_ENV, type IngestRunCompletion, type IngestRunRequest } from "nw-tracker-contracts";
+import { DOCUMENT_REPLAY_RESULT_PREFIX, DOCUMENT_REPLAY_WORK_ENV, type IngestRunCompletion, type IngestRunRequest, type SourceId } from "nw-tracker-contracts";
+import { failedStepProblems, failedSteps, type FailedSteps } from "./failedSteps.js";
 import { numberArgs } from "./replayArgs.js";
 import { ensureDir, resolveRepoRoot } from "../paths.js";
 import { processStepRunner, readIngestScripts } from "../runner/steps.js";
 import { runRequestedRun, runStepEnv } from "../runner/runRequest.js";
 import { ingestClient } from "../serverApi.js";
 import { reportedSourceSwitches } from "../setup/setupConfig.js";
-import { readCapture, stageDocuments, stageSettings, type CapturedDocument } from "./capture.js";
+import { capturedSwitches, DOCUMENT_RULES, readCapture, RULE_FOLDERS, stageDocuments, stageSettings, type CapturedDocument } from "./capture.js";
+import { captureCoverage, documentMonths, sourcesInUse } from "./captureCoverage.js";
 import { assertCaptureFolder, assertOutFolder, summaryName } from "./places.js";
 import { replayScripts, replayStepRunner } from "./replaySteps.js";
 import { sandboxProfile } from "./sandbox.js";
 import { tallyRoutes, type RouteStatuses } from "./routeStatuses.js";
+import { serverAnswers } from "./serverAnswers.js";
 import { selectDocuments, shuffledBatches } from "./selection.js";
 import { summaryDiff, summaryText, type ReplaySummary } from "./summaryDiff.js";
+import { unprovenGoalProblems } from "./unprovenGoals.js";
 import { waitingTradeProblems } from "./waitingTrades.js";
 import { inWorkFolder } from "./workFolder.js";
 
@@ -138,7 +143,8 @@ async function launch(): Promise<number> {
       [DOCUMENT_REPLAY_WORK_ENV]: work,
       NW_REPLAY_SERVER_PORT: String(port),
       NW_REPLAY_BLOCKED_LOG: path.join(work, "blocked.log"),
-      NODE_OPTIONS: `--import=${path.join(import.meta.dirname, "networkGuard.mjs")}`,
+      NW_REPLAY_ANSWERS_LOG: path.join(work, "answers.jsonl"),
+      NODE_OPTIONS: ["networkGuard.mjs", "recordAnswers.mjs"].map((f) => `--import=${path.join(import.meta.dirname, f)}`).join(" "),
       SERVER_URL: `http://127.0.0.1:${port}`,
       PORT: String(port),
       HOST: "127.0.0.1",
@@ -181,7 +187,7 @@ function assertWallsHold(work: string): void {
 
 async function startServer(work: string): Promise<ChildProcess> {
   const logFd = fs.openSync(path.join(work, "server.log"), "a");
-  const child = spawn(process.execPath, ["--import", "tsx", "src/index.ts"], { cwd: serverDir, stdio: ["ignore", logFd, logFd] });
+  const child = spawn(process.execPath, ["--import", "tsx", "--import", "./scripts/document-replay-fintual.ts", "src/index.ts"], { cwd: serverDir, env: process.env, stdio: ["ignore", logFd, logFd] });
   for (let i = 0; i < 240; i++) {
     if (child.exitCode !== null) throw new Error(`the server ended at start: ${fs.readFileSync(path.join(work, "server.log"), "utf8").slice(-2000)}`);
     const up = await fetch(`${process.env.SERVER_URL}/api/health`).then((r) => r.ok, () => false);
@@ -191,8 +197,6 @@ async function startServer(work: string): Promise<ChildProcess> {
   child.kill();
   throw new Error(`the server did not answer within two minutes: ${fs.readFileSync(path.join(work, "server.log"), "utf8").slice(-2000)}`);
 }
-
-type Failures = Map<string, { polls: number; class: string }>;
 
 async function replay(work: string): Promise<number> {
   const db = path.join(work, "replay.db");
@@ -216,6 +220,11 @@ async function replay(work: string): Promise<number> {
   console.log(`${documents.length} of ${capture.documents.length} document(s), in ${batches.length} arrival(s)`);
   for (const name of capture.leftOut) console.log(`left out of the capture, no rule names it: ${name}`);
 
+  // Before the polls: a reference it cannot read costs no replay.
+  const sourcesOf = (db: "reference" | "replay") =>
+    serverScript("document-replay.ts", ["sources", `--of=${db}`]) as { on_file: SourceId[]; switches: Partial<Record<SourceId, boolean>>; without_reader: Record<string, Record<string, number>> };
+  const reference = sourcesOf("reference");
+  const inUse = sourcesInUse({ captured: capturedSwitches(capture), reference: reference.switches, onFile: new Set(reference.on_file) });
   serverScript("document-replay.ts", ["init"]);
   const server = await startServer(work);
   const digests = () => serverScript("document-replay-summary.ts", [`--db=${db}`, "--digests"]) as Record<string, string>;
@@ -232,13 +241,13 @@ async function replay(work: string): Promise<number> {
     return completion;
   };
 
-  /** Every arrival with its polls, until one changes nothing. */
-  const importAll = async (arrivals: readonly (readonly CapturedDocument[])[]): Promise<{ polls: number; settled: boolean; last: Failures }> => {
+  /** Every arrival with its polls, until one changes nothing. `failed`: the steps an earlier import left failing. */
+  const importAll = async (arrivals: readonly (readonly CapturedDocument[])[], failed: FailedSteps): Promise<{ polls: number; settled: boolean; last: FailedSteps }> => {
     fs.rmSync(cfraser, { recursive: true, force: true });
     stageSettings(capture, cfraser, now);
     let polls = 0;
     let settled = true;
-    let last: Failures = new Map();
+    let last = failed;
     for (const [i, batch] of arrivals.entries()) {
       const staged = stageDocuments(capture, batch, cfraser);
       let before = digests();
@@ -249,10 +258,8 @@ async function replay(work: string): Promise<number> {
         polls++;
         const after = digests();
         const changed = changedTables(before, after);
-        const failed = (completion.steps ?? []).filter((s) => !s.ok);
-        console.log(`arrival ${i + 1}, poll ${k + 1}: ${Math.round((Date.now() - started) / 1000)} s, ${failed.length} failed step(s), ${changed.length} table(s) changed${k > 0 && changed.length > 0 ? ` (${changed.join(", ")})` : ""}`);
-        // Only the last poll's failures stand: an import that waited for another is no finding.
-        last = new Map(failed.map((s) => [s.label, { polls: (last.get(s.label)?.polls ?? 0) + 1, class: s.failure_class?.class ?? "unclassified" }]));
+        last = failedSteps(last, completion.steps ?? []);
+        console.log(`arrival ${i + 1}, poll ${k + 1}: ${Math.round((Date.now() - started) / 1000)} s, ${last.size} failed step(s), ${changed.length} table(s) changed${k > 0 && changed.length > 0 ? ` (${changed.join(", ")})` : ""}`);
         still = changed.length > 0;
         before = after;
       }
@@ -263,7 +270,7 @@ async function replay(work: string): Promise<number> {
 
   const failure: string[] = [];
   try {
-    const first = await importAll(batches);
+    const first = await importAll(batches, new Map());
     if (!first.settled) failure.push(`the database still changed after ${MAX_POLLS_PER_BATCH} polls without new documents`);
     const counts = serverScript("document-replay-summary.ts", [`--db=${db}`]) as ReplaySummary;
     const payloads = path.join(work, "payloads");
@@ -277,10 +284,12 @@ async function replay(work: string): Promise<number> {
     const broken = Object.keys(routes.not_200).filter((k) => k.startsWith("5"));
     if (broken.length > 0) failure.push(`the app answered a server error: ${broken.join(", ")}`);
 
+    let last = first.last;
     let twice: ReplaySummary = {};
     if (flag("twice")) {
       const before = digests();
-      const again = await importAll([documents]);
+      const again = await importAll([documents], first.last);
+      last = again.last;
       const after = digests();
       const changed = changedTables(before, after);
       const rows = (d: Record<string, string>, t: string) => d[t]?.split(":")[0] ?? "0";
@@ -299,9 +308,21 @@ async function replay(work: string): Promise<number> {
       failure.push(`${blocked.length} attempt(s) to reach a site`);
       for (const line of new Set(blocked)) console.error(`blocked: ${line}`);
     }
+    failure.push(...failedStepProblems(last));
     if (counts.open_jobs !== 0) failure.push(`${String(counts.open_jobs)} job(s) left in the queue`);
     failure.push(...waitingTradeProblems(counts.waiting_trades));
-    const kinds: Record<string, number> = {};
+    failure.push(...unprovenGoalProblems(counts.open_conditions));
+    const built = new Set(sourcesOf("replay").on_file);
+    const coverage = captureCoverage({
+      captured: capture.documents,
+      replayed: documents,
+      inUse,
+      notBuilt: new Set(reference.on_file.filter((s) => !built.has(s))),
+      answers: serverAnswers(path.join(work, "answers.jsonl")),
+    });
+    failure.push(...coverage.problems);
+    // A kind with none is stated too.
+    const kinds: Record<string, number> = Object.fromEntries(DOCUMENT_RULES.map((rule) => [rule.kind, 0]));
     for (const d of documents) kinds[d.kind] = (kinds[d.kind] ?? 0) + 1;
     const summary: ReplaySummary = {
       run: {
@@ -310,12 +331,19 @@ async function replay(work: string): Promise<number> {
         polls: first.polls,
         settled: first.settled ? "yes" : "no",
         minutes: Math.round((Date.now() - now.getTime()) / 60_000),
-        // Their names are a person's own words, printed above only.
+        // Their names are a person's own words, printed above only, but for a rule's own folder that held nothing it takes.
         capture_entries_without_a_rule: capture.leftOut.length,
+        rule_folders_with_nothing_taken: capture.leftOut.filter((name) => RULE_FOLDERS.has(name)),
       },
       documents: kinds,
+      document_months: documentMonths(documents),
+      sources_with_nothing_captured: coverage.sources_with_nothing_captured,
+      kinds_not_sent: coverage.kinds_not_sent,
+      documents_never_sent: coverage.documents_never_sent,
+      // The reference's: accepted, and never a problem.
+      accounts_without_a_reader: reference.without_reader,
       ...counts,
-      failed_steps: Object.fromEntries([...first.last].map(([label, f]) => [`${label} [${f.class}]`, f.polls])),
+      failed_steps: Object.fromEntries([...last].map(([label, f]) => [`${label} [${f.code}]`, f.polls])),
       routes,
       ...twice,
       problems: failure,

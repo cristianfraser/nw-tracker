@@ -52,11 +52,11 @@ export const listedTradesWanted = (): boolean => fs.existsSync(listWantedFile())
 const LIST_COMES_WITHIN_MS = 2 * 60 * 60_000;
 
 /**
- * Whether a list the server wants is about to be read: Fintual answered a read just now (so an install that never signed
- * in, or whose session ended, waits for nothing) and the list has not been wanted for long.
+ * Whether a list the server wants is about to be read: Fintual answered a signed-in read just now (so an install that never
+ * signed in, or whose session ended, waits for nothing; the goals do not tell, an old API token still gets them) and the list has not been wanted for long.
  */
 export function listedTradesComing(now = Date.now()): boolean {
-  const answered = lastReadingAt("fintual");
+  const answered = lastReadingAt("fintual", "goals");
   if (answered == null || now - answered.getTime() > LIST_COMES_WITHIN_MS) return false;
   return !listedTradesWanted() || now - fs.statSync(listWantedFile()).mtimeMs <= LIST_COMES_WITHIN_MS;
 }

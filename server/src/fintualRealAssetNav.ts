@@ -1,7 +1,7 @@
 /**
  * Fintual goal valuation for the evening poll: each goal's dated valuation, Fintual's OWN share
- * count per fund and the cash in transit, from the site's `/gql/` "latest accrued balance"
- * queries, read with the web session (`fintualApiLib.ts`).
+ * count per fund and the cash in transit, from the balances a goals read states (`broker.goals`;
+ * ingest asks them of the site, `ingest/src/fintual/goalBalance.ts`).
  *
  * Valor cuota for the publish day = fund valuation ÷ Fintual's shares — never ÷ the ledger's
  * cuota count. The ledger lags Fintual whenever a retiro or a deposit is in transit: after a
@@ -23,8 +23,7 @@ import { resolveFintualPublishYmd } from "./fintualPublishDate.js";
 import { fintualGoalUnitsFromMovements } from "./fintualGoalUnits.js";
 import { fintualCertGoalImportKeyById } from "./fintualCertV2.js";
 import { db } from "./db.js";
-import { fetchFintualGqlDocument } from "./fintualApiLib.js";
-import type { FintualGoalRow } from "./fintualApiLib.js";
+import type { FintualGoalRow } from "./fintualGoalsSnapshot.js";
 
 export type FintualGoalRowWithMatch = FintualGoalRow & { matchedNotes: string | null };
 
@@ -32,9 +31,6 @@ export type FintualGoalRowWithMatch = FintualGoalRow & { matchedNotes: string | 
 export const MISMATCH_CLP = 1;
 /** Ledger cuotas vs Fintual's shares: beyond this the ledger is out of step with Fintual. */
 export const SHARES_MISMATCH_UNITS = 0.001;
-
-/** Which `/gql/` goal family a goal dispatches to, by `goal_type` + `regime`. */
-export type FintualGoalKind = "apv_a" | "apv_b" | "reserve" | "goal";
 
 export type FintualGoalPendingBalance = {
   /** Deposits received, not yet converted into shares (the goals-API nav counts them). */
@@ -90,9 +86,6 @@ export type ResolveFintualGoalNavsResult = {
   publishYmd: string;
 };
 
-/** Per-goal accrued balances for one poll (cleared by clearFintualRealAssetNavCaches). */
-const accruedBalanceCache = new Map<string, FintualGoalAccruedBalance>();
-
 /**
  * The account of the certificado key a live goal is tracked on. A goal the app does not track
  * (`fintual_goals`) or whose account row is missing throws: nothing is priced by guess.
@@ -105,179 +98,6 @@ export function certAccountIdForGoal(row: FintualGoalRowWithMatch): number {
   const acc = db.prepare(`SELECT id FROM accounts WHERE import_key = ?`).get(key) as { id: number } | undefined;
   if (!acc) throw new Error(`Fintual goal ${row.id}: no account carries ${key}`);
   return acc.id;
-}
-
-export function fintualGoalKind(row: FintualGoalRow): FintualGoalKind {
-  const type = (row.goalType ?? "").toLowerCase();
-  const regime = (row.regime ?? "").toLowerCase();
-  if (type === "apv" && regime === "a") return "apv_a";
-  if (type === "apv" && regime === "b") return "apv_b";
-  if (type === "inbox") return "reserve"; // Reserva goals
-  return "goal";
-}
-
-const ACCRUED_BALANCE_FIELDS: Record<
-  FintualGoalKind,
-  { root: string; idArg: string; invested: string; pending: string; portfolios: string[] }
-> = {
-  apv_a: {
-    root: "clApvAGoalLatestAccruedBalance",
-    idArg: "apvAGoalId",
-    invested: "apvAGoalInvestedBalance",
-    pending: "apvAGoalPendingBalance",
-    // APV-A splits the goal into the user's own shares and the state bonus shares.
-    portfolios: ["userOwnedPortfolioInvestedBalance", "stateOwnedPortfolioInvestedBalance"],
-  },
-  apv_b: {
-    root: "clApvBGoalLatestAccruedBalance",
-    idArg: "apvBGoalId",
-    invested: "apvBGoalInvestedBalance",
-    pending: "apvBGoalPendingBalance",
-    portfolios: ["portfolioInvestedBalance"],
-  },
-  reserve: {
-    root: "clReserveLatestAccruedBalance",
-    idArg: "reserveId",
-    invested: "reserveInvestedBalance",
-    pending: "reservePendingBalance",
-    portfolios: ["portfolioInvestedBalance"],
-  },
-  goal: {
-    root: "clGoalLatestAccruedBalance",
-    idArg: "goalId",
-    invested: "goalInvestedBalance",
-    pending: "goalPendingBalance",
-    portfolios: ["portfolioInvestedBalance"],
-  },
-};
-
-const PORTFOLIO_SELECTION =
-  "{ closureDate portfolioSharesBalance { sharesValuationAmount" +
-  " sharesBreakdown { sharesQuantity ticker } tickerValuationAmountsBreakdown { amount ticker } } }";
-
-/**
- * The site's per-goal-family "latest accrued balance" query (what `GoalShowData` /
- * `ReserveShowData` / `ApvAGoalShowData` read), aliased so one parser serves every kind:
- * `balance.closureDate` is the fund publish day, `balance.invested.pN` the goal's portfolios
- * with Fintual's own `sharesQuantity` per ticker, `balance.pending` the cash in transit.
- */
-export function goalAccruedBalanceQuery(kind: FintualGoalKind): { operationName: string; query: string } {
-  const f = ACCRUED_BALANCE_FIELDS[kind];
-  const operationName = "NwTrackerGoalAccruedBalance";
-  const portfolios = f.portfolios.map((name, i) => ` p${i}: ${name} ${PORTFOLIO_SELECTION}`).join("");
-  const query =
-    `query ${operationName}($id: ID!) {` +
-    ` balance: ${f.root}(${f.idArg}: $id) {` +
-    ` calculatedAt closureDate: investmentClosureDate accruedValuationAmount` +
-    ` invested: ${f.invested} { closureDate sharesValuationAmount${portfolios} }` +
-    ` pending: ${f.pending} { pendingFulfillmentDepositsAmount` +
-    ` pendingFulfillmentWithdrawalsAmount pendingPaymentWithdrawalsAmount }` +
-    ` } }`;
-  return { operationName, query };
-}
-
-const YMD_RE = /^\d{4}-\d{2}-\d{2}$/;
-
-function num(v: unknown, what: string, ctx: string): number {
-  const n = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : NaN;
-  if (!Number.isFinite(n)) {
-    throw new Error(`Fintual accrued balance (${ctx}): ${what} is not a number (${String(v)})`);
-  }
-  return n;
-}
-
-function obj(v: unknown, what: string, ctx: string): Record<string, unknown> {
-  if (!v || typeof v !== "object" || Array.isArray(v)) {
-    throw new Error(`Fintual accrued balance (${ctx}): ${what} missing from the response`);
-  }
-  return v as Record<string, unknown>;
-}
-
-/**
- * Parse one `goalAccruedBalanceQuery` response. Throws on any shape violation — a schema move
- * on Fintual's side must fail the poll, never write a guessed price.
- */
-export function parseFintualGoalAccruedBalance(data: unknown, ctx: string): FintualGoalAccruedBalance {
-  const balance = obj(obj(data, "data", ctx).balance, "balance", ctx);
-  const closureYmd = typeof balance.closureDate === "string" ? balance.closureDate : "";
-  if (!YMD_RE.test(closureYmd)) {
-    throw new Error(`Fintual accrued balance (${ctx}): investmentClosureDate is not YYYY-MM-DD (${String(balance.closureDate)})`);
-  }
-  const invested = obj(balance.invested, "invested balance", ctx);
-  if (typeof invested.closureDate === "string" && invested.closureDate !== closureYmd) {
-    throw new Error(
-      `Fintual accrued balance (${ctx}): invested closureDate ${invested.closureDate} ≠ investmentClosureDate ${closureYmd}`
-    );
-  }
-  const sharesValuationClp = num(invested.sharesValuationAmount, "invested.sharesValuationAmount", ctx);
-
-  const byTicker = new Map<string, { shares: number; valuationClp: number }>();
-  let portfolios = 0;
-  for (const key of Object.keys(invested).sort()) {
-    if (!/^p\d+$/.test(key)) continue;
-    const portfolio = invested[key];
-    if (portfolio == null) continue; // a family without that portfolio (e.g. no state bonus)
-    const po = obj(portfolio, `portfolio ${key}`, ctx);
-    portfolios += 1;
-    if (typeof po.closureDate === "string" && po.closureDate !== closureYmd) {
-      throw new Error(
-        `Fintual accrued balance (${ctx}): portfolio ${key} closureDate ${po.closureDate} ≠ ${closureYmd}`
-      );
-    }
-    const psb = obj(po.portfolioSharesBalance, `portfolio ${key} sharesBalance`, ctx);
-    const sharesBreakdown = psb.sharesBreakdown;
-    const valuationBreakdown = psb.tickerValuationAmountsBreakdown;
-    if (!Array.isArray(sharesBreakdown) || !Array.isArray(valuationBreakdown)) {
-      throw new Error(`Fintual accrued balance (${ctx}): portfolio ${key} breakdowns are not arrays`);
-    }
-    const valuationByTicker = new Map<string, number>();
-    for (const entry of valuationBreakdown) {
-      const e = obj(entry, `portfolio ${key} valuation entry`, ctx);
-      const ticker = typeof e.ticker === "string" ? e.ticker.trim() : "";
-      if (!ticker) throw new Error(`Fintual accrued balance (${ctx}): valuation entry without ticker`);
-      if (valuationByTicker.has(ticker)) {
-        throw new Error(`Fintual accrued balance (${ctx}): duplicate valuation ticker ${ticker}`);
-      }
-      valuationByTicker.set(ticker, num(e.amount, `valuation amount of ${ticker}`, ctx));
-    }
-    for (const entry of sharesBreakdown) {
-      const e = obj(entry, `portfolio ${key} shares entry`, ctx);
-      const ticker = typeof e.ticker === "string" ? e.ticker.trim() : "";
-      if (!ticker) throw new Error(`Fintual accrued balance (${ctx}): shares entry without ticker`);
-      const shares = num(e.sharesQuantity, `sharesQuantity of ${ticker}`, ctx);
-      if (shares < 0) throw new Error(`Fintual accrued balance (${ctx}): negative shares for ${ticker}`);
-      const valuationClp = valuationByTicker.get(ticker);
-      if (valuationClp == null) {
-        throw new Error(`Fintual accrued balance (${ctx}): shares of ${ticker} carry no valuation entry`);
-      }
-      valuationByTicker.delete(ticker);
-      const acc = byTicker.get(ticker) ?? { shares: 0, valuationClp: 0 };
-      acc.shares += shares;
-      acc.valuationClp += valuationClp;
-      byTicker.set(ticker, acc);
-    }
-    if (valuationByTicker.size > 0) {
-      throw new Error(
-        `Fintual accrued balance (${ctx}): valuation without shares for ${[...valuationByTicker.keys()].join(", ")}`
-      );
-    }
-  }
-  if (portfolios === 0) throw new Error(`Fintual accrued balance (${ctx}): no portfolio balance in the response`);
-
-  const pending = obj(balance.pending, "pending balance", ctx);
-  return {
-    closureYmd,
-    accruedValuationClp: num(balance.accruedValuationAmount, "accruedValuationAmount", ctx),
-    sharesValuationClp,
-    funds: [...byTicker]
-      .map(([ticker, v]) => ({ ticker, shares: v.shares, valuationClp: v.valuationClp }))
-      .sort((a, b) => a.ticker.localeCompare(b.ticker)),
-    pending: {
-      fulfillmentDepositsClp: num(pending.pendingFulfillmentDepositsAmount, "pendingFulfillmentDepositsAmount", ctx),
-      fulfillmentWithdrawalsClp: num(pending.pendingFulfillmentWithdrawalsAmount, "pendingFulfillmentWithdrawalsAmount", ctx),
-      paymentWithdrawalsClp: num(pending.pendingPaymentWithdrawalsAmount, "pendingPaymentWithdrawalsAmount", ctx),
-    },
-  };
 }
 
 /**
@@ -310,17 +130,6 @@ export function expectedGoalsApiNavClpOf(sharesValuationClp: number, pending: Fi
   return sharesValuationClp + pending.fulfillmentDepositsClp + pending.paymentWithdrawalsClp;
 }
 
-/** Fetch + parse one goal's accrued balance; throws on transport, GraphQL or shape failure. */
-export async function fetchGoalAccruedBalance(row: FintualGoalRow): Promise<FintualGoalAccruedBalance> {
-  const cached = accruedBalanceCache.get(row.id);
-  if (cached) return cached;
-  const { operationName, query } = goalAccruedBalanceQuery(fintualGoalKind(row));
-  const data = await fetchFintualGqlDocument(query, { id: row.id }, operationName);
-  const balance = parseFintualGoalAccruedBalance(data, `${row.id} ${row.name}`);
-  accruedBalanceCache.set(row.id, balance);
-  return balance;
-}
-
 /** Ledger cuotas of the goal's certificado account (the account the fund_unit writer uses); null when it holds none. */
 function ledgerUnitsForGoal(row: FintualGoalRowWithMatch): number | null {
   const u = fintualGoalUnitsFromMovements(certAccountIdForGoal(row));
@@ -328,26 +137,25 @@ function ledgerUnitsForGoal(row: FintualGoalRowWithMatch): number | null {
 }
 
 /**
- * After 18:00 Chile: resolve each mapped goal's publish-day valuation and valor cuota from its
- * `/gql/` accrued balance. A fetch or parse failure throws — the poll must fail loudly rather
- * than date or price anything by guess.
+ * Each tracked goal's publish-day valuation and valor cuota. `cl` is the clock the read is judged on:
+ * from 18:00 Chile a goal is dated and priced by its accrued balance (`balanceOf`, which throws for one
+ * that was not read — nothing is dated or priced by guess), before it by the list's value alone.
  */
-export async function resolveFintualGoalNavs(
+export function resolveFintualGoalNavs(
   rows: FintualGoalRowWithMatch[],
-  cl: ChileWallClock
-): Promise<ResolveFintualGoalNavsResult> {
-  const useAccrued = cl.hour >= 18;
+  cl: ChileWallClock,
+  balanceOf: (row: FintualGoalRowWithMatch) => FintualGoalAccruedBalance
+): ResolveFintualGoalNavsResult {
   const balances = new Map<string, FintualGoalAccruedBalance>();
   let hasTodayInSeries = false;
   let latestClosureYmd: string | null = null;
 
-  // Every live goal is tracked on a certificado account: one that is not stops the poll here,
-  // before anything is fetched or written.
+  // Every goal here is tracked on a certificado account: one that is not stops the read before anything is written.
   for (const row of rows) certAccountIdForGoal(row);
 
-  if (useAccrued) {
+  if (cl.hour >= 18) {
     for (const row of rows) {
-      const balance = await fetchGoalAccruedBalance(row);
+      const balance = balanceOf(row);
       balances.set(row.id, balance);
       if (balance.closureYmd === cl.ymd) hasTodayInSeries = true;
       if (!latestClosureYmd || balance.closureYmd > latestClosureYmd) latestClosureYmd = balance.closureYmd;
@@ -448,10 +256,6 @@ export function describeFintualGoalResolution(r: FintualGoalNavResolution): stri
 /** Cash moving between the goal and the bank: Fintual's shares and the ledger may differ meanwhile. */
 export function goalCashInTransit(r: FintualGoalNavResolution): boolean {
   return r.pending != null && (r.pending.paymentWithdrawalsClp > 0 || r.pending.fulfillmentDepositsClp > 0);
-}
-
-export function clearFintualRealAssetNavCaches(): void {
-  accruedBalanceCache.clear();
 }
 
 export function formatClp(n: number): string {

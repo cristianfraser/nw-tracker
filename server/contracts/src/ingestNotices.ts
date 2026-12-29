@@ -63,6 +63,9 @@ export const INGEST_NOTICE_FAMILIES = [
   // Old dividends a broker's statement prints and the ledger has no record of (the Fintual Acciones
   // breakdowns step), by broker.
   "broker-dividend-gap",
+  // Fintual's mails name goals and no certificado de transacciones is on file: only the person can ask Fintual for it
+  // (the certificado import), by broker.
+  "fintual-certificado-missing",
   // What a crypto exchange's history does not state: the network fee of a send, where a coin received came from
   // (the Buda history import), by exchange.
   "exchange-history-gap",
@@ -147,6 +150,7 @@ const INGEST_NOTICE_FAMILY_TITLES: Record<IngestNoticeFamily, string> = {
   "metlife-receipt-undecoded": "MetLife receipt not read",
   "broker-mail-review": "broker mail not booked",
   "broker-dividend-gap": "old dividends missing from history",
+  "fintual-certificado-missing": "Fintual's transaction certificate not requested",
   "exchange-history-gap": "coin moves the exchange's history leaves open",
   "mail-first-read-skipped": "old mail not read",
   "sec-contact-missing": "SEC contact e-mail not set",

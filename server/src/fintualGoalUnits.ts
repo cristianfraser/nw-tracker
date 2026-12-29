@@ -26,6 +26,26 @@ export function isGoalKnownByNameOnly(accountId: number): boolean {
   return stmtKnownByNameOnly.get(accountId) !== undefined;
 }
 
+function cuotasSum(accountId: number, asOfYmd?: string): number {
+  const row = (asOfYmd !== undefined ? stmtUnitsThrough.get(accountId, asOfYmd) : stmtUnitsAll.get(accountId)) as
+    | { u: number }
+    | undefined;
+  const ledger = row?.u ?? 0;
+  const raw = ledger + transferLegUnitsThroughDate(accountId, asOfYmd ?? chileCalendarTodayYmd());
+  if (!Number.isFinite(raw)) throw new Error(`Fintual cuotas of account ${accountId}: the sum is ${raw}`);
+  // Rounded before the sign test: cuotas are stored to 4 decimals, and withdrawing exactly the
+  // rounded holding leaves a float residue (~1e-12) that must read as an emptied account.
+  return Math.round(raw * 1e4) / 1e4;
+}
+
+/** The first day the account's ledger has sold more cuotas than it bought, or null: such a goal cannot be declared, for no page could value it. */
+export function firstDayOfNegativeCuotas(accountId: number): string | null {
+  const days = db
+    .prepare(`SELECT DISTINCT date(occurred_on) AS day FROM movements WHERE units_delta IS NOT NULL AND ? IN (account_id, from_account_id, to_account_id) ORDER BY day`)
+    .all(accountId) as { day: string }[];
+  return days.find(({ day }) => cuotasSum(accountId, day) < 0)?.day ?? null;
+}
+
 /**
  * Σ Fintual cuotas through an optional as-of date (`YYYY-MM-DD`; omitted = every row, transfer
  * legs through today): certificate/flow rows on the account plus manual `checking → fund`
@@ -41,15 +61,7 @@ export function fintualGoalUnitsFromMovementsThroughDate(
   if (asOfYmd !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(asOfYmd)) {
     throw new Error(`Fintual cuotas of account ${accountId}: as-of date «${asOfYmd}» is not YYYY-MM-DD`);
   }
-  const row = (asOfYmd !== undefined ? stmtUnitsThrough.get(accountId, asOfYmd) : stmtUnitsAll.get(accountId)) as
-    | { u: number }
-    | undefined;
-  const ledger = row?.u ?? 0;
-  const raw = ledger + transferLegUnitsThroughDate(accountId, asOfYmd ?? chileCalendarTodayYmd());
-  if (!Number.isFinite(raw)) throw new Error(`Fintual cuotas of account ${accountId}: the sum is ${raw}`);
-  // Rounded before the sign test: cuotas are stored to 4 decimals, and withdrawing exactly the
-  // rounded holding leaves a float residue (~1e-12) that must read as an emptied account.
-  const u = Math.round(raw * 1e4) / 1e4;
+  const u = cuotasSum(accountId, asOfYmd);
   if (u < 0) {
     // An account a mail created starts with a withdrawal: while no goal is declared for it, what it holds is
     // unknown, not negative. A declared goal's ledger must add up, whoever created its account.

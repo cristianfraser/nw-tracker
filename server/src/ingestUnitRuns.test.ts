@@ -1,13 +1,17 @@
+import fs from "node:fs";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import os from "node:os";
+import path from "node:path";
 import express from "express";
 import type { AppMessagesAttentionResponse } from "nw-tracker-contracts/dto";
 import type { ActivityFeedResponse, JobQueueResponse } from "nw-tracker-contracts/dto/sync";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import type { IngestRunCompletion, IngestRunRequest } from "nw-tracker-contracts";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { FINTUAL_GOALS_STEP_LABEL, SOURCE_IDS, type IngestRunCompletion, type IngestRunRequest } from "nw-tracker-contracts";
 import { insertAppMessage } from "./appMessages.js";
 import { HOURLY_RUN_CONDITION_KEY, NIGHTLY_RUN_CONDITION_KEY } from "./dailyRunLog.js";
 import { db } from "./db.js";
+import { requestFintualGoalsRead } from "./fintualGoalsReadRequest.js";
 import { enqueueIngestUnitRun, startManualIngestUnitRun, type FeederAnswer } from "./ingestRunScheduler.js";
 import { buildIngestCatalog, catalogRuns } from "./ingestCatalog.js";
 import { buildIngestRunPipeline } from "./ingestRunPipeline.js";
@@ -307,5 +311,78 @@ describe("jobs stored by a newer version, naming a unit this version does not kn
     const catalog = await send("GET", "/api/import-sync/ingest-catalog");
     expect(catalog.status).toBe(200);
     expect(JSON.stringify(catalog.json)).not.toContain(UNIT);
+  });
+});
+
+describe("the goals' read the server asked for", () => {
+  let filesDir = "";
+  let switches: { source: string; enabled: number; reported_at: string }[] = [];
+  const allOn = Object.fromEntries(SOURCE_IDS.map((s) => [s, true])) as IngestRunCompletion["source_switches"];
+  const streak = () => (db.prepare(`SELECT failures, last_error FROM sync_source_failure_streaks WHERE source = 'fintual'`).get() as { failures: number; last_error: string } | undefined) ?? null;
+  const forget = () => db.prepare(`DELETE FROM sync_source_failure_streaks WHERE source = 'fintual'`).run();
+  beforeEach(() => {
+    switches = db.prepare(`SELECT source, enabled, reported_at FROM source_switches`).all() as typeof switches;
+    // No state: the goals were never read, so the source is stale.
+    filesDir = fs.mkdtempSync(path.join(os.tmpdir(), "nw-goals-run-"));
+    vi.stubEnv("NW_TRACKER_SYNC_FILES_DIR", filesDir);
+    vi.stubEnv("INGEST_SCHEDULER_ENABLED", "1");
+    vi.useFakeTimers({ toFake: ["Date"], now: EVENING });
+    forget();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+    fs.rmSync(filesDir, { recursive: true, force: true });
+    forget();
+    db.prepare(`DELETE FROM source_switches`).run();
+    const insert = db.prepare(`INSERT INTO source_switches (source, enabled, reported_at) VALUES (?, ?, ?)`);
+    for (const s of switches) insert.run(s.source, s.enabled, s.reported_at);
+  });
+  /** 20:00 Chile of a Wednesday. */
+  const EVENING = new Date("2099-06-11T00:00:00Z");
+
+  async function asked(): Promise<IngestRunRequest> {
+    const f = feeder();
+    expect(requestFintualGoalsRead(EVENING, false).asked).toBe(true);
+    await jobQueueTick(EVENING, { request: f.request, notified: new Set() });
+    return f.requests[0]!;
+  }
+  type Step = NonNullable<IngestRunCompletion["steps"]>[number];
+  const goalsStep = (over: Partial<Step>): Step => ({ label: FINTUAL_GOALS_STEP_LABEL, ok: false, seconds: 3, unit: "fintual-goals", failure: "log", ...over });
+  const finish = (r: IngestRunRequest, steps: Step[], exit_code = steps.every((s) => s.ok) ? 0 : 1) =>
+    completeIngestRun(r.run_id, report({ exit_code, steps, source_switches: allOn }));
+
+  it("runs the unit with the preventive guards, and writes no message of its own", async () => {
+    const r = await asked();
+    expect(r).toMatchObject({ kind: "unit", poll: "nightly", unit: "fintual-goals" });
+    expect(r.manual).toBeUndefined();
+    finish(r, [{ label: FINTUAL_GOALS_STEP_LABEL, ok: true, seconds: 3, unit: "fintual-goals" }]);
+    expect([messages(), streak()]).toEqual([[], null]);
+  });
+
+  it("failed, is a failed attempt of the sync's source; one that needs a sign-in opens that condition once", async () => {
+    finish(await asked(), [goalsStep({ problems: ["HTTP 503"] })]);
+    expect([messages(), streak()]).toEqual([[], { failures: 1, last_error: "HTTP 503" }]);
+    clear();
+    finish(await asked(), [goalsStep({ problems: ["ended"], failure_class: { class: "needs_owner", kind: "not_set_up" } })]);
+    expect(messages()).toMatchObject([{ kind: "notification", condition_key: "fintual-login" }]);
+    expect(streak()?.failures).toBe(2);
+  });
+
+  it("asked of an ingest that does not know the unit, is a failed attempt too", async () => {
+    // What the ingest of before the unit answers: its runner refuses the unit's name.
+    finish(await asked(), [{ label: "runner crashed", ok: false, seconds: 0 }], 70);
+    expect(messages()).toEqual([]);
+    expect(streak()?.last_error).toContain("the goals were not read");
+  });
+
+  it("asked again while it waits or runs, is the same job, and a person's stays theirs", async () => {
+    const f = feeder();
+    const { job } = enqueueIngestUnitRun("nightly", "fintual-goals", EVENING);
+    expect(requestFintualGoalsRead(EVENING, false)).toEqual({ asked: true, message: `the goals' read is queued already as job ${job.id}` });
+    await jobQueueTick(EVENING, { request: f.request, notified: new Set() });
+    expect(f.requests).toMatchObject([{ unit: "fintual-goals", manual: true, job_id: job.id }]);
+    expect(requestFintualGoalsRead(EVENING, false)).toEqual({ asked: true, message: `the goals' read is running already as job ${job.id}` });
+    expect(listJobsByStatus("queued")).toEqual([]);
   });
 });

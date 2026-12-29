@@ -48,10 +48,10 @@ describe("the atom registry", () => {
     }
   });
 
-  it("makes the promotions read quiet: its command carries the failure kind, no other atom's does", () => {
+  it("makes the promotions and goals reads quiet: their commands carry the failure kind, no other atom's does", () => {
     expect(atomCommand(ATOMS.santanderPromos, "run").failure).toBe("log");
     expect(atomCommand(ATOMS.santanderPromos, "dry").args).toEqual(["--dry-run"]);
-    expect(ALL_ATOMS.filter((a) => a.failure).map((a) => a.id)).toEqual(["santander-promos"]);
+    expect(ALL_ATOMS.filter((a) => a.failure).map((a) => a.id)).toEqual(["fintual-goals", "santander-promos"]);
     // A browser window: it queues behind the bank sessions for the shared lock.
     expect(exclusiveLockKey(ATOMS.santanderPromos.resource, false)).toBe(exclusiveLockKey(ATOMS.liderSession.resource, false));
   });

@@ -5,9 +5,10 @@
  * every 15 minutes, so a source broken for days used to leave ~96 log rows a day and no notification.
  * Each source's unbroken run of failed attempts is a row of `sync_source_failure_streaks`: a throwing
  * step creates or extends it, the next successful step deletes it. Only the step's own throw counts
- * (`runSyncStepIfStale`), and the attempts a step records for another source (the goals poll's
- * official serie check, `recordSyncSourceAttempt`); errors a step pushes while it succeeds (a
- * corrected official bar, a basket self-check) are findings about the data, not a broken source.
+ * (`runSyncStepIfStale`), the attempts recorded for another source (the official serie check beside the
+ * ask for the goals, `recordSyncSourceAttempt`) and the goals reads ingest reports (`fintualGoalsRead.ts`);
+ * errors a step pushes while it succeeds (a corrected official bar, a basket self-check) are findings
+ * about the data, not a broken source.
  *
  * The run itself is the pseudo-source {@link SYNC_ALL_SOURCE} (`sync:all`): a run that throws
  * outside every step (its state file, the stale rule) is its failed attempt, every other run its

@@ -5,8 +5,10 @@ import { invalidateMarketDataAggregations } from "./cacheRegistry.js";
  * Orchestrates external syncs with Chile-time rules:
  * - AFP UNO (Fondo A): the Superintendencia's official valor cuota, day D's value due from 19:00 Chile
  *   on the next business day and shown from that day (`afpUnoOfficialSync.ts`).
- * - Fintual goals: from 18:00 America/Santiago on business days and the last day of each non-business block
- *   (weekends/holidays); `as_of` is the fund publish date (may forward-publish before the block ends).
+ * - Fintual goals: asked of ingest (`fintualGoalsReadRequest.ts`), from 18:00 America/Santiago on business days
+ *   and the last day of each non-business block (weekends/holidays). The read is applied when it arrives
+ *   (`fintualGoalsApply.ts`); what this run reads of Fintual itself is public (the funds' official prices, the
+ *   Risky Norris basket).
  * - USD / EUR (Banco Central BDE): reference dólar/euro observado in `fx_daily_bcentral` / `eur_daily`.
  * - Yahoo CLP=X → `fx_daily` (canonical USD/CLP for conversions): the day's close at the fx day end,
  *   17:05 New York on weekdays, write-once (`yahoo_fx_usd`; `forexDay.ts`).
@@ -19,7 +21,7 @@ import { invalidateMarketDataAggregations } from "./cacheRegistry.js";
  *   `sii_ipc`, `sii_observado`; `siiUfUtmSync.ts`, `siiObservadoSync.ts`), the whole history into an empty table; the euro and
  *   the IPC index are not read.
  *
- * Env: `BCENTRAL_EMAIL`, `BCENTRAL_PASSWORD`, Fintual vars (see `fintualApiLib.ts`), AFP account.
+ * Env: `BCENTRAL_EMAIL`, `BCENTRAL_PASSWORD`.
  *
  * Usage (repo root):
  *   npm run sync:all -w nw-tracker-server
@@ -45,8 +47,8 @@ import {
   isSbifMonthlyStale,
   isStocksNyseStale,
   isStocksMarketStale,
-  isUserForcedSyncSourceStale,
   staleSyncSources,
+  SYNC_SOURCES,
   type GlobalSyncSource,
 } from "./globalSyncStale.js";
 import {
@@ -64,14 +66,6 @@ import { recordSyncSourceOutcomes, SYNC_ALL_LABEL, SYNC_ALL_SOURCE, type SyncSou
 import { raiseConditionOnce, resolveAppMessages } from "./appMessages.js";
 import { CMF_RN_CROSS_CHECK_MAX_GAP_DAYS, syncCmfRnPortfolio } from "./cmfRnPortfolioSync.js";
 import { isSbifUfStale, isSbifUtmStale } from "./sbifMonthlyPublication.js";
-import { isChileBusinessDay } from "./marketHolidays.js";
-import {
-  fintualEveningPollClock,
-  fintualPollDayStillUnresolved,
-  fintualPriorEveningUnresolved,
-  isFintualFundPublishDay,
-  priorFintualPublishYmd,
-} from "./fintualPublishDate.js";
 import {
   formatSyncClp,
   formatSyncFxRate,
@@ -81,14 +75,12 @@ import {
   formatSyncIndex,
   equityEodSyncFieldChange,
   type SyncFieldChange,
-  type SyncRunLogOptions,
   type SyncStepError,
   type SyncStepNote,
 } from "./syncRunLog.js";
 import {
   loadGlobalSyncState,
-  fintualValuationStateFingerprint,
-  saveGlobalSyncState,
+  saveGlobalSyncStateChanges,
   type GlobalSyncStateFile,
 } from "./globalSyncState.js";
 import { portfolioStartYmd } from "./portfolioStart.js";
@@ -98,48 +90,15 @@ import { listFollowedAfpFundAccounts, type AfpFundAccount } from "./afpAccounts.
 import { afpDisplaySeriesKey } from "./afpUnoSeries.js";
 import { cuotaLedgerDisplayTicker } from "./cuotaLedgerAccounts.js";
 import { fetchAfcCicFromSp } from "./afcCicSeries.js";
-import {
-  loadGoalIdOverrides,
-  loadRootDotenv,
-  matchGoalToImportNotes,
-  writeGoalsSnapshot,
-} from "./fintualApiLib.js";
-import {
-  applyFintualGoalsSnapshotToDb,
-  cleanupUnreconciledFintualCertFundUnitsForPoll,
-  collectFintualGoalValuationChanges,
-  fintualEveningCatchUpComplete,
-  fintualMappedGoalsApiSignature,
-  resolveFintualGoalApplyAccount,
-  fintualNavUnchangedSinceLastApply,
-  fintualSnapshotMatchesDb,
-  markFintualAppliedFromPoll,
-  markFintualEveningSettledWhenCurrent,
-  pickFintualApplySnapshot,
-  priorAccountValuation,
-  syncFintualFundUnitsFromResolutions,
-} from "./fintualApplyShared.js";
-import { settleFintualLoginCondition } from "./fintualSignInCondition.js";
-import { readFintualGoals } from "./fintualWebGoals.js";
-import { fintualCertGoalImportKeyById } from "./fintualCertV2.js";
-import { writeFintualGoalNavs } from "./fintualGoalNavs.js";
-import { discoverFintualGoals } from "./fintualGoalDiscovery.js";
-import { learnFintualGoalName } from "./fintualNamedGoals.js";
-import { recordFintualGoalChecks } from "./fintualGoalChecks.js";
-import {
-  fintualCertV2AnyHeldFundMissingDayRow,
-  fintualCertV2PollReconciled,
-  fintualMorningCarryPerFundUnresolved,
-} from "./fintualCertV2Reconcile.js";
-import {
-  clearFintualRealAssetNavCaches,
-  describeFintualGoalResolution,
-  resolveFintualGoalNavs,
-} from "./fintualRealAssetNav.js";
+import { priorAccountValuation } from "./fintualApplyShared.js";
+import { fintualGoalsPollAt } from "./fintualGoalsPoll.js";
+import { requestFintualGoalsRead } from "./fintualGoalsReadRequest.js";
+import { loadRootDotenv } from "./rootDotenv.js";
 import {
   FINTUAL_PUBLIC_SERIE_VERIFY_WINDOW_DAYS,
   fintualOfficialSerieCorrectionErrors,
   fintualOfficialSerieSyncChanges,
+  fintualSeriesMissingEarlyPrices,
   verifyFintualSeriesAgainstOfficialPrices,
 } from "./fintualPublicSeriePrice.js";
 import {
@@ -203,7 +162,6 @@ import { MARKET_EOD_SOURCES, type MarketEodSource } from "./syncSourceIds.js";
 let syncDryRun = process.argv.includes("--dry-run");
 const FORCE_SBIF = process.argv.includes("--force-sbif");
 const FORCE = process.argv.includes("--force");
-const STRICT_FINTUAL = process.argv.includes("--strict-fintual");
 
 function monthBeforeCalendar(y: number, m: number): { y: number; m: number } {
   if (m <= 1) return { y: y - 1, m: 12 };
@@ -373,274 +331,14 @@ function stampAfpValuation(account: AfpFundAccount, ymd: string, changes: SyncFi
   }
 }
 
-/** Every series' stored value on a day, as one comparable string. */
-function fundUnitValuesOnDay(ymd: string): string {
-  const rows = db
-    .prepare(`SELECT series_key, unit_value FROM fund_unit_daily WHERE day = ? ORDER BY series_key`)
-    .all(ymd) as { series_key: string; unit_value: number }[];
-  return rows.map((r) => `${r.series_key}:${r.unit_value}`).join("|");
-}
-
-/** The signed-in half of the goals poll: the goals, and each tracked one's valuation. Writes only what discovery does. */
-async function readFintualGoalValues(pollCl: ChileWallClock, overrides: Record<string, string>, notes: SyncStepNote[]) {
-  const { goals, notValued } = await readFintualGoals();
-  for (const message of notValued) notes.push({ step: "Fintual", message });
-  // A goal is tracked by its id alone (`fintual_goals`). One the app does not track is named in
-  // the step's notes and left out of the poll — never priced onto an account by its name.
-  const untracked = goals.filter((g) => fintualCertGoalImportKeyById(g.id) == null);
-  if (!syncDryRun) for (const g of goals) learnFintualGoalName(g.id, g.name, "goals_read");
-  // It is declared once its price proves its serie (`fintualGoalDiscovery.ts`), and valued from
-  // the next poll on.
-  for (const message of await discoverFintualGoals(untracked, { dryRun: syncDryRun })) notes.push({ step: "Fintual", message });
-  const rowsWithMatch = goals
-    .filter((g) => fintualCertGoalImportKeyById(g.id) != null)
-    .map((g) => ({ ...g, matchedNotes: matchGoalToImportNotes(g.id, g.name, overrides) }));
-  try {
-    return { rowsWithMatch, ...(await resolveFintualGoalNavs(rowsWithMatch, pollCl)) };
-  } finally {
-    clearFintualRealAssetNavCaches();
-  }
-}
-
-async function runFintual(
-  cl: ReturnType<typeof chileWallClockNow>,
-  state: GlobalSyncStateFile,
-  changes: SyncFieldChange[],
-  notes: SyncStepNote[]
-): Promise<{ pending: boolean; fintualNoChange?: boolean; polled?: boolean; readError?: unknown }> {
-  // Pre-18:00 polls happen only as carries: an unresolved prior evening (sig/publish based), a
-  // held fund whose publish-day bar is still missing (late publisher — invisible to sig checks),
-  // or the user forcing the source stale from the UI («Marcar desactualizado» must always poll).
-  const userForcedPreEvening = cl.hour < 18 && isUserForcedSyncSourceStale(state, "fintual");
-  const carryOverMorning =
-    fintualPriorEveningUnresolved(cl, state) ||
-    fintualMorningCarryPerFundUnresolved(cl, state) ||
-    userForcedPreEvening;
-  if (cl.hour < 18 && !carryOverMorning) {
-    console.log(`sync: Fintual — skip (before 18:00 Chile; now ${cl.hour}:${String(cl.minute).padStart(2, "0")}).`);
-    return { pending: false };
-  }
-  const carryPollYmd = carryOverMorning
-    ? state.fintualLastCheckYmd ?? priorFintualPublishYmd(cl.ymd) ?? undefined
-    : undefined;
-  const pollCl: ChileWallClock =
-    carryOverMorning && cl.hour < 18 && carryPollYmd
-      ? fintualEveningPollClock(cl, carryPollYmd)
-      : cl;
-  if (
-    !FORCE &&
-    !carryOverMorning &&
-    !isChileBusinessDay(cl.ymd) &&
-    !isFintualFundPublishDay(cl.ymd)
-  ) {
-    console.log(`sync: Fintual — skip (Chile non-business day ${cl.ymd}).`);
-    return { pending: false };
-  }
-
-  const overrides = loadGoalIdOverrides();
-  let read;
-  try {
-    read = await readFintualGoalValues(pollCl, overrides, notes);
-  } catch (e) {
-    settleFintualLoginCondition({ error: e }, syncDryRun);
-    console.warn(`sync: Fintual — goals not read: ${e instanceof Error ? e.message : e}`);
-    // The step fails once the public serie check (which needs no login) has run.
-    return { pending: false, polled: true, readError: e };
-  }
-  settleFintualLoginCondition("read", syncDryRun);
-  const { rowsWithMatch, resolutions, publishYmd } = read;
-  for (const r of resolutions) {
-    const line = describeFintualGoalResolution(r);
-    if (line) console.log(`sync: Fintual — ${line}`);
-  }
-  // S6: the same figures judged per goal and Chile day; two days of one difference notify.
-  if (!syncDryRun) {
-    for (const v of recordFintualGoalChecks(resolutions, cl.ymd)) {
-      if (v.status === "mismatch") {
-        console.log(`sync: Fintual — ${v.goal_name}: ${v.check} differs by ${v.diff} (day ${v.streak}${v.notified ? ", notified" : ""})`);
-      }
-    }
-  }
-  // An older closure day than the one already applied (2026-11-24 23:20: 11-22 after 11-23) is
-  // a statement about that older day only: its cuotas are written under it, and neither the
-  // goals snapshot nor the publish / applied markers follow Fintual backwards — they feed the
-  // settled, stale and reconcile checks, which would then read a day that is behind the series.
-  // The source stays stale, so the poll keeps asking for the day it is waiting on.
-  const appliedPublishYmd = state.fintualLastAppliedPublishYmd;
-  if (appliedPublishYmd != null && publishYmd < appliedPublishYmd) {
-    const before = fundUnitValuesOnDay(publishYmd);
-    syncFintualFundUnitsFromResolutions(resolutions, publishYmd, syncDryRun);
-    const changed = fundUnitValuesOnDay(publishYmd) !== before;
-    if (changed && !syncDryRun) invalidateMarketDataAggregations();
-    console.log(
-      `sync: Fintual — closure day ${publishYmd} is older than the applied ${appliedPublishYmd}; its cuotas ${changed ? "changed and were rewritten" : "are unchanged"}, sync state kept.`
-    );
-    return { pending: true, polled: true };
-  }
-
-  const appliedRows = resolutions.map((r) => r.row);
-  const picked = pickFintualApplySnapshot(appliedRows, overrides, pollCl, state, publishYmd);
-  const snap = picked.snap;
-  // The snapshot's `fetchedAt` feeds the publisher-lag rule: a dry run must not move it.
-  if (!syncDryRun) writeGoalsSnapshot(snap);
-
-  const sig = fintualMappedGoalsApiSignature(resolutions);
-  // Per-fund term: sig/publish-date equality cannot see a held fund whose publish-day bar is
-  // still missing (late publisher) — keep the carry day pinned until the bar lands (the write
-  // happens below in this same run when the API has the price by now).
-  const stillUnresolved =
-    carryPollYmd != null &&
-    cl.hour < 18 &&
-    (fintualPollDayStillUnresolved(carryPollYmd, publishYmd, state, sig) ||
-      fintualCertV2AnyHeldFundMissingDayRow(publishYmd));
-  state.fintualLastPublishYmd = publishYmd;
-  state.fintualLastCheckSig = sig;
-  state.fintualLastCheckYmd = stillUnresolved ? carryPollYmd : cl.ymd;
-  // The goals NAV the signature carries, as a value: valuation and the reconcile checks read it
-  // from the database (`fintualGoalNavs.ts`); the signature stays scheduling state.
-  if (!syncDryRun) {
-    writeFintualGoalNavs(
-      state.fintualLastCheckYmd,
-      resolutions.map((r) => ({
-        goalId: String(r.row.id),
-        accountId: resolveFintualGoalApplyAccount(r.row).accountId,
-        navClp: r.goalsApiNavClp,
-      }))
-    );
-  }
-  if (!stillUnresolved && carryPollYmd && !syncDryRun) {
-    state.fintualEveningSettledYmd = carryPollYmd;
-  }
-
-  if (
-    state.fintualLastAppliedPublishYmd != null &&
-    publishYmd !== state.fintualLastAppliedPublishYmd &&
-    state.fintualEveningSettledYmd === cl.ymd
-  ) {
-    delete state.fintualEveningSettledYmd;
-  }
-
-  const anyMapped = snap.goals.some(
-    (g) => g.matchedNotes || fintualCertGoalImportKeyById(String(g.id))
-  );
-  const fintualLogChanges = collectFintualGoalValuationChanges(snap, resolutions);
-  const unreconciledRemoved = cleanupUnreconciledFintualCertFundUnitsForPoll(
-    snap.asOfDate,
-    resolutions,
-    syncDryRun
-  );
-  if (unreconciledRemoved > 0) {
-    console.log(
-      `sync: Fintual — removed ${unreconciledRemoved} unreconciled inferred fund_unit row(s) for ${snap.asOfDate}.`
-    );
-  }
-
-  if (fintualNavUnchangedSinceLastApply(sig, state, publishYmd)) {
-    // A late-publishing fund can land its cuota while the goals NAV endpoint still serves the
-    // prior day's totals (both lag independently): the sig is unchanged but the publish-day bar
-    // is missing. Write it now, or the poll loop would spin without ever recording the price.
-    if (fintualCertV2AnyHeldFundMissingDayRow(snap.asOfDate)) {
-      const recorded = syncFintualFundUnitsFromResolutions(resolutions, snap.asOfDate, syncDryRun);
-      if (recorded > 0) {
-        if (!syncDryRun) invalidateMarketDataAggregations();
-        console.log(
-          `sync: Fintual — late publish: recorded ${recorded} fund unit value(s) for ${snap.asOfDate}.`
-        );
-      }
-    }
-    if (fintualSnapshotMatchesDb(snap, resolutions)) {
-      markFintualEveningSettledWhenCurrent(state, pollCl, snap, syncDryRun, resolutions);
-    }
-    console.log(
-      "sync: Fintual — API NAV unchanged since last apply; skip DB write (valuations already current)."
-    );
-    if (STRICT_FINTUAL) {
-      const hasMapped = snap.goals.some((g) => g.matchedNotes);
-      if (hasMapped) {
-        throw new Error("--strict-fintual: no valuation update applied");
-      }
-    }
-    return {
-      pending: true,
-      fintualNoChange: anyMapped,
-      polled: true,
-    };
-  }
-
-  syncFintualFundUnitsFromResolutions(resolutions, snap.asOfDate, syncDryRun);
-  const unreconciledAfterSync = cleanupUnreconciledFintualCertFundUnitsForPoll(
-    snap.asOfDate,
-    resolutions,
-    syncDryRun
-  );
-  if (unreconciledAfterSync > 0) {
-    console.log(
-      `sync: Fintual — removed ${unreconciledAfterSync} unreconciled inferred fund_unit row(s) after apply.`
-    );
-  }
-
-  if (fintualSnapshotMatchesDb(snap, resolutions)) {
-    changes.push(...fintualLogChanges);
-    markFintualAppliedFromPoll(state, cl, publishYmd, sig, syncDryRun);
-    markFintualEveningSettledWhenCurrent(state, pollCl, snap, syncDryRun, resolutions);
-    if (
-      !syncDryRun &&
-      fintualEveningCatchUpComplete(rowsWithMatch, overrides, pollCl, publishYmd) &&
-      fintualCertV2PollReconciled(snap.asOfDate)
-    ) {
-      state.fintualEveningSettledYmd = pollCl.ymd;
-    }
-    console.log(
-      `sync: Fintual — valuations already match API for publish ${publishYmd}; no DB update needed.`
-    );
-    if (STRICT_FINTUAL) {
-      const hasMapped = snap.goals.some((g) => g.matchedNotes);
-      if (hasMapped) {
-        throw new Error("--strict-fintual: no valuation update applied");
-      }
-    }
-    return {
-      pending: true,
-      fintualNoChange: anyMapped && fintualLogChanges.length === 0,
-      polled: true,
-    };
-  }
-
-  const { applied, skipped, changes: fintualChanges } = applyFintualGoalsSnapshotToDb(
-    snap,
-    syncDryRun,
-    { logChanges: fintualLogChanges }
-  );
-  changes.push(...fintualChanges);
-  if (!syncDryRun) {
-    markFintualAppliedFromPoll(state, cl, publishYmd, sig, syncDryRun);
-    markFintualEveningSettledWhenCurrent(state, pollCl, snap, syncDryRun, resolutions);
-    if (
-      fintualEveningCatchUpComplete(rowsWithMatch, overrides, pollCl, publishYmd) &&
-      fintualCertV2PollReconciled(snap.asOfDate)
-    ) {
-      state.fintualEveningSettledYmd = pollCl.ymd;
-    }
-  }
-  const pollNote = publishYmd !== pollCl.ymd ? ` (poll ${cl.ymd})` : "";
-  console.log(
-    `sync: Fintual — applied ${applied}, skipped ${skipped} for as_of=${snap.asOfDate}${pollNote} (${syncDryRun ? "dry-run" : "ok"})`
-  );
-  return {
-    pending: false,
-    fintualNoChange: anyMapped && fintualChanges.length === 0,
-    polled: true,
-  };
-}
-
 /**
  * Next-day verification of every Fintual serie against the OFFICIAL public prices (see
  * `fintualPublicSeriePrice.ts`): fills days no poll wrote, replaces carry placeholders and
  * corrects a wrong bar — loudly, as a step error, since a correction means the evening
  * derivation was wrong. A fetch failure throws: it is a failed attempt of the
  * `fintual_official_serie` source (whichever step ran the check), never a silent skip, and it does
- * not undo the goals poll that just ran. Runs after every goals poll (the endpoint publishes
- * day D on D+1, so the evening poll of D+1 is where D gets confirmed) and, when placeholder
+ * not undo the ask for the goals. Runs whenever the goals are asked for (the endpoint publishes
+ * day D on D+1, so the evening of D+1 is where D gets confirmed) and, when placeholder
  * rows (stand-ins, carries) are still waiting, from the `fintual_official_serie` source — the
  * only thing that heals them over a weekend, when no goals poll is due.
  */
@@ -657,6 +355,14 @@ async function runFintualOfficialSeriesCheck(
   let results;
   try {
     results = await verifyFintualSeriesAgainstOfficialPrices({ fromYmd, toYmd: cl.ymd, dryRun: syncDryRun });
+    for (const early of fintualSeriesMissingEarlyPrices()) {
+      if (early.fromYmd >= fromYmd) continue;
+      // Its history, not a change of the day: counted, never listed bar by bar.
+      const [filled] = await verifyFintualSeriesAgainstOfficialPrices({ fromYmd: early.fromYmd, toYmd: cl.ymd, dryRun: syncDryRun, seriesKeys: [early.seriesKey] });
+      const bars = filled?.rows.length ?? 0;
+      console.log(`sync: Fintual — official prices of ${early.seriesKey} from ${early.fromYmd}, before its first movement: ${bars} bar(s) written${syncDryRun ? " (dry-run)" : ""}.`);
+      if (bars > 0 && !syncDryRun) invalidateMarketDataAggregations();
+    }
   } catch (e) {
     throw new Error(`official serie price check failed: ${syncErrorMessage(e)}`, { cause: e });
   }
@@ -1506,13 +1212,12 @@ export async function runGlobalSyncAll(opts?: {
   const syncChanges: SyncFieldChange[] = [];
   const stepErrors: SyncStepError[] = [];
   const stepNotes: SyncStepNote[] = [];
-  const logOpts: SyncRunLogOptions = {};
   let stale: GlobalSyncSource[] = [];
   /** Sources stale when the run started (log must not re-check after updates). */
   let staleAtStart: GlobalSyncSource[] = [];
   let state: GlobalSyncStateFile | null = null;
-  let fintualStateAtStart: string | null = null;
-  /** The official serie check the goals poll ran this run, and how it went. */
+  let stateAtStart: GlobalSyncStateFile = {};
+  /** The official serie check made with the ask for the goals this run, and how it went. */
   let officialSerieCheck: { ok: true } | { ok: false; error: unknown } | null = null;
   /** The run threw outside every step: a failed attempt of the run itself (`sync:all`). */
   let fatal: string | null = null;
@@ -1522,7 +1227,7 @@ export async function runGlobalSyncAll(opts?: {
     loadRootDotenv();
     cl = chileWallClockNow();
     state = loadGlobalSyncState();
-    fintualStateAtStart = fintualValuationStateFingerprint(state);
+    stateAtStart = structuredClone(state);
     stale = opts?.sources ? [...opts.sources] : staleSyncSources(cl, state, { force: FORCE, forceSbif: FORCE_SBIF });
     staleAtStart = [...stale];
     console.log(
@@ -1541,25 +1246,31 @@ export async function runGlobalSyncAll(opts?: {
       fetchAfcCic(cl, state!, syncChanges, stepNotes)
     );
 
-    await runSyncStepIfStale("fintual", stale, stepErrors, state!, cl, async () => {
-      const fintualResult = await runFintual(cl, state!, syncChanges, stepNotes);
-      if (fintualResult.fintualNoChange) logOpts.fintualNoChange = true;
-      if (fintualResult.polled) {
-        try {
-          await runFintualOfficialSeriesCheck(cl, state!, syncChanges, stepErrors);
-          officialSerieCheck = { ok: true };
-        } catch (e) {
-          officialSerieCheck = { ok: false, error: e };
-        }
-        // An attempt of its own source; when that source's step runs below, the step records it.
-        if (!stale.includes("fintual_official_serie")) recordSyncSourceAttempt("fintual_official_serie", stepErrors, officialSerieCheck);
+    const goalsPoll = fintualGoalsPollAt(cl, state);
+    if (stale.includes("fintual") && goalsPoll.due) {
+      // Only asked for here: the read is the source's attempt, recorded when it arrives or fails.
+      await runSyncStep(SYNC_SOURCES.fintual.label, stepErrors, async () => {
+        const { message } = requestFintualGoalsRead(new Date(), syncDryRun);
+        console.log(`sync: Fintual — ${message}.`);
+        stepNotes.push({ step: "Fintual", message });
+      });
+      try {
+        await runFintualOfficialSeriesCheck(cl, state, syncChanges, stepErrors);
+        officialSerieCheck = { ok: true };
+      } catch (e) {
+        officialSerieCheck = { ok: false, error: e };
       }
-      if (fintualResult.readError !== undefined) throw fintualResult.readError;
-    });
+      // An attempt of its own source; when that source's step runs below, the step records it.
+      if (!stale.includes("fintual_official_serie")) recordSyncSourceAttempt("fintual_official_serie", stepErrors, officialSerieCheck);
+    } else {
+      await runSyncStepIfStale("fintual", stale, stepErrors, state!, cl, async () => {
+        if (!goalsPoll.due) console.log(`sync: Fintual — skip (${goalsPoll.why}).`);
+      });
+    }
 
     await runSyncStepIfStale("fintual_official_serie", stale, stepErrors, state!, cl, async () => {
       if (officialSerieCheck) {
-        console.log("sync: Fintual official serie — already checked by the goals poll this run.");
+        console.log("sync: Fintual official serie — already checked this run, with the ask for the goals.");
         if (!officialSerieCheck.ok) throw officialSerieCheck.error;
         return;
       }
@@ -1685,27 +1396,12 @@ export async function runGlobalSyncAll(opts?: {
   });
   part("run log", () =>
     insertSyncRunLog(staleAtStart, syncChanges, syncDryRun, {
-      ...logOpts,
       notes: stepNotes,
       errors: stepErrors,
     })
   );
   part("state save", () => {
-    if (!syncDryRun && state) saveGlobalSyncState(state);
-  });
-  // A Fintual poll can move what the APV / Reserva values read (settled, applied, goals NAV)
-  // without writing a row: the bar landed earlier, or the NAV matched the DB. Dropped after the
-  // save, so the rebuild reads the new state.
-  part("Fintual cache drop", () => {
-    if (
-      !syncDryRun &&
-      state &&
-      syncChanges.length === 0 &&
-      fintualStateAtStart != null &&
-      fintualValuationStateFingerprint(state) !== fintualStateAtStart
-    ) {
-      invalidateMarketDataAggregations();
-    }
+    if (!syncDryRun && state) saveGlobalSyncStateChanges(stateAtStart, state);
   });
   part("source outcomes", () => {
     const runOutcome: SyncSourceOutcome =

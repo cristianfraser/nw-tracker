@@ -34,7 +34,7 @@ import { mirrorEligibleOutflowsOf } from "./movementMirrorPairs.js";
 import { insertMovement, promoteSingleLegToTransfer } from "./movementWrites.js";
 import { insertSavingsRow } from "./savingsRows.js";
 import { applyTermDepositReceipt } from "./termDeposits.js";
-import { brokerNotification, fintualRetiroPaid } from "./test/brokerNotificationFixtures.js";
+import { brokerNotification, fintualRetiroPaid, goalBoughtLongAgo } from "./test/brokerNotificationFixtures.js";
 import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 const GOALS = ["Vitest Orden Uno", "Vitest Orden Dos"] as const;
@@ -187,7 +187,7 @@ const waiting = () =>
 function after(docs: readonly { doc: Doc; n: number }[], then?: (poll: () => void, arrives: (doc: Doc, n: number) => void) => void) {
   return rolledBack(() => {
     GOALS.forEach((name, i) =>
-      declareFintualGoal({ goalId: `99008810${i}`, name, fundName: "Vitest Fund", publicSerie: 990188 + i, apvRegime: null, categorySlug: "fintual_risky_norris", rnProxy: false })
+      goalBoughtLongAgo(declareFintualGoal({ goalId: `99008810${i}`, name, fundName: "Vitest Fund", publicSerie: 990188 + i, apvRegime: null, categorySlug: "fintual_risky_norris", rnProxy: false }).accountId)
     );
     db.prepare(`DELETE FROM bank_account_numbers WHERE account_id = ? AND currency = 'clp'`).run(checkingAccountId());
     db.prepare(`INSERT INTO bank_account_numbers (account_id, issuer, number, currency) VALUES (?, 'santander', ?, 'clp')`).run(checkingAccountId(), NUMBER);

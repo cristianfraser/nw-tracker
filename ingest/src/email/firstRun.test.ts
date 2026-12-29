@@ -72,7 +72,8 @@ describe("the first-run rule of the mail readers", () => {
     for (const step of STEPS_BEFORE_THE_MARKS) expect(mailStepCompleted(step, "a@x.cl", INBOXES)).toBe(true);
   });
 
-  it("lists every reader without a cursor that exists today among the earlier ones", () => {
-    expect([...STEPS_BEFORE_THE_MARKS].sort()).toEqual([...Object.keys(MAIL_DOCUMENT_SOURCES), BROKER_MAIL_STEP].sort());
+  it("lists every reader without a cursor but the ones added after the marks, which read their history once", () => {
+    const ADDED_AFTER = ["fintual-certificado"];
+    expect([...STEPS_BEFORE_THE_MARKS, ...ADDED_AFTER].sort()).toEqual([...Object.keys(MAIL_DOCUMENT_SOURCES), BROKER_MAIL_STEP].sort());
   });
 });

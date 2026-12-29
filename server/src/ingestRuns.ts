@@ -1,4 +1,5 @@
 import {
+  FINTUAL_GOALS_UNIT,
   ingestRunPlannedUnitSchema,
   ingestRunUnitSchema,
   ingestRunProgressSchema,
@@ -29,10 +30,11 @@ import {
   type RunFailureShape,
 } from "./dailyRunLog.js";
 import { POLL_NAMES, pollUnitTable, raiseIngestUnitFailures, resolveCoveredIngestUnits, resolveSwitchedOffIngestUnits, settleBankLogins, settleKeyedNotices } from "./ingestRunConditions.js";
+import { settleFintualGoalsRead } from "./fintualGoalsRead.js";
 import { storeReportedSourceSwitches } from "./sourceSwitches.js";
 import { db } from "./db.js";
 import { applyDefaultColors } from "./defaultColors.js";
-import { completeJob, jobById } from "./jobQueue.js";
+import { completeJob, jobById, jobPayload } from "./jobQueue.js";
 
 /**
  * The `ingest_runs` table (migration 200): the scheduler's memory of each slot. Instants are
@@ -290,6 +292,8 @@ function recentRunNotices(run: Pick<IngestRunRow, "id" | "recorded_at">): Set<st
 export function recordIngestRunMessage(row: IngestRunRow, opts: { nowYmd?: string } = {}): void {
   const steps = ingestRunReportSteps(row);
   settleKeyedNotices(steps, { jobId: row.job_id });
+  const goalsRunFailed = row.kind === "unit" && row.unit === FINTUAL_GOALS_UNIT && row.status !== "done";
+  settleFintualGoalsRead(steps, goalsRunFailed ? steps.filter((s) => !s.ok).map((s) => s.label).join("; ") : null, new Date(row.recorded_at!));
   const seenNotices = recentRunNotices(row);
   switch (row.kind) {
     case "nightly": {
@@ -495,13 +499,18 @@ export function latestStartedIngestRun(kind: IngestPollKind): IngestRunRow | nul
 
 
 /**
- * A unit run's report is its own message on its job: a keyless notification when it failed, a
- * log when it passed (a run that ran no step says so). It never raises `ingest:hourly`,
- * `ingest:nightly` or its unit's key (a run by hand, read by the person who ran it); the steps it
- * passes end the open keys they cover (`resolveCoveredIngestUnits`). A dry run records nothing.
+ * The report of a unit run by hand is its own message on its job: a keyless notification when it failed,
+ * a log when it passed (a run that ran no step says so). One the server asked for writes none: what it
+ * was asked for reports it (`fintualGoalsRead.ts`). Neither raises `ingest:hourly`,
+ * `ingest:nightly` or its unit's key; the steps it passes end the open keys they cover (`resolveCoveredIngestUnits`). A dry run records nothing.
  */
 function recordUnitRunMessage(row: IngestRunRow, steps: readonly DailyRunStep[]): void {
   if (row.dry_run === 1 || !row.poll || !row.unit) return;
+  const job = row.job_id == null ? null : jobById(row.job_id);
+  if (job && jobPayload<{ manual?: true }>(job).manual !== true) {
+    resolveCoveredIngestUnits();
+    return;
+  }
   const label = pollUnitTable(row.poll)[row.unit]?.label ?? row.unit;
   const poll = POLL_NAMES[row.poll];
   const failed = steps.some(isLoudFailure);

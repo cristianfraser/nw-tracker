@@ -18,13 +18,14 @@
  * row stays, which is what lets its cuotas read «unknown» while only withdrawals are on file.
  */
 import { collapseSpaces, foldAccents } from "nw-tracker-contracts";
-import { placeAccount } from "./accountPlacement.js";
+import { placeAccount, removeAccountPlacement } from "./accountPlacement.js";
 import { assetGroupBySlug } from "./assetGroupTree.js";
 import { raiseConditionOnce, resolveAppMessages } from "./appMessages.js";
 import { db } from "./db.js";
 import { assignDefaultAccountColor, keepingDefaultAccountColor } from "./defaultColors.js";
 import { goalIdsByInvestmentName } from "./fintualCertV2.js";
 import { fintualGoalById, fintualGoalImportKeySql, fintualGoalKeyedImportKey, foldFintualGoalName, type FintualGoal } from "./fintualGoals.js";
+import { repointMovementAccount } from "./movementWrites.js";
 import { assetGroupIdForImportKind } from "./portfolioGroupTree.js";
 
 export const FINTUAL_NAMED_GOAL_IMPORT_KEY_PREFIX = "import:fintual|goal-name=";
@@ -108,6 +109,34 @@ export function learnFintualGoalName(goalId: string, name: string, source: "cert
   if (account && fintualGoalNameKey(account.name) === key) return;
   const added = db.prepare(`INSERT OR IGNORE INTO fintual_goal_names (name_key, goal_id, name, source) VALUES (?, ?, ?, ?)`).run(key, goalId, collapseSpaces(name), source).changes;
   if (added > 0 && fintualGoalAccountsNamed(name).length === 1) resolveAppMessages(fintualGoalNameConditionKey(name));
+}
+
+/**
+ * Keeps a name the certificado printed or proved for the goal. The one it was declared by is kept too: while that
+ * is the goal's own name nothing newer has named the goal, which Fintual's read then does ({@link restateFintualGoalFromRead}).
+ */
+export function nameFintualGoalFromCertificado(goalId: string, name: string): void {
+  const key = fintualGoalNameKey(name);
+  if (db.prepare(`SELECT 1 FROM fintual_goal_names WHERE name_key = ? AND goal_id = ?`).get(key, goalId) !== undefined) return;
+  db.prepare(`INSERT INTO fintual_goal_names (name_key, goal_id, name, source) VALUES (?, ?, ?, 'certificado')`).run(key, goalId, collapseSpaces(name));
+}
+
+/**
+ * Makes the account a mail created under `account.name` the goal's: the name is stored as one of the goal's, and the
+ * account's movements go to the goal's account when there is one, declared or waiting under the goal's printed
+ * name. With none it stays, and the goal's declaration takes it. Call it only on proof.
+ */
+export function joinFintualNamedGoalAccount(account: { id: number; name: string }, goalId: string, goalName: string): void {
+  const goal = fintualGoalById(goalId);
+  const waiting = () => namesOfGoal(goalId, goalName).flatMap((key) => (db.prepare(`SELECT id FROM accounts WHERE import_key = ?`).all(`${FINTUAL_NAMED_GOAL_IMPORT_KEY_PREFIX}${key}`) as { id: number }[]));
+  const own = goal ? (db.prepare(`SELECT id FROM accounts WHERE import_key = ?`).get(goal.importKey) as { id: number } | undefined) : waiting().find((r) => r.id !== account.id);
+  nameFintualGoalFromCertificado(goalId, account.name);
+  if (own != null) {
+    repointMovementAccount(account.id, own.id);
+    removeAccountPlacement(account.id);
+    db.prepare(`DELETE FROM accounts WHERE id = ?`).run(account.id);
+  }
+  resolveAppMessages(fintualGoalNameConditionKey(account.name));
 }
 
 /**

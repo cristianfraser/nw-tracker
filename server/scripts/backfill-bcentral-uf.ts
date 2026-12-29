@@ -15,7 +15,7 @@ import { fetchUfYear } from "../src/bcentralApi.js";
 import { loadBcentralCredentials } from "../src/bcentralCredentials.js";
 import { portfolioStartYmd } from "../src/portfolioStart.js";
 import { upsertUfRows } from "../src/sbifSyncDb.js";
-import { loadRootDotenv } from "../src/fintualApiLib.js";
+import { loadRootDotenv } from "../src/rootDotenv.js";
 
 const DRY = process.argv.includes("--dry-run");
 

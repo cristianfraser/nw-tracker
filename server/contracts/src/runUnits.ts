@@ -36,6 +36,7 @@ const FULL_BEFORE_CLOSE = [
   "broker-fetch",
   "fintual-catalog",
   "broker-imports",
+  "fintual-goals",
   "racional",
   "afp-uno",
   "afc",
@@ -75,6 +76,8 @@ export const SOURCES_POLL_UNITS = {
   // Before the broker imports: a mail names a fund the account does not hold by the catalog's name for it.
   "fintual-catalog": { label: "Fintual catalog", stage: "start", full: [] },
   "broker-imports": { label: "Broker imports", stage: "brokers", full: ["broker-fetch", "fintual-catalog", "transfers"] },
+  // The server also asks for this unit alone, on the goals' evening schedule (`fintualGoalsReadRequest.ts`).
+  "fintual-goals": { label: "Fintual goals", stage: "brokers", full: ["broker-imports"] },
   racional: { label: "Racional", stage: "brokers", full: ["broker-imports"] },
   "afp-uno": { label: "AFP UNO", stage: "start", full: [] },
   afc: { label: "AFC", stage: "brokers", full: ["mail", "racional"] },
@@ -161,6 +164,7 @@ export const MAIL_HISTORY_STEP_LABELS = [
   "Lider statement e-mail",
   "Lider boletas",
   "Fintual Acciones documents",
+  "Fintual certificado e-mail",
   "Apple receipts e-mail",
   "AFC cartolas e-mail",
   "Buk payslip e-mail",

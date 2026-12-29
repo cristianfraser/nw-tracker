@@ -1,99 +1,21 @@
-import { describe, it, expect } from "vitest";
-import {
-  expectedGoalsApiNavClp,
-  fintualGoalFundPrice,
-  fintualGoalKind,
-  goalAccruedBalanceQuery,
-  parseFintualGoalAccruedBalance,
-  type FintualGoalRowWithMatch,
-} from "./fintualRealAssetNav.js";
+import { describe, expect, it } from "vitest";
+import { expectedGoalsApiNavClp, fintualGoalFundPrice, type FintualGoalAccruedBalance } from "./fintualRealAssetNav.js";
 
-function row(partial: Partial<FintualGoalRowWithMatch>): FintualGoalRowWithMatch {
-  return { id: "1", name: "g", navClp: 0, matchedNotes: null, ...partial };
-}
-
-function portfolio(day: string, entries: { ticker: string; shares: number; amount: number }[]) {
+const balance = (funds: FintualGoalAccruedBalance["funds"], payout = 0): FintualGoalAccruedBalance => {
+  const worth = funds.reduce((n, f) => n + f.valuationClp, 0);
   return {
-    closureDate: day,
-    portfolioSharesBalance: {
-      sharesValuationAmount: entries.reduce((n, e) => n + e.amount, 0),
-      sharesBreakdown: entries.map((e) => ({ sharesQuantity: e.shares, ticker: e.ticker })),
-      tickerValuationAmountsBreakdown: entries.map((e) => ({ amount: e.amount, ticker: e.ticker })),
-    },
+    closureYmd: "2097-09-20",
+    accruedValuationClp: worth,
+    sharesValuationClp: worth,
+    funds,
+    pending: { fulfillmentDepositsClp: 0, fulfillmentWithdrawalsClp: 0, paymentWithdrawalsClp: payout },
   };
-}
-
-/** Shape of the 2097-09-20 Reserva response: 100 cuotas already sold, payout still pending. */
-const reserveResponse = {
-  balance: {
-    calculatedAt: "2097-09-17T22:01:13-03:00",
-    closureDate: "2097-09-20",
-    accruedValuationAmount: 6_000_000,
-    invested: {
-      closureDate: "2097-09-20",
-      sharesValuationAmount: 6_000_000,
-      p0: portfolio("2097-09-20", [{ ticker: "CFMFTLVCSA", shares: 4000, amount: 6_000_000 }]),
-    },
-    pending: {
-      calculatedAt: "2097-09-17T22:01:13-03:00",
-      pendingFulfillmentDepositsAmount: 0,
-      pendingFulfillmentWithdrawalsAmount: 0,
-      pendingPaymentWithdrawalsAmount: 150_000,
-    },
-  },
 };
 
-describe("fintualGoalKind", () => {
-  it("dispatches by goal_type + regime", () => {
-    expect(fintualGoalKind(row({ goalType: "apv", regime: "a" }))).toBe("apv_a");
-    expect(fintualGoalKind(row({ goalType: "apv", regime: "b" }))).toBe("apv_b");
-    expect(fintualGoalKind(row({ goalType: "inbox", regime: null }))).toBe("reserve");
-    expect(fintualGoalKind(row({ goalType: "investment", regime: null }))).toBe("goal");
-  });
-
-  it("is case-insensitive and falls back to the generic goal query", () => {
-    expect(fintualGoalKind(row({ goalType: "APV", regime: "A" }))).toBe("apv_a");
-    expect(fintualGoalKind(row({ goalType: undefined, regime: undefined }))).toBe("goal");
-    expect(fintualGoalKind(row({ goalType: "apv", regime: "c" }))).toBe("goal");
-  });
-});
-
-describe("goalAccruedBalanceQuery", () => {
-  it("selects the right /gql root field and id argument per kind", () => {
-    expect(goalAccruedBalanceQuery("apv_a").query).toContain("clApvAGoalLatestAccruedBalance(apvAGoalId: $id");
-    expect(goalAccruedBalanceQuery("apv_b").query).toContain("clApvBGoalLatestAccruedBalance(apvBGoalId: $id");
-    expect(goalAccruedBalanceQuery("reserve").query).toContain("clReserveLatestAccruedBalance(reserveId: $id");
-    expect(goalAccruedBalanceQuery("goal").query).toContain("clGoalLatestAccruedBalance(goalId: $id");
-  });
-
-  it("aliases the publish day, asks for Fintual's share count and the cash in transit", () => {
-    for (const kind of ["apv_a", "apv_b", "reserve", "goal"] as const) {
-      const q = goalAccruedBalanceQuery(kind).query;
-      expect(q).toContain("closureDate: investmentClosureDate");
-      expect(q).toContain("sharesBreakdown { sharesQuantity ticker }");
-      expect(q).toContain("pendingPaymentWithdrawalsAmount");
-      expect(q).toContain("p0: ");
-    }
-  });
-
-  it("reads both the user-owned and the state-bonus portfolios of an APV-A goal", () => {
-    expect(goalAccruedBalanceQuery("apv_a").query).toContain("p0: userOwnedPortfolioInvestedBalance");
-    expect(goalAccruedBalanceQuery("apv_a").query).toContain("p1: stateOwnedPortfolioInvestedBalance");
-    expect(goalAccruedBalanceQuery("reserve").query).not.toContain("p1: ");
-  });
-});
-
-describe("parseFintualGoalAccruedBalance + fintualGoalFundPrice", () => {
+describe("fintualGoalFundPrice", () => {
   it("prices the fund from Fintual's own share count, not the ledger's", () => {
-    const b = parseFintualGoalAccruedBalance(reserveResponse, "reserva");
-    expect(b.closureYmd).toBe("2097-09-20");
-    expect(b.sharesValuationClp).toBe(6_000_000);
-    expect(b.funds).toEqual([{ ticker: "CFMFTLVCSA", shares: 4000, valuationClp: 6_000_000 }]);
-    expect(b.pending).toEqual({
-      fulfillmentDepositsClp: 0,
-      fulfillmentWithdrawalsClp: 0,
-      paymentWithdrawalsClp: 150_000,
-    });
+    // 100 cuotas already sold, their payout still pending.
+    const b = balance([{ ticker: "CFMFTLVCSA", shares: 4000, valuationClp: 6_000_000 }], 150_000);
     const price = fintualGoalFundPrice(b, "reserva");
     expect(price?.ticker).toBe("CFMFTLVCSA");
     expect(price?.fundPriceClp).toBeCloseTo(1500, 4);
@@ -102,102 +24,9 @@ describe("parseFintualGoalAccruedBalance + fintualGoalFundPrice", () => {
     expect(expectedGoalsApiNavClp(b)).toBe(6_150_000);
   });
 
-  it("sums the user-owned and state-owned portfolios of an APV-A goal per ticker", () => {
-    const b = parseFintualGoalAccruedBalance(
-      {
-        balance: {
-          closureDate: "2097-09-20",
-          accruedValuationAmount: 45_000_000,
-          invested: {
-            closureDate: "2097-09-20",
-            sharesValuationAmount: 45_000_000,
-            p0: portfolio("2097-09-20", [{ ticker: "CFMFTLRNV", shares: 8000, amount: 40_000_000 }]),
-            p1: portfolio("2097-09-20", [{ ticker: "CFMFTLRNV", shares: 1000, amount: 5_000_000 }]),
-          },
-          pending: {
-            pendingFulfillmentDepositsAmount: 0,
-            pendingFulfillmentWithdrawalsAmount: 0,
-            pendingPaymentWithdrawalsAmount: 0,
-          },
-        },
-      },
-      "apv-a"
-    );
-    expect(b.funds).toHaveLength(1);
-    expect(b.funds[0]!.shares).toBeCloseTo(9000, 4);
-    expect(b.funds[0]!.valuationClp).toBe(45_000_000);
-    expect(fintualGoalFundPrice(b, "apv-a")!.fundPriceClp).toBeCloseTo(5000, 4);
-  });
-
-  it("returns no price for an empty goal and tolerates an absent portfolio", () => {
-    const b = parseFintualGoalAccruedBalance(
-      {
-        balance: {
-          closureDate: "2097-09-20",
-          accruedValuationAmount: 0,
-          invested: {
-            closureDate: "2097-09-20",
-            sharesValuationAmount: 0,
-            p0: portfolio("2097-09-20", []),
-            p1: null,
-          },
-          pending: {
-            pendingFulfillmentDepositsAmount: 0,
-            pendingFulfillmentWithdrawalsAmount: 0,
-            pendingPaymentWithdrawalsAmount: 0,
-          },
-        },
-      },
-      "empty"
-    );
-    expect(b.funds).toEqual([]);
-    expect(fintualGoalFundPrice(b, "empty")).toBeNull();
-  });
-
-  it("refuses a goal holding several funds (one fund series per account)", () => {
-    const b = parseFintualGoalAccruedBalance(
-      {
-        balance: {
-          closureDate: "2097-09-20",
-          accruedValuationAmount: 300,
-          invested: {
-            closureDate: "2097-09-20",
-            sharesValuationAmount: 300,
-            p0: portfolio("2097-09-20", [
-              { ticker: "AAA", shares: 1, amount: 100 },
-              { ticker: "BBB", shares: 2, amount: 200 },
-            ]),
-          },
-          pending: {
-            pendingFulfillmentDepositsAmount: 0,
-            pendingFulfillmentWithdrawalsAmount: 0,
-            pendingPaymentWithdrawalsAmount: 0,
-          },
-        },
-      },
-      "mixed"
-    );
-    expect(() => fintualGoalFundPrice(b, "mixed")).toThrow(/holds 2 funds/);
-  });
-
-  it("throws on a portfolio closure day that disagrees with the publish day", () => {
-    const bad = structuredClone(reserveResponse);
-    bad.balance.invested.p0.closureDate = "2097-09-19";
-    expect(() => parseFintualGoalAccruedBalance(bad, "reserva")).toThrow(/closureDate 2097-09-19/);
-  });
-
-  it("throws on shares without a valuation entry, and on a missing pending balance", () => {
-    const noValuation = structuredClone(reserveResponse);
-    noValuation.balance.invested.p0.portfolioSharesBalance.tickerValuationAmountsBreakdown = [];
-    expect(() => parseFintualGoalAccruedBalance(noValuation, "reserva")).toThrow(/no valuation entry/);
-
-    const noPending = structuredClone(reserveResponse) as { balance: { pending?: unknown } };
-    delete noPending.balance.pending;
-    expect(() => parseFintualGoalAccruedBalance(noPending, "reserva")).toThrow(/pending balance missing/);
-  });
-
-  it("throws when the response carries no balance at all", () => {
-    expect(() => parseFintualGoalAccruedBalance({ balance: null }, "x")).toThrow(/balance missing/);
-    expect(() => parseFintualGoalAccruedBalance(undefined, "x")).toThrow(/data missing/);
+  it("has no price for an empty goal, and refuses one holding several funds (one fund series per account)", () => {
+    expect(fintualGoalFundPrice(balance([]), "empty")).toBeNull();
+    const mixed = balance([{ ticker: "AAA", shares: 1, valuationClp: 100 }, { ticker: "BBB", shares: 2, valuationClp: 200 }]);
+    expect(() => fintualGoalFundPrice(mixed, "mixed")).toThrow(/holds 2 funds/);
   });
 });

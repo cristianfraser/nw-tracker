@@ -191,6 +191,17 @@ export function reconcileFundUnitSeriesWithOfficialPrices(opts: {
   return { seriesKey: opts.seriesKey, serieId: opts.serieId, checked, agreed, rows };
 }
 
+/** The first day the series has a price for; null with none. */
+export function firstFundUnitDay(seriesKey: string): string | null {
+  return (db.prepare(`SELECT MIN(day) AS day FROM fund_unit_daily WHERE series_key = ?`).get(seriesKey) as { day: string | null }).day;
+}
+
+/** The series' price of the day, unless it stands in for one nobody published; null without one. */
+export function publishedFundUnit(seriesKey: string, day: string): number | null {
+  const bar = stmtGetBar.get(seriesKey, day) as { unit_value: number; note: string } | undefined;
+  return bar === undefined || isFintualCarryForwardFundUnitNote(bar.note) ? null : bar.unit_value;
+}
+
 /** Fetch the official prices for `[fromYmd, toYmd]` and reconcile every mapped series. */
 export async function verifyFintualSeriesAgainstOfficialPrices(opts: {
   fromYmd: string;
@@ -215,6 +226,28 @@ export async function verifyFintualSeriesAgainstOfficialPrices(opts: {
     results.push(reconcileFundUnitSeriesWithOfficialPrices({ seriesKey, serieId, official, dryRun: opts.dryRun }));
   }
   return results;
+}
+
+/**
+ * The day to ask a goal's prices from, by its first movement's: a few before it, for a movement can stand on a
+ * day that publishes none, and a mail dates one before the day the certificado prints it as settled. No page
+ * can value a goal that holds money before its first price.
+ */
+export const fintualPricesNeededFrom = (firstDay: string): string => chileCalendarAddDays(firstDay, -10);
+
+/**
+ * The goals whose prices start after their first movement (a goal just declared), each with the day to ask from. The daily check brings
+ * theirs once: from then on it looks back only its own window.
+ */
+export function fintualSeriesMissingEarlyPrices(): { seriesKey: string; fromYmd: string }[] {
+  const firstMovement = db.prepare(
+    `SELECT MIN(substr(m.occurred_on, 1, 10)) AS day FROM movements m JOIN accounts a ON a.id IN (m.account_id, m.from_account_id, m.to_account_id) WHERE a.import_key = ?`
+  );
+  return fintualGoals().flatMap((g) => {
+    const { day } = firstMovement.get(g.importKey) as { day: string | null };
+    const priced = firstFundUnitDay(g.seriesKey);
+    return day != null && (priced == null || priced > day) ? [{ seriesKey: g.seriesKey, fromYmd: fintualPricesNeededFrom(day) }] : [];
+  });
 }
 
 export function fintualSeriesLabel(seriesKey: string): string {

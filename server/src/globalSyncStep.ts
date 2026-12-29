@@ -51,7 +51,7 @@ export async function runSyncStep(
 }
 
 /**
- * An attempt of `source` made inside another source's step (the goals poll's official serie check):
+ * An attempt of `source` made inside another source's step (the official serie check beside the ask for the goals):
  * a failure is a line of the run's errors under the source's label, and either way the attempt is
  * one of the source's outcomes, as if its own step had run.
  */

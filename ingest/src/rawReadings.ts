@@ -60,10 +60,10 @@ export function readingInstant(name: string): Date | null {
   return m && new Date(`${m[2]}-${m[3]}-${m[4]}T${m[5]}:${m[6]}:${m[7]}.${m[8]}Z`);
 }
 
-/** When a source last answered a read that was kept, of any kind; null when none is on file. */
-export function lastReadingAt(source: string): Date | null {
+/** When a source last answered a read that was kept, of any kind but `except`; null when none is on file. */
+export function lastReadingAt(source: string, except?: string): Date | null {
   const dir = resolveReadingsDir(source);
-  const instants = fs.existsSync(dir) ? fs.readdirSync(dir).flatMap((name) => readingInstant(name)?.getTime() ?? []) : [];
+  const instants = fs.existsSync(dir) ? fs.readdirSync(dir).flatMap((name) => (NAME_RE.exec(name)?.[1] === except ? [] : (readingInstant(name)?.getTime() ?? []))) : [];
   return instants.length === 0 ? null : new Date(Math.max(...instants));
 }
 

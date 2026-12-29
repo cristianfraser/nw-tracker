@@ -6,6 +6,7 @@
 import {
   brokerBalancesKind,
   brokerCatalogKind,
+  brokerGoalsKind,
   brokerHoldingsKind,
   brokerListedTradesKind,
   brokerMovementsKind,
@@ -15,8 +16,10 @@ import {
   type BrokerPositionsPayload,
 } from "nw-tracker-contracts";
 import { AnswerNotKeptError } from "../paths.js";
-import { NotStoredError, pruneReadings, readThroughFile, type Read, type ReadingKind } from "../rawReadings.js";
+import { NotStoredError, pruneReadings, readThroughFile, type Ask, type Read, type ReadingKind } from "../rawReadings.js";
 import { crawlCatalog, fintualCatalogSearch, type CatalogCrawl } from "./catalog.js";
+import { fetchFintualGoals, type FintualGoals } from "./goals.js";
+import { fetchGoalsWithSavedToken } from "./goalsByToken.js";
 import { fintualGql } from "./gql.js";
 import type { FintualGql } from "./gqlRequest.js";
 import { fetchFintualPositions } from "./positions.js";
@@ -26,7 +29,7 @@ import { decodeFintualTrades, decodeFintualWalletMovements, fetchFintualWalletLi
 
 type Positions = BrokerPositionsPayload["positions"];
 
-type DailyKind = "positions" | "cash-interests" | "wallet-balance" | "peso-balance" | "wallet-list";
+type DailyKind = "positions" | "cash-interests" | "wallet-balance" | "peso-balance" | "wallet-list" | "goals";
 const daily = (kind: DailyKind): ReadingKind => ({ source: "fintual", kind, keep: "daily" });
 /** The whole public catalog, some megabytes: the last one, and the one before it to compare. */
 const CATALOG: ReadingKind = { source: "fintual", kind: "catalog", keep: { newest: 2 } };
@@ -38,14 +41,18 @@ export const pruneFintualReadings = (kind: DailyKind | "catalog"): void => prune
 
 export type FintualReadFrom = { stored: boolean; gql?: FintualGql };
 
-function readFintual<T>(kind: ReadingKind, { stored, gql = fintualGql }: FintualReadFrom, read: (gql: FintualGql) => Promise<T>): Promise<Read<T> | null> {
-  return readThroughFile(kind, stored, (ask) => read((operation, query, variables, opts) => ask(operation, variables, () => gql(operation, query, variables, opts))));
+function readFintual<T>(kind: ReadingKind, { stored, gql = fintualGql }: FintualReadFrom, read: (gql: FintualGql, ask: Ask) => Promise<T>): Promise<Read<T> | null> {
+  return readThroughFile(kind, stored, (ask) => read((operation, query, variables, opts) => ask(operation, variables, () => gql(operation, query, variables, opts)), ask));
 }
 
 export const readPositions = (from: FintualReadFrom) => readFintual(daily("positions"), from, fetchFintualPositions);
 export const readCashInterests = (from: FintualReadFrom) => readFintual(daily("cash-interests"), from, fetchFintualCashInterests);
 export const readWalletBalance = (from: FintualReadFrom) => readFintual(daily("wallet-balance"), from, fetchFintualWalletBalance);
 export const readPesoBalance = (from: FintualReadFrom) => readFintual(daily("peso-balance"), from, fetchFintualPesoBalance);
+
+/** `byToken` answers the list an installation's old API token still gets (`goalsByToken.ts`). */
+export const readGoals = (from: FintualReadFrom, byToken: () => Promise<unknown> = fetchGoalsWithSavedToken) =>
+  readFintual(daily("goals"), from, (gql, ask) => fetchFintualGoals(gql, ask, from.stored ? null : byToken));
 
 export function readCatalog(from: FintualReadFrom): Promise<Read<CatalogCrawl> | null> {
   return readFintual(CATALOG, from, (gql) => crawlCatalog(fintualCatalogSearch(gql), { concurrency: CATALOG_CONCURRENCY, pauseMs: from.stored ? 0 : CATALOG_PAUSE_MS }));
@@ -132,6 +139,11 @@ export const walletListEnvelope = ({ movements, balance, holdings }: ComparableL
     ...(holdings ? { holdings: sharesBySymbol(holdings) } : {}),
   }),
   source: source(`fintual-wallet-list-${read_at}`, read_at),
+});
+
+export const goalsEnvelope = ({ value, read_at }: Read<FintualGoals>) => ({
+  payload: brokerGoalsKind.payload.parse({ broker: "fintual", currency: "clp", read_at, ...value }),
+  source: source(`fintual-goals-${read_at}`, read_at),
 });
 
 export const listedTradesEnvelope = ({ value, read_at }: Read<WalletList>) => ({

@@ -90,13 +90,14 @@ export async function runMailPoll(x: StepRunner, o: MailPollOptions): Promise<Ma
     const ls = staged(await mailCommand(y, "lider-statements", A.liderStatements, run));
     const lb = staged(await mailCommand(y, "lider-boletas", A.liderBoletas, run));
     const fd = staged(await mailCommand(y, "fintual-docs", A.fintualDocs, run));
+    const fc = staged(await mailCommand(y, "fintual-certificado", A.fintualCertificadoMail, run));
     const am = staged(await mailCommand(y, "apple-mail-fetch", A.appleMailFetch, run));
     // fetch:emails has no dry mode; --no-mark leaves the watermark alone (a safe re-read).
     const brokerMail = await mailCommand(y, "broker-fetch", A.brokerFetch, o.dryRun ? "hourlyDry" : "run");
     const be = staged(brokerMail);
     const fintualMail = brokerMail?.result.mail_brokers?.includes("fintual") ?? false;
-    return { sdSaved: sd, lsSaved: ls, lbSaved: lb, fdSaved: fd, amSaved: am, beMsgs: be, fintualMail };
-  }, { sdSaved: 0, lsSaved: 0, lbSaved: 0, fdSaved: 0, amSaved: 0, beMsgs: 0, fintualMail: false });
+    return { sdSaved: sd, lsSaved: ls, lbSaved: lb, fdSaved: fd, fcSaved: fc, amSaved: am, beMsgs: be, fintualMail };
+  }, { sdSaved: 0, lsSaved: 0, lbSaved: 0, fdSaved: 0, fcSaved: 0, amSaved: 0, beMsgs: 0, fintualMail: false });
 
   // What the fetchers staged this run, imported now (a solo run imports whatever is staged).
   const imports = plan.unit("imports", [mail], async (y) => {
@@ -133,6 +134,9 @@ export async function runMailPoll(x: StepRunner, o: MailPollOptions): Promise<Ma
       if (waiting.has("racional")) await runAtom(y, A.racionalEmails, "apply");
       else skipAtom(y, A.racionalEmails, "apply", "no new broker mail");
     }
+    // A mail of a goal the certificado already covers takes the place of its row, which the certificado then completes.
+    if (solo || m.fcSaved > 0 || fintualMailImported) await runAtom(y, A.fintualCertificado, "apply");
+    else skipAtom(y, A.fintualCertificado, "apply", "no new certificado");
     if (solo || m.fdSaved > 0) await runAtom(y, A.fintualAcciones, "apply");
     else skipAtom(y, A.fintualAcciones, "apply", "no new document");
     if (solo || m.amSaved > 0) await runAtom(y, A.appleMailImport, "run");

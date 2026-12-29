@@ -11,7 +11,7 @@
 import "../src/db.js";
 import { upsertEquityDailySeries } from "../src/brokerageEquityMtm.js";
 import { fetchBolsaSantiagoDailyCloses } from "../src/equityBolsaSantiagoEod.js";
-import { loadRootDotenv } from "../src/fintualApiLib.js";
+import { loadRootDotenv } from "../src/rootDotenv.js";
 
 const DRY = process.argv.includes("--dry-run");
 const argTickers = process.argv.slice(2).filter((a) => !a.startsWith("--"));

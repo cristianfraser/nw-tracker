@@ -8,20 +8,40 @@ import { holdsDocumentOf } from "./capture.js";
 
 type AtomKey = keyof typeof ATOMS;
 
+/** Gaps that are never a problem, and why. */
+const ACCEPTED_GAPS = {
+  only_in_database: "what the source answered is kept in the database only",
+  no_figure_of_the_person: "it states no figure of the person's, and is not kept",
+  no_backup_made: "a replay makes no backup",
+  read_in_the_session_only: "asked for during a sign-in, and not kept",
+  not_sent_by_ingest: "no command sends it",
+  sent_by_hand: "a person fetches and sends it, once a year",
+  public_data: "a public fact, read again when it is due",
+  filed_only: "it is filed and nothing reads it",
+  read_beside_others: "it only answers what another document leaves open",
+  not_everyone_has_it: "none was kept, and a person may have none",
+} as const;
+export type AcceptedGap = keyof typeof ACCEPTED_GAPS;
+
 type ReplayStep =
   /** The product's command as it is. A mail command reads the captured mails (`stepPreload.ts`). */
   | { how: "run"; args?: readonly string[] }
   /** It only fetches: its documents are staged already, and it answers how many. */
   | { how: "staged" }
-  /** Its command sends what earlier reads kept (`--stored`) and signs in nowhere; left out when none is there. */
-  | { how: "stored" }
-  /** Nothing it reads is kept outside the database. */
-  | { how: "none"; why: string };
+  /**
+   * Its command sends what earlier reads kept (`--stored`) and signs in nowhere; left out when none is there.
+   * `sameAs`: another kind of document (`DOCUMENT_RULES`) that states the same, so that none of its own is no gap.
+   */
+  | { how: "stored"; sameAs?: string }
+  /** It has nothing of its own to send: an accepted gap, or its documents are another reader's (`sameAs`, a `DOCUMENT_RULES` kind). */
+  | { how: "none"; why: string; accepted: AcceptedGap }
+  | { how: "none"; why: string; sameAs: string };
 
 const RUN = { how: "run" } as const;
 const STAGED = { how: "staged" } as const;
 const STORED = { how: "stored" } as const;
-const none = (why: string) => ({ how: "none", why }) as const;
+const none = (accepted: AcceptedGap, why: string) => ({ how: "none", accepted, why }) as const;
+const same = (sameAs: string, why: string) => ({ how: "none", sameAs, why }) as const;
 
 /** Every atom of the polls: a new one does not compile until it says how a replay answers it. */
 export const REPLAY_STEPS: Record<AtomKey, ReplayStep> = {
@@ -29,6 +49,7 @@ export const REPLAY_STEPS: Record<AtomKey, ReplayStep> = {
   liderStatements: STAGED,
   liderBoletas: STAGED,
   fintualDocs: STAGED,
+  fintualCertificadoMail: same("fintual-transactions-certificate", "the CSV it installs is captured where it was installed"),
   appleMailFetch: STAGED,
   afcCartolas: STAGED,
   bukPayslipMails: STAGED,
@@ -60,6 +81,7 @@ export const REPLAY_STEPS: Record<AtomKey, ReplayStep> = {
   termDepositMails: RUN,
   appleMailImport: RUN,
   fintualEmails: RUN,
+  fintualCertificado: RUN,
   racionalEmails: RUN,
   fintualAcciones: RUN,
   dj1929Waiting: RUN,
@@ -75,18 +97,19 @@ export const REPLAY_STEPS: Record<AtomKey, ReplayStep> = {
 
   afc: STORED,
   afpUno: STORED,
-  budaApi: STORED,
+  budaApi: { how: "stored", sameAs: "exchange-history" },
   metlifeRead: STORED,
+  fintualGoals: STORED,
   fintualPositions: STORED,
   fintualWallet: STORED,
   fintualCatalog: STORED,
 
-  trackShipments: none("a carrier's reading is only in the database"),
-  santanderPromos: none("the bank's promotions page is not kept"),
-  secIssuers: none("the SEC's records are only in the database"),
-  dbBackupMail: none("a replay makes no backup"),
-  cfraserBackup: none("a replay makes no backup"),
-  bukPayslips: none("the portal's payslips are staged with the mailed ones"),
+  trackShipments: none("only_in_database", "a carrier's reading is only in the database"),
+  santanderPromos: none("no_figure_of_the_person", "the bank's promotions page is not kept"),
+  secIssuers: none("only_in_database", "the SEC's records are only in the database"),
+  dbBackupMail: none("no_backup_made", "a replay makes no backup"),
+  cfraserBackup: none("no_backup_made", "a replay makes no backup"),
+  bukPayslips: same("payslip", "the portal's payslips are staged with the mailed ones"),
 };
 
 const KEY_BY_SCRIPT = new Map(

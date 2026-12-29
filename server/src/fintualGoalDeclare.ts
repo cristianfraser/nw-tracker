@@ -9,7 +9,7 @@ import { db } from "./db.js";
 import { assetGroupBySlug } from "./assetGroupTree.js";
 import { ensureFintualCertV2Account } from "./fintualCertImport.js";
 import { fintualGoalById, fintualGoalKeyedImportKey, foldFintualGoalName } from "./fintualGoals.js";
-import { bindFintualNamedGoalAccount, fintualGoalNameCommand, unconfirmedNamesakesOfGoal } from "./fintualNamedGoals.js";
+import { bindFintualNamedGoalAccount, fintualGoalNameCommand, fintualGoalNameKey, unconfirmedNamesakesOfGoal } from "./fintualNamedGoals.js";
 import { assetGroupIdForImportKind } from "./portfolioGroupTree.js";
 
 export type FintualGoalDeclaration = {
@@ -41,6 +41,19 @@ export class FintualGoalNamesakeError extends Error {
 
 export type FintualGoalDeclared = { goalId: string; importKey: string; accountId: number; created: boolean };
 
+const nameWordsOf = (name: string): string => foldFintualGoalName(name).split(/\s+/).filter(Boolean).join(" ");
+
+/** The leaf of a goal: its régimen's, or that of its kind. Throws on a slug the tree does not have. */
+function placeOf(goalId: string, apvRegime: "a" | "b" | null, kindSlug: string | null): { categorySlug: string; apvLeafSlug: string | null } {
+  if ((apvRegime == null) === (kindSlug == null)) throw new Error(`Fintual goal ${goalId}: state the APV régimen or the leaf kind, one of the two`);
+  const categorySlug = apvRegime ? `apv_${apvRegime}` : kindSlug!.trim();
+  const apvLeafSlug = apvRegime ? `retirement_apv_${apvRegime}__apv` : null;
+  if (apvLeafSlug) {
+    if (!assetGroupBySlug(apvLeafSlug)) throw new Error(`Fintual goal ${goalId}: missing asset group ${apvLeafSlug}`);
+  } else assetGroupIdForImportKind(categorySlug);
+  return { categorySlug, apvLeafSlug };
+}
+
 export function declareFintualGoal(d: FintualGoalDeclaration): FintualGoalDeclared {
   if (!/^\d+$/.test(d.goalId)) throw new Error(`Fintual goal: «${d.goalId}» is not a goal id`);
   const name = d.name.trim();
@@ -49,16 +62,8 @@ export function declareFintualGoal(d: FintualGoalDeclaration): FintualGoalDeclar
   if (!Number.isInteger(d.publicSerie) || d.publicSerie <= 0) {
     throw new Error(`Fintual goal ${d.goalId}: «${d.publicSerie}» is not a public serie id`);
   }
-  if ((d.apvRegime == null) === (d.categorySlug == null)) {
-    throw new Error(`Fintual goal ${d.goalId}: state the APV régimen or the leaf kind, one of the two`);
-  }
-  const categorySlug = d.apvRegime ? `apv_${d.apvRegime}` : d.categorySlug!.trim();
-  const apvLeafSlug = d.apvRegime ? `retirement_apv_${d.apvRegime}__apv` : null;
-  // Both throw on a slug the tree does not have, before anything is written.
-  if (apvLeafSlug) {
-    if (!assetGroupBySlug(apvLeafSlug)) throw new Error(`Fintual goal ${d.goalId}: missing asset group ${apvLeafSlug}`);
-  } else assetGroupIdForImportKind(categorySlug);
-  const nameWords = foldFintualGoalName(name).split(/\s+/).filter(Boolean).join(" ");
+  const { categorySlug, apvLeafSlug } = placeOf(d.goalId, d.apvRegime, d.categorySlug);
+  const nameWords = nameWordsOf(name);
   const row = {
     importKey: fintualGoalKeyedImportKey(d.goalId),
     name,
@@ -92,4 +97,25 @@ export function declareFintualGoal(d: FintualGoalDeclaration): FintualGoalDeclar
     ).run(d.goalId, row.importKey, name, categorySlug, apvLeafSlug, nameWords, row.seriesKey, d.publicSerie, fundName, d.rnProxy ? 1 : 0, row.apv ? 1 : 0);
     return { goalId: d.goalId, importKey: row.importKey, accountId: ensureFintualCertV2Account(row.importKey), created: true };
   })();
+}
+
+/**
+ * What a read of the goals says of one its certificado declared: the certificado prints the name of its day and
+ * no kind, so the reserve waits among the ordinary goals and the régimen is the printed name's. The read's
+ * statement stands, once: from then on the goal is on file as if the read had declared it, and a rename at
+ * Fintual or a person's own name changes nothing here. Returns what changed, or null.
+ */
+export function restateFintualGoalFromRead(goalId: string, read: { name: string; apvRegime: "a" | "b" | null; categorySlug: string | null }): string | null {
+  const goal = fintualGoalById(goalId);
+  if (!goal || goal.apv !== (read.apvRegime != null)) return null;
+  const mark = db.prepare(`SELECT id FROM fintual_goal_names WHERE goal_id = ? AND name_key = ? AND source = 'certificado'`).get(goalId, fintualGoalNameKey(goal.name)) as { id: number } | undefined;
+  if (mark === undefined) return null;
+  const name = read.name.trim();
+  const place = placeOf(goalId, read.apvRegime, read.categorySlug);
+  // The same name is not another name of the goal: the mark goes. Another stays as one of its earlier names.
+  if (fintualGoalNameKey(name) === fintualGoalNameKey(goal.name)) db.prepare(`DELETE FROM fintual_goal_names WHERE id = ?`).run(mark.id);
+  db.prepare(`UPDATE fintual_goals SET name = ?, name_words = ?, category_slug = ?, apv_leaf_slug = ? WHERE goal_id = ?`).run(name, nameWordsOf(name), place.categorySlug, place.apvLeafSlug, goalId);
+  ensureFintualCertV2Account(goal.importKey);
+  if (name === goal.name && place.categorySlug === goal.categorySlug) return null;
+  return `goal ${goalId} «${goal.name}», declared by its certificado, is «${name}» (${place.categorySlug})`;
 }

@@ -21,6 +21,8 @@ export type GlobalSyncStateFile = {
   fintualLastPublishYmd?: string;
   /** Mapped-goals NAV signature at the last post-18:00 poll (see {@link isFintualSyncStale}). */
   fintualLastCheckSig?: string;
+  /** When the newest goals read applied here was made (`broker.goals` `read_at`): an older one changes nothing. */
+  fintualGoalsLastReadAt?: string;
   /** Chile day when post-18:00 Fintual poll matched DB for both prior-day and today `as_of`. */
   fintualEveningSettledYmd?: string;
   /** `YYYY-MM` SBIF UF incremental sync succeeded for. */
@@ -60,7 +62,7 @@ export type GlobalSyncStateFile = {
   cmfRnPortfolioLastMonth?: string;
   /** Chile day of the last attempt to fetch the next CMF filing (one attempt per day). */
   cmfRnPortfolioLastCheckYmd?: string;
-  /** ISO time of the last check of Fintual's official serie prices (`fintualPublicSeriePrice.ts`), by the goals poll or the dedicated source. */
+  /** ISO time of the last check of Fintual's official serie prices (`fintualPublicSeriePrice.ts`), beside the ask for the goals or by the dedicated source. */
   fintualOfficialSerieLastCheckedAt?: string;
   /** Sources marked stale from the sync log UI until the next successful sync step. */
   userForcedStale?: string[];
@@ -162,4 +164,22 @@ export function saveGlobalSyncState(state: GlobalSyncStateFile): void {
   parsedState = null;
   fs.mkdirSync(path.dirname(p), { recursive: true });
   fs.writeFileSync(p, JSON.stringify(state, null, 2) + "\n", "utf8");
+}
+
+/**
+ * Save what a run changed in its copy of the state since it loaded it (`before`), onto the state as it
+ * is now: a goals read (`fintualGoalsApply.ts`) may have been applied while the run waited on the network.
+ */
+export function saveGlobalSyncStateChanges(before: GlobalSyncStateFile, after: GlobalSyncStateFile): void {
+  const { userForcedStale: forcedBefore = [], ...was } = before;
+  const { userForcedStale: forcedAfter = [], ...is } = after;
+  const changed = Object.fromEntries(
+    [...new Set([...Object.keys(was), ...Object.keys(is)])].map((k) => k as keyof typeof is).filter((k) => is[k] !== was[k]).map((k) => [k, is[k]])
+  );
+  const now = loadGlobalSyncState();
+  const forced = new Set(now.userForcedStale ?? []);
+  for (const s of forcedBefore) if (!forcedAfter.includes(s)) forced.delete(s);
+  for (const s of forcedAfter) if (!forcedBefore.includes(s)) forced.add(s);
+  const { userForcedStale: _replaced, ...rest } = now;
+  saveGlobalSyncState({ ...rest, ...changed, ...(forced.size > 0 ? { userForcedStale: [...forced] } : {}) });
 }

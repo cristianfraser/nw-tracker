@@ -69,11 +69,11 @@ describe("parseServerConfig defaults, in order: explicit, demo, background jobs,
 
 describe("live variables", () => {
   it("are read on each call, trimmed, null when unset or empty", () => {
-    const env: NodeJS.ProcessEnv = { INGEST_TOKEN: "  abc  ", INGEST_URL: "   ", FINTUAL_PASSWORD: " p w " };
+    const env: NodeJS.ProcessEnv = { INGEST_TOKEN: "  abc  ", INGEST_URL: "   ", BCENTRAL_PASSWORD: " p w " };
     expect(liveEnvText("INGEST_TOKEN", env)).toBe("abc");
     expect(liveEnvText("INGEST_URL", env)).toBeNull();
     expect(liveEnvText("COINGECKO_API_KEY", env)).toBeNull();
-    expect(liveEnvRaw("FINTUAL_PASSWORD", env)).toBe(" p w ");
+    expect(liveEnvRaw("BCENTRAL_PASSWORD", env)).toBe(" p w ");
     env.INGEST_TOKEN = "later";
     expect(liveEnvText("INGEST_TOKEN", env)).toBe("later");
   });

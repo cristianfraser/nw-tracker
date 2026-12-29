@@ -5,7 +5,7 @@ import fs from "node:fs";
 export function parseCommaCsv(text: string): { columns: string[]; rows: Record<string, string>[] } {
   const [header, ...lines] = parseCsvWithQuotes(text);
   if (header === undefined) throw new Error("the CSV is empty");
-  const columns = header.map(normHeader);
+  const columns = header.map(normCsvHeader);
   const rows = lines.map((cells, i) => {
     if (cells.length !== columns.length) throw new Error(`CSV line ${i + 2}: ${cells.length} cells for ${columns.length} columns`);
     return Object.fromEntries(columns.map((c, j) => [c, cells[j] ?? ""]));
@@ -19,7 +19,7 @@ export function readCommaCsvRecords(filePath: string): Record<string, string>[] 
   const text = fs.readFileSync(filePath, "utf8");
   const table = parseCsvWithQuotes(text);
   if (table.length < 2) return [];
-  const header = table[0]!.map((h) => normHeader(h));
+  const header = table[0]!.map((h) => normCsvHeader(h));
   const out: Record<string, string>[] = [];
   for (let i = 1; i < table.length; i++) {
     const row = table[i]!;
@@ -33,7 +33,8 @@ export function readCommaCsvRecords(filePath: string): Record<string, string>[] 
   return out;
 }
 
-function normHeader(s: string): string {
+/** A column's name as it is compared: trimmed, lower case, `_` for spaces. */
+export function normCsvHeader(s: string): string {
   return String(s ?? "")
     .trim()
     .replace(/^\ufeff/, "")

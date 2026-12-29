@@ -18,6 +18,7 @@ export type MailPollAtomId =
   | "lider-statements"
   | "lider-boletas"
   | "fintual-docs"
+  | "fintual-certificado"
   | "apple-mail-fetch"
   | "broker-fetch"
   | "transfer-mails"
@@ -51,6 +52,7 @@ export const MAIL_POLL_ROUTES: Readonly<Record<MailPollAtomId, () => MailRoute[]
   "lider-statements": documentRoute("lider-statements"),
   "lider-boletas": documentRoute("lider-boletas"),
   "fintual-docs": documentRoute("fintual-docs"),
+  "fintual-certificado": documentRoute("fintual-certificado"),
   "apple-mail-fetch": documentRoute("apple-mail"),
   // `fetch:emails` searches all its senders in one OR; each sender is a route (the poll wakes on any).
   "broker-fetch": () => BROKER_EMAIL_SENDERS.map((from) => ({ stream: null, query: { from } })),

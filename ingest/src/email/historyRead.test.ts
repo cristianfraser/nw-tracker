@@ -279,6 +279,22 @@ describe("a first read made over several runs", () => {
     expect(skippedMailLines("docs", inboxes)).toHaveLength(1);
   });
 
+  it("documents: a source with one sender address leaves a mail that only names it", async () => {
+    const seen: number[] = [];
+    const source: MailSource = {
+      label: "docs",
+      ledger: "santander",
+      query: { from: "a@x.cl" },
+      senderAddress: "a@x.cl",
+      kindOf: () => "statement",
+      documents: (mail) => (seen.push(mail.uid), []),
+    };
+    const year = new Date().getUTCFullYear();
+    const box = mailbox([{ uid: 1, date: `${year - 1}-01-05`, from: "A@x.cl" }, { uid: 2, date: `${year - 1}-01-06`, from: "other@y.cl" }, { uid: 3, date: `${year - 1}-01-07`, from: null }]);
+    await fetchMailDocuments(session(box), source, { step: "docs" });
+    expect(seen).toEqual([1]);
+  });
+
   it("broker mail: read in pieces, a mail without a sender set aside, the watermark written at the end", async () => {
     const box = mailbox([{ uid: 1, date: "2025-01-05" }, { uid: 2, date: "2025-02-05", from: null }, { uid: 3, date: "2025-03-05" }]);
     const state = path.join(root, "broker-emails");

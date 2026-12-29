@@ -29,7 +29,22 @@ the summary computes this on a copy, brought up to this version's schema and del
 what leaves nothing to count). `portfolio_purchase` waits until about a month after the whole portfolio is sold, so a replay of an installation that still holds one always ends non-zero;
 so may one with `--gaps` that lost what a trade needs. `fund_name:lookup_failed` means no usable kept answer; a site reached for is its own problem.
 
-The summary holds counts and kinds only, and no date but the months of `waiting_trades`; a name (a file no rule takes, a host reached for) goes to the screen. The work folder holds personal documents and is deleted at the
+`sources_with_nothing_captured` and `kinds_not_sent` say what the capture lacks (`captureCoverage.ts`): each reader of a site
+or a key with nothing kept, and each kind the server never took, by its answers to the replay's commands (`recordAnswers.mjs`; a conflict is a refusal), per source where
+two feed one kind, with a reason. `not_captured` is a problem while the source is in use (`sourcesInUse`): switched on in the captured `setup.json`
+or in the reference database, since a trial's switches can be off for what the installation has; on file there, where no switch is known.
+A source switched off in both is listed and no problem. `captured_not_sent` and `refused` always are problems. The other reasons are
+accepted (`ACCEPTED_GAPS`, and `left_out_by_selection`). A source whose documents were sent and that left no
+account, while the reference has one, is a problem too. The mail counts as one source: which senders write to a person differs.
+
+`accounts_without_a_reader` lists the reference's accounts that no document makes, by reason and kind, all accepted (`accountsWithoutReader`):
+a property and its loan are entered by hand (`entered_by_hand`), and nothing reads a card of an issuer other than Santander and
+Lider BCI, or a cash account of another bank (`no_reader`). They come back only by hand. `documents_never_sent` lists the kinds of
+document captured that nothing sends by design.
+
+`failed_steps` names the steps whose last run failed, with their failure code: each is a problem, also when no later poll ran it again. One that failed and then succeeded shows only in the run log.
+
+The summary holds counts and kinds only, and no date but months (of `waiting_trades`, and the first and last of each kind of document); a name (a file no rule takes, a host reached for) goes to the screen. The work folder holds personal documents and is deleted at the
 end unless `--keep` is given.
 
 ## What a replay is not
@@ -38,6 +53,8 @@ end unless `--keep` is given.
   prices, rates and symbol facts, which the server fetches in a real installation. Which symbols it
   holds is personal, and it must be the capture's own installation: a symbol it lacks makes the server
   reach for its provider, and the replay fails.
+- **Fintual's public series are the reference's own goals'**: their prices prove a goal of the certificado, but not
+  that no other serie of Fintual's whole list has them too.
 - **A fund name nobody looked up while its answers were kept is not looked up**: unless a dividend mail prints its ticker or
   a kept Fintual wallet list states its trades, they wait. The app asks no question yet: that takes three failed lookups an hour apart, longer than a replay.
 - **A site's readings are sent as they stand at the end**: the newest account, positions, balances and Buda history, not
@@ -62,7 +79,7 @@ end unless `--keep` is given.
 
 | Source | Kept | Lost |
 |---|---|---|
-| Fintual | the certificates and cartolas, its mails, and since readings are kept (built 2026-12-26) the positions, the wallet (one reading a day for a month, then one a month) and the last two catalogs | what the site stated before that; the goals, which the server reads itself |
+| Fintual | the certificates and cartolas, its mails, and since readings are kept (built 2026-12-26) the goals, the positions, the wallet (one reading a day for a month, then one a month) and the last two catalogs; the certificate of transactions Fintual mailed or a person installed | what the site stated before that |
 | AFP UNO | since then the account of each read; since 2026-12-29 the certificates of every read, fewer once others state all they do (`certificateRetention.ts`); every período once the whole history was read (below) | without that read, the history before the last twelve months |
 | Buda's API | since 2026-12-29 the last two reads, each the whole history, and an older one while Buda refuses them a list it gave that one | nothing the last read stated; the orders of a market Buda no longer lists |
 | AFC | certificate, cartolas, and since then the balance the site states | the commission the app reckons between two cartolas |
@@ -70,9 +87,13 @@ end unless `--keep` is given.
 | Fund names without a ticker | since then the answers of each lookup | earlier lookups |
 | Santander promotions, carriers' readings, SEC issuers | nothing: none states a figure of the person's | all |
 
+**Fintual's certificate of transactions** goes through the inbox, and the poll's own step applies it (`fintualCertificado`): with Fintual's
+public prices it proves each goal's series and declares the goal, with no goals reading. One it cannot prove stays a condition, and the
+replay ends non-zero saying so.
+
 **AFP certificates are found by what they print**, under any name in `cfraser/afp-uno-certs/`. A pair whose day kept no
 reading of the account is sent alone, once a pair of the whole life went before it. The next kept account checks them:
-if the ledger does not reach its balance, a pair is missing and the AFP step is in the summary's `failed_steps` (which does not change the exit status).
+if the ledger does not reach its balance, a pair is missing and the AFP step is in the summary's `failed_steps`.
 
 **The whole history** is in the first read of a new installation, and comes back as one account through every manager.
 On one that already had its ledger it is read once, by hand, first without `--apply`:
@@ -93,6 +114,9 @@ A problem the server names keeps every row from being written and burns nothing:
 judges the files again. Only the prices, and the account of a fund that had none, stay after a refusal; both runs name
 them. Certificates sent alone that are refused on an installation with no account leave neither. A período the command itself finds on one list alone stops nothing: `--apply` still writes. Files whose rows were
 all accepted are answered `duplicate` from then on.
+
+A checking listing (`checking-ultimos-movimientos/imported/`) is dated by its file's time: copy a capture with the times kept (`scp -p`,
+`cp -p`), or it is refused. A backup restored with `tar -xf` (`docs/restore.md`) has them.
 
 **Buda** may be on file twice, in files put by hand and in a reading of its API. A replay sends both: the server knows an
 event stated by the other route, whichever arrives first. A kept reading is never sent as the scheduled one, which would

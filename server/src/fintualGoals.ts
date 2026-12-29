@@ -122,6 +122,15 @@ export function isFintualGoalImportKey(importKey: string | null | undefined): bo
   );
 }
 
+/** Whether the goal was declared from documents or by hand since the table exists, not migrated with a curated ledger. */
+export const isDocumentGoal = (goal: Pick<FintualGoal, "importKey">): boolean => goal.importKey.startsWith(FINTUAL_GOAL_KEYED_IMPORT_KEY_PREFIX);
+
+/** {@link isDocumentGoal} of an account. */
+export function isDocumentGoalAccount(accountId: number): boolean {
+  const row = db.prepare(`SELECT import_key AS importKey FROM accounts WHERE id = ? AND import_key IS NOT NULL`).get(accountId) as { importKey: string } | undefined;
+  return row !== undefined && isDocumentGoal(row);
+}
+
 /** SQL: whether the column holds a Fintual goal's import key, of either form. */
 export function fintualGoalImportKeySql(column: string): string {
   return `(${column} LIKE 'import:fintual|cert|key=%' OR ${column} LIKE 'import:fintual|goal=%')`;
