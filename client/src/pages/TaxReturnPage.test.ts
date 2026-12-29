@@ -3,8 +3,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
-import { ApiStatusError, apiErrorMessage } from "../api";
-import "../i18n";
+import { ApiStatusError, apiErrorMessage, missingDataOfAnswer } from "../api";
+import i18n from "../i18n";
 import { queryKeys } from "../queries/keys";
 import { TaxReturnPage } from "./TaxReturnPage";
 
@@ -41,6 +41,22 @@ describe("TaxReturnPage with a year whose return is refused", () => {
     // None of the failed year's figures or codes.
     expect(html).toContain('data-tile="tax-result"');
     expect(html).not.toContain('data-tile="f22"');
+  });
+});
+
+describe("TaxReturnPage of an install with nothing to work a return from", () => {
+  it("says what is missing in the muted line, not as an error", async () => {
+    const missing = missingDataOfAnswer(409, JSON.stringify({ error: "server text", code: "no_data_yet", reason: "ledger" }));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, retryOnMount: false } } });
+    client.setQueryData(queryKeys.taxReturnYears(), { default_tax_year: 2099, years: [{ tax_year: 2099, us_tax_year: null }] });
+    await client.prefetchQuery({ queryKey: queryKeys.taxReturn(null), queryFn: () => Promise.reject(new ApiStatusError("server text", 409, missing)) });
+    const html = renderToStaticMarkup(
+      createElement(QueryClientProvider, { client }, createElement(MemoryRouter, null, createElement(TaxReturnPage)))
+    );
+    expect(html).toMatch(/<p class="muted">[^<]+<\/p>/);
+    expect(html).toContain(i18n.t("common.noDataYet.ledger"));
+    expect(html).not.toContain('class="error"');
+    expect(html).not.toContain("server text");
   });
 });
 

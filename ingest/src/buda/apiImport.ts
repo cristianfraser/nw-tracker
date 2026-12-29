@@ -1,12 +1,14 @@
 /** The Buda API import, as `fetch:buda` runs it: split from the command so a test can drive it with answers of its own. */
 import { createHash } from "node:crypto";
+import path from "node:path";
 import { compareDecimals, divideDecimals, INGEST_RUN_STEP_LINE_MAX, ingestNoticeSubject, lateIsRecent, type ExchangeAccountHistoryApplyDetails, type ExchangeAccountHistoryPayload } from "nw-tracker-contracts";
 import { chileDayOf } from "nw-tracker-contracts/formats/dates";
 import type { KeyedNotice } from "../gapNotice.js";
 import { readKeychainSecretIfPresent } from "../keychain.js";
+import { NotStoredError, pruneReadings, RawReading, storedReadings } from "../rawReadings.js";
 import { ClassifiedStepError, stepFailureClassOf } from "../stepFailure.js";
-import { budaReader, redactBuda, type BudaCredentials, type BudaDeps } from "./apiClient.js";
-import { budaApiHistory, readBudaAccount, type BudaApiHistory } from "./apiHistory.js";
+import { BUDA_READING, BudaBrokenListError, budaFile, budaReader, budaSite, redactBuda, type BudaCredentials, type BudaDeps, type BudaReader } from "./apiClient.js";
+import { budaApiHistory, readBudaAccount, type BudaAccount, type BudaApiHistory } from "./apiHistory.js";
 import type { CurrencyCheck } from "./feeReadings.js";
 import { BUDA_KEY_ACCOUNT, BUDA_KEY_COMMAND, BUDA_KEYCHAIN_SERVICE, BUDA_SECRET_ACCOUNT } from "./keychainItems.js";
 import { gapNotices, readBudaFiles, sendApiHistory, sendBudaHistory, type BudaImport, type Send } from "./importHistory.js";
@@ -88,9 +90,52 @@ function balanceNotices(h: BudaApiHistory): KeyedNotice[] {
 
 const inShort = (items: readonly string[]) => `${items.slice(0, 5).join("; ")}${items.length > 5 ? "; …" : ""}`;
 
+/** What `read` gives, or null when the file it reads was cut short or holds a list that never held together. */
+async function unlessBroken<T>(read: () => Promise<T>): Promise<T | null> {
+  try {
+    return await read();
+  } catch (err) {
+    if (err instanceof NotStoredError || err instanceof BudaBrokenListError) return null;
+    throw err;
+  }
+}
+
+type KeptAccount = { account: BudaAccount; at: Date; /** The lists Buda refused that reading, each with the older one it is taken from. */ older: Map<string, RawReading> };
+
+/** The newest reading on disk that is whole, or null. A list it was refused is the one the newest older reading was given. */
+async function keptAccount(): Promise<KeptAccount | null> {
+  const readings = [...storedReadings(BUDA_READING)];
+  for (const [i, reading] of readings.entries()) {
+    const older: KeptAccount["older"] = new Map();
+    const own = budaReader(budaFile(reading));
+    const all: BudaReader["all"] = async (endpoint, name, item) => {
+      const list = await own.all(endpoint, name, item);
+      if (list.unserved === null) return list;
+      for (const before of readings.slice(i + 1)) {
+        const given = await unlessBroken(() => budaReader(budaFile(before)).all(endpoint, name, item));
+        if (given?.unserved !== null) continue;
+        older.set(endpoint, before);
+        return given;
+      }
+      return list;
+    };
+    const account = await unlessBroken(() => readBudaAccount({ one: own.one, all }));
+    if (account) return { account, at: reading.at, older };
+  }
+  return null;
+}
+
+/** Drops the older readings, but not one that a kept reading is sent with (`keptAccount`). */
+async function pruneBudaReadings(now: Date): Promise<void> {
+  const kept = await keptAccount();
+  pruneReadings(BUDA_READING, now, new Set([...(kept?.older.values() ?? [])].map((r) => path.basename(r.file))));
+}
+
 export async function importBudaApi(o: {
   apply: boolean;
-  /** Run by the schedule: the server may have it wait for a person's first `--apply`. */
+  /** Sends the newest whole reading on disk: no key is read and nothing is asked of the site. */
+  stored?: boolean;
+  /** Run by the schedule: the server may have it wait for a person's first `--apply`. Never a kept reading: a person or a replay sends it. */
   scheduled?: boolean;
   credentials?: () => BudaCredentials | null;
   deps?: BudaDeps;
@@ -103,14 +148,28 @@ export async function importBudaApi(o: {
   const clean = (text: string) => (credentials === null ? text : redactBuda(text, credentials));
   const out = (line: string) => (o.print ?? ((l: string) => console.log(l)))(clean(line));
   const now = o.now ?? new Date();
+  const nothing = (why: string) => ({ exitCode: 0 as const, result: { nothing_to_do: why }, notices: null, judged: [] });
   try {
-    credentials = (o.credentials ?? budaCredentials)();
-    if (credentials === null) {
-      out(`No Buda API key is stored (${BUDA_KEY_COMMAND}).`);
-      return { exitCode: 0, result: { nothing_to_do: "no Buda API key stored" }, notices: null, judged: [] };
+    let read: Pick<KeptAccount, "account" | "at">;
+    if (o.stored) {
+      const kept = await keptAccount();
+      if (kept === null) {
+        out("No whole reading of Buda's account is kept.");
+        return nothing("no reading of Buda's account is kept");
+      }
+      read = kept;
+      out(`Buda's account as read ${kept.at.toISOString()}.`);
+      for (const [endpoint, reading] of kept.older) out(`  ${endpoint}: not given then, so as read ${reading.at.toISOString()}.`);
+    } else {
+      credentials = (o.credentials ?? budaCredentials)();
+      if (credentials === null) {
+        out(`No Buda API key is stored (${BUDA_KEY_COMMAND}).`);
+        return nothing("no Buda API key stored");
+      }
+      read = { account: await readBudaAccount(budaReader(budaSite(credentials, RawReading.live(BUDA_READING, now), o.deps))), at: now };
     }
     const files = (o.files ?? (() => readBudaFiles()?.payload ?? null))();
-    const history = budaApiHistory(await readBudaAccount(budaReader(credentials, o.deps)));
+    const history = budaApiHistory(read.account);
     report(history, out);
     // An old one is a gap of the history, and stands as a notice; a recent one fails the step until it is settled or old.
     const isRecent = (day: string | null) => day === null || lateIsRecent(day, chileDayOf(now));
@@ -130,9 +189,11 @@ export async function importBudaApi(o: {
       history.payload === null
         ? { exitCode: 0, result: { nothing_to_do: "Buda states nothing settled" }, notices: noticesOf({ sends_without_fee: [], receives_without_cost: [], unclear: [], fees_unsettled: [] }) }
         : await sendBudaHistory(
-            { ...history.payload, ...(sought.length > 0 ? { held: sought.map((s) => s.facts) } : {}), ...(o.scheduled ? { unattended: true } : {}) },
-            { apply: o.apply, send: o.send ?? sendApiHistory(now), print: out, noticesOf: (d) => noticesOf(d.gaps, d) }
+            { ...history.payload, ...(sought.length > 0 ? { held: sought.map((s) => s.facts) } : {}), ...(o.scheduled && !o.stored ? { unattended: true } : {}) },
+            { apply: o.apply, send: o.send ?? sendApiHistory(read.at), print: out, noticesOf: (d) => noticesOf(d.gaps, d) }
           );
+    // Not after a refusal: an older one may be the last that can be sent. One that waits is whole all the same.
+    if (o.apply && !o.stored && sent.exitCode === 0) await pruneBudaReadings(now);
     // Refused, or waiting: nothing of the history was judged.
     if (history.payload !== null && sent.details === undefined) return { ...sent, judged };
     const recent = openHeld(sent.details).filter((h) => isRecent(h.day)).map(words);

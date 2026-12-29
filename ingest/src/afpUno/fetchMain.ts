@@ -27,19 +27,17 @@
  * The server decides what is new.
  *
  * The home page's two answers are kept as received (`cfraser/afp-uno-readings/`, `account.ts`), before
- * anything reads them; never the headers. `--stored` sends what is kept, oldest first: every day's
- * certificates with that day's account, then the newest account. Certificates from before the answers were
+ * anything reads them; never the headers. `--stored` sends what is kept, oldest first: each
+ * read's certificates with its account, then the newest account. Certificates from before the answers were
  * kept (2026-12-26) have no account to go with and are left out.
  *
  * `--whole-history` (`wholeHistory.ts`) asks for both certificates in full, whatever the ledger holds, and keeps
  * them (`afp-uno-certs/whole-<instant>-*.pdf`) before the server sees them, with or without `--apply`. Kept
  * once, they are sent from the files: no sign-in, unless `--again` asks the site for a new read, kept beside the first.
  *
- * A nightly's PDFs are kept only when the server wrote rows from them (`cfraser/afp-uno-certs/
- * <issued>-cotizaciones.pdf` / `-movimientos.pdf`, the evidence for those rows); a read with
- * nothing new deletes them — the site issues the same certificates again on request. A
- * nightly's certificate that does not parse stays in `afp-uno-certs/incoming/` for a look, until the next
- * run clears it.
+ * A nightly's certificates are kept too, before anything reads them (`afp-uno-certs/read-<instant>-*.pdf`, named as
+ * their account's file). Once the server took a read, the pairs that say nothing the others do not are deleted
+ * (`certificateRetention.ts`).
  *
  * Only the mandatory account (CCO) is read. Money the site states in another one (APV, cuenta 2, agreed
  * deposits) fails the run, which names it: the app would be missing it.
@@ -56,7 +54,7 @@ import { SiteRun } from "../siteRun.js";
 import { loadBankConfig } from "../config.js";
 import { readKeychainSecret } from "../keychain.js";
 import { log } from "../log.js";
-import { AnswerNotKeptError, ensureDir, resolveCfraserDir } from "../paths.js";
+import { AnswerNotKeptError, createAnswerFile, ensureDir, resolveCfraserDir } from "../paths.js";
 import { RawReading, storedReadings } from "../rawReadings.js";
 import { assertRunAllowed, minIntervalArg } from "../runGuard.js";
 import { describeIngestFailure, stepJobId } from "../serverApi.js";
@@ -65,20 +63,21 @@ import {
   BALANCE_ANSWER,
   balancesOf,
   CERTIFICATE_PERIODS,
+  certificateFile,
   certificatesEnvelope,
   homeOf,
   homeSoFar,
   isBalanceAnswer,
   keptCertificates,
-  keptWholeHistories,
+  keptReads,
   MOVEMENTS_ANSWER,
   movementsOf,
   recentPeriods,
-  stampOf,
   storedSends,
   type Home,
 } from "./account.js";
 import { pdfLayoutText } from "./certificates.js";
+import { pruneCertificates } from "./certificateRetention.js";
 import { tryLogin } from "./login.js";
 import { printBalance, printDetails, reportOtherAccounts, sendBalance, sendCertificates, sendStoredRead } from "./send.js";
 import { FIRST_PERIOD, keptWholeHistory, sendWholeHistory, storeWholeHistory, wholeHistoryRefusal } from "./wholeHistory.js";
@@ -118,11 +117,7 @@ const readAgain = process.argv.includes("--again");
 type SessionHeaders = Record<string, string>;
 
 function certsDir(): string {
-  return ensureDir(path.join(resolveCfraserDir(), "afp-uno-certs"));
-}
-
-function incomingDir(): string {
-  return ensureDir(path.join(certsDir(), "incoming"));
+  return path.join(resolveCfraserDir(), "afp-uno-certs");
 }
 
 /** The headers worth replaying: the session's, never the transport's. */
@@ -255,8 +250,6 @@ async function certificatePdf(api: APIRequestContext, headers: Record<string, st
   return pdf;
 }
 
-type SavedPdf = { file: string; keepAs: (issuedOn: string) => string };
-
 /** Signs in and does `work`, under the read's always-on trace (docs/ingest-diagnostics-plan.md §5.4); a failure names its folder. */
 async function withSite(work: (run: SiteRun, rut: string, clave: string, readAt: Date) => Promise<number>): Promise<number> {
   // Config and Keychain first: a setup error is not a run and must not start the guard's clock.
@@ -281,19 +274,14 @@ async function main(): Promise<number> {
   if (refusal !== null) throw new Error(refusal);
   if (process.argv.includes("--stored")) return sendStored();
   if (wholeHistory) return readWholeHistory();
-  return withSite((...site) => {
-    // A run's certificates are kept or deleted when it ends; anything left here is from a run
-    // that failed to parse them, and the certificates of this run supersede it.
-    for (const stale of fs.readdirSync(incomingDir())) fs.rmSync(path.join(incomingDir(), stale), { force: true });
-    return readAndSend(...site);
-  });
+  return withSite(readAndSend);
 }
 
 /** Sends what earlier reads kept (`--stored`): nothing is fetched, moved or deleted. */
 async function sendStored(): Promise<number> {
-  const { whole, halves } = keptWholeHistories(certsDir());
-  const { sends, unread } = storedSends([...storedReadings(ACCOUNT_READING)], keptCertificates(certsDir()), whole);
-  for (const name of halves) log(`AFP UNO: ${name} is left out: the other certificate of its read is not kept`);
+  const [whole, reads] = [keptReads(certsDir(), "whole"), keptReads(certsDir(), "read")];
+  const { sends, unread } = storedSends([...storedReadings(ACCOUNT_READING)], { ofDays: keptCertificates(certsDir()), reads: reads.pairs, whole: whole.pairs });
+  for (const name of [...whole.halves, ...reads.halves]) log(`AFP UNO: ${name} is left out: the other certificate of its read is not kept`);
   for (const when of unread) log(`AFP UNO: the certificates of ${when} are left out: no reading of the account is kept from then`);
   if (sends.length === 0) {
     log("AFP UNO: no reading of the account is kept");
@@ -301,19 +289,22 @@ async function sendStored(): Promise<number> {
     return 0;
   }
   let failed = false;
-  let wholeFailed = false;
-  try {
-    for (const send of sends) {
+  let failedForGood = false;
+  for (const send of sends) {
+    try {
       // Of a day's read, the next one's certificates may settle them; nothing later lists what a whole history does.
       failed = (await sendStoredRead(send, { apply })).length > 0;
-      if (send.certificates?.whole) wholeFailed = failed;
+      if (send.certificates?.whole) failedForGood ||= failed;
+    } catch (err) {
+      // One that does not parse stays on disk, and must not hide the reads after it.
+      console.log(`AFP UNO: FAILED — ${describeIngestFailure(err)}`);
+      failedForGood = true;
+      // The server takes no whole history once a year's certificates opened the ledger: those wait for it.
+      if (send.certificates?.whole) break;
     }
-  } catch (err) {
-    console.log(`AFP UNO: FAILED — ${describeIngestFailure(err)}`);
-    return 1;
   }
   const newest = sends.at(-1);
-  return (newest && reportOtherAccounts(newest.home)) || failed || wholeFailed ? 1 : 0;
+  return (newest && reportOtherAccounts(newest.home)) || failed || failedForGood ? 1 : 0;
 }
 
 /** `--whole-history`: kept once, and sent from the files, in the run that read them too. */
@@ -356,14 +347,11 @@ async function readWholeHistory(): Promise<number> {
 async function readAndSend(run: SiteRun, rut: string, clave: string, readAt: Date): Promise<number> {
   const context = await launchBrowser({ bank: BANK, headless: false, background });
   run.attachContext(context);
-  const saved: SavedPdf[] = [];
-  /** Asks for a certificate and keeps it in `incoming/` before anything reads it. */
-  const certificateText = async (headers: SessionHeaders, endpoint: string, body: object, name: string): Promise<string> => {
+  /** Asks for a certificate and keeps it before anything reads it. */
+  const certificateText = async (headers: SessionHeaders, endpoint: string, body: object, name: "cotizaciones" | "movimientos"): Promise<string> => {
     const pdf = await certificatePdf(context.request, headers, endpoint, body);
-    const file = path.join(incomingDir(), `${stampOf(readAt)}-${name}.pdf`);
-    fs.writeFileSync(file, pdf);
-    saved.push({ file, keepAs: (issuedOn) => `${issuedOn}-${name}.pdf` });
-    return pdfLayoutText(fs.readFileSync(file));
+    createAnswerFile(path.join(certsDir(), certificateFile("read", readAt, name)), pdf);
+    return pdfLayoutText(pdf);
   };
   let home: Home;
   let envelope: ReturnType<typeof certificatesEnvelope>;
@@ -420,9 +408,6 @@ async function readAndSend(run: SiteRun, rut: string, clave: string, readAt: Dat
     await context.close();
   }
   run.begin("certificates-send");
-  const dropSaved = () => {
-    for (const s of saved) fs.rmSync(s.file, { force: true });
-  };
   const { contributions, movements } = envelope.payload;
   log(`AFP UNO: ${contributions.rows.length} contribution(s), ${movements.map((m) => `${m.rows.length} movement(s) in fund ${m.fund}`).join(", ")} on the certificates`);
 
@@ -431,7 +416,6 @@ async function readAndSend(run: SiteRun, rut: string, clave: string, readAt: Dat
     details = await sendCertificates(envelope, !apply);
   } catch (err) {
     console.log(`AFP UNO: FAILED — ${describeIngestFailure(err)}`);
-    dropSaved();
     await run.end(null, "certificates-send", false, `not sent: ${describeIngestFailure(err)}`);
     return 1;
   }
@@ -439,13 +423,10 @@ async function readAndSend(run: SiteRun, rut: string, clave: string, readAt: Dat
   printDetails(details, apply);
   await run.end(null, "certificates-send", details.problems.length === 0, details.problems.length > 0 ? `${details.problems.length} problem(s)` : `${details.inserted} row(s) written`);
 
-  if (apply && details.inserted > 0) {
-    for (const s of saved) {
-      const kept = path.join(certsDir(), s.keepAs(contributions.issued_on));
-      fs.renameSync(s.file, kept);
-      console.log(`  kept ${path.relative(resolveCfraserDir(), kept)}`);
-    }
-  } else dropSaved();
+  if (apply) {
+    const gone = pruneCertificates(certsDir(), [...storedReadings(ACCOUNT_READING)], details.applied);
+    if (gone.length > 0) console.log(`  ${gone.length} older certificate(s) deleted: the ones kept state all they did`);
+  }
   if (!apply) console.log("\nReport only — nothing written.");
   return reportOtherAccounts(home) || details.problems.length > 0 ? 1 : 0;
 }

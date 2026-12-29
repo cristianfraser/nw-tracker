@@ -364,7 +364,6 @@ const readInboxes: MailStreamReader = async (session, spec, opts) => {
   // What a first read staged is kept across a rerun after a dropped connection, which goes on from there.
   const ctx: StreamReadContext = { session, cache, now, today, dryRun: opts.dryRun, history: new Map() };
   const reads = await session.runAll(spec.label, (client, inbox) => readInboxStream(client, inbox, spec, ctx));
-  cache.prune();
   const fresh = mergeInboxMails(ctx.history.size > 0 ? [...reads.map((r) => r.fresh), [...ctx.history.values()]] : reads.map((r) => r.fresh));
   const bootstrapped = reads.some((r) => r.bootstrapped);
 

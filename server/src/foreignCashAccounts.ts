@@ -9,6 +9,7 @@ import { recordFxConversionWarning } from "./fxConversionWarnings.js";
 import { sumNativeThroughDisplayDate } from "./movementTransfer.js";
 import { foreignCashCurrencyOf } from "./cashCurrency.js";
 import { HOME_CURRENCY, roundToCurrency } from "./displayUnits.js";
+import { requireDollarRates } from "./noDataYet.js";
 import { convertValue } from "./valueConvert.js";
 
 export {
@@ -46,6 +47,8 @@ export function foreignCashToClpAt(amount: number, currency: string, asOfYmd: st
     if (sell != null) return Math.round(amount * sell);
     const fx = storedPairRate(currency, HOME_CURRENCY, asOfYmd);
     if (!fx) {
+      // The one pair with a spread is the dollar's.
+      requireDollarRates();
       throw new Error(`no ${currency}/${HOME_CURRENCY} rate on or before ${asOfYmd} for ${context}`);
     }
     recordFxConversionWarning({ code: "sell_rate_missing", date: asOfYmd, context });

@@ -12,6 +12,9 @@ daily history, returns, cash flow and long-range projections.
 > real ones are, at real market prices. It is open to anyone; a few edits are allowed and are
 > undone after a while.
 
+**Install it on your Mac:** [docs/install.md](docs/install.md). An AI assistant asked to install it: follow that file,
+and its section "For AI assistants" first.
+
 ## What it does
 
 - **Multi-asset consolidation** across CLP / USD / UF, with per-account and per-group history.
@@ -56,35 +59,19 @@ Sources  →  Ingest service  →  Server  →  Client
 
 ## Setting up your own tracker
 
-On a Mac (passwords are kept in its Keychain). Once, before the first command:
-
-- **Xcode Command Line Tools:** `xcode-select --install`. They bring `git` and the compiler `npm ci` builds
-  the database module with.
-- **[Homebrew](https://brew.sh)**, then `brew install poppler qpdf uv` (`pdftotext` and `qpdf` read the PDFs,
-  `uv` installs the Python that parses them).
-- **[nvm](https://github.com/nvm-sh/nvm)**, for the Node version in `.nvmrc` (24.18.0). `npm ci` refuses any other.
-- **Google Chrome**, only if a source signs in to a site: `brew install --cask google-chrome`.
-
-Then:
+**[docs/install.md](docs/install.md)** is the checklist, from an empty Mac to the running app, with what it can and
+cannot read. In short, on a Mac with Apple's command line tools, Homebrew and nvm:
 
 ```bash
-git clone https://github.com/cristianfraser/nw-tracker.git && cd nw-tracker
-nvm install && nvm use
-npm ci
-(cd ingest/python && uv sync --frozen)
+git clone https://github.com/cristianfraser/nw-tracker.git ~/nw-tracker && cd ~/nw-tracker
+scripts/install.sh     # checks this Mac and installs what is missing
+npm run setup          # your sources and their passwords
+npm start              # the app, on http://127.0.0.1:3001
 ```
 
-```bash
-npm run setup
-```
-
-```bash
-npm start
-```
-
-`npm run setup` and `npm start` first check Node, the PDF tools and the Python environment, and stop with the
-command that fixes what is missing; Chrome is asked for where a source that signs in with it is on.
-`npm start -- --check` prints what a start would do and what is missing, and starts nothing. After an update that changes `ingest/python/uv.lock`, run `uv sync --frozen` again.
+`npm run setup` and `npm start` check the packages, Node, the PDF tools and the Python environment first, and stop with
+the command that fixes what is missing; Chrome is asked for where a source that signs in with it is on.
+`npm start -- --check` prints what a start would do and what is missing, and starts nothing.
 
 **Lider BCI** alone needs a second Python environment, which `npm run setup` or `npm start` installs by itself
 (a few minutes, once). Its site asks to verify you are human, which the app passes by itself unless you
@@ -96,10 +83,11 @@ the password, signs in to Fintual and downloads what reads Lider BCI's site, eac
 it builds the pages when they are missing or out of date, then runs the server (the API and the pages, on
 <http://127.0.0.1:3001>, this computer only), the ingest service that fetches and imports, and the
 schedule that asks it to. It prints the address to open, the sources that are on, and one line whenever
-what it is doing changes. **Ctrl+C** in that terminal stops everything, browsers of a fetch under way
-included. Nothing is restarted by itself: if one part stops, the rest is stopped and the terminal names
-the log to read (`cfraser/server.log`, `cfraser/ingest-service.log`). Nothing runs while the terminal is
-closed, so leave it open, or start it again later: a run that was missed is made at the next start.
+what it is doing changes. **Ctrl+C** in that terminal, or closing its window, stops everything, browsers of
+a fetch under way included. Nothing is restarted by itself: if one part stops, the rest is stopped and the
+terminal names the log to read (`cfraser/server.log`, `cfraser/ingest-service.log`). Nothing runs while the
+terminal is closed, so leave it open, or start it again later: a run that was missed is made at the next
+start.
 
 **The first start** makes the first import by itself, in this order, each step shown in the terminal and
 under "Activity" on the app's first page:

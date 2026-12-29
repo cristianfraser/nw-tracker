@@ -1,8 +1,12 @@
 import { exchangeAccountHistoryKind, type ExchangeAccountHistoryApplyDetails, type ExchangeAccountHistoryPayload, type ExchangeEvent, type IngestResult } from "nw-tracker-contracts";
-import { describe, expect, it } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { ClassifiedStepError } from "../stepFailure.js";
-import { BUDA_API_ORIGIN, budaReader, budaSignature, type BudaDeps } from "./apiClient.js";
+import { RawReading } from "../rawReadings.js";
+import { BUDA_API_ORIGIN, BUDA_READING, budaReader, budaSignature, budaSite, type BudaDeps } from "./apiClient.js";
 import { budaCredentials, gapsNotInFiles, importBudaApi } from "./apiImport.js";
 import { checkBalances } from "./feeReadings.js";
 import { budaHistoryPayload, readHistoryCsv, readTradeDetails } from "./history.js";
@@ -10,6 +14,18 @@ import { budaHistoryPayload, readHistoryCsv, readTradeDetails } from "./history.
 const VECTOR = "55f079350ee68ec0c3e6ab1e1756378db54f0cef10b2cbce390845e632027c00c5214861fac6d5f6fead297748e0cf72";
 const CREDENTIALS = { key: "synthetic-key", secret: "synthetic-secret" };
 const NOW = 1_900_000_000_000;
+
+let root: string;
+beforeEach(() => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), "nw-buda-"));
+  vi.stubEnv("CFRASER_CSV_DIR", root);
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+  fs.rmSync(root, { recursive: true, force: true });
+});
+let readings = 0;
+const readerOf = (deps: BudaDeps) => budaReader(budaSite(CREDENTIALS, RawReading.live(BUDA_READING, new Date(NOW + (readings += 1))), deps));
 
 type Item = Record<string, unknown>;
 type Lists = Record<string, Item[]>;
@@ -49,6 +65,9 @@ const BALANCES = { CLP: "55429.0", BTC: "0.012", ETH: "0.4312" };
 const SOON = new Date("2031-05-20T15:00:00Z");
 const LATER = new Date("2032-06-01T15:00:00Z");
 
+const readingsDir = () => path.join(root, "buda-readings");
+const kept = () => (fs.existsSync(readingsDir()) ? fs.readdirSync(readingsDir()).sort() : []);
+
 type Request = { url: string; init: RequestInit };
 /** An exchange that answers as the documentation does. `respond` answers a request before it, or null. */
 function exchange(o: { lists?: Lists; balances?: Record<string, string> | (() => Record<string, string>); respond?: (path: string, n: number) => Response | Error | null } = {}) {
@@ -85,12 +104,13 @@ function exchange(o: { lists?: Lists; balances?: Record<string, string> | (() =>
 const NO_GAPS: ExchangeAccountHistoryApplyDetails["gaps"] = { sends_without_fee: [], receives_without_cost: [], unclear: [], fees_unsettled: [] };
 const answer = (gaps = NO_GAPS, more: Partial<ExchangeAccountHistoryApplyDetails> = {}) => ({ details: { accounts_created: [], written: {}, on_file: 0, new_events: [], fees_added: [], differing: [], gaps, ...more } }) as unknown as IngestResult;
 
-async function run(x: ReturnType<typeof exchange>, o: { apply?: boolean; gaps?: typeof NO_GAPS; files?: ExchangeAccountHistoryPayload; now?: Date; scheduled?: boolean; details?: Partial<ExchangeAccountHistoryApplyDetails> } = {}) {
+async function run(x: ReturnType<typeof exchange>, o: { apply?: boolean; gaps?: typeof NO_GAPS; files?: ExchangeAccountHistoryPayload; now?: Date; scheduled?: boolean; stored?: boolean; refused?: boolean; details?: Partial<ExchangeAccountHistoryApplyDetails> } = {}) {
   const sent: { payload: ExchangeAccountHistoryPayload; dry: boolean }[] = [];
   const lines: string[] = [];
   const out = await importBudaApi({
-    apply: o.apply ?? true, now: o.now ?? SOON, ...(o.scheduled ? { scheduled: true } : {}), credentials: () => CREDENTIALS, deps: x.deps, files: () => o.files ?? null, print: (l) => lines.push(l),
-    send: async (payload, dry) => { sent.push({ payload: exchangeAccountHistoryKind.payload.parse(payload) as ExchangeAccountHistoryPayload, dry }); return answer(o.gaps, o.details); },
+    apply: o.apply ?? true, now: new Date((o.now ?? SOON).getTime() + (readings += 1)), ...(o.scheduled ? { scheduled: true } : {}), ...(o.stored ? { stored: true } : {}),
+    credentials: () => { if (o.stored) throw new Error("the key was read"); return CREDENTIALS; }, deps: x.deps, files: () => o.files ?? null, print: (l) => lines.push(l),
+    send: async (payload, dry) => { sent.push({ payload: exchangeAccountHistoryKind.payload.parse(payload) as ExchangeAccountHistoryPayload, dry }); if (o.refused) throw new Error("refused"); return answer(o.gaps, o.details); },
   });
   return { ...out, sent, text: lines.join("\n"), events: sent[0]?.payload.events ?? [] };
 }
@@ -105,7 +125,7 @@ describe("the client of Buda's API", () => {
   it("makes GET requests without a body to the one host, each signed for exactly what it asks, with a nonce that grows", async () => {
     const x = exchange();
     await run(x);
-    expect(Object.keys(budaReader(CREDENTIALS, x.deps)).sort()).toEqual(["all", "one"]);
+    expect(Object.keys(readerOf(x.deps)).sort()).toEqual(["all", "one"]);
     let last = 0;
     for (const { url, init } of x.requests) {
       expect(Object.keys(init).sort()).toEqual(["headers", "method", "redirect", "signal"]);
@@ -127,18 +147,18 @@ describe("the client of Buda's API", () => {
   it("reads every page, and again when the list grew under it", async () => {
     const ids = (n: number) => Array.from({ length: n }, (_, i) => ({ id: i }));
     const many = exchange({ lists: { "markets/btc-clp/orders": ids(650) } });
-    expect(await budaReader(CREDENTIALS, many.deps).all("markets/btc-clp/orders", "orders", item)).toEqual(whole(650));
+    expect(await readerOf(many.deps).all("markets/btc-clp/orders", "orders", item)).toEqual(whole(650));
     expect(many.requests.map((r) => new URL(r.url).search)).toEqual(["?page=1&per=300", "?page=2&per=300", "?page=3&per=300"]);
     const page = (from: number, to: number, total: number, n: number) => new Response(JSON.stringify({ orders: ids(to).slice(from), meta: { current_page: n, total_count: total, total_pages: 2 } }));
     const grown = exchange({ lists: { "markets/btc-clp/orders": ids(301) }, respond: (_p, n) => (n === 1 ? page(0, 300, 300, 1) : n === 2 ? page(299, 301, 301, 2) : null) });
-    expect(await budaReader(CREDENTIALS, grown.deps).all("markets/btc-clp/orders", "orders", item)).toEqual(whole(301));
+    expect(await readerOf(grown.deps).all("markets/btc-clp/orders", "orders", item)).toEqual(whole(301));
     const never = exchange({ respond: (_p, n) => page(0, 2, n, 1) });
-    await expect(budaReader(CREDENTIALS, never.deps).all("markets/btc-clp/orders", "orders", item)).rejects.toThrow(/answers as page|do not add up/);
+    await expect(readerOf(never.deps).all("markets/btc-clp/orders", "orders", item)).rejects.toThrow(/answers as page|do not add up/);
   });
 
   it("tries again what passes by itself, a full minute after too many requests, and gives up as transient", async () => {
     const x = exchange({ respond: (_p, n) => (n === 1 ? new TypeError("fetch failed") : n === 2 ? new Response("", { status: 503 }) : n === 3 ? new Response("", { status: 429 }) : null) });
-    await budaReader(CREDENTIALS, x.deps).all("markets/btc-clp/orders", "orders", item);
+    await readerOf(x.deps).all("markets/btc-clp/orders", "orders", item);
     expect(x.requests).toHaveLength(4);
     expect(new Set(x.requests.map((r) => new Headers(r.init.headers).get("X-SBTC-SIGNATURE"))).size).toBe(4);
     expect(x.waits).toContain(61_000);
@@ -426,4 +446,112 @@ describe("what the API's history leaves open", () => {
 
 it("half a stored key is its owner's to complete", () => {
   expect(() => budaCredentials((_s, account) => (account === "api-secret" ? "s" : null))).toThrow(ClassifiedStepError);
+});
+
+describe("the kept readings of fetch:buda", () => {
+  const silent = () => exchange({ respond: () => new Error("the site was asked") });
+  const at = (day: number) => new Date(`2031-05-${day}T15:00:00Z`);
+
+  it("send what the site's own answers did, with no key and no request, and never as a scheduled read", async () => {
+    // A list that grew between two pages, one that is not served, an odd item, and a balance that moved meanwhile.
+    let balances = 0;
+    const x = exchange({
+      balances: () => ({ ...BALANCES, CLP: (balances += 1) === 1 ? "1.0" : BALANCES.CLP }),
+      lists: { "currencies/clp/deposits": [transfer("a9", "CLP", "2031-05-16T15:00:00.000Z", "x"), ...(LISTS["currencies/clp/deposits"] ?? [])] },
+      respond: (p, n) => (p === "markets/btc-clp/orders" ? new Response("", { status: 404 }) : p === "markets/eth-clp/orders" && n === 4 ? new Response(JSON.stringify({ orders: [], meta: { current_page: 1, total_count: 2, total_pages: 1 } })) : null),
+    });
+    const live = await run(x, { scheduled: true });
+    expect(live.text).toMatch(/CLP: its balance was moving/);
+    expect(live.text).toMatch(/list\(s\) not given/);
+    const off = silent();
+    const stored = await run(off, { scheduled: true, stored: true, now: LATER });
+    expect(off.requests).toEqual([]);
+    const { unattended, ...payload } = live.sent[0]!.payload;
+    expect(unattended).toBe(true);
+    expect(stored.sent).toEqual([{ payload, dry: false }]);
+    expect(stored.text).toContain("as read 2031-05-20T15:00");
+    expect(stored.text).toMatch(/CLP: its balance was moving/);
+  });
+
+  it("hold no key, secret, signature or nonce, though an answer repeats them all, and are their owner's alone", async () => {
+    const seen: string[] = [];
+    const x = exchange();
+    const echo: BudaDeps = {
+      ...x.deps,
+      fetch: async (url, init) => {
+        const sent = [...new Headers(init.headers)].flatMap(([name, value]) => (name.startsWith("x-sbtc") ? [value] : []));
+        seen.push(...sent, CREDENTIALS.secret);
+        const body = (await (await x.deps.fetch(url, init)).json()) as Item;
+        const nonce = Number(new Headers(init.headers).get("X-SBTC-NONCE"));
+        return new Response(JSON.stringify({ ...body, debug: { said: `GET ${sent.join(" ")} ${CREDENTIALS.secret}`, nonce, [sent.join(" ")]: 1 } }));
+      },
+    };
+    const r = await run({ ...x, deps: echo });
+    expect([r.exitCode, r.events.length]).toEqual([0, 10]);
+    const [name] = kept();
+    const file = path.join(readingsDir(), name!);
+    const text = fs.readFileSync(file, "utf8");
+    expect(new Set(seen).size).toBeGreaterThan(20);
+    for (const secret of seen) expect(text).not.toContain(secret);
+    expect(text).not.toMatch(/sbtc|authorization|buda\.com/i);
+    expect([readingsDir(), file].map((p) => fs.statSync(p).mode & 0o777)).toEqual([0o700, 0o600]);
+  });
+
+  it("are the last two, also while the server has the run wait, and stay as they are after a refusal or a report", async () => {
+    await run(exchange(), { now: at(20) });
+    await run(exchange(), { now: at(21), refused: true });
+    await run(exchange(), { now: at(22), apply: false });
+    expect(kept()).toHaveLength(3);
+    await run(exchange(), { now: at(23), refused: true });
+    expect(kept()).toHaveLength(4);
+    await run(exchange(), { now: at(24), details: { waiting_for_first_apply: true } });
+    expect(kept().map((n) => n.slice(0, 18))).toEqual(["account-2031-05-23", "account-2031-05-24"]);
+    await run(silent(), { stored: true });
+    expect(kept()).toHaveLength(2);
+  });
+
+  it("go back to the last whole one, past a read cut short and one whose list never held together", async () => {
+    expect((await run(silent(), { stored: true })).result).toEqual({ nothing_to_do: "no reading of Buda's account is kept" });
+    await run(exchange(), { now: at(20) });
+    await run(exchange({ respond: (_p, n) => (n > 5 ? new Response("", { status: 500 }) : null) }), { now: at(21) });
+    await run(exchange({ respond: (p) => (p === "reserved_price_orders" ? new Response(JSON.stringify({ reserved_price_orders: [], meta: { current_page: 1, total_count: 2, total_pages: 1 } })) : null) }), { now: at(22) });
+    expect(kept()).toHaveLength(3);
+    const r = await run(silent(), { stored: true });
+    expect(r.events).toHaveLength(10);
+    expect(r.text).toContain("as read 2031-05-20T15:00");
+  });
+
+  it("keep the last one with a list Buda stopped giving, send the list from it, and drop it once the list is back", async () => {
+    const withoutDeposits = () => exchange({ respond: (p) => (p === "currencies/clp/deposits" ? new Response("", { status: 403 }) : null) });
+    const first = await run(exchange(), { now: at(20) });
+    for (const day of [21, 22, 23]) await run(withoutDeposits(), { now: at(day) });
+    expect(kept().map((n) => n.slice(8, 18))).toEqual(["2031-05-20", "2031-05-22", "2031-05-23"]);
+    const r = await run(silent(), { stored: true });
+    expect(r.events).toEqual(first.events);
+    expect(r.text).toContain("as read 2031-05-23T15:00");
+    expect(r.text).toMatch(/currencies\/clp\/deposits.*as read 2031-05-20T15:00/);
+    // A normal run says what the site gave it, and no more.
+    expect((await run(withoutDeposits(), { now: at(24) })).events.length).toBeLessThan(first.events.length);
+    await run(exchange(), { now: at(25) });
+    expect(kept().map((n) => n.slice(8, 18))).toEqual(["2031-05-24", "2031-05-25"]);
+  });
+
+  it("go past an empty file, and stop at one of another shape instead of sending an older one unsaid", async () => {
+    await run(exchange(), { now: at(20) });
+    fs.writeFileSync(path.join(readingsDir(), "account-2031-05-21T15-00-00-000Z.jsonl"), "");
+    expect((await run(silent(), { stored: true })).text).toContain("as read 2031-05-20T15:00");
+    // The bare body, without the status it came with.
+    RawReading.live(BUDA_READING, at(22)).store("balances", {}, { balances: [] });
+    const r = await run(silent(), { stored: true });
+    expect(r).toMatchObject({ exitCode: 1, sent: [] });
+  });
+
+  it("fail the read when an answer cannot be kept, asking no more", async () => {
+    fs.writeFileSync(readingsDir(), "a file where the folder goes");
+    const x = exchange();
+    const r = await run(x);
+    expect(r).toMatchObject({ exitCode: 1, sent: [] });
+    expect(failure(r)).toMatch(/could not be written/);
+    expect(x.requests).toHaveLength(1);
+  });
 });

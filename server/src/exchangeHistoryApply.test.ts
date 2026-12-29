@@ -229,17 +229,19 @@ describe("exchange.account_history", () => {
 
   it("writes a history once, whichever of its two routes comes first and however often", () => {
     const rows = () => [coinRows(ETH), coinRows("import:excel|key=bitcoin")].map((r) => (r as { day: string; kind: string; units: number }[]).map((x) => `${x.day} ${x.kind} ${x.units}`));
-    const runs = (order: ExchangeEvent[][]) =>
+    // The API's is sent as a kept reading is, by a replay: not as the schedule's, which would wait after the files.
+    const byFile = () => apply(HISTORY);
+    const byApi = () => applyApi(asOtherRoute(HISTORY));
+    const runs = (order: (() => ReturnType<typeof apply>)[]) =>
       emptyInstall(() => {
-        const first = apply(order[0]);
-        const later = order.slice(1).map((events) => apply(events));
+        const [first, ...later] = order.map((send) => send());
+        if (!first) throw new Error("nothing sent");
         expect(first.on_file).toBe(0);
         for (const d of later) expect(d).toMatchObject({ on_file: HISTORY.length, differing: [], gaps: { unclear: [], sends_without_fee: [], fees_unsettled: [] } });
         return { rows: rows(), written: later.map((d) => d.written) };
       });
-    const other = asOtherRoute(HISTORY);
-    const fileFirst = runs([HISTORY, other, HISTORY, other]);
-    const apiFirst = runs([other, HISTORY, other, HISTORY]);
+    const fileFirst = runs([byFile, byApi, byFile, byApi]);
+    const apiFirst = runs([byApi, byFile, byApi, byFile]);
     // Only the fee that the first route could not state.
     expect(fileFirst.written).toEqual([{ Ether: { send_fee: 1 } }, {}, {}]);
     expect(apiFirst.written).toEqual([{}, {}, {}]);

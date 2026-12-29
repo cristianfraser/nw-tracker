@@ -75,13 +75,13 @@ export const REPLAY_STEPS: Record<AtomKey, ReplayStep> = {
 
   afc: STORED,
   afpUno: STORED,
+  budaApi: STORED,
   metlifeRead: STORED,
   fintualPositions: STORED,
   fintualWallet: STORED,
   fintualCatalog: STORED,
 
   trackShipments: none("a carrier's reading is only in the database"),
-  budaApi: none("the exchange's answers are not kept"),
   santanderPromos: none("the bank's promotions page is not kept"),
   secIssuers: none("the SEC's records are only in the database"),
   dbBackupMail: none("a replay makes no backup"),

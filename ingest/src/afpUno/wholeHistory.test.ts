@@ -7,7 +7,7 @@ import type { IngestClient } from "nw-tracker-contracts";
 import { RawReading, storedReadings } from "../rawReadings.js";
 import { ALL_ATOMS } from "../runner/atoms.js";
 import { runStepEnv } from "../runner/runRequest.js";
-import { ACCOUNT_READING, BALANCE_ANSWER, homeOf, keptCertificates, keptWholeHistories, MOVEMENTS_ANSWER, storedSends, type Home } from "./account.js";
+import { ACCOUNT_READING, BALANCE_ANSWER, homeOf, keptCertificates, keptReads, MOVEMENTS_ANSWER, storedSends, type Home } from "./account.js";
 import { keptWholeHistory, sendWholeHistory, storeWholeHistory, unservedPeriods, wholeHistoryRefusal, type AskCertificate } from "./wholeHistory.js";
 
 // An invented member of a fund with an invented code, in two funds over the years.
@@ -115,7 +115,7 @@ it("names each certificate the site refuses, keeps the other, and does not take 
   const home = readAccount();
   await expect(storeWholeHistory(certs, AT, home, site({ movimientos: "" }))).rejects.toThrow("did not serve movimientos, 1981-05 to 2030-05: HTTP 500");
   await expect(storeWholeHistory(certs, new Date("2030-05-14T02:30:00.000Z"), home, site({ cotizaciones: "", movimientos: "" }))).rejects.toThrow(/cotizaciones, every período: HTTP 500; movimientos/);
-  expect(keptWholeHistories(certs)).toEqual({ whole: [], halves: ["whole-2030-05-13T02-30-00-000Z-cotizaciones.pdf"] });
+  expect(keptReads(certs, "whole")).toEqual({ pairs: [], halves: ["whole-2030-05-13T02-30-00-000Z-cotizaciones.pdf"] });
   expect(keptWholeHistory(certs)).toBeNull();
 });
 
@@ -143,7 +143,7 @@ it("a replay sends it first and from its own account, then what was read after i
   pair("2030-04-10");
   readAccount(new Date("2030-04-10T20:00:00.000Z"));
   await storeWholeHistory(certs, AT, readAccount(), site());
-  const plan = () => storedSends([...storedReadings(ACCOUNT_READING)], keptCertificates(certs), keptWholeHistories(certs).whole);
+  const plan = () => storedSends([...storedReadings(ACCOUNT_READING)], { ofDays: keptCertificates(certs), whole: keptReads(certs, "whole").pairs });
   expect(plan()).toMatchObject({ sends: [{ at: AT, certificates: { whole: true } }], unread: [] });
   const later = [new Date("2030-05-13T03:30:00.000Z"), new Date("2030-06-11T02:30:00.000Z"), new Date("2030-06-20T02:30:00.000Z")];
   for (const at of later) readAccount(at);

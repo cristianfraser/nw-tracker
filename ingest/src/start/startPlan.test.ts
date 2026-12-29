@@ -20,7 +20,7 @@ const facts = (over: Partial<StartFacts> = {}, has: Partial<StartFacts["has"]> =
   clientBuild: "current",
   clientDistIsLink: false,
   ...over,
-  has: { dependencies: true, sqlite: true, qpdf: true, pdftotext: true, pythonEnv: true, liderReader: "missing", uv: true, chrome: false, ...has },
+  has: { sqlite: true, qpdf: true, pdftotext: true, pythonEnv: true, liderReader: "missing", uv: true, chrome: false, ...has },
 });
 
 const problems = (f: StartFacts): string[] => {
@@ -86,11 +86,11 @@ describe("npm start: what it would launch", () => {
 
   it("names every missing prerequisite with the command that installs it", () => {
     const found = problems(
-      facts({ nodeVersion: "22.4.0", env: { NW_TRACKER_TEST_DB: "x.db" }, portFree: { server: false, ingest: false }, clientDistIsLink: true }, { dependencies: false, qpdf: false, pdftotext: false, pythonEnv: false })
+      facts({ nodeVersion: "22.4.0", env: { NW_TRACKER_TEST_DB: "x.db" }, portFree: { server: false, ingest: false }, clientDistIsLink: true }, { sqlite: false, qpdf: false, pdftotext: false, pythonEnv: false })
     );
     expect(found).toEqual([
       expect.stringContaining("nvm install && nvm use"),
-      expect.stringContaining("Fix: npm ci"),
+      expect.stringContaining("node-gyp rebuild --release"),
       expect.stringContaining("NW_TRACKER_TEST_DB is set"),
       expect.stringContaining("run by its LaunchAgents"),
       expect.stringContaining("port 3001"),
@@ -113,7 +113,9 @@ describe("npm start: what it would launch", () => {
     const ready = startCheckLines(facts({ clientBuild: "stale" })).join("\n");
     expect(ready).toMatch(/the first import made[\s\S]*stale, it would be built first[\s\S]*Everything it needs is here[\s\S]*ingest-service\.log[\s\S]*server\.log/);
     // Not set up: nothing to list, only what to do.
-    expect(startCheckLines(facts({ setup: null })).at(-1)).toMatch(/npm run setup first/);
+    expect(startCheckLines(facts({ setup: null })).slice(-2)).toEqual(["It cannot start yet:", expect.stringMatching(/npm run setup first/)]);
+    // The tools the setup itself needs are named before it.
+    expect(startCheckLines(facts({ setup: null }, { qpdf: false })).slice(-2)).toEqual([expect.stringContaining("brew install qpdf"), expect.stringMatching(/npm run setup first/)]);
   });
 
   it("with no source counted on it asks for the tools every installation needs, and for nothing of the start", () => {

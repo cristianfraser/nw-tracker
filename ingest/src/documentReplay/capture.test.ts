@@ -109,7 +109,10 @@ describe("a capture put back as its fetchers left it", () => {
     const kept = [
       "afp-uno-certs/2025-05-12-cotizaciones.pdf",
       "afp-uno-certs/2025-05-12-movimientos.pdf",
+      "afp-uno-certs/read-2025-05-13T02-30-00-000Z-cotizaciones.pdf",
+      "afp-uno-certs/read-2025-05-13T02-30-00-000Z-movimientos.pdf",
       "afp-uno-readings/account-2025-05-13T02-30-00-000Z.jsonl",
+      "buda-readings/account-2025-05-13T02-30-00-000Z.jsonl",
       "fintual-readings/catalog-2025-05-13T02-30-00-000Z.jsonl",
       "fintual-readings/positions-2025-05-13T02-30-00-000Z.jsonl",
       "fund-name-readings/Vitest_Harbor-0a1b2c3d-2025-05-13T02-30-00-000Z.jsonl",
@@ -124,10 +127,11 @@ describe("a capture put back as its fetchers left it", () => {
     const metlife = "metlife-readings/read-2025-05-13T02-30-00";
     expect(capture.documents.map((d) => d.to).sort()).toEqual([...kept, metlife].sort());
     expect(new Set(capture.documents.filter((d) => d.to !== metlife).map((d) => d.day))).toEqual(new Set(["2025-05-12"]));
-    expect(capture.documents.filter((d) => d.together === "afp-uno 2025-05-12")).toHaveLength(3);
+    expect(capture.documents.filter((d) => d.together === "afp-uno 2025-05-12")).toHaveLength(5);
+    expect(capture.documents.filter((d) => d.kind === "exchange-reading").map((d) => [d.fetchedBy, d.together])).toEqual([["budaApi", undefined]]);
     expect(staged(`${metlife}/credits.json`)).toBe(true);
     expect(capture.documents.filter(isPublicDocument).map((d) => d.kind).sort()).toEqual(["fintual-catalog", "fund-name-lookup"]);
-    expect(read("setup.json")).toMatchObject({ sources: { "afp-uno": { enabled: true }, metlife: { enabled: true }, fintual: { enabled: true } } });
+    expect(read("setup.json")).toMatchObject({ sources: { "afp-uno": { enabled: true }, metlife: { enabled: true }, fintual: { enabled: true }, buda: { enabled: true } } });
   });
 
   it("takes AFP UNO's whole history by its Chile day, in one arrival with all of the AFP's documents", () => {
