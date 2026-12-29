@@ -59,7 +59,7 @@ const bookedByKind: Record<UnbookedCashDocument, (movementId: number) => boolean
   return { mail: (id) => byMail.get(id) != null, list: (id) => byList.get(id) != null };
 })();
 const selOfCash = db.prepare(
-  `SELECT id, document_kind, flow_kind, occurred_on AS day, direction, amount_minor AS minor FROM broker_unbooked_cash WHERE broker = ? AND currency = ? ORDER BY occurred_on, id`
+  `SELECT id, document_kind, document_key, flow_kind, occurred_on AS day, direction, amount_minor AS minor FROM broker_unbooked_cash WHERE broker = ? AND currency = ? ORDER BY occurred_on, id`
 );
 
 const identity = (r: Omit<StoredRow, "id">): string => [r.document_key, r.flow_kind ?? "", r.occurred_on, r.currency, r.direction, r.amount_minor ?? ""].join("\t");
@@ -87,12 +87,12 @@ export function recordUnbookedCash(broker: string, kind: UnbookedCashDocument, d
   })();
 }
 
-type CashRow = UnbookedCashCoins & { id: number; document_kind: UnbookedCashDocument; flow_kind: UnbookedCashKind };
+type CashRow = UnbookedCashCoins & { id: number; document_kind: UnbookedCashDocument; document_key: string; flow_kind: UnbookedCashKind };
 
 const near = (a: string, b: string): boolean => Math.abs(daysBetweenIso(a, b)) <= SAME_TRADE_DAYS;
 
-/** The unbooked money of a broker's cash in `currency`, by day; one trade that a mail and the list both state once, on its earlier day. */
-export function unbookedCashOf(broker: string, currency: string): UnbookedCashCoins[] {
+/** The stored rows of a broker's cash in `currency`, one trade that a mail and the list both state once: the mail's row, with the day the list states. */
+export function unbookedCashRows(broker: string, currency: string): (CashRow & { also_listed_on: string | null })[] {
   const rows = selOfCash.all(broker, currency) as CashRow[];
   const listed = rows.filter((r) => r.document_kind === "list");
   const inBoth = new Map<CashRow, CashRow>();
@@ -102,12 +102,13 @@ export function unbookedCashOf(broker: string, currency: string): UnbookedCashCo
     if (nearest) inBoth.set(mail, nearest);
   }
   const dropped = new Set(inBoth.values());
-  return rows
-    .filter((r) => !dropped.has(r))
-    .map((r) => {
-      const twin = inBoth.get(r);
-      return { day: twin != null && twin.day < r.day ? twin.day : r.day, direction: r.direction, minor: r.minor };
-    })
+  return rows.filter((r) => !dropped.has(r)).map((r) => ({ ...r, also_listed_on: inBoth.get(r)?.day ?? null }));
+}
+
+/** The unbooked money of a broker's cash in `currency`, by day; one trade that a mail and the list both state once, on its earlier day. */
+export function unbookedCashOf(broker: string, currency: string): UnbookedCashCoins[] {
+  return unbookedCashRows(broker, currency)
+    .map((r) => ({ day: r.also_listed_on != null && r.also_listed_on < r.day ? r.also_listed_on : r.day, direction: r.direction, minor: r.minor }))
     .sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
 }
 

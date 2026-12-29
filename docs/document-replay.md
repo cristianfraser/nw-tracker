@@ -25,6 +25,8 @@ missing history while one of them lacks those days. Compare it with the installa
 pairs less than the live one is a rule a person has been standing in for. The app's rules read the app's own database, so
 the summary computes this on a copy, brought up to this version's schema and deleted after.
 
+`waiting_trades`, each reason a problem: broker trades read and not booked, by reason and month (`waitingBrokerTrades.ts` lists the reasons). `fund_name:lookup_failed` means no usable kept answer; a site reached for is its own problem.
+
 The summary holds counts and kinds only; a name (a file no rule takes, a host reached for) goes to the screen. The work folder holds personal documents and is deleted at the
 end unless `--keep` is given.
 
