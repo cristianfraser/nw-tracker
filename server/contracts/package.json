@@ -2,6 +2,7 @@
   "name": "nw-tracker-contracts",
   "version": "0.1.0",
   "private": true,
+  "license": "AGPL-3.0-only",
   "type": "module",
   "description": "What the server accepts over /api/ingest: payload schemas, validators, a typed client and a JSON Schema export.",
   "exports": {

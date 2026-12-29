@@ -82,6 +82,10 @@ GitHub runs no checks on this repository, so the pull request must say what you 
 The maintainer reads every pull request whole and runs the gate on it before merging. One fix per pull request,
 as small as it can be, is read soonest. It may be merged with changes, or done another way.
 
+What you send comes under the repository's licence, the GNU AGPL version 3 ([LICENSE](LICENSE)): anyone may use, change and
+share it, also for money, and whoever shares a changed version or offers one over a network must give its users the source
+under the same licence.
+
 ## Back to the published version
 
 In the folder your tracker runs from, with the app stopped (Ctrl+C):
