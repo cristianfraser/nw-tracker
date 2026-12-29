@@ -138,12 +138,12 @@ describe("a trade mail whose trade the broker's list states", () => {
     expect(states(send())).toEqual([WAITS, WAITS]);
   });
 
-  it("learns nothing from one listed trade two mails may be, and books both once the list has the two", () => {
-    const twin = { ...buy, message_id: "<vitest-listed-twin@test>" };
+  it.each<[string, Partial<BrokerNotification>]>([
+    ["two mails may be", {}],
+    ["a mail that prints its ticker may be too", { ticker: "VLTB", fund_name: null }],
+  ])("learns nothing from one listed trade %s", (_what, over) => {
     read([buyTrade()]);
-    expect(states(send([buy, twin]))).toEqual([WAITS, WAITS]);
-    read([buyTrade(), buyTrade("VLTA", { list_id: "vitest-twin" })], "2097-06-02T12:00:00.000Z");
-    expect(send([buy, twin]).written).toBe(2);
+    expect(states(send([buy, { ...buy, message_id: "<vitest-listed-twin@test>", ...over }]))).toContain(WAITS);
   });
 
   it("learns nothing from a listed trade another mail's row already is", () => {

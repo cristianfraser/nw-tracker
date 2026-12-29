@@ -5,10 +5,9 @@
  * (`fintualWalletListApply.ts` books from the compared list, under its own gates): the mail books itself.
  *
  * **A mail is a listed trade** ({@link matchedTrades}) of its kind, its Chile day, its cents and its shares as the mail
- * prints them ({@link sharesAsPrinted}), when the two are each other's only candidate. Several alike of one ticker
- * are too when there are as many mails as listed trades: whichever is which, each mail's ticker is the same. A listed
- * trade whose row on file came from another mail is that one's; one whose row no mail is known for (the list booked it
- * first, a certificado) is free, and its mail then finds the row.
+ * prints them ({@link sharesAsPrinted}), when the two are each other's only candidate: a mail that prints its own ticker
+ * (a reinvestment's) counts among the mails. A listed trade whose row on file came from another mail is that one's; one
+ * whose row no mail is known for (the list booked it first, a certificado) is free, and its mail then finds the row.
  *
  * **A name is the list's ticker** ({@link namesTheListSettles}) when every trade of it that waits is matched, all to one.
  * `tickerFromFundName` ranks it: under the person's answer and the ticker a name has on file, over the broker's
@@ -61,44 +60,30 @@ export function applyBrokerListedTrades(payload: BrokerListedTradesPayload): Bro
 }
 
 type ListedRow = { list_id: string; symbol: string; units: string };
-type Matchable = NamedTrade & { amount: number; units: string; currency: string };
+type TradeMail = BrokerNotification & { kind: NamedTrade["kind"]; amount: number; units: string; currency: string };
 
-const isMatchable = (n: BrokerNotification): n is Matchable => isNamedTrade(n) && brokerNotificationIsBookable(n) && n.amount != null && n.units != null && n.currency != null;
+const isTradeMail = (n: BrokerNotification): n is TradeMail => (n.kind === "buy" || n.kind === "sell") && brokerNotificationIsBookable(n) && n.amount != null && n.units != null && n.currency != null;
+const isMatchable = (n: BrokerNotification): n is TradeMail & NamedTrade => isTradeMail(n) && isNamedTrade(n);
 
 /** The listed trade each named trade mail of a batch is, by Message-ID, booked mails included. */
 function matchedTrades(broker: Broker, batch: readonly BrokerNotification[]): Map<string, ListedRow> {
-  const alike = new Map<string, Matchable[]>();
-  for (const n of batch.filter(isMatchable)) {
+  const alike = new Map<string, TradeMail[]>();
+  for (const n of batch.filter(isTradeMail)) {
     const key = JSON.stringify([n.kind, notificationChileYmd(n), roundToMinorIn(n.amount, n.currency), n.currency]);
     alike.set(key, [...(alike.get(key) ?? []), n]);
   }
-  const listedOf = db.prepare(`SELECT list_id, symbol, units FROM broker_listed_trades WHERE broker = ? AND kind = ? AND traded_on = ? AND amount_minor = ? AND currency = ? ORDER BY list_id`);
+  const listedOf = db.prepare(`SELECT list_id, symbol, units FROM broker_listed_trades WHERE broker = ? AND kind = ? AND traded_on = ? AND amount_minor = ? AND currency = ?`);
   const matched = new Map<string, ListedRow>();
   for (const mails of alike.values()) {
-    const first = requireAt(mails, 0, "a trade mail");
-    const day = notificationChileYmd(first);
-    const listed = listedOf.all(broker, first.kind, day, roundToMinorIn(first.amount, first.currency), first.currency) as ListedRow[];
-    const seen = new Set<Matchable>();
-    for (const mail of mails) {
-      if (seen.has(mail)) continue;
-      // Everything that may be each other: the mails and the listed trades their shares join.
-      let mine: Matchable[] = [mail];
-      let theirs: ListedRow[] = [];
-      for (let size = -1; size !== mine.length + theirs.length; ) {
-        size = mine.length + theirs.length;
-        theirs = listed.filter((t) => mine.some((m) => sharesAsPrinted(m.units, t.units)));
-        mine = mails.filter((m) => m === mail || theirs.some((t) => sharesAsPrinted(m.units, t.units)));
-      }
-      for (const m of mine) seen.add(m);
-      const ids = new Set(mine.map((m) => m.message_id));
-      // One listed trade less for each row on file that another mail, not among these, was booked as.
-      for (const t of new Map(theirs.map((t) => [t.symbol, t])).values()) {
-        let others = mailsOfTradesOnFile(broker, { kind: first.kind, symbol: t.symbol, day, amount: first.amount, currency: first.currency, units: t.units }).filter((id) => !ids.has(id)).length;
-        theirs = theirs.filter((x) => x.symbol !== t.symbol || others-- <= 0);
-      }
-      if (theirs.length !== mine.length || new Set(theirs.map((t) => symbolKey(t.symbol))).size !== 1) continue;
-      const inOrder = [...mine].sort((a, b) => (a.message_id < b.message_id ? -1 : 1));
-      for (const [i, m] of inOrder.entries()) matched.set(m.message_id, requireAt(theirs, i, "the mail's listed trade"));
+    if (!mails.some(isMatchable)) continue;
+    const { kind, amount, currency } = requireAt(mails, 0, "a trade mail");
+    const day = notificationChileYmd(requireAt(mails, 0, "a trade mail"));
+    const listed = listedOf.all(broker, kind, day, roundToMinorIn(amount, currency), currency) as ListedRow[];
+    for (const mail of mails.filter(isMatchable)) {
+      const [trade, ...others] = listed.filter((t) => sharesAsPrinted(mail.units, t.units));
+      if (trade == null || others.length > 0 || mails.some((m) => m !== mail && sharesAsPrinted(m.units, trade.units))) continue;
+      const onFile = mailsOfTradesOnFile(broker, { kind, symbol: trade.symbol, day, amount, currency, units: trade.units });
+      if (onFile.every((id) => id === mail.message_id)) matched.set(mail.message_id, trade);
     }
   }
   return matched;

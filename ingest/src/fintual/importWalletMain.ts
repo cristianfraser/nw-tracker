@@ -62,7 +62,7 @@ import {
   readWalletList,
   walletListEnvelope,
 } from "./readings.js";
-import { walletListNeeded } from "./walletReconcileDecision.js";
+import { walletListUse } from "./walletReconcileDecision.js";
 
 const apply = process.argv.includes("--apply");
 /** Read and compare the whole list even when the balance agrees (a check by hand; report only without `--apply`). */
@@ -133,9 +133,8 @@ async function main(): Promise<number> {
   // A difference reads the list until one list was compared for it (a difference that stands was
   // already reconciled and reported by the run that compared it). The list is the dollar wallet's,
   // and only dollar verdicts are in `cash.verdicts`: a peso difference never asks for it.
-  const compare = forceReconcile || walletListNeeded([...cash.verdicts, ...(holdings ?? [])]);
-  // A stored list is asked of no site: its trades are always sent.
-  if (compare || from.stored || listedTradesWanted()) {
+  const { read, compare } = walletListUse({ verdicts: [...cash.verdicts, ...(holdings ?? [])], force: forceReconcile, stored: from.stored, tradesWanted: listedTradesWanted() });
+  if (read) {
     const written = await reconcileWalletList(compare);
     if (written == null) failed = true;
     else if (written > 0) {
