@@ -4,6 +4,10 @@ import { compareDecimals, EXCHANGE_COINS, subtractDecimals, type ExchangeAccount
 /** An event the app cannot state: it alone is held and named by the API's route, never read some other way. */
 export class BudaUnreadableError extends Error {
   override name = "BudaUnreadableError";
+  /** `facts`: the event as far as it is known, to look for it on file. */
+  constructor(message: string, readonly facts: ExchangeEvent | null = null) {
+    super(message);
+  }
 }
 
 export type BudaTrade = {

@@ -294,6 +294,68 @@ describe("exchange.account_history", () => {
     });
   });
 
+  describe("an event the feeder could not state whole", () => {
+    const withHeld = (events: ExchangeEvent[], held: ExchangeEvent[]) => {
+      storeRates();
+      return applyExchangeAccountHistory({ ...payload(events), held: payload(held).events }, PREPARED, "api");
+    };
+    const movements = () => db.prepare(`SELECT COUNT(*) FROM movements`).pluck().get();
+
+    it("is found by what is on file, and never written", () => {
+      emptyInstall(() => {
+        apply([...HISTORY, DEPOSIT]);
+        const before = movements();
+        const d = withHeld([DEPOSIT, buyBtc], [HISTORY[0]!, buy("order-9", 4), { ...DEPOSIT, day: D(20) }]);
+        expect(d.held_on_file).toEqual([0, 1]);
+        expect(d.new_events).toEqual([]);
+        expect(movements()).toBe(before);
+      });
+    });
+
+    it("changes nothing of what is said and written of the stated ones, though it reads another coin's rows", () => {
+      const result = (held: ExchangeEvent[] | null) =>
+        emptyInstall(() => {
+          apply();
+          storeRates();
+          const { held_on_file: _, ...rest } = applyExchangeAccountHistory({ ...payload([DEPOSIT]), ...(held ? { held } : {}) }, PREPARED, "api");
+          return { rest, eth: coinRows(ETH), rows: movements() };
+        });
+      expect(result([buy("order-9", 4)])).toEqual(result(null));
+    });
+
+    it("takes no row of an event that is stated, nor opens an account", () => {
+      emptyInstall(() => {
+        apply([DEPOSIT]);
+        const d = withHeld([DEPOSIT], [DEPOSIT, buyBtc]);
+        expect(d).toMatchObject({ on_file: 1, written: {}, held_on_file: [], accounts_created: [] });
+      });
+    });
+
+    it("is not on file by a row that may be an unclear stated event's", () => {
+      emptyInstall(() => {
+        apply([buy("vt-buy", 4)]);
+        // Two stated trades with one row, and two stated sends whose one fee row is of either.
+        const trades = withHeld([buy("order-1", 4), buy("order-2", 4)], [buy("order-3", 4)]);
+        expect(trades).toMatchObject({ written: {}, held_on_file: [], gaps: { unclear: [{ day: D(4) }, { day: D(4) }] } });
+        for (const units of [-0.1, -0.1]) byHand(ETH, D(9), units, "coin_out");
+        byHand(ETH, D(9), -0.002, "send_fee");
+        const sends = withHeld([buy("vt-buy", 4), send(9, "0.1", "0.003"), send(9, "0.1", "0.003")], [send(9, "0.1")]);
+        expect(sends).toMatchObject({ written: {}, held_on_file: [], gaps: { unclear: [{ day: D(9) }, { day: D(9) }] } });
+      });
+    });
+
+    it("is not on file by a larger send of its day, and two equal ones are two rows", () => {
+      emptyInstall(() => {
+        apply([buy("vt-buy", 4), DEPOSIT]);
+        byHand(ETH, D(9), -0.3, "coin_out");
+        const events = [buy("vt-buy", 4)];
+        expect(withHeld(events, [send(9, "0.05"), DEPOSIT, DEPOSIT]).held_on_file).toEqual([1]);
+        byHand(ETH, D(9), -0.05, "coin_out");
+        expect(withHeld(events, [send(9, "0.05")]).held_on_file).toEqual([0]);
+      });
+    });
+  });
+
   describe("the first write of the API's route", () => {
     const movements = () => db.prepare(`SELECT COUNT(*) FROM movements`).pluck().get() as number;
     const scheduled = (events: ExchangeEvent[]) => applyApi(events, { unattended: true });

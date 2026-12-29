@@ -564,10 +564,12 @@ paths:
     already hold movements (`app_settings`, `exchangeHistoryApply.ts`). A dry run is no answer, nor is a send of the files.
   - **The two routes name one trade by different ids**, so a trade is also known by its facts. An event beside a row that no
     event explains is not written, whatever their amounts: a person settles it.
-  - **Whether an API amount includes its fee is not documented** (`feeReadings.ts`, the one place): the account's balance
-    decides, and an event no balance decides is held. Never pick a reading by default, nor on one fee's word.
-  - **One item the app cannot read is held by name and stops no other.** A recent one fails the step; an old one, and a
-    balance the history does not make, are notices, so an old gap never fails every night.
+  - **A fee is on top of the API's amount** (`feeReadings.ts`, the one place, with what proved it): the documentation does not
+    say. A balance that does not close is a notice, never a reason to read a fee another way.
+  - **One item the app cannot read is held by name and stops no other.** What is known of it is looked for on file
+    (`held`), and one that is there is not open; no text may tell a person to enter one without looking first. A recent
+    one fails the step; an old one, and a balance the history does not make, are notices, so an old gap never fails
+    every night.
   - **A trade needs its detail panel**: the list alone states no commission, and none is estimated, so the import fails.
   - **An event with no id of its own (pesos, sends, receipts) is on file only when its row can be no other's**
     (`exchangeHistoryRecognition.ts`). One a person's row may be, or not, is not written and is named in the notice: never

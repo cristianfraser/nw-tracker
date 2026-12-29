@@ -4,7 +4,7 @@ import { z } from "zod";
 import { ClassifiedStepError } from "../stepFailure.js";
 import { BUDA_API_ORIGIN, budaReader, budaSignature, type BudaDeps } from "./apiClient.js";
 import { budaCredentials, gapsNotInFiles, importBudaApi } from "./apiImport.js";
-import { readFees, splitFee, type FeeQuestion, type FeeVerdict } from "./feeReadings.js";
+import { checkBalances } from "./feeReadings.js";
 import { budaHistoryPayload, readHistoryCsv, readTradeDetails } from "./history.js";
 
 const VECTOR = "55f079350ee68ec0c3e6ab1e1756378db54f0cef10b2cbce390845e632027c00c5214861fac6d5f6fead297748e0cf72";
@@ -227,12 +227,10 @@ describe("fetch:buda", () => {
   });
 
   const clpDeposit = (more: Item) => ({ lists: { "currencies/clp/deposits": [transfer("a1", "CLP", "2031-05-02T15:00:00.000Z", "456789.0", more)] } });
-  // What it moved is not known, so the balance of its currency closes no more and holds the fees read by it alone.
-  const NO_PESO_PROOF = 6;
   it.each<[string, Parameters<typeof exchange>[0], RegExp, number]>([
-    ["an unknown state", clpDeposit({ state: "reviewing" }), /clp\/deposits a1: not as documented \(state/, NO_PESO_PROOF],
-    ["an amount that is no text", clpDeposit({ amount: [456789, "CLP"] }), /clp\/deposits a1: not as documented \(amount/, NO_PESO_PROOF],
-    ["no id", clpDeposit({ id: null }), /clp\/deposits \(no id\): not as documented \(id/, NO_PESO_PROOF],
+    ["an unknown state", clpDeposit({ state: "reviewing" }), /clp\/deposits a1: not as documented \(state/, 9],
+    ["an amount that is no text", clpDeposit({ amount: [456789, "CLP"] }), /clp\/deposits a1: not as documented \(amount/, 9],
+    ["no id", clpDeposit({ id: null }), /clp\/deposits \(no id\): not as documented \(id/, 9],
     ["a traded order that traded nothing", { lists: { "markets/eth-clp/orders": [order(20, "ETH-CLP", "Bid", "2031-05-08T13:00:01.000Z", "0.0", "0.0", ["0.0", "ETH"]), ...(LISTS["markets/eth-clp/orders"] ?? [])] } }, /order 20.*no coins traded/, 10],
     ["a coin the app does not know", { balances: { ...BALANCES, DOGE: "5.0" }, lists: { "currencies/doge/deposits": [transfer("d1", "DOGE", "2031-05-02T15:00:00.000Z", "5.0")], "currencies/doge/withdrawals": [] } }, /does not know the coin «doge»/, 10],
     ["a deposit with a fee", { lists: { "currencies/clp/deposits": [transfer("a3", "CLP", "2031-05-03T15:00:00.000Z", "7.0", { fee: ["1.0", "CLP"] }), ...(LISTS["currencies/clp/deposits"] ?? [])] }, balances: { ...BALANCES, CLP: "55436.0" } }, /no place for one/, 10],
@@ -316,93 +314,96 @@ describe("fetch:buda", () => {
   });
 });
 
-describe("how a fee reads", () => {
-  const send = (balance: string, more: Parameters<typeof exchange>[0] = {}) => run(exchange({ ...more, balances: { ...BALANCES, ETH: balance } }));
-  const sent = (events: ExchangeEvent[]) => events.find((e) => e.type === "coin_send");
+describe("a fee and its amount", () => {
+  const ofId = (r: { events: ExchangeEvent[] }, id: string) => r.events.find((e) => e.type === "trade" && e.trade_id === id);
+  const sent = (r: { events: ExchangeEvent[] }) => r.events.find((e) => e.type === "coin_send");
 
-  it("follows the balance: on top of the amount, or inside it", async () => {
-    expect(sent((await send("0.4312")).events)).toMatchObject({ units: "0.2", network_fee: "0.002" });
-    expect(sent((await send("0.4352")).events)).toMatchObject({ units: "0.198", network_fee: "0.002" });
+  it("are apart in every kind of event: the fee left besides", async () => {
+    const lists = { reserved_price_orders: [quick(6, "ask", "2031-05-10T16:00:00.000Z", "0.005", "25000.0", ["0.0001", "BTC"]), ...(LISTS.reserved_price_orders ?? [])] };
+    const r = await run(exchange({ lists, balances: { ...BALANCES, CLP: "80429.0", BTC: "0.0069" } }));
+    expect(r).toMatchObject({ exitCode: 0, notices: [] });
+    expect(sent(r)).toMatchObject({ units: "0.2", network_fee: "0.002" });
+    expect(ofId(r, "quick-5")).toMatchObject({ paid: { amount: "100800" }, price: "5000000" });
+    expect(ofId(r, "quick-6")).toMatchObject({ units: "0.0051", paid: { amount: "0.0051" }, received: { amount: "25000" }, price: "5000000" });
+    expect(ofId(r, "order-11")).toMatchObject({ paid: { amount: "300000" }, received: { amount: "0.496" } });
+    expect(ofId(r, "order-12")).toMatchObject({ paid: { amount: "0.1" }, received: { amount: "59520" } });
   });
 
-  it("sends the rest and fails, naming the event, when no reading makes the balance", async () => {
-    const r = await send("0.5");
-    expect(r.exitCode).toBe(1);
-    // The withdrawals, and the two orders with their commission in the same coin.
-    expect(r.events).toHaveLength(6);
-    expect(sent(r.events)).toBeUndefined();
-    expect(failure(r)).toMatch(/4 recent Buda event\(s\) not sent.*withdrawal of eth 2/);
-    expect(r.notices).toMatchObject([{ text: expect.stringMatching(/ETH does not make its balance/) }]);
-    expect(r.text).toMatch(/ETH: the history and the balance differ by/);
+  it("are sent when the account has only one of its kind", async () => {
+    const lists: Lists = { ...Object.fromEntries(Object.keys(LISTS).map((k) => [k, []])), "currencies/clp/deposits": LISTS["currencies/clp/deposits"] ?? [], reserved_price_orders: [quick(5, "bid", "2031-05-04T16:30:00.000Z", "0.02", "100000.0", ["800.0", "CLP"])] };
+    const r = await run(exchange({ lists, balances: { CLP: "355989.0", BTC: "0.02" } }));
+    expect(r).toMatchObject({ exitCode: 0, notices: [] });
+    expect(r.events).toHaveLength(2);
   });
 
-  it("fails when a currency with no open question does not close, and holds the orders whose commission is in it", async () => {
-    const r = await run(exchange({ lists: { reserved_price_orders: [] }, balances: { CLP: "165829.0", BTC: "0", ETH: "0.4312" } }));
-    // The commission of 480 read as inside the total would be 480 more; the bitcoin of the swap came from nowhere.
-    expect(r.exitCode).toBe(1);
-    expect(r.notices?.map((n) => n.facts)).toEqual([["BTC: -0.01"], ["CLP: 960"]]);
-    expect(failure(r)).toMatch(/1 recent Buda event\(s\) not sent.*Buda order 12/);
-    expect(r.events.some((e) => e.type === "trade" && e.trade_id === "order-12")).toBe(false);
+  it("stay so against a balance that says otherwise, which is reported", async () => {
+    // The balance with both withdrawal fees inside their amounts, and one that nothing explains.
+    for (const [balance, difference] of [["0.4352", "ETH: -0.004"], ["0.5", "ETH: -0.0688"]] as const) {
+      const r = await run(exchange({ balances: { ...BALANCES, ETH: balance } }));
+      expect(r.events).toHaveLength(10);
+      expect(sent(r)).toMatchObject({ units: "0.2", network_fee: "0.002" });
+      expect(r.notices).toMatchObject([{ text: expect.stringMatching(/ETH does not make its balance/), facts: [difference] }]);
+      expect(r.text).toMatch(/ETH: the history and the balance differ by/);
+    }
   });
 
-  it("waits, without failing, while the balance moves", async () => {
+  it("are sent while the balance moves, which says nothing until it stands still", async () => {
     let n = 0;
     const r = await run(exchange({ balances: () => ({ ...BALANCES, ETH: n++ === 0 ? "0.4" : "0.39" }) }));
-    expect(r.exitCode).toBe(0);
-    expect(sent(r.events)).toBeUndefined();
-    expect(r.text).toMatch(/waits for the balance to stand still/);
-    const leaving = transfer(30, "ETH", "2031-05-20T15:00:00.000Z", "0.1", { fee: ["0.002", "ETH"], state: "pending_confirmation" });
-    const w = await run(exchange({ lists: { "currencies/eth/withdrawals": [leaving, ...(LISTS["currencies/eth/withdrawals"] ?? [])] } }));
-    expect(w.exitCode).toBe(0);
-    expect(sent(w.events)).toBeUndefined();
-  });
-
-  it("reads a quick order by the balances too", async () => {
-    const buyOf = (r: { events: ExchangeEvent[] }) => r.events.find((e) => e.type === "trade" && e.trade_id === "quick-5");
-    expect(buyOf(await run(exchange({ balances: { ...BALANCES, CLP: "56309.0" } })))).toMatchObject({ paid: { amount: "100000" }, price: "4960000" });
-    const sale = quick(6, "ask", "2031-05-10T16:00:00.000Z", "0.005", "25000.0", ["0.0001", "BTC"]);
-    const other = quick(8, "ask", "2031-05-10T17:00:00.000Z", "0.001", "5000.0", ["0.00002", "BTC"]);
-    const lists = { reserved_price_orders: [other, sale, ...(LISTS.reserved_price_orders ?? [])] };
-    const sold = async (btc: string) => (await run(exchange({ lists, balances: { ...BALANCES, CLP: "85429.0", BTC: btc } }))).events.find((e) => e.type === "trade" && e.trade_id === "quick-6");
-    expect(await sold("0.00588")).toMatchObject({ units: "0.0051", paid: { amount: "0.0051" }, received: { amount: "25000" }, price: "5000000" });
-    expect(await sold("0.006")).toMatchObject({ units: "0.005", paid: { amount: "0.005" }, price: "5102041" });
-  });
-
-  type Move = Parameters<typeof readFees>[0][number];
-  const came = (currency: string): Move => ({ currency, side: "in", amount: "1" });
-  const left = (currency: string, amount: string, fee: string, question: FeeQuestion = "withdrawal"): Move => ({ currency, side: "out", amount, fee: { question, amount: fee } });
-  const read = (moves: Move[], balances: Record<string, string>, confirmed: FeeVerdict["readings"] = {}) => readFees(moves, new Map(Object.entries(balances)), new Set(), confirmed);
-
-  it("takes an answer from one coin to another whose history does not add up, and none from two that disagree", () => {
-    const moves = ["btc", "eth"].flatMap((c) => [came(c), left(c, "0.25", "0.01"), left(c, "0.25", "0.01")]);
-    const verdict = (btc: string, eth: string, confirmed?: FeeVerdict["readings"]) => read(moves, { btc, eth }, confirmed).readings;
-    expect(verdict("0.48", "0.3")).toEqual({ withdrawal: "on_top" });
-    expect(verdict("0.48", "0.5")).toEqual({});
-    expect(verdict("0.3", "0.3")).toEqual({});
-    expect(verdict("0.3", "0.3", { withdrawal: "included" })).toEqual({ withdrawal: "included" });
-    expect(() => splitFee("0.1", "0.1", "included")).toThrow(/as large/);
-  });
-
-  it("does not take one fee's word for a reading the documentation does not show: a missing event of its size would fit too", () => {
-    const once = [came("eth"), left("eth", "0.5", "0.01")];
-    expect(read(once, { eth: "0.49" }).readings).toEqual({});
-    expect(read([...once, left("eth", "0.1", "0.01")], { eth: "0.38" }).readings).toEqual({ withdrawal: "on_top" });
-    // One in each of two coins are two.
-    expect(read([...once, came("btc"), left("btc", "0.5", "0.001")], { eth: "0.49", btc: "0.499" }).readings).toEqual({ withdrawal: "on_top" });
-    // An order's commission is documented by an example, which one balance confirms and none refutes alone.
-    const order = [came("eth"), left("eth", "0", "0.01", "order_buy")];
-    expect(read(order, { eth: "0.99" }).readings).toEqual({ order_buy: "on_top" });
-    expect(read(order, { eth: "1" }).readings).toEqual({});
-  });
-
-  it("answers nothing when one fee read wrong would hide another", () => {
-    const moves = [came("eth"), left("eth", "0.2", "0.01"), left("eth", "0.2", "0.01"), left("eth", "0", "0.02", "order_buy")];
-    expect(read(moves, { eth: "0.58" })).toMatchObject({ readings: {}, checks: [{ closes: [{ withdrawal: "on_top", order_buy: "included" }, { withdrawal: "included", order_buy: "on_top" }] }] });
-    expect(read(moves, { eth: "0.56" }).readings).toEqual({ withdrawal: "on_top", order_buy: "on_top" });
+    expect(r).toMatchObject({ exitCode: 0, notices: [] });
+    expect(r.events).toHaveLength(10);
+    expect(r.judged).not.toContain("balance-buda-eth-");
+    expect(r.text).toMatch(/ETH: its balance was moving/);
   });
 
   it("holds a balance to its history though no event moved it", () => {
-    expect(read([], { doge: "5", eth: "0" }).checks).toEqual([{ currency: "doge", closes: [], difference: "-5", moving: false }]);
+    expect(checkBalances([], new Map([["doge", "5"], ["eth", "0"]]), new Set())).toEqual([{ currency: "doge", closes: false, difference: "-5", moving: false }]);
+  });
+});
+
+describe("an event the app cannot state", () => {
+  const withFee = transfer("a3", "CLP", "2031-05-03T15:00:00.000Z", "7.0", { fee: ["1.0", "CLP"] });
+  const incomplete = quick(8, "bid", "2031-05-07T16:30:00.000Z", "0.001", "5000.0", ["40.0", "CLP"], { quotation_incomplete: true });
+  const ended = order(21, "ETH-CLP", "Bid", "2031-05-08T14:00:00.000Z", "0.01", "6000.0", ["0.00008", "ETH"], { state: "canceled" });
+  const unknown = transfer("a4", "CLP", "2031-05-03T16:00:00.000Z", "9.0", { state: "reviewing" });
+  const lists = { "currencies/clp/deposits": [unknown, withFee, ...(LISTS["currencies/clp/deposits"] ?? [])], reserved_price_orders: [incomplete, ...(LISTS.reserved_price_orders ?? [])], "markets/eth-clp/orders": [ended, ...(LISTS["markets/eth-clp/orders"] ?? [])] };
+
+  it("goes beside the others as far as its facts are known, to be looked for on file", async () => {
+    const r = await run(exchange({ lists }));
+    expect(r.events).toHaveLength(10);
+    const held = r.sent[0]?.payload.held ?? [];
+    expect(held).toHaveLength(3);
+    expect(held).toContainEqual({ type: "cash_deposit", day: "2031-05-03", amount: 7, currency: "clp" });
+    expect(held.flatMap((e) => (e.type === "trade" ? [[e.trade_id, e.paid.amount]] : [])).sort()).toEqual([["order-21", "6000"], ["quick-8", "5040"]]);
+    expect((await run(exchange())).sent[0]?.payload).not.toHaveProperty("held");
+  });
+
+  it("is not open once it is on file, however recent; one that is not is named", async () => {
+    for (const now of [SOON, LATER]) {
+      const all = await run(exchange({ lists }), { now, details: { held_on_file: [0, 1, 2] } });
+      const said = `${failure(all)}\n${all.notices?.flatMap((n) => n.facts ?? []).join("\n") ?? ""}`;
+      expect(said).toMatch(/deposits a4/);
+      expect(said).not.toMatch(/a3|order 21|quick order 8/);
+      expect(all.text).toMatch(/3 of the held event\(s\) on file already/);
+      const none = await run(exchange({ lists }), { now, details: { held_on_file: [] } });
+      expect(`${failure(none)}\n${none.notices?.flatMap((n) => n.facts ?? []).join("\n") ?? ""}`).toMatch(/deposit of clp a3/);
+    }
+  });
+
+  it("is held by name though its amounts are zero, and stops no other", async () => {
+    const empty = order(22, "ETH-CLP", "Bid", "2031-05-08T14:00:00.000Z", "0.0", "0.0", ["0.0", "ETH"], { state: "traded" });
+    const sale = order(23, "ETH-CLP", "Ask", "2031-05-08T14:00:00.000Z", "0.0", "0.0", ["0.0", "CLP"], { state: "traded" });
+    const none = quick(9, "bid", "2031-05-07T16:30:00.000Z", "0.0", "0.0", ["0.0", "CLP"], { quotation_incomplete: true });
+    const r = await run(exchange({ lists: { "markets/eth-clp/orders": [empty, sale, ...(LISTS["markets/eth-clp/orders"] ?? [])], reserved_price_orders: [none, ...(LISTS.reserved_price_orders ?? [])] } }), { now: LATER });
+    expect(r.events).toHaveLength(10);
+    expect(r.sent[0]?.payload).not.toHaveProperty("held");
+    expect(r.notices?.flatMap((n) => n.facts ?? []).join()).toMatch(/order 22.*order 23|quick order 9/s);
+  });
+
+  it("is to be looked for before a person enters it", async () => {
+    const r = await run(exchange({ lists }), { now: LATER });
+    const text = r.notices?.find((n) => n.subject === "api-buda")?.text ?? "";
+    expect(text).toMatch(/cannot read.*look for it.*only if it is missing/);
   });
 });
 

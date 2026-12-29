@@ -17,6 +17,7 @@
  *   another fee is reported, never restated.
  * - A coin received has units and no pesos: nothing says what it cost (`coin_in`), nor whether it is one sent before.
  * - A swap is valued on both legs at the market value of the coin bought.
+ * - What the feeder could not state whole (`held`) is only looked for (`heldOnFile`).
  */
 import {
   addDaysIso,
@@ -168,18 +169,27 @@ class ExchangeAccounts {
     return this.get("wallet", () => loadBudaBufferAccountId(), () => createImportedAccount({ ...WALLET, importKey: BUDA_ACCOUNT_IMPORT_KEY }));
   }
 
+  /** Whether a coin has its account, which this does not create. */
+  holds(coin: ExchangeCoin): boolean {
+    this.wallet();
+    return this.findCoin(coin) != null;
+  }
+
+  private findCoin(coin: ExchangeCoin): number | null {
+    const { ticker } = COINS[coin];
+    const tickerOf = db.prepare(`SELECT equity_ticker FROM accounts WHERE id = ?`).pluck();
+    const held = [...loadCryptoCoinAccountIdsFundedByBuda()].filter((id) => tickerOf.get(id) === ticker);
+    if (held.length > 1) throw new Error(`accounts ${held.join(", ")} all hold the exchange's ${ticker}: one coin is one account`);
+    return held[0] ?? null;
+  }
+
   coin(coin: ExchangeCoin): number {
     // The coin accounts are the ones beside the wallet: it comes first.
     this.wallet();
     const { ticker, name, assetGroupSlug } = COINS[coin];
     return this.get(
       coin,
-      () => {
-        const tickerOf = db.prepare(`SELECT equity_ticker FROM accounts WHERE id = ?`).pluck();
-        const held = [...loadCryptoCoinAccountIdsFundedByBuda()].filter((id) => tickerOf.get(id) === ticker);
-        if (held.length > 1) throw new Error(`accounts ${held.join(", ")} all hold the exchange's ${ticker}: one coin is one account`);
-        return held[0] ?? null;
-      },
+      () => this.findCoin(coin),
       () => createImportedAccount({ name, assetGroupSlug, importKey: COIN_ACCOUNT_IMPORT_KEYS[coin], equityTicker: ticker })
     );
   }
@@ -238,6 +248,23 @@ function rowsOnFile(exchange: ExchangeAccountHistoryPayload["exchange"], account
   };
 }
 
+/**
+ * Which of `held` are on file, by their place. They change nothing of what is written: a row that a stated event took is
+ * not looked at, and one that an unclear stated event may be is asked for by both, the stated one first. A send is on file
+ * only by a row of its own units: a larger one may hold the fee of a send stated whole, and here it could be any other.
+ */
+function heldOnFile({ events, held = [] }: ExchangeAccountHistoryPayload, onFile: ReturnType<typeof rowsOnFile>, recognised: ReturnType<typeof recogniseEvents>): number[] {
+  const taken = new Set([...recognised.values()].flatMap((r) => (r.as === "on_file" ? [r.movementId] : [])));
+  const free = <R extends { id: number }>(rows: readonly R[]) => rows.filter((r) => !taken.has(r.id));
+  const unclear = events.filter((e) => recognised.get(e)?.as === "unclear");
+  const found = recogniseEvents([...unclear, ...held], { wallet: free(onFile.wallet), coins: free(onFile.coins), trades: free(onFile.trades) });
+  return held.flatMap((e, i) => {
+    const own = found.get(e);
+    if (own?.as !== "on_file") return [];
+    return e.type !== "coin_send" || onFile.coins.some((r) => r.id === own.movementId && r.kind === "coin_out" && sameUnits(r.units, Number(e.units))) ? [i] : [];
+  });
+}
+
 /** `app_settings`: since when the API's route of an exchange writes here by itself. */
 const apiWritesSinceKey = (exchange: string): string => `exchange_api_writes_since:${exchange}`;
 
@@ -268,8 +295,10 @@ export function applyExchangeAccountHistory(payload: ExchangeAccountHistoryPaylo
     }
     storeCoinFacts(prepared);
     const accounts = new ExchangeAccounts();
-    const onFile = rowsOnFile(payload.exchange, accounts, new Set(payload.events.flatMap((e) => ("coin" in e ? [e.coin] : []))));
+    const coinOf = (e: ExchangeEvent) => ("coin" in e ? [e.coin] : []);
+    const onFile = rowsOnFile(payload.exchange, accounts, new Set([...payload.events.flatMap(coinOf), ...(payload.held ?? []).flatMap(coinOf).filter((c) => accounts.holds(c))]));
     const recognised = recogniseEvents(payload.events, onFile);
+    const held = payload.held ? { held_on_file: heldOnFile(payload, onFile, recognised) } : {};
     const details: ExchangeAccountHistoryApplyDetails = {
       accounts_created: accounts.created,
       written: {},
@@ -278,6 +307,7 @@ export function applyExchangeAccountHistory(payload: ExchangeAccountHistoryPaylo
       fees_added: [],
       differing: [],
       gaps: { sends_without_fee: [], receives_without_cost: [], unclear: [], fees_unsettled: [] },
+      ...held,
     };
     const count = (accountId: number, kind: string) => {
       const ofAccount = (details.written[accounts.name(accountId)] ??= {});
