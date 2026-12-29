@@ -517,8 +517,8 @@ function usableHistory({ stays }: WholeHistory, accountId: number): UsableHistor
   return { ...usable, onFile: false, openingId };
 }
 
-function changeOf(whole: UsableHistory, r: PensionExpectedRow): ManagerChange {
-  const change = whole.changes.find((c) => c.occurred_on === r.occurred_on && c.cuotas === r.cuotas);
+function changeOf(whole: UsableHistory | null, r: PensionExpectedRow): ManagerChange {
+  const change = whole?.changes.find((c) => c.occurred_on === r.occurred_on && c.cuotas === r.cuotas);
   if (!change) throw new Error(`pension: the change of manager of ${r.occurred_on} is not one of the certificates'`);
   return change;
 }
@@ -684,7 +684,7 @@ function applyCertificates(
       for (const p of plans) {
         let n = writePensionOpening(p.accountId, p.openingId, p.plan.opening);
         for (const r of p.plan.rows.filter((x) => x.state === "new" && !isMoveRow(x))) {
-          r.movement_id = r.kind === MANAGER_CHANGE_ROW ? insertManagerChange(p.accountId, changeOf(planned.whole!, r)) : insertPensionRow(p.accountId, r);
+          r.movement_id = r.kind === MANAGER_CHANGE_ROW ? insertManagerChange(p.accountId, changeOf(planned.whole, r)) : insertPensionRow(p.accountId, r);
           n += 1;
         }
         if (planned.whole?.accountId === p.accountId && !planned.whole.onFile) {
