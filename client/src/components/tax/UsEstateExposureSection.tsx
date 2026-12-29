@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
+import { ApiStatusError } from "../../api";
 import { cn } from "../../cn";
 import { formatPct } from "../../format";
 import { formatUsEstateDollars } from "../../formatNative";
@@ -9,6 +10,7 @@ import { queryLoadError, queryShowsLoading } from "../../queries/pageShapeReady"
 import type { UsEstateExposureClass, UsEstateExposureReason, UsEstateExposureResponse, UsEstateExposureRow } from "../../types";
 import { PageGridTile } from "../layout/PageGridTile";
 import { loadableClass } from "../ui/Loadable";
+import { LoadError } from "../ui/LoadError";
 import { TaxDetailList, TaxSection } from "./TaxSection";
 import { countLabel } from "./taxCount";
 import styles from "./TaxRows.module.css";
@@ -150,11 +152,12 @@ export function UsEstateExposureSection() {
   const { t } = useTranslation();
   const q = useUsEstateExposure();
   const error = queryLoadError(q);
+  const missing = error instanceof ApiStatusError && error.missing != null;
   const data = error ? undefined : q.data;
   return (
     <PageGridTile id="us-estate" className={loadableClass(queryShowsLoading(q))}>
-      <TaxSection id="us-estate" title={t("taxReturn.estate.title")} summary={summaryOf(t, data, error != null)}>
-        {error ? <p className="error">{(error as Error).message}</p> : data ? <ExposureBody data={data} /> : null}
+      <TaxSection id="us-estate" title={t("taxReturn.estate.title")} summary={summaryOf(t, data, error != null && !missing)}>
+        {missing ? <LoadError error={error} /> : error ? <p className="error">{(error as Error).message}</p> : data ? <ExposureBody data={data} /> : null}
       </TaxSection>
     </PageGridTile>
   );

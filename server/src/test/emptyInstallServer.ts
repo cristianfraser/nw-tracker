@@ -68,6 +68,9 @@ function storeRates(dollarFrom: string, siiFrom: string): void {
 
 let account: number | null = null;
 
+const RATE_TABLES = ["fx_daily", "fx_daily_bcentral", "uf_daily", "utm_daily", "ipc_official_monthly"] as const;
+const forget = (tables: readonly string[]) => tables.forEach((table) => db.prepare(`DELETE FROM ${table}`).run());
+
 /** The states of the install, each on top of the ones before it. */
 const STEPS = {
   recent_rates: () => {
@@ -102,9 +105,11 @@ const STEPS = {
     }).account_id;
     insertMovement({ accountId: dollars, amount: 900, currency: "usd", flowKind: "deposit", occurredOn: `${closedYear}-04-15`, evidence: APP_EVIDENCE });
   },
+  /** The first import waits for the dollar's history only: the other series may still be loading. */
+  only_dollar_rates: () => forget(RATE_TABLES.filter((t) => t !== "fx_daily")),
   /** The ledger stays and no rate does: money entered by hand before the first market sync (the import waits for it). */
   no_rates: () => {
-    for (const table of ["fx_daily", "fx_daily_bcentral", "uf_daily", "utm_daily", "ipc_official_monthly"]) db.prepare(`DELETE FROM ${table}`).run();
+    forget(RATE_TABLES);
   },
 } as const;
 export type InstallStep = keyof typeof STEPS;

@@ -53,7 +53,9 @@ async function bootEmptyInstall(): Promise<Install> {
         resolve(message as T);
       });
     });
-  const { port, routes } = await answer<{ port: number; routes: string[] }>();
+  // A server that never says it is up is killed, and the boot fails with what it wrote.
+  const giveUp = setTimeout(() => child.kill(), 170_000);
+  const { port, routes } = await answer<{ port: number; routes: string[] }>().finally(() => clearTimeout(giveUp));
   return {
     base: `http://127.0.0.1:${port}`,
     routes,
@@ -314,8 +316,12 @@ describe("every GET route on a new install", () => {
     expect(res.body.error).toMatch(/dólar observado/);
   });
 
-  it("with movements before any rate", async () => {
+  it("with movements and only the dollar's rates, as the first import may find it", async () => {
     await install.to("dollar_account");
+    expect(await refusedUnexpectedly(await install.to("only_dollar_rates"))).toEqual([]);
+  }, WALK_TIMEOUT_MS);
+
+  it("with movements before any rate", async () => {
     expect(await refusedUnexpectedly(await install.to("no_rates"))).toEqual([]);
   }, WALK_TIMEOUT_MS);
 });

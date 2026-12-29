@@ -2,6 +2,8 @@ import express from "express";
 import { describe, expect, it } from "vitest";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { db } from "./db.js";
+import { foreignCashToClpAt } from "./foreignCashAccounts.js";
+import { runFxConversionWarningScan } from "./fxConversionWarningScan.js";
 import { NoDataYetError } from "./noDataYet.js";
 import { buildProjectionsPayload, projectionParamsFromQuery } from "./projections.js";
 import { terminalErrorHandler } from "./terminalErrorHandler.js";
@@ -56,6 +58,14 @@ describe("a page with nothing to work from yet", () => {
     without("DELETE FROM fx_daily; DELETE FROM fx_daily_bid_ask; DELETE FROM fx_daily_bcentral; DELETE FROM uf_daily; DELETE FROM eur_daily; DELETE FROM equity_daily", () => {
       expect(projections).toThrow(expect.objectContaining({ reason: "dollar_rate" }));
       expect(() => buildWealthPercentilePayload("clp")).toThrow(expect.objectContaining({ series: "observado_usd" }));
+    });
+  });
+
+  it("a dollar series that starts after the money it converts is still a plain error", () => {
+    without("DELETE FROM fx_daily_bid_ask; DELETE FROM fx_daily WHERE date < (SELECT MAX(date) FROM fx_daily)", () => {
+      const plain = expect.not.objectContaining({ reason: expect.anything() });
+      expect(() => foreignCashToClpAt(1, "usd", "2015-01-05", "test")).toThrow(plain);
+      expect(runFxConversionWarningScan).toThrow(plain);
     });
   });
 
