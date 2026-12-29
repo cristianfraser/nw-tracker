@@ -1,6 +1,6 @@
 /**
  * Counts by kind of any nw-tracker database, as JSON (`src/documentReplaySummary.ts`).
- * The file is opened read-only and never migrated. What is counted by the app's own rules (`ownMoneyPairing`)
+ * The file is opened read-only and never migrated. What is counted by the app's own rules (`CountedByTheApp`)
  * is counted on a copy, which opening it as the app's database brings up to this version; it is deleted after.
  *
  *   npm run document-replay:summary -w nw-tracker-server --silent -- --db=<absolute path> [--digests]
@@ -11,13 +11,12 @@ import path from "node:path";
 import Database from "better-sqlite3";
 import { DOCUMENT_REPLAY_RESULT_PREFIX } from "nw-tracker-contracts";
 import { accountKinds } from "../src/accountKindNames.js";
-import { documentReplaySummary, documentTableDigests } from "../src/documentReplaySummary.js";
-import type { OwnMoneyPairing } from "../src/ownMoneyPairing.js";
+import { documentReplaySummary, documentTableDigests, type CountedByTheApp } from "../src/documentReplaySummary.js";
 
 const file = process.argv.find((a) => a.startsWith("--db="))?.slice("--db=".length);
 if (!file) throw new Error("--db=<absolute path of a database> is required");
 
-async function pairingOnCopy(source: Database.Database): Promise<OwnMoneyPairing> {
+async function countedOnCopy(source: Database.Database): Promise<CountedByTheApp> {
   // Mode 0700: it holds a person's whole database.
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nw-replay-summary-"));
   // An interrupted run would skip the `finally`.
@@ -37,15 +36,16 @@ async function pairingOnCopy(source: Database.Database): Promise<OwnMoneyPairing
     const { settleHistoryGaps } = await import("../src/historyGapsSettle.js");
     settleHistoryGaps();
     const { ownMoneyPairing } = await import("../src/ownMoneyPairing.js");
-    const pairing = ownMoneyPairing(accountKinds(db));
+    const { waitingBrokerTrades } = await import("../src/waitingBrokerTrades.js");
+    const counted = { own_money_pairing: ownMoneyPairing(accountKinds(db)), waiting_trades: waitingBrokerTrades() };
     db.close();
-    return pairing;
+    return counted;
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 }
 
 const db = new Database(file, { readonly: true, fileMustExist: true });
-const result = process.argv.includes("--digests") ? documentTableDigests(db) : documentReplaySummary(db, await pairingOnCopy(db));
+const result = process.argv.includes("--digests") ? documentTableDigests(db) : documentReplaySummary(db, await countedOnCopy(db));
 console.log(DOCUMENT_REPLAY_RESULT_PREFIX + JSON.stringify(result));
 db.close();

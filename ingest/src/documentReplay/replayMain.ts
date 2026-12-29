@@ -17,8 +17,8 @@
  *
  * The capture and the reference database are only read. The reference, the same installation's, gives
  * the public prices, rates and symbol facts the server would have fetched. Exit status: non-zero when
- * a site was reached for, a job is left, or `--twice` changed something; a step that fails is in the
- * summary, as it would be in the app.
+ * a site was reached for, a job is left, a trade that was read is not booked, or `--twice` changed
+ * something; a step that fails is in the summary, as it would be in the app.
  */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
@@ -41,6 +41,7 @@ import { sandboxProfile } from "./sandbox.js";
 import { tallyRoutes, type RouteStatuses } from "./routeStatuses.js";
 import { selectDocuments, shuffledBatches } from "./selection.js";
 import { summaryDiff, summaryText, type ReplaySummary } from "./summaryDiff.js";
+import { waitingTradeProblems } from "./waitingTrades.js";
 import { inWorkFolder } from "./workFolder.js";
 
 const argv = process.argv.slice(2);
@@ -299,6 +300,7 @@ async function replay(work: string): Promise<number> {
       for (const line of new Set(blocked)) console.error(`blocked: ${line}`);
     }
     if (counts.open_jobs !== 0) failure.push(`${String(counts.open_jobs)} job(s) left in the queue`);
+    failure.push(...waitingTradeProblems(counts.waiting_trades));
     const kinds: Record<string, number> = {};
     for (const d of documents) kinds[d.kind] = (kinds[d.kind] ?? 0) + 1;
     const summary: ReplaySummary = {

@@ -11,9 +11,9 @@
  * the same ledger whichever came first.
  */
 import type { BrokerNotification } from "nw-tracker-contracts";
-import { addDaysIso, chileDayOf, daysBetweenIso } from "nw-tracker-contracts/formats/dates";
+import { addDaysIso, daysBetweenIso } from "nw-tracker-contracts/formats/dates";
 import { BROKER_SETTLEMENT_WINDOW_DAYS } from "./brokerAdapter.js";
-import { brokerCleanThrough } from "./brokerReadCoverage.js";
+import { brokerReadCleanSince } from "./brokerReadCoverage.js";
 import { db } from "./db.js";
 import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
 import { toMinorIn } from "./displayUnits.js";
@@ -70,12 +70,6 @@ const stmtRowsOf = db.prepare(
 /** Longer than the time between two monthly commissions. */
 export const PORTFOLIO_ENDED_AFTER_DAYS = 35;
 
-/** Whether Racional's list was read with nothing left to fix on `day` or later. */
-function listReadCleanSince(day: string): boolean {
-  const readThrough = brokerCleanThrough("racional");
-  return readThrough != null && chileDayOf(new Date(readThrough)) >= day;
-}
-
 /** The shares proven, or the day from which a read of Racional's list would prove them (all else holds). */
 export type PurchaseSharesProof = { shares: string } | { list_read_needed_from: string };
 
@@ -126,5 +120,5 @@ export function provenPurchaseShares(o: {
   }
   if (returned !== 1 || left !== 0) return null;
   const endedFrom = addDaysIso(sale.occurred_on, PORTFOLIO_ENDED_AFTER_DAYS);
-  return listReadCleanSince(endedFrom) ? { shares: String(sale.units_delta) } : { list_read_needed_from: endedFrom };
+  return brokerReadCleanSince("racional", endedFrom) ? { shares: String(sale.units_delta) } : { list_read_needed_from: endedFrom };
 }

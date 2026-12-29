@@ -30,13 +30,14 @@ beforeEach(() => {
 afterEach(() => db.close());
 
 it("counts by kind and names no security, account or subject", () => {
-  const s = documentReplaySummary(db, {});
+  const s = documentReplaySummary(db, { own_money_pairing: {}, waiting_trades: { mail_not_placed: { "2026-01": 1 } } });
   expect(s.accounts).toEqual({ brokerage_acciones: 1, brokerage_crypto: 1, cash_eqs: 1, cash_eqs__cuenta_corriente: 1 });
   expect(s.movements_by_account_kind).toEqual({ brokerage_acciones: 1, cash_eqs__cuenta_corriente: 2 });
   expect(s.movements_by_flow_kind).toEqual({ "(none)": 1, stock_buy: 1 });
   expect(s.flows_by_kind).toEqual({ deposit: 1 });
   expect(s.open_conditions).toEqual({ "ingest-notice:inbox-pdf-unplaced": 2 });
   expect(s.open_jobs).toBe(1);
+  expect(s.waiting_trades).toEqual({ mail_not_placed: { "2026-01": 1 } });
   expect(s.tables).toMatchObject({ accounts: 4, movements: 2 });
   expect(s.tables).not.toHaveProperty("jobs");
   expect(s.tables).not.toHaveProperty("pension_account_reads");
