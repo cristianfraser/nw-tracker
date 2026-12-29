@@ -8,11 +8,15 @@
  *
  * The key, the secret and the signature go into the request's headers and nowhere else: an error names the endpoint and the
  * status, never the request, its cause or the body of an answer (which holds amounts and addresses).
+ *
+ * Every answer is kept before it is read (`rawReadings.ts`) and read from what was kept, so the lists of a reading in its
+ * file (`budaFile`) are read as those of the site (`budaSite`).
  */
 import { createHmac } from "node:crypto";
 import { setTimeout as wait } from "node:timers/promises";
 import { z } from "zod";
 import { log } from "../log.js";
+import { NotStoredError, type RawReading, type ReadingKind } from "../rawReadings.js";
 import { ClassifiedStepError } from "../stepFailure.js";
 import { BUDA_KEY_COMMAND } from "./keychainItems.js";
 
@@ -32,6 +36,9 @@ export type BudaCredentials = { key: string; secret: string };
 export type BudaDeps = { fetch: (url: string, init: RequestInit) => Promise<Response>; wait: (ms: number) => Promise<unknown>; now: () => number };
 const DEPS: BudaDeps = { fetch: (url, init) => fetch(url, init), wait, now: Date.now };
 
+/** Each reading is the whole history, so the last one is enough, but for a list Buda refused it (`keptAccount`); the one before it is there to compare. */
+export const BUDA_READING: ReadingKind = { source: "buda", kind: "account", keep: { newest: 2 } };
+
 /** An answer that is not what the documentation says: nothing of it is used. */
 export class BudaShapeError extends Error {
   constructor(where: string, what: string) {
@@ -39,6 +46,9 @@ export class BudaShapeError extends Error {
     this.name = "BudaShapeError";
   }
 }
+
+/** A list whose pages were never whole in one read: no change of ours makes that reading good. */
+export class BudaBrokenListError extends BudaShapeError {}
 
 export function budaSignature(secret: string, path: string, nonce: string): string {
   return createHmac("sha384", secret).update(`GET ${path} ${nonce}`).digest("hex");
@@ -73,7 +83,33 @@ const instantOf = (item: unknown): string | null => z.object({ created_at: z.iso
 // zod's messages name what was expected and the type received, never the value.
 const issueOf = (error: z.ZodError): string => (error.issues[0] ? `${error.issues[0].path.join(".")}: ${error.issues[0].message}` : "refused");
 
-export function budaReader(credentials: BudaCredentials, deps: BudaDeps = DEPS): BudaReader {
+/** One answer: its body, parsed and unchecked. A list that is not served throws {@link UnservedError}. */
+type BudaAnswers = (endpoint: string, query: Record<string, string>, isList: boolean) => Promise<unknown>;
+
+/** As an answer is kept; `body` is null for a list refused with `status`. */
+const keptSchema = z.object({ status: z.number().int(), body: z.unknown() });
+
+function served(kept: unknown): unknown {
+  const { status, body } = keptSchema.parse(kept);
+  if (status !== 200) throw new UnservedError(status);
+  return body;
+}
+
+/** The answers of a reading's file, in the order they came: the same address is asked twice when a balance or a list may have moved. */
+export function budaFile(reading: RawReading): BudaAnswers {
+  const given = new Map<string, number>();
+  return async (endpoint, query) => {
+    const key = JSON.stringify([endpoint, query]);
+    const n = given.get(key) ?? 0;
+    given.set(key, n + 1);
+    const kept = reading.all(endpoint, query)[n];
+    if (kept === undefined) throw new NotStoredError(`the reading of ${reading.at.toISOString()} ends before Buda's ${endpoint}`);
+    return served(kept);
+  };
+}
+
+/** Asks the site, and keeps each answer in `reading`. */
+export function budaSite(credentials: BudaCredentials, reading: RawReading, deps: BudaDeps = DEPS): BudaAnswers {
   let lastNonce = 0;
   let lastRequestAt: number | null = null;
   const nextNonce = (): string => {
@@ -82,11 +118,12 @@ export function budaReader(credentials: BudaCredentials, deps: BudaDeps = DEPS):
   };
 
   /** One try: the parsed JSON, or why to try again. */
-  async function attempt(endpoint: string, path: string, isList: boolean): Promise<{ body: unknown } | { again: string; afterMs: number | null }> {
+  async function attempt(endpoint: string, path: string, isList: boolean): Promise<{ status: number; body: unknown } | { again: string; afterMs: number | null }> {
     const pause = lastRequestAt === null ? 0 : lastRequestAt + REQUEST_GAP_MS - deps.now();
     if (pause > 0) await deps.wait(pause);
     lastRequestAt = deps.now();
     const nonce = nextNonce();
+    const signature = budaSignature(credentials.secret, path, nonce);
     let status: number;
     let text: string;
     try {
@@ -94,7 +131,7 @@ export function budaReader(credentials: BudaCredentials, deps: BudaDeps = DEPS):
         method: "GET",
         // A redirect would carry the signed headers to wherever it points.
         redirect: "manual",
-        headers: { Accept: "application/json", "X-SBTC-APIKEY": credentials.key, "X-SBTC-NONCE": nonce, "X-SBTC-SIGNATURE": budaSignature(credentials.secret, path, nonce) },
+        headers: { Accept: "application/json", "X-SBTC-APIKEY": credentials.key, "X-SBTC-NONCE": nonce, "X-SBTC-SIGNATURE": signature },
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
       status = res.status;
@@ -103,7 +140,7 @@ export function budaReader(credentials: BudaCredentials, deps: BudaDeps = DEPS):
       // What was thrown may quote a header, so it is not told.
       return { again: "no answer", afterMs: null };
     }
-    if (isList && (status === 403 || status === 404)) throw new UnservedError(status);
+    if (isList && (status === 403 || status === 404)) return { status, body: null };
     if (status === 401 || status === 403) {
       throw new ClassifiedStepError(
         { class: "needs_owner", kind: "api_key_rejected" },
@@ -114,27 +151,34 @@ export function budaReader(credentials: BudaCredentials, deps: BudaDeps = DEPS):
     if (status >= 500) return { again: `HTTP ${status}`, afterMs: null };
     if (status !== 200) throw new BudaShapeError(endpoint, `HTTP ${status}`);
     try {
-      return { body: JSON.parse(text) as unknown }; // json-ok: every reader below checks it against its schema, and a syntax error would quote the answer
+      // An answer that repeats what the request was signed with must not leave it in the file.
+      const signedWith = [credentials.key, credentials.secret, signature, nonce];
+      const body: unknown = JSON.parse(text, (_key, v: unknown) => withoutAny(v, signedWith)); // json-ok: every reader below checks it against its schema, and a syntax error would quote the answer
+      return { status, body };
     } catch {
       throw new BudaShapeError(endpoint, "not JSON");
     }
   }
 
-  async function get<S extends z.ZodType>(endpoint: string, query: Record<string, string>, schema: S, isList = false): Promise<z.output<S>> {
+  return async (endpoint, query, isList) => {
     const search = new URLSearchParams(query).toString();
     const path = `${API_PATH}/${endpoint}${search === "" ? "" : `?${search}`}`;
     for (let tried = 0; ; tried++) {
       const r = await attempt(endpoint, path, isList);
-      if ("body" in r) {
-        const parsed = schema.safeParse(r.body);
-        if (parsed.success) return parsed.data;
-        throw new BudaShapeError(endpoint, issueOf(parsed.error));
-      }
+      if ("body" in r) return served(reading.store(endpoint, query, r));
       const backoff = RETRY_AFTER_MS[tried];
       if (backoff === undefined) throw new ClassifiedStepError({ class: "transient", kind: "timeout" }, `Buda did not answer ${endpoint} after ${tried + 1} tries (${r.again})`);
       log(`Buda ${endpoint}: ${r.again}, trying again`);
       await deps.wait(r.afterMs ?? backoff);
     }
+  };
+}
+
+export function budaReader(answers: BudaAnswers): BudaReader {
+  async function get<S extends z.ZodType>(endpoint: string, query: Record<string, string>, schema: S, isList = false): Promise<z.output<S>> {
+    const parsed = schema.safeParse(await answers(endpoint, query, isList));
+    if (parsed.success) return parsed.data;
+    throw new BudaShapeError(endpoint, issueOf(parsed.error));
   }
 
   return {
@@ -150,7 +194,7 @@ export function budaReader(credentials: BudaCredentials, deps: BudaDeps = DEPS):
             answer = await get(endpoint, { page: String(n), per: String(PER_PAGE) }, page, true);
           } catch (err) {
             if (err instanceof UnservedError && n === 1) return { items: [], odd: [], unserved: err.status };
-            throw err instanceof UnservedError ? new BudaShapeError(endpoint, `page ${n}: ${err.message}`) : err;
+            throw err instanceof UnservedError ? new BudaBrokenListError(endpoint, `page ${n}: ${err.message}`) : err;
           }
           const { meta } = answer as { meta: z.output<typeof metaSchema> };
           if (meta.current_page !== n) throw new BudaShapeError(endpoint, `page ${n} answers as page ${meta.current_page}`);
@@ -168,12 +212,23 @@ export function budaReader(credentials: BudaCredentials, deps: BudaDeps = DEPS):
         }
         return list;
       }
-      throw new BudaShapeError(endpoint, `${LIST_READS} reads of its pages do not add up to the count they state`);
+      throw new BudaBrokenListError(endpoint, `${LIST_READS} reads of its pages do not add up to the count they state`);
     },
   };
 }
 
+const REDACTED = "«redacted»";
+const redactAll = (text: string, secrets: readonly string[]): string => secrets.reduce((t, s) => t.replaceAll(s, REDACTED), text);
+
+/** One value of an answer, its members done before it: a text, a number that is one of `secrets`, or an object with one in a name. */
+function withoutAny(value: unknown, secrets: readonly string[]): unknown {
+  if (typeof value === "string") return redactAll(value, secrets);
+  if (typeof value === "number") return secrets.includes(String(value)) ? REDACTED : value;
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return value;
+  return Object.fromEntries(Object.entries(value).map(([name, v]) => [redactAll(name, secrets), v]));
+}
+
 /** `text` without the key and the secret, whatever put them there. */
 export function redactBuda(text: string, { key, secret }: BudaCredentials): string {
-  return [key, secret].reduce((t, s) => t.replaceAll(s, "«redacted»"), text);
+  return redactAll(text, [key, secret]);
 }

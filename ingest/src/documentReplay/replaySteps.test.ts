@@ -59,6 +59,7 @@ it("sends what a site's reader kept with the run's own arguments, and leaves out
     ["metlife", atomCommand(ATOMS.metlifeRead, "quote"), "metlife-readings/read-2025-05-13T02-30-00/credits.json"],
     ["positions", atomCommand(ATOMS.fintualPositions, "apply"), "fintual-readings/positions-2025-05-13T02-30-00-000Z.jsonl"],
     ["wallet", atomCommand(ATOMS.fintualWallet, "apply"), "fintual-readings/wallet-balance-2025-05-13T02-30-00-000Z.jsonl"],
+    ["buda", atomCommand(ATOMS.budaApi, "apply"), "buda-readings/account-2025-05-13T02-30-00-000Z.jsonl"],
     ["catalog", atomCommand(ATOMS.fintualCatalog, "run"), "fintual-readings/catalog-2025-05-13T02-30-00-000Z.jsonl"],
   ] as const;
   // Certificates alone are nothing to send.

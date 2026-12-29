@@ -4,8 +4,8 @@ import path from "node:path";
 import type { ImapFlow } from "imapflow";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { MailSession } from "./imapSession.js";
-import { MAIL_CACHE_KEEP_DAYS, MailCache } from "./mailCache.js";
-import { archiveMails } from "./mailFetcher.js";
+import { MAIL_CACHE_FORMAT, MailCache } from "./mailCache.js";
+import { archiveMails, type ArchivedMail } from "./mailFetcher.js";
 
 type FakeMail = { uid: number; messageId?: string; subject: string; date: string; body: string };
 
@@ -118,19 +118,48 @@ describe("archiveMails mail cache", () => {
     expect(narrow).toMatchObject({ count: 1, fresh: 0 });
   });
 
-  it("deletes the entry no search returned for the keep period, and only that one", async () => {
+  it("keeps a mail for good, and a normal run neither stages it nor takes it as new when a search returns it years later", async () => {
     await archiveMails({ ...base, session: fakeMailbox(mails).session });
     const cache = new MailCache(base.dir, base.label);
-    expect(fs.readdirSync(cache.dir)).toHaveLength(2);
-    // Every entry is old, but a later search returns mail 2 only: it is touched, mail 1's is not.
-    const old = new Date(Date.now() - (MAIL_CACHE_KEEP_DAYS + 1) * 86_400_000);
+    const old = new Date("2020-01-01T00:00:00Z");
     for (const n of fs.readdirSync(cache.dir)) fs.utimesSync(path.join(cache.dir, n), old, old);
-    const box = fakeMailbox([mails[1]!]);
-    const r = await archiveMails({ ...base, session: box.session });
-    expect(r).toMatchObject({ count: 1, fresh: 0 });
-    expect(fs.readdirSync(cache.dir)).toHaveLength(1);
-    expect(cache.read<{ text: string; attachments?: never }>("mid:<b@x>", false)?.text).toBe("beta");
-    expect(cache.read("mid:<a@x>", false)).toBeNull();
+    // Mail 1 left the mailbox, or its source's search.
+    expect(await archiveMails({ ...base, session: fakeMailbox([mails[1]!]).session })).toMatchObject({ count: 1, fresh: 0 });
+    expect(JSON.parse(staged()).map((m: { message_id: string }) => m.message_id)).toEqual(["<b@x>"]);
+    expect(cache.stored<ArchivedMail>().map((s) => s.mail.text).sort()).toEqual(["alpha", "beta"]);
+    const back = fakeMailbox(mails);
+    expect(await archiveMails({ ...base, session: back.session })).toMatchObject({ count: 2, fresh: 0 });
+    expect(back.stats.sourceFetches).toBe(0);
+  });
+
+  it("gives a replay an entry of an older format, and refuses one of a newer", async () => {
+    await archiveMails({ ...base, session: fakeMailbox(mails).session });
+    const cache = new MailCache(base.dir, base.label);
+    const asFormat = (format: number) => {
+      for (const n of fs.readdirSync(cache.dir)) {
+        const file = path.join(cache.dir, n);
+        fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, "utf8")), format }));
+      }
+    };
+    asFormat(MAIL_CACHE_FORMAT - 1);
+    expect(cache.stored()).toHaveLength(2);
+    asFormat(MAIL_CACHE_FORMAT + 1);
+    expect(() => cache.stored()).toThrow(/reads up to/);
+  });
+
+  it("is its owner's alone, closing a folder that was open, and holds no token and no address's query", async () => {
+    fs.mkdirSync(path.join(root, "mail-cache"), { mode: 0o755 });
+    const secret: FakeMail = { uid: 5, messageId: "<s@x>", subject: "Bill", date: "2026-03-05T15:00:00Z", body: "pay 5 at [https://x.test/bill?sig=secret-a#secret-b] Bearer secret-c-0123456789 now" };
+    await archiveMails({ ...base, session: fakeMailbox([secret]).session });
+    const { dir } = new MailCache(base.dir, base.label);
+    const file = path.join(dir, fs.readdirSync(dir)[0]!);
+    expect([path.join(root, "mail-cache"), dir, file].map((p) => fs.statSync(p).mode & 0o777)).toEqual([0o700, 0o700, 0o600]);
+    expect(fs.readFileSync(file, "utf8")).not.toContain("secret-");
+    // The first run reads what the next ones will.
+    const first = JSON.parse(staged());
+    expect(first[0].text).toBe("pay 5 at [https://x.test/bill] Bearer «token» now");
+    await archiveMails({ ...base, session: fakeMailbox([secret]).session });
+    expect(JSON.parse(staged())).toEqual(first);
   });
 
   it("counts as fresh only downloaded mails that are staged", async () => {

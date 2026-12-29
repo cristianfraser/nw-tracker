@@ -112,14 +112,14 @@ it("keeps of the portal's «consulta» answers only the one that states the acco
 describe("storedSends", () => {
   it("sends each day's certificates with that day's account, then the newest account, and names the days with none", () => {
     const certs = path.join(root, "afp-uno-certs");
-    fs.mkdirSync(path.join(certs, "incoming"), { recursive: true });
+    fs.mkdirSync(certs);
     for (const day of ["2030-04-10", "2030-05-12"]) for (const name of ["cotizaciones", "movimientos"]) fs.writeFileSync(path.join(certs, `${day}-${name}.pdf`), "");
     read("2030-05-12T12:00:00.000Z", 1);
     read(READ_AT, 1.86);
     read("2030-05-20T02:30:00.000Z", 3);
     const cutShort = RawReading.live(ACCOUNT_READING, new Date("2030-05-21T02:30:00.000Z"));
     cutShort.store(MOVEMENTS_ANSWER, {}, MOVEMENTS);
-    const { sends, unread } = storedSends([...storedReadings(ACCOUNT_READING)], keptCertificates(certs));
+    const { sends, unread } = storedSends([...storedReadings(ACCOUNT_READING)], { ofDays: keptCertificates(certs) });
     expect(sends.map((s) => [s.home.funds[0]?.saldoCuota, s.certificates && path.basename(s.certificates.movements)])).toEqual([[1.86, "2030-05-12-movimientos.pdf"], [3, null]]);
     expect(unread).toEqual(["2030-04-10"]);
     fs.rmSync(path.join(certs, "2030-04-10-movimientos.pdf"));

@@ -5,6 +5,7 @@ import type { ImapFlow } from "imapflow";
 import type { IngestResult } from "nw-tracker-contracts";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { MailSession } from "./imapSession.js";
+import { MailCache } from "./mailCache.js";
 import {
   assertDistinctStreams,
   listPendingMails,
@@ -12,6 +13,7 @@ import {
   newUidsSinceCursor,
   readMailCursor,
   readMailStream,
+  releasePendingMails,
   releasedByHandLogFile,
   releasePendingMailByHand,
   type MailStreamSpec,
@@ -105,6 +107,18 @@ describe("mail streams (cursor + pending)", () => {
     const later = await readBoth([A], [{ ...A, uid: 9 }, { ...B, uid: 8 }, mail(10, "2026-03-30")]);
     expect(later.bootstrapped).toBe(false);
     expect(later.fresh).toBe(1);
+  });
+
+  it("does not stage again a kept mail that is no longer in the mailbox", async () => {
+    const NEW = mail(4, "2026-03-20");
+    await read([OLD, A]);
+    releasePendingMails(SPEC.stream, ["<m3@x>", "<m1@x>"]);
+    const later = await read([NEW]);
+    expect([later.fresh, later.pending.map((p) => p.id)]).toEqual([1, ["<m4@x>"]]);
+    // Nor in the one read of a new mailbox generation.
+    releasePendingMails(SPEC.stream, ["<m4@x>"]);
+    expect((await read([NEW], { uidValidity: 8n })).pending.map((p) => p.id)).toEqual(["<m4@x>"]);
+    expect(new MailCache(SPEC.dir, SPEC.label).stored()).toHaveLength(3);
   });
 
   it("never reads one inbox from another's cursor when the first inbox of the config changes", async () => {
