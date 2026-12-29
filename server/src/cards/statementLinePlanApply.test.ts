@@ -552,6 +552,16 @@ describe("statement-line plan applied", () => {
     });
   });
 
+  it("a statement parsed again under another card group is the statement on file, not a second one", () => {
+    const st = statement([line("2026-06-18", "MONTO CANCELADO", -14_000, { id: "kra-e2e-group-a" })]);
+    replaceStatementLines(accountId, [st], { replaceStatementKeys: statementKeysOf([st]) });
+    const id = lineIdOfParser("kra-e2e-group-a");
+    const again = { ...st, card_group: "B" };
+    replaceStatementLines(accountId, [again], { replaceStatementKeys: statementKeysOf([again]) });
+    expect(db.prepare(`SELECT id FROM cc_statement_lines WHERE statement_id IN (SELECT id FROM cc_statements WHERE account_id = ? AND source_kind = 'statement_pdf')`).all(accountId)).toEqual([{ id }]);
+    expect(db.prepare(`SELECT card_group FROM cc_statements WHERE account_id = ? AND source_kind = 'statement_pdf'`).all(accountId)).toHaveLength(1);
+  });
+
   it("a source takeover pairs only lines of the same close", () => {
     const june = statement([line("2026-06-18", "KIOSCO CENTRO 4321", 5_000, { id: "kra-e2e-close-a" })]);
     replaceStatementLines(accountId, [june], { replaceStatementKeys: statementKeysOf([june]) });

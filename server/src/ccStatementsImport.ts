@@ -164,17 +164,18 @@ const findStmtId = db.prepare(
 );
 
 /**
- * Same billing close re-imported from a different PDF filename (CLP vs USD stay separate). Never a
+ * Same billing close re-imported from a different PDF filename, or under another card group (the parser's reading of the
+ * card's product, which may change for one PDF); CLP vs USD stay separate. Never a
  * listing bucket: an open bucket filed under the close day is the bucket the statement settles, not
  * the statement's own row.
  */
 const findStmtByClose = db.prepare(
   `SELECT id FROM cc_statements
-   WHERE account_id = ? AND card_group = ? AND statement_date = ?
+   WHERE account_id = ? AND statement_date = ?
      AND COALESCE(card_last4, '') = COALESCE(?, '')
      AND currency = ?
      AND source_kind != 'listing_open'
-   ORDER BY id ASC`
+   ORDER BY card_group = ? DESC, id ASC`
 );
 
 /** Whether a restated listing line keeps the plastic it has: the row names none, or says «additional» of a line whose additional card is known. */
@@ -285,7 +286,7 @@ export function resolveCcStatementHeader(
   let existing = findStmtId.get(accountId, cardGroup, sourcePdf, statementDate) as { id: number } | undefined;
   if (existing && opts?.notStatementIds?.has(existing.id)) existing = undefined;
   if (!existing) {
-    existing = (findStmtByClose.all(accountId, cardGroup, statementDate, stored.card_last4, currency) as { id: number }[]).find(
+    existing = (findStmtByClose.all(accountId, statementDate, stored.card_last4, currency, cardGroup) as { id: number }[]).find(
       (r) => !opts?.notStatementIds?.has(r.id)
     );
   }
