@@ -208,6 +208,12 @@ it("--stored sends nothing after a whole history the server did not judge: a yea
   expect(certificates()).toHaveLength(4);
 }, 60_000);
 
+/** An account of a day, as a read that needed no certificates left it. */
+function accountOnly(daysAgo: number): void {
+  const at = earlier("read", daysAgo, { from: 12 });
+  for (const name of ["cotizaciones", "movimientos"] as const) fs.rmSync(path.join(root, "afp-uno-certs", certificateFile("read", new Date(at), name)));
+}
+
 /** A pair with no reading of its day, under names that say nothing. */
 function handed(certificate: Certificate): string[] {
   fs.mkdirSync(path.join(root, "afp-uno-certs"), { recursive: true });
@@ -229,6 +235,16 @@ it("--stored sends a whole life of any name first, then what is newer, with an a
   const day = (daysAgo: number) => new Date(Date.now() - daysAgo * 86_400_000).toISOString().slice(0, 10);
   expect(sent.map((s) => [s.kind.split(".")[1], s.at.slice(0, 10)])).toEqual([["certificates", day(40)], ["certificates", day(20)], ["balance", last.slice(0, 10)], ["certificates", last.slice(0, 10)]]);
   expect(certificates()).toHaveLength(8);
+}, 60_000);
+
+it("--stored fails when the account after certificates alone is not what the ledger reaches", async () => {
+  accountOnly(2);
+  const before = await run(null, "--stored", "--apply");
+  expect(before.code, before.out).toBe(0);
+  handed({ from: 100, rows: 90, joined: 95, issued: 40 });
+  const { code, out } = await run(null, "--stored", "--apply");
+  expect(sent.slice(-2).map((s) => s.kind.split(".")[1])).toEqual(["certificates", "balance"]);
+  expect([code, out]).toEqual([1, expect.stringMatching(/PROBLEM: the ledger lacks movements/)]);
 }, 60_000);
 
 it("a read older than a whole life of any name counts for no other, for nothing sends it", async () => {

@@ -286,10 +286,11 @@ async function sendStored(): Promise<number> {
   }
   let failed = false;
   let failedForGood = false;
+  const unchecked = sends.some((s) => s.home === null);
   for (const send of sends) {
     try {
       // Of a day's read, the next one's certificates may settle them; nothing later lists what a whole history does.
-      failed = (await sendStoredRead(send, { apply })).length > 0;
+      failed = (await sendStoredRead(send, { apply, checks: apply && unchecked && send === sends.at(-1) })).length > 0;
       if (send.certificates?.whole) failedForGood ||= failed;
     } catch (err) {
       // One that does not parse stays on disk, and must not hide the reads after it.

@@ -86,13 +86,14 @@ export async function sendCertificates(
 /**
  * One stored read: the balance, then its certificates. Returns the problems the server named. A whole history's balance
  * is only asked, never recorded: a recorded one is answered as it was first, and the files must be judged anew each time.
- * Certificates whose read kept no account go alone.
+ * Certificates whose read kept no account go alone, and the next account is what checks them (`checks`): one the
+ * ledger does not reach is a problem.
  */
 export async function sendStoredRead(
   { at, home, certificates }: StoredSend,
-  opts: { apply: boolean; client?: Sender; textOf?: (pdf: Buffer) => string }
+  opts: { apply: boolean; checks?: boolean; client?: Sender; textOf?: (pdf: Buffer) => string }
 ): Promise<string[]> {
-  const { apply, client = ingestClient(), textOf = pdfLayoutText } = opts;
+  const { apply, checks = false, client = ingestClient(), textOf = pdfLayoutText } = opts;
   const text = (file: string) => textOf(fs.readFileSync(file));
   if (home === null) {
     if (!certificates) throw new Error("AFP UNO: neither an account nor certificates to send");
@@ -106,8 +107,12 @@ export async function sendStoredRead(
   printBalance(balance);
   if (!certificates || balance.funds.length === 0) {
     for (const p of balance.problems) console.log(`  PROBLEM: ${p}`);
-    if (balance.certificates_needed) log("AFP UNO: the ledger lacks movements no kept certificate has");
-    return balance.problems;
+    if (!balance.certificates_needed) return balance.problems;
+    const lacks = "the ledger lacks movements no kept certificate has";
+    log(`AFP UNO: ${lacks}`);
+    if (!checks) return balance.problems;
+    console.log(`  PROBLEM: ${lacks}, and certificates of days with no reading of the account were counted in it`);
+    return [...balance.problems, lacks];
   }
   const texts = { contributions: text(certificates.contributions), movements: text(certificates.movements) };
   const details = await sendCertificates(certificatesEnvelope(home, at, texts, balance.funds, certificates.whole), !apply, client);
