@@ -31,6 +31,14 @@ describe("the purchases a refund is linked to, as typed", () => {
     for (const part of ["0", "-5", "10,5"]) expect(refundLinkPurchases([{ ...two[0]!, part }], REFUND).ok, part).toBe(false);
   });
 
+  it("reads a part in the refund's currency, whatever the purchase was in", () => {
+    const inPesos = { ...purchase(1), amount: { value: 50, currency: "usd" }, refundable: { value: 45_000, currency: "clp" } };
+    expect(refundLinkPurchases([{ purchase: inPesos, part: "40000" }], REFUND).ok).toBe(true);
+    const inDollars = { ...purchase(1), refundable: { value: 94.5, currency: "usd" } };
+    const dollars = (part: string) => refundLinkPurchases([{ purchase: inDollars, part }], { value: 100, currency: "usd" }).ok;
+    expect([dollars("94.5"), dollars("94.51")]).toEqual([true, false]);
+  });
+
   it("says which part is beyond what is left of its purchase, or of the refund", () => {
     const typed = (...parts: string[]) => refundLinkPurchases(parts.map((part, i) => ({ purchase: purchase(i + 1), part })), REFUND);
     const said = (key: string, vars: Record<string, string>) => ({ ok: false, message: i18n.t(`expenses.creditCard.lineRow.refund.${key}`, vars) });

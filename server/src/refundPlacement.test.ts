@@ -162,6 +162,21 @@ describe("a linked refund lowers spending where its purchases are", () => {
     expect(spending(some, "split")).toEqual({ "2026-04": 26_666, "2026-05": 26_667, "2026-06": 26_667, "2026-08": -80_000 });
   });
 
+  it("reaches the cuotas not billed yet: the months so far keep the rest until those are billed", () => {
+    const plan = { flow_id: 1001, installment_flag: 1, installment_purchase_id: 1, purchase_key: "installment:1" };
+    const lines = [
+      line(-1, "2026-11-05", { ...plan, amount_clp: 90_000, line_role: "installment_purchase_total" }),
+      ...["2026-11", "2026-12", "2027-01"].map((month, i) =>
+        line(-11 - i, `${month}-25`, { ...plan, amount_clp: 30_000, line_role: "installment_cuota", nro_cuota_current: i + 1, nro_cuota_total: 3 })
+      ),
+      deposit(9, "2026-12-15", 90_000),
+    ];
+    const full = run(lines, { 9: { 1: null } });
+    expect([spending(full, "total"), spending(full, "split")]).toEqual([{}, {}]);
+    const parts = at(full, 9).spending_lines!.filter((l) => l.gastos_scope === "split_only");
+    expect(parts.map((l) => [l.expense_month, l.amount_clp])).toEqual([["2026-11", -30_000], ["2026-12", -30_000], ["2027-01", -30_000]]);
+  });
+
   it("spreads over the pieces of a purchase, each in its category", () => {
     const lines = [
       line(1, "2026-03-05", { amount_clp: 20_000, piece_seq: 1, purchase_key: "line-pr:refund-placement-1#split1", category_slug: "home" }),
