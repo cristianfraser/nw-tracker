@@ -37,6 +37,13 @@ if (refused.length > 0) {
   console.error("Tell the maintainer these lines, which hold nothing of yours.");
   process.exitCode = 1;
 } else {
-  writeFileAtomic(out, [...HEADER, ...report.sections.flatMap((s) => ["", `== ${s.title}`, ...s.lines]), ""].join("\n"));
-  console.log(`\nWritten: ${out}\nRead it before you send it. Send it privately to the maintainer you know: a GitHub issue is public (CONTRIBUTING.md).`);
+  try {
+    writeFileAtomic(out, [...HEADER, ...report.sections.flatMap((s) => ["", `== ${s.title}`, ...s.lines]), ""].join("\n"));
+    console.log(`\nWritten: ${out}\nRead it before you send it. Send it privately to the maintainer you know: a GitHub issue is public (CONTRIBUTING.md).`);
+  } catch (err) {
+    const why = { ENOSPC: "the disk is full", EACCES: "this user may not write there", EROFS: "that disk is read only", ENOENT: "that folder does not exist", EISDIR: "that is a folder" }[(err as NodeJS.ErrnoException).code ?? ""];
+    if (why === undefined) throw err;
+    console.error(`The report could not be written to ${out}: ${why}. Another place: npm run report -- --out=<file>`);
+    process.exitCode = 1;
+  }
 }
