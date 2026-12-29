@@ -330,15 +330,31 @@
       }
     },
     "failures": {
-      "anyOf": [
-        {
-          "type": "array",
-          "items": {}
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "document": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "enum": [
+              "unknown_layout",
+              "no_text",
+              "unread"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          }
         },
-        {
-          "type": "number"
-        }
-      ]
+        "required": [
+          "document",
+          "code",
+          "reason"
+        ]
+      }
     },
     "waiting": {
       "type": "array",
@@ -359,5 +375,8 @@
       }
     }
   },
+  "required": [
+    "failures"
+  ],
   "additionalProperties": {}
 }
