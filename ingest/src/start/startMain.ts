@@ -1,7 +1,7 @@
 /**
  * `npm start` (repo root): a personal installation in one terminal. It starts the ingest service and
  * the server (the app's one address, the API, the scheduler), prints what is running, and stops
- * both on Ctrl+C. What it starts and why is `startPlan.ts`; the tree it keeps is `supervisor.ts`.
+ * both on Ctrl+C or a closed window. What it starts and why is `startPlan.ts`; the tree it keeps is `supervisor.ts`.
  *
  *
  * `npm start -- --check` prints what it would do and what is missing, and starts nothing.
@@ -130,6 +130,11 @@ async function main(): Promise<number> {
   };
   process.on("SIGINT", requestStop);
   process.on("SIGTERM", requestStop);
+  // A closed terminal window. The services lead groups of their own, so it is not said to them: without this they
+  // go on running, unseen, and hold the ports. What is written to the window from then on fails, and is dropped.
+  process.on("SIGHUP", requestStop);
+  process.stdout.on("error", () => {});
+  process.stderr.on("error", () => {});
   let ended = false;
   void supervisor.done.then(() => (ended = true));
 
