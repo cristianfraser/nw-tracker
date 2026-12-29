@@ -23,6 +23,9 @@ const JURISDICTIONS: readonly Jurisdiction[] = ["cl", "us"];
  * stay in the body, also where the theme's error box would replace them with a general sentence.
  */
 function ReturnLoadError({ error }: { error: unknown }) {
+  const { t } = useTranslation();
+  // Nothing to work a return from yet: the empty state other pages show, not an error.
+  if (error instanceof ApiStatusError && error.missing) return <p className="muted">{t(error.missing.key, error.missing.params)}</p>;
   if (error instanceof ApiStatusError && error.status === 409) return <p className="error">{error.message}</p>;
   return <LoadError error={error} />;
 }

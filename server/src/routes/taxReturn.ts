@@ -1,16 +1,25 @@
 /** Local Formulario 22 and Form 1040 (/tax-return page). */
 import express from "express";
-import { availableF22TaxYears, buildF22Payload } from "../f22/payload.js";
+import { availableF22TaxYears, buildF22Payload, filedTaxYears } from "../f22/payload.js";
 import { buildTaxReturnYears, defaultF22TaxYear } from "../taxReturnYears.js";
 import { availableUsTaxYears } from "../us1040/draft.js";
 import { filedF1040TaxYears } from "../us1040/filed.js";
 import { buildF1040Payload } from "../us1040/payload.js";
 import { buildUsEstateExposure, UsEstateIsinMissingError, UsEstateSecFactsMissingError } from "../usEstateExposure.js";
 import { chileWallClockNow } from "../chileDate.js";
+import { requireLedgerData } from "../noDataYet.js";
 import { F1040_DEADLINE_MM_DD, openIncomeYear } from "../taxDefaultYear.js";
 import { formatDj1929Csv } from "nw-tracker-contracts/formats/dj1929Csv";
 import { buildF22Draft } from "../f22/draft.js";
 import { buildDj1929, dj1929CsvRows } from "../dj1929/build.js";
+
+/**
+ * A form filed at the SII is something to show by itself; without one, an empty ledger has nothing to
+ * work a year from, and the year's missing closing rate would be a 500 about nothing.
+ */
+function requireSomethingToReturn(taxYear: number): void {
+  if (!filedTaxYears().includes(taxYear)) requireLedgerData();
+}
 
 export function registerTaxReturnRoutes(app: express.Express): void {
   app.get("/api/tax-return/years", (_req, res) => {
@@ -25,6 +34,7 @@ export function registerTaxReturnRoutes(app: express.Express): void {
       res.status(400).json({ error: `tax_year must be one of ${years.join(", ")}` });
       return;
     }
+    requireSomethingToReturn(taxYear);
     res.json(buildF22Payload(taxYear));
   });
 
@@ -53,6 +63,7 @@ export function registerTaxReturnRoutes(app: express.Express): void {
       res.status(400).json({ error: "tax_year must be an año tributario the page offers" });
       return null;
     }
+    requireSomethingToReturn(taxYear);
     const today = chileWallClockNow().ymd;
     return buildDj1929(buildF22Draft(taxYear, today), today);
   };

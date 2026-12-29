@@ -63,6 +63,8 @@ import {
 import { accountIdForLine, convertedLineIds, expenseEvidenceLines, feedCreatedPlanIds, planRows, supersededOneShotLineIds } from "./cards/purchases.js";
 import { purchaseIdFromPlanGastosLineId } from "./ccInstallmentPlanGastosLines.js";
 import { db } from "./db.js";
+import { pieceSourceTable } from "./flows/flowParts.js";
+import { InputError } from "./inputError.js";
 
 import {
 
@@ -1048,6 +1050,9 @@ export function expenseLineDraftForPieces(
   lineId: number
 ): FlowCcExpenseLineRowDraft & { purchase_key: string } {
   let drafts: FlowCcExpenseLineRowDraft[];
+  if (db.prepare(`SELECT 1 FROM ${pieceSourceTable(source)} WHERE id = ?`).get(lineId) === undefined) {
+    throw new InputError(`no ${source} line ${lineId}`, 404);
+  }
   if (source === "checking") {
     drafts = loadCheckingGastosLinesForExpenses();
   } else {
