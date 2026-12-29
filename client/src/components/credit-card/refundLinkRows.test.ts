@@ -85,7 +85,7 @@ describe("RefundPurchasesPicker", () => {
   const picker = (over: Partial<RefundCandidatesResponse>) => {
     const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
     client.setQueryData(queryKeys.refundCandidates("clp", refund, ""), { unit: "clp", linked: [], candidates: [], more: false, ...over });
-    return render(createElement(RefundPurchasesPicker, { refund, busy: false, onSave: () => {}, onClose: () => {} }), client);
+    return render(createElement(RefundPurchasesPicker, { refund, whole: clp(45_000), busy: false, onSave: () => {}, onClose: () => {} }), client);
   };
 
   it("ticks what is linked, with the part a person said, and lists the others unticked", () => {

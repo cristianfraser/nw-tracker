@@ -18,6 +18,7 @@ import type {
   LatestMovementCreditKind,
   LatestMovementDirection,
 } from "../../types";
+import type { Money } from "nw-tracker-contracts/dto/flows";
 import type { RefundLinkPut } from "nw-tracker-contracts/requests/flows";
 import { linkedChoices, refundLinkPurchases, toggleChoice, type RefundChoice, type RefundLineRef } from "../../refundLinkDraft";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
@@ -884,7 +885,7 @@ function RefundLinkControl({ line, failure }: { line: FlowCcExpenseLineRow; fail
     <div className={styles.refundLink}>
       {line.refund_link_broken ? <span className="error">{t("expenses.creditCard.lineRow.refund.broken")}</span> : null}
       {open ? (
-        <RefundPurchasesPicker refund={ref} busy={busy} onSave={save} onClose={() => setOpen(false)} />
+        <RefundPurchasesPicker refund={ref} whole={line.refund_part?.whole ?? { ...line.amount, value: -line.amount.value }} busy={busy} onSave={save} onClose={() => setOpen(false)} />
       ) : (
         <>
           {linked.length > 0 ? (
@@ -946,11 +947,14 @@ function RefundLinkControl({ line, failure }: { line: FlowCcExpenseLineRow; fail
 /** The purchases a refund may pay back, ticked one or several, each with the part a person may say. */
 export function RefundPurchasesPicker({
   refund,
+  whole,
   busy,
   onSave,
   onClose,
 }: {
   refund: RefundLineRef;
+  /** All the money that came back. */
+  whole: Money;
   busy: boolean;
   onSave: (purchases: RefundLinkPut["purchases"]) => void;
   onClose: () => void;
@@ -966,7 +970,7 @@ export function RefundPurchasesPicker({
   const choices = edited ?? linkedChoices(data?.linked ?? []);
   const chosen = new Set(choices.map((c) => c.purchase.flow_id));
   const listed = data ? [...data.linked, ...data.candidates].filter((c) => !chosen.has(c.flow_id)) : [];
-  const typed = refundLinkPurchases(choices);
+  const typed = refundLinkPurchases(choices, whole);
   const purchaseRow = (c: RefundCandidate, checked: boolean) => (
     <label className={cn(styles.refundCandidate, (checked || c.merchant_match) && styles.refundCandidateMatch)} data-row-click="">
       <input type="checkbox" checked={checked} disabled={busy} onChange={() => setEdited(toggleChoice(choices, c))} />
@@ -1032,7 +1036,7 @@ export function RefundPurchasesPicker({
           {data.more ? <p className={cn("muted", styles.panelFacts)}>{t("expenses.creditCard.lineRow.refund.more")}</p> : null}
         </ExpenseLinesUnitScope>
       ) : null}
-      {!typed.ok ? <span className="error">{typed.message}</span> : null}
+      {!typed.ok ? <span className="error" role="alert">{typed.message}</span> : null}
       <div className={styles.panelBigGroup} data-form-actions="">
         <Button
           size="sm"
