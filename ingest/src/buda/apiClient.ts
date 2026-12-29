@@ -36,7 +36,7 @@ export type BudaCredentials = { key: string; secret: string };
 export type BudaDeps = { fetch: (url: string, init: RequestInit) => Promise<Response>; wait: (ms: number) => Promise<unknown>; now: () => number };
 const DEPS: BudaDeps = { fetch: (url, init) => fetch(url, init), wait, now: Date.now };
 
-/** Each reading is the whole history, so the last one is enough; the one before it is there to compare. */
+/** Each reading is the whole history, so the last one is enough, but for a list Buda refused it (`keptAccount`); the one before it is there to compare. */
 export const BUDA_READING: ReadingKind = { source: "buda", kind: "account", keep: { newest: 2 } };
 
 /** An answer that is not what the documentation says: nothing of it is used. */
@@ -153,7 +153,7 @@ export function budaSite(credentials: BudaCredentials, reading: RawReading, deps
     try {
       // An answer that repeats what the request was signed with must not leave it in the file.
       const signedWith = [credentials.key, credentials.secret, signature, nonce];
-      const body: unknown = JSON.parse(text, (_key, v: unknown) => (typeof v === "string" ? redactAll(v, signedWith) : String(v) === nonce ? REDACTED : v)); // json-ok: every reader below checks it against its schema, and a syntax error would quote the answer
+      const body: unknown = JSON.parse(text, (_key, v: unknown) => withoutAny(v, signedWith)); // json-ok: every reader below checks it against its schema, and a syntax error would quote the answer
       return { status, body };
     } catch {
       throw new BudaShapeError(endpoint, "not JSON");
@@ -219,6 +219,14 @@ export function budaReader(answers: BudaAnswers): BudaReader {
 
 const REDACTED = "«redacted»";
 const redactAll = (text: string, secrets: readonly string[]): string => secrets.reduce((t, s) => t.replaceAll(s, REDACTED), text);
+
+/** One value of an answer, its members done before it: a text, a number that is one of `secrets`, or an object with one in a name. */
+function withoutAny(value: unknown, secrets: readonly string[]): unknown {
+  if (typeof value === "string") return redactAll(value, secrets);
+  if (typeof value === "number") return secrets.includes(String(value)) ? REDACTED : value;
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return value;
+  return Object.fromEntries(Object.entries(value).map(([name, v]) => [redactAll(name, secrets), v]));
+}
 
 /** `text` without the key and the secret, whatever put them there. */
 export function redactBuda(text: string, { key, secret }: BudaCredentials): string {

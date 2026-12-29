@@ -112,6 +112,17 @@ it("deletes no whole history, and counts one that can be sent again", () => {
   expect([kept(), kept("whole")]).toEqual([days(3), days(1, 2)]);
 });
 
+it("counts on no pair a newer whole history takes the place of, which is not sent again", () => {
+  // Alone on what was read before the whole history: a row that one lacks.
+  keep(0, 0, 12, months(0, 3));
+  keep(1, -200, 12, months(0, 3), "whole");
+  keep(2, -200, 12, months(1, 3), "whole");
+  keep(3, 0, 12, months(0, 3));
+  keep(4, 0, 12, months(1, 3));
+  prune();
+  expect(kept()).toEqual(days(3, 4));
+});
+
 it("counts on no pair whose account is not kept, and on none it cannot read", () => {
   keep(0, 0, 12, months(0, 3));
   keep(1, 0, 12, months(0, 3), "whole");

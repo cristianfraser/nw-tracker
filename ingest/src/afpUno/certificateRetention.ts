@@ -65,7 +65,10 @@ export function pruneCertificates(dir: string, readings: readonly RawReading[], 
   }
   const kept: Kept[] = [...byRead.values()].sort((a, b) => a.at.getTime() - b.at.getTime()).map((k) => ({ ...k, states: statesOf(k.files, textOf) }));
   const withAccount = new Set(readings.filter((r) => homeOf(r) !== null).map((r) => r.at.getTime()));
-  const canBeSent = (k: Kept) => k.files.length === 2 && withAccount.has(k.at.getTime());
+  const complete = (k: Kept) => k.files.length === 2 && withAccount.has(k.at.getTime());
+  // Of the whole histories `storedSends` sends the newest, and no read before it.
+  const history = kept.findLast((k) => k.scope === "whole" && complete(k));
+  const canBeSent = (k: Kept) => complete(k) && (history === undefined || k === history || (k.scope === "read" && k.at > history.at));
   const nightly = kept.filter((k) => k.scope === "read");
   const newest = nightly.at(-1);
   const older = nightly.slice(0, -1);

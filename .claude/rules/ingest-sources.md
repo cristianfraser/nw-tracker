@@ -1120,7 +1120,8 @@ paths:
   `<source>-readings`, because the nightly copy leaves `*-captures` and `*-traces` out. An answer that cannot be written
   fails the read (`AnswerNotKeptError`): a `catch` around a site's request must let it through. A run sends only the
   reading it just took, never one an earlier failed send left; `--stored` sends the kept ones. Older files are dropped
-  only once the server took the newest (Buda's, each the whole history, also while the server has the run wait).
+  only once the server took the newest (Buda's, each the whole history, also while the server has the run wait; one that
+  alone holds a list Buda now refuses stays).
 - **A mail cache entry is never deleted**: a document replay reads it, and the mailbox may lose the mail. Never list the
   folder in a normal run, and move no entry out of it: one a search returns again would count as new.
 - **An AFP UNO certificate goes only when others that can be sent again state all of it** (`certificateRetention.ts`).
