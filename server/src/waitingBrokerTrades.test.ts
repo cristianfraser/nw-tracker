@@ -5,7 +5,9 @@ import type { FundNameQuestionReason, FundNameTrade } from "nw-tracker-contracts
 import { recordBrokerCleanRead } from "./brokerReadCoverage.js";
 import { recordUnbookedCash, unbookedCashOfMails, type BrokerUnbookedCash, type UnbookedCashDocument } from "./brokerUnbookedCash.js";
 import { db } from "./db.js";
+import { GENERATED_EVIDENCE } from "./flows/movementEvidence.js";
 import { rolledBack } from "./ingestReceiver.js";
+import { insertMovement } from "./movementWrites.js";
 import { waitingBrokerTrades } from "./waitingBrokerTrades.js";
 
 function waitingAfter(write: () => void) {
@@ -26,10 +28,10 @@ const trade = (key: string, day: string, kind: "stock_buy" | "stock_sell" | "div
 });
 const unbooked = (broker: string, kind: UnbookedCashDocument, rows: BrokerUnbookedCash[]) => recordUnbookedCash(broker, kind, new Set(rows.map((r) => r.document_key)), rows);
 
-function question(name: string, reason: FundNameQuestionReason, trades: Pick<FundNameTrade, "day" | "kind">[]): void {
+function question(name: string, reason: FundNameQuestionReason, trades: (Pick<FundNameTrade, "day" | "kind"> & Partial<FundNameTrade>)[]): void {
   db.prepare(
     `INSERT INTO broker_fund_name_questions (broker, name_key, name, currency, reason, candidates_json, trades_json, looked_up_at, final) VALUES ('fintual', ?, ?, 'usd', ?, '[]', ?, '1812-06-01T00:00:00Z', 0)`
-  ).run(name, name, reason, JSON.stringify(trades.map((t) => ({ ...t, units: null, price: null }))));
+  ).run(name, name, reason, JSON.stringify(trades.map((t) => ({ units: null, price: null, ...t }))));
 }
 
 it("counts none when nothing waits", () => {
@@ -66,6 +68,33 @@ it("does not count a trade a question lists and the ledger already holds", () =>
   expect(waiting).toEqual({ "fund_name:booked_on_other": { "1812-04": 1 } });
 });
 
+it("gives a trade no reason of a name whose figures are of another trade", () => {
+  const waiting = waitingAfter(() => {
+    question("zzfake one", "lookup_failed", [{ day: "1812-03-02", kind: "buy", units: "10", price: 4 }, { day: "1812-05-02", kind: "buy", units: "10", price: 4 }]);
+    unbooked("fintual", "mail", [trade("m1", "1812-03-02", "stock_buy", 70), trade("m2", "1812-05-02", "stock_buy", 40.2)]);
+  });
+  expect(waiting).toEqual({ mail_not_placed: { "1812-03": 1 }, "fund_name:lookup_failed": { "1812-05": 1 } });
+});
+
+it("says the reason is unclear when the names of a day and the trades that wait do not pair up", () => {
+  const waiting = waitingAfter(() => {
+    question("zzfake one", "lookup_failed", [{ day: "1812-03-02", kind: "buy" }, { day: "1812-05-02", kind: "buy" }]);
+    question("zzfake two", "several_listings", [{ day: "1812-03-02", kind: "buy" }]);
+    unbooked("fintual", "mail", [trade("m1", "1812-03-02"), trade("m2", "1812-05-02"), trade("m3", "1812-05-02")]);
+  });
+  expect(waiting).toEqual({ mail_reason_unclear: { "1812-03": 1, "1812-05": 2 } });
+});
+
+it("says the reason is unclear when the trade a name lists may be the one on file", () => {
+  const waiting = waitingAfter(() => {
+    const [cash, position] = db.prepare(`SELECT id FROM accounts ORDER BY id LIMIT 2`).all() as { id: number }[];
+    insertMovement({ fromAccountId: cash!.id, toAccountId: position!.id, amount: 40, currency: "usd", occurredOn: "1812-03-03", note: "vitest", unitsDelta: "10", flowKind: "stock_buy", evidence: GENERATED_EVIDENCE });
+    question("zzfake one", "booked_on_other", [{ day: "1812-03-02", kind: "buy", units: "10", price: 4 }]);
+    unbooked("fintual", "mail", [trade("m1", "1812-03-02")]);
+  });
+  expect(waiting).toEqual({ mail_reason_unclear: { "1812-03": 1 } });
+});
+
 it("counts a trade that waits in a mail and in the broker's list once", () => {
   const waiting = waitingAfter(() => {
     unbooked("racional", "mail", [trade("m1", "1812-03-02", "stock_sell")]);
@@ -74,10 +103,19 @@ it("counts a trade that waits in a mail and in the broker's list once", () => {
   expect(waiting).toEqual({ list_row_not_booked: { "1812-03": 2 } });
 });
 
+it("counts a trade once when its mail states no amount and the list holds it", () => {
+  const waiting = waitingAfter(() => {
+    unbooked("racional", "mail", [trade("m1", "1812-03-02", "stock_buy", null), trade("m2", "1812-03-02", "stock_buy", null), trade("m3", "1812-03-02", "stock_sell", null)]);
+    unbooked("racional", "list", [trade("l1", "1812-03-02")]);
+  });
+  expect(waiting).toEqual({ list_row_not_booked: { "1812-03": 1 }, mail_without_amount: { "1812-03": 2 } });
+});
+
 it("counts a mail with no amount only until the list was read clean after it", () => {
   const waiting = waitingAfter(() => {
     unbooked("racional", "mail", [trade("m1", "1812-03-02", "stock_buy", null), trade("m2", "1812-05-02", "stock_buy", null)]);
-    recordBrokerCleanRead("racional", "1812-04-01T12:00:00Z");
+    // Read on the second one's day: only the day is kept, so nothing says which came first.
+    recordBrokerCleanRead("racional", "1812-05-02T16:00:00Z");
   });
   expect(waiting).toEqual({ mail_without_amount: { "1812-05": 1 } });
 });
