@@ -470,6 +470,7 @@ describe("the kept readings of fetch:buda", () => {
     expect(unattended).toBe(true);
     expect(stored.sent).toEqual([{ payload, dry: false }]);
     expect(stored.text).toContain("as read 2031-05-20T15:00");
+    expect(stored.text).toMatch(/CLP: its balance was moving/);
   });
 
   it("hold no key, secret, signature or nonce, though an answer repeats them all, and are their owner's alone", async () => {
@@ -501,8 +502,10 @@ describe("the kept readings of fetch:buda", () => {
     await run(exchange(), { now: at(21), refused: true });
     await run(exchange(), { now: at(22), apply: false });
     expect(kept()).toHaveLength(3);
-    await run(exchange(), { now: at(23), details: { waiting_for_first_apply: true } });
-    expect(kept().map((n) => n.slice(0, 18))).toEqual(["account-2031-05-22", "account-2031-05-23"]);
+    await run(exchange(), { now: at(23), refused: true });
+    expect(kept()).toHaveLength(4);
+    await run(exchange(), { now: at(24), details: { waiting_for_first_apply: true } });
+    expect(kept().map((n) => n.slice(0, 18))).toEqual(["account-2031-05-23", "account-2031-05-24"]);
     await run(silent(), { stored: true });
     expect(kept()).toHaveLength(2);
   });
