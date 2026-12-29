@@ -17,7 +17,7 @@
  *   another fee is reported, never restated.
  * - A coin received has units and no pesos: nothing says what it cost (`coin_in`), nor whether it is one sent before.
  * - A swap is valued on both legs at the market value of the coin bought.
- * - What the feeder could not state whole (`held`) is only looked for, among the rows no stated event took.
+ * - What the feeder could not state whole (`held`) is only looked for (`heldOnFile`).
  */
 import {
   addDaysIso,
@@ -248,12 +248,21 @@ function rowsOnFile(exchange: ExchangeAccountHistoryPayload["exchange"], account
   };
 }
 
-/** Which of `held` are on file, by their place: only a row that no stated event took can be one, so they change nothing of what is written. */
-function heldOnFile(held: ExchangeAccountHistoryPayload["events"], onFile: ReturnType<typeof rowsOnFile>, recognised: ReturnType<typeof recogniseEvents>): number[] {
+/**
+ * Which of `held` are on file, by their place. They change nothing of what is written: a row that a stated event took is
+ * not looked at, and one that an unclear stated event may be is asked for by both, the stated one first. A send is on file
+ * only by a row of its own units: a larger one may hold the fee of a send stated whole, and here it could be any other.
+ */
+function heldOnFile({ events, held = [] }: ExchangeAccountHistoryPayload, onFile: ReturnType<typeof rowsOnFile>, recognised: ReturnType<typeof recogniseEvents>): number[] {
   const taken = new Set([...recognised.values()].flatMap((r) => (r.as === "on_file" ? [r.movementId] : [])));
   const free = <R extends { id: number }>(rows: readonly R[]) => rows.filter((r) => !taken.has(r.id));
-  const found = recogniseEvents(held, { wallet: free(onFile.wallet), coins: free(onFile.coins), trades: free(onFile.trades) });
-  return held.flatMap((e, i) => (found.get(e)?.as === "on_file" ? [i] : []));
+  const unclear = events.filter((e) => recognised.get(e)?.as === "unclear");
+  const found = recogniseEvents([...unclear, ...held], { wallet: free(onFile.wallet), coins: free(onFile.coins), trades: free(onFile.trades) });
+  return held.flatMap((e, i) => {
+    const own = found.get(e);
+    if (own?.as !== "on_file") return [];
+    return e.type !== "coin_send" || onFile.coins.some((r) => r.id === own.movementId && r.kind === "coin_out" && sameUnits(r.units, Number(e.units))) ? [i] : [];
+  });
 }
 
 /** `app_settings`: since when the API's route of an exchange writes here by itself. */
@@ -289,7 +298,7 @@ export function applyExchangeAccountHistory(payload: ExchangeAccountHistoryPaylo
     const coinOf = (e: ExchangeEvent) => ("coin" in e ? [e.coin] : []);
     const onFile = rowsOnFile(payload.exchange, accounts, new Set([...payload.events.flatMap(coinOf), ...(payload.held ?? []).flatMap(coinOf).filter((c) => accounts.holds(c))]));
     const recognised = recogniseEvents(payload.events, onFile);
-    const held = payload.held ? { held_on_file: heldOnFile(payload.held, onFile, recognised) } : {};
+    const held = payload.held ? { held_on_file: heldOnFile(payload, onFile, recognised) } : {};
     const details: ExchangeAccountHistoryApplyDetails = {
       accounts_created: accounts.created,
       written: {},
