@@ -5,7 +5,7 @@ import { INGEST_API_PATH } from "./envelope.js";
  * The sources an installation switches on or off in `npm run setup` (ingest's `cfraser/setup.json`),
  * in the order the wizard asks about them: the mail inboxes, then each site the tracker signs in to.
  */
-export const SOURCE_IDS = ["mail", "santander", "lider", "fintual", "racional", "afp-uno", "afc", "buk", "metlife"] as const;
+export const SOURCE_IDS = ["mail", "santander", "lider", "fintual", "racional", "afp-uno", "afc", "buk", "metlife", "buda"] as const;
 export type SourceId = (typeof SOURCE_IDS)[number];
 
 const sourceIdSchema = z.enum(SOURCE_IDS);

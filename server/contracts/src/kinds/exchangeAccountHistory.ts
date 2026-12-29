@@ -5,7 +5,8 @@ import { defineIngestKind } from "../defineKind.js";
 /**
  * The whole history of an account at a crypto exchange: what was executed, never what was rejected. Each event
  * states what moved, in exact units; a feeder that cannot state something leaves it null and never estimates it.
- * A file export feeds it today, and an API read could: a send's `network_fee` is null only because the file has none.
+ * Two routes feed it, the site's files and the exchange's API: only the API states a send's `network_fee`, and the two
+ * name one trade by different ids.
  */
 
 /** The coins the app prices (`COINS`, `server/src/exchangeHistoryApply.ts`). */
@@ -23,7 +24,7 @@ const tradeSchema = z
     type: z.literal("trade"),
     /** Chile wall clock. */
     at: chileSecondSchema,
-    /** The exchange's own id of the trade: its identity. */
+    /** The id of the trade in the document that states it: another route may name the same trade otherwise. */
     trade_id: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
     /** The coin bought or sold; in a swap, the one bought. */
     coin,
@@ -118,8 +119,8 @@ export type ExchangeAccountHistoryApplyDetails = {
   written: Record<string, Record<string, number>>;
   /** Events whose movements were on file already. */
   on_file: number;
-  /** Trades on file with other units or pesos than the history states: left as they are. */
-  differing: { trade_id: string; day: string; coin: ExchangeCoin; on_file: string; stated: string }[];
+  /** Trades on file with other units or pesos than the history states, and sends (no `trade_id`) with another network fee: left as they are. */
+  differing: { trade_id: string | null; day: string; coin: ExchangeCoin; on_file: string; stated: string }[];
   /** What the history leaves open, and nobody answered. */
   gaps: {
     /** Sends with no network fee stated: the balance is over by it. */
@@ -127,6 +128,6 @@ export type ExchangeAccountHistoryApplyDetails = {
     /** Coins that arrived with no cost: a purchase elsewhere, or coins sent before that came back. */
     receives_without_cost: { day: string; coin: ExchangeCoin; units: string }[];
     /** Events a row on file may be, or not: nothing was written for them until a person settles which. */
-    unclear: { day: string; type: Exclude<ExchangeEvent["type"], "trade">; asset: "clp" | ExchangeCoin; amount: string }[]; // convention-ok: the wallet of the one exchange read is in pesos
+    unclear: { day: string; type: ExchangeEvent["type"]; asset: "clp" | ExchangeCoin; amount: string }[]; // convention-ok: the wallet of the one exchange read is in pesos
   };
 };

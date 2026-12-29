@@ -4,14 +4,16 @@
  * exchange's own record (`crypto_trade_details`).
  *
  * A send of the whole history is applied every time, so each event first looks for its movements on file: a trade by
- * the exchange's id, the rest by what they say (`exchangeHistoryRecognition.ts`). What is on file is never restated: a
+ * the id its document gives it or, stated by the other route, by its facts; the rest by what they say
+ * (`exchangeHistoryRecognition.ts`). What is on file is never restated: a
  * person may have answered what the history leaves open, and a trade on file that differs is reported. An event that a
  * row on file may be, or not, is not written: a person settles it. Which bank line paid a deposit is not decided here: the
  * deposit pairing reads the wallet's rows (`depositDebitPairs.ts`), whichever of the two documents came first.
  *
  * - A trade moves exactly what the exchange says was paid and received; its commission is inside those legs.
  * - A coin sent leaves at its market value that day (that day's close at that day's rate). Its network fee is written
- *   only when stated.
+ *   only when stated: beside a send on file that says none, as a row of its own that arrived with the send. One on file
+ *   that says another fee is reported, never restated.
  * - A coin received has units and no pesos: nothing says what it cost (`coin_in`), nor whether it is one sent before.
  * - A swap is valued on both legs at the market value of the coin bought.
  */
@@ -35,7 +37,8 @@ import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
 import { capCryptoEodSeriesToCompletedUtcDay } from "./equityEodSync.js";
 import { equityCloseOnDate } from "./equityQuote.js";
 import { fetchYahooDailyClosesOfMarket, YahooUnknownSymbolError, type EodCloseSeries } from "./equityYahooEod.js";
-import { recogniseEvents, sameUnits, type CoinRow, type WalletRow } from "./exchangeHistoryRecognition.js";
+import { movementArrival, movementArrivesAs } from "./flows/flowFirstSeen.js";
+import { recogniseEvents, sameUnits, tradeFacts, TRADE_PESOS_ROUNDING, type CoinRow, type TradeRow, type WalletRow } from "./exchangeHistoryRecognition.js";
 import { createImportedAccount } from "./importedAccounts.js";
 import { marketSymbol, registerInstrument, type InstrumentFacts } from "./marketSymbols.js";
 import { minorAmountSql } from "./moneySql.js";
@@ -190,10 +193,10 @@ class ExchangeAccounts {
   }
 }
 
-/** The rows of the exchange's accounts that no trade wrote. */
-function rowsOnFile(accounts: ExchangeAccounts, coins: ReadonlySet<ExchangeCoin>): { wallet: WalletRow[]; coins: CoinRow[] } {
+/** The rows of the exchange's accounts that its events may be: a trade by its coin's row alone. */
+function rowsOnFile(accounts: ExchangeAccounts, coins: ReadonlySet<ExchangeCoin>): { wallet: WalletRow[]; coins: CoinRow[]; trades: TradeRow[] } {
   const id = loadBudaBufferAccountId();
-  if (id == null) return { wallet: [], coins: [] };
+  if (id == null) return { wallet: [], coins: [], trades: [] };
   // One that a person typed has no kind, and a transfer of theirs names both accounts.
   const wallet = db
     .prepare(
@@ -208,7 +211,17 @@ function rowsOnFile(accounts: ExchangeAccounts, coins: ReadonlySet<ExchangeCoin>
      FROM movements m JOIN crypto_movement_kinds k ON k.movement_id = m.id
      WHERE m.account_id = ? AND k.kind IN ('coin_out', 'send_fee', 'coin_in', 'round_trip_return') ORDER BY m.id`
   );
-  return { wallet, coins: [...coins].flatMap((coin) => (ofCoin.all(accounts.coin(coin)) as Omit<CoinRow, "coin">[]).map((r) => ({ ...r, coin }))) };
+  const tradesOfCoin = db.prepare(
+    `SELECT m.id, substr(m.occurred_on, 1, 10) AS day, IIF(k.kind = 'swap_in', 'swap', k.kind) AS side, ABS(m.units_delta) AS units,
+            ABS(${minorAmountSql("m.amount_minor", "m.currency")}) AS pesos, d.exchange_trade_id AS tradeId, replace(substr(d.created_at, 1, 19), 'T', ' ') AS at
+     FROM movements m JOIN crypto_movement_kinds k ON k.movement_id = m.id LEFT JOIN crypto_trade_details d ON d.movement_id = m.id
+     WHERE m.account_id = ? AND k.kind IN ('buy', 'sell', 'swap_in') ORDER BY m.id`
+  );
+  return {
+    wallet,
+    coins: [...coins].flatMap((coin) => (ofCoin.all(accounts.coin(coin)) as Omit<CoinRow, "coin">[]).map((r) => ({ ...r, coin }))),
+    trades: [...coins].flatMap((coin) => (tradesOfCoin.all(accounts.coin(coin)) as Omit<TradeRow, "coin">[]).map((r) => ({ ...r, coin }))),
+  };
 }
 
 /** Runs in the receiver's transaction; `prepared` is what {@link prepareExchangeCoins} returned. */
@@ -216,7 +229,8 @@ export function applyExchangeAccountHistory(payload: ExchangeAccountHistoryPaylo
   return movementWrite(() => {
     storeCoinFacts(prepared);
     const accounts = new ExchangeAccounts();
-    const recognised = recogniseEvents(payload.events, rowsOnFile(accounts, new Set(payload.events.flatMap((e) => (e.type === "coin_send" || e.type === "coin_receive" ? [e.coin] : [])))));
+    const onFile = rowsOnFile(accounts, new Set(payload.events.flatMap((e) => ("coin" in e ? [e.coin] : []))));
+    const recognised = recogniseEvents(payload.events, onFile);
     const details: ExchangeAccountHistoryApplyDetails = {
       accounts_created: accounts.created,
       written: {},
@@ -250,10 +264,17 @@ export function applyExchangeAccountHistory(payload: ExchangeAccountHistoryPaylo
 
     const applyTrade = (t: ExchangeTrade): void => {
       const day = dayOf(t);
-      const onFile = tradeOnFile(t.trade_id);
-      if (onFile != null) {
+      const found = recognised.get(t);
+      if (found === undefined) throw new Error(`trade ${t.trade_id}: not judged against the rows on file`);
+      if (found.as === "unclear") {
+        details.gaps.unclear.push({ day, type: "trade", asset: t.coin, amount: (t.received.asset === t.coin ? t.received : t.paid).amount });
+        return;
+      }
+      if (found.as === "on_file") {
         details.on_file += 1;
-        const differs = tradeDifference(t, onFile);
+        const row = onFile.trades.find((r) => r.id === found.movementId);
+        if (row === undefined) throw new Error(`trade ${t.trade_id}: movement ${found.movementId} is no trade on file`);
+        const differs = tradeDifference(t, row);
         if (differs != null) details.differing.push({ trade_id: t.trade_id, day, coin: t.coin, ...differs });
         return;
       }
@@ -315,34 +336,30 @@ export function applyExchangeAccountHistory(payload: ExchangeAccountHistoryPaylo
         if (found.as === "new" || !found.answered) details.gaps.receives_without_cost.push({ day: e.day, coin: e.coin, units: e.units });
       } else {
         if (found.as === "new") writeCoin(e.coin, e.day, "coin_out", -marketValue(e.coin, e.units, e.day), `-${e.units}`, key);
-        else if (found.answered) continue;
+        else if (found.answered) {
+          if (e.network_fee != null && found.fee != null && !sameUnits(found.fee, Number(e.network_fee))) {
+            const say = (fee: string | number) => `${e.units} ${e.coin} sent with a network fee of ${fee}`;
+            details.differing.push({ trade_id: null, day: e.day, coin: e.coin, on_file: say(Number(found.fee.toFixed(9))), stated: say(e.network_fee) });
+          }
+          continue;
+        }
         if (e.network_fee == null) details.gaps.sends_without_fee.push({ day: e.day, coin: e.coin, units: e.units });
-        else if (compareDecimals(e.network_fee, "0") > 0) writeCoin(e.coin, e.day, "send_fee", 0, `-${e.network_fee}`, key, "cash_fee");
+        else if (compareDecimals(e.network_fee, "0") > 0) {
+          const fee = writeCoin(e.coin, e.day, "send_fee", 0, `-${e.network_fee}`, key, "cash_fee");
+          // Part of a send on file: old coins, whose fee only now has a document.
+          if (found.as === "on_file") movementArrivesAs(fee, movementArrival(found.movementId));
+        }
       }
     }
     return details;
   });
 }
 
-type TradeRow = { units: number; amount: number };
-
-function tradeOnFile(tradeId: string): TradeRow | null {
-  const row = db
-    .prepare(
-      `SELECT ABS(m.units_delta) AS units, ABS(${minorAmountSql("m.amount_minor", "m.currency")}) AS amount
-       FROM crypto_trade_details d JOIN movements m ON m.id = d.movement_id WHERE d.exchange_trade_id = ?`
-    )
-    .get(tradeId) as TradeRow | undefined;
-  return row ?? null;
-}
-
-/** How the coin row on file differs from the trade as stated, or null. A swap's pesos are the app's own. */
+/** How the coin row on file differs from the trade as stated, or null. A swap's pesos are the app's own; a row the other route wrote rounds them its own way. */
 function tradeDifference(t: ExchangeTrade, row: TradeRow): { on_file: string; stated: string } | null {
-  const bought = t.received.asset === t.coin;
-  const units = bought ? t.received.amount : t.paid.amount;
-  const cash = bought ? t.paid : t.received;
-  const pesos = cash.asset === "clp" ? Number(cash.amount) : null; // convention-ok: the wallet of the one exchange read is in pesos
-  if (sameUnits(row.units, Number(units)) && (pesos == null || pesos === row.amount)) return null;
+  const { units, pesos } = tradeFacts(t);
+  const rounding = row.tradeId === t.trade_id ? 0 : TRADE_PESOS_ROUNDING;
+  if (sameUnits(row.units, units) && (pesos == null || Math.abs(pesos - row.pesos) <= rounding)) return null;
   const say = (u: string | number, p: number | null) => `${u} ${t.coin}${p == null ? "" : ` for ${p} pesos`}`;
-  return { on_file: say(row.units, pesos == null ? null : row.amount), stated: say(units, pesos) };
+  return { on_file: say(row.units, pesos == null ? null : row.pesos), stated: say(t.received.asset === t.coin ? t.received.amount : t.paid.amount, pesos) };
 }

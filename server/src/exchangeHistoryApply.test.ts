@@ -8,6 +8,7 @@ import { planDepositDebits } from "./depositDebitPairs.js";
 import { applyExchangeAccountHistory, lacksCloses, prepareExchangeCoins, type ExchangeCoinFacts } from "./exchangeHistoryApply.js";
 import { rolledBack } from "./ingestReceiver.js";
 import { recordCryptoMovementKind } from "./cryptoMovementKinds.js";
+import { maxFirstSeenSeq, movementArrival } from "./flows/flowFirstSeen.js";
 import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 import { insertMovement } from "./movementWrites.js";
 import { marketSymbol } from "./marketSymbols.js";
@@ -207,6 +208,62 @@ describe("exchange.account_history", () => {
       expect(coinRows(ETH)).toContainEqual({ day: D(9), kind: "send_fee", pesos: 0, units: -0.002 });
       expect(apply(events).written).toEqual({});
       expect(apply([buy("vt-buy", 4), send(9, "0.1")])).toMatchObject({ written: {}, gaps: { sends_without_fee: [] } });
+    });
+  });
+
+  /** The history as the other route states it: other ids, a peso more or less, and each send's network fee. */
+  const asOtherRoute = (events: ExchangeEvent[]): ExchangeEvent[] =>
+    events.map((e) =>
+      e.type === "trade"
+        ? { ...e, trade_id: `order-${e.trade_id}`, paid: e.paid.asset === "clp" ? { ...e.paid, amount: String(Number(e.paid.amount) + 1) } : e.paid }
+        : e.type === "coin_send" ? { ...e, network_fee: "0.002" } : e
+    );
+
+  it("writes a history once, whichever of its two routes comes first and however often", () => {
+    const rows = () => [coinRows(ETH), coinRows("import:excel|key=bitcoin")].map((r) => (r as { day: string; kind: string; units: number }[]).map((x) => `${x.day} ${x.kind} ${x.units}`));
+    const runs = (order: ExchangeEvent[][]) =>
+      emptyInstall(() => {
+        const first = apply(order[0]);
+        const later = order.slice(1).map((events) => apply(events));
+        expect(first.on_file).toBe(0);
+        for (const d of later) expect(d).toMatchObject({ on_file: HISTORY.length, differing: [], gaps: { unclear: [], sends_without_fee: [] } });
+        return { rows: rows(), written: later.map((d) => d.written) };
+      });
+    const other = asOtherRoute(HISTORY);
+    const fileFirst = runs([HISTORY, other, HISTORY, other]);
+    const apiFirst = runs([other, HISTORY, other, HISTORY]);
+    // Only the fee that the first route could not state.
+    expect(fileFirst.written).toEqual([{ Ether: { send_fee: 1 } }, {}, {}]);
+    expect(apiFirst.written).toEqual([{}, {}, {}]);
+    expect(fileFirst.rows.map((r) => [...r].sort())).toEqual(apiFirst.rows.map((r) => [...r].sort()));
+  });
+
+  it("gives a fee stated later the arrival of its send, and new to nothing else on file", () => {
+    emptyInstall(() => {
+      apply();
+      const before = maxFirstSeenSeq();
+      const idsOf = (kind: string) => db.prepare(`SELECT m.id FROM movements m JOIN crypto_movement_kinds k ON k.movement_id = m.id WHERE m.account_id = ? AND k.kind = ?`).pluck().all(idOf(ETH), kind) as number[];
+      apply(asOtherRoute(HISTORY));
+      expect(maxFirstSeenSeq()).toBe(before);
+      expect(idsOf("send_fee").map((id) => movementArrival(id))).toEqual(idsOf("coin_out").map((id) => movementArrival(id)));
+    });
+  });
+
+  it("leaves a fee a person entered as it is, and says the history states another", () => {
+    emptyInstall(() => {
+      apply([buy("vt-buy", 4)]);
+      byHand(ETH, D(9), -0.101, "coin_out");
+      const d = apply([buy("vt-buy", 4), send(9, "0.1", "0.002")]);
+      expect(d).toMatchObject({ written: {}, on_file: 2 });
+      expect(d.differing).toEqual([{ trade_id: null, day: D(9), coin: "eth", on_file: "0.1 eth sent with a network fee of 0.001", stated: "0.1 eth sent with a network fee of 0.002" }]);
+    });
+  });
+
+  it("writes no trade that may be one on file, and names it", () => {
+    emptyInstall(() => {
+      apply([buy("vt-buy", 4)]);
+      const near = buy("order-1", 4, { at: `${D(4)} 10:20:40`, received: { asset: "eth", amount: "0.4965" }, fee: "0.0035" });
+      expect(apply([near])).toMatchObject({ written: {}, on_file: 0, gaps: { unclear: [{ day: D(4), type: "trade", asset: "eth", amount: "0.4965" }] } });
     });
   });
 

@@ -14,7 +14,6 @@
 import {
   chileSecondSchema,
   compareDecimals,
-  EXCHANGE_COINS,
   isoDateSchema,
   multiplyDecimals,
   parseChileanInteger,
@@ -27,6 +26,7 @@ import {
 import { parseJsonWith } from "nw-tracker-contracts/formats/json";
 import { z } from "zod";
 import { parseCommaCsv } from "../formats/commaCsv.js";
+import { budaPayload, coinOf, exchangeTrade, type BudaTrade } from "./events.js";
 
 const HISTORY_COLUMNS = ["date", "kind", "status", "coin", "coin_amount", "clp"] as const;
 const DETAIL_COLUMNS = ["type", "amount", "clp", "fee", "price", "created_at", "id"] as const;
@@ -45,26 +45,7 @@ const KINDS = {
 type RowKind = keyof typeof KINDS;
 
 type HistoryRow = { line: number; day: string; kind: RowKind; coin: ExchangeCoin | null; units: string | null; pesos: number | null };
-type Detail = {
-  id: string;
-  side: "buy" | "sell" | "swap";
-  coin: ExchangeCoin;
-  units: string;
-  pesos: number | null;
-  price: string;
-  priceCurrency: "clp" | "btc";
-  fee: string;
-  feeCurrency: "clp" | ExchangeCoin;
-  at: string;
-};
-
-const isCoin = (text: string): text is ExchangeCoin => (EXCHANGE_COINS as readonly string[]).includes(text);
-
-function coinOf(text: string, where: string): ExchangeCoin {
-  const coin = text.toLowerCase();
-  if (!isCoin(coin)) throw new Error(`${where}: the app does not know the coin «${text}»`);
-  return coin;
-}
+type Detail = Omit<BudaTrade, "quoteMoved"> & { pesos: number | null };
 
 /** The executed rows of the list, and how many it says were rejected. */
 export function readHistoryCsv(text: string): { rows: HistoryRow[]; rejected: number } {
@@ -187,15 +168,12 @@ const SIDE_OF_KIND = { buy: "buy", sell: "sell", coin_swap: "swap" } as const;
 function tradeOf(row: HistoryRow, d: Detail): ExchangeTrade {
   const where = `Buda history, line ${row.line}, trade ${d.id}`;
   const feeInCoin = d.feeCurrency === d.coin;
-  if (!feeInCoin && d.feeCurrency !== "clp") throw new Error(`${where}: a commission in ${d.feeCurrency}`); // convention-ok: Buda charges in the coin or in pesos
-  const base = { type: "trade", at: d.at, trade_id: d.id, coin: d.coin, units: d.units, price: d.price, price_currency: d.priceCurrency, fee: d.fee, fee_currency: d.feeCurrency } as const;
-  const received = feeInCoin ? subtractDecimals(d.units, d.fee) : d.units;
   if (d.side === "swap") {
     // No document prints the coins paid: they are units × price, exact at the coin's eight decimals or not stated at all.
     const paid = multiplyDecimals(d.units, d.price);
     if ((paid.split(".")[1] ?? "").length > 8) throw new Error(`${where}: what it paid is not exact (${paid} ${d.priceCurrency})`);
     if (d.priceCurrency === "clp") throw new Error(`${where}: a swap priced in pesos`); // convention-ok: a swap pays in a coin
-    return { ...base, paid: { asset: d.priceCurrency, amount: paid }, received: { asset: d.coin, amount: received } };
+    return exchangeTrade({ ...d, quoteMoved: paid }, where);
   }
   const { pesos } = row;
   if (pesos == null) throw new Error(`${where}: no pesos`);
@@ -206,13 +184,8 @@ function tradeOf(row: HistoryRow, d: Detail): ExchangeTrade {
   const made = Number(traded) * Number(d.price) + (d.side === "buy" ? feePesos : -feePesos);
   // The price is printed in whole pesos: half of one per coin, and one more each for the amount and the commission.
   if (Math.abs(made - pesos) > 2 + Number(d.units) / 2) throw new Error(`${where}: ${pesos} pesos, but its units, price and commission make ${Math.round(made)}`);
-  const cash = { asset: "clp", amount: String(pesos) } as const; // convention-ok: the exchange's wallet is in pesos
-  return d.side === "buy" ? { ...base, paid: cash, received: { asset: d.coin, amount: received } } : { ...base, paid: { asset: d.coin, amount: d.units }, received: cash };
+  return exchangeTrade({ ...d, quoteMoved: String(pesos) }, where);
 }
-
-/** Money and coins in first, then the trades by their time, then what left: the order in which a day can have happened. */
-const RANK: Record<ExchangeEvent["type"], number> = { cash_deposit: 0, coin_receive: 0, trade: 1, coin_send: 2, cash_withdrawal: 2 };
-const dayOf = (e: ExchangeEvent) => (e.type === "trade" ? e.at.slice(0, 10) : e.day);
 
 export function budaHistoryPayload(rows: readonly HistoryRow[], details: readonly Detail[]): ExchangeAccountHistoryPayload {
   const keyOf = (side: string, coin: string | null, units: string | null, day: string) => [side, coin, units, day].join("|");
@@ -246,9 +219,5 @@ export function budaHistoryPayload(rows: readonly HistoryRow[], details: readonl
   });
   const left = [...panels.values()].flat();
   if (left.length > 0) throw new Error(`${left.length} Buda trade detail(s) are of no trade of the history: ${left.map((d) => d.id).join(", ")}`);
-  const time = (e: ExchangeEvent) => (e.type === "trade" ? e.at : "");
-  return {
-    exchange: "buda",
-    events: events.sort((a, b) => dayOf(a).localeCompare(dayOf(b)) || RANK[a.type] - RANK[b.type] || time(a).localeCompare(time(b))),
-  };
+  return budaPayload(events);
 }

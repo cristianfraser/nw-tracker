@@ -49,6 +49,7 @@ const SCRIPTS_OF: Partial<Record<SourceId, string[]>> = {
   afc: ["fetch:afc"],
   buk: ["fetch:buk-payslips"],
   metlife: ["fetch:metlife"],
+  buda: ["fetch:buda"],
 };
 const scriptsRun = (calls: string[]): Set<string> => new Set(calls.map((c) => c.split(" ")[0] ?? ""));
 

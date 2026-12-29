@@ -16,6 +16,7 @@ import { z } from "zod";
 import { canonicalAccount, formatRut, normalizeRut, rutVerifierHolds } from "nw-tracker-contracts/formats/identifiers";
 import { loadMailInboxes, mailInboxesConfigPath, mailInboxOf, mailProviderOf, saveMailInboxes, type MailInbox, type MailProvider } from "../email/emailConfig.js";
 import { DB_BACKUP_KEYCHAIN_ACCOUNT, DB_BACKUP_KEYCHAIN_SERVICE } from "../backup/dbMailBackup.js";
+import { BUDA_KEY_ACCOUNT, BUDA_KEYCHAIN_SERVICE, BUDA_SECRET_ACCOUNT } from "../buda/keychainItems.js";
 import { FINTUAL_KEYCHAIN_SERVICE } from "../fintual/session.js";
 import { LIDER_HAND_CHECK_COMMAND } from "nw-tracker-contracts";
 import { FINTUAL_SESSION_COMMAND } from "nw-tracker-contracts/fintualSession";
@@ -112,8 +113,8 @@ async function askSecret(t: Terminal, question: string, clean: (typed: string) =
 }
 
 /** Whether the password already in the Keychain stays, asked wherever there is one. The account says whose it is. */
-const keepStoredPassword = (t: Terminal, name: string, account: string): Promise<boolean> =>
-  yesNo(t, `A password for ${name} (${account}) is already stored in the Keychain. Keep it?`, true);
+const keepStoredPassword = (t: Terminal, name: string, account: string): Promise<boolean> => keepStored(t, `A password for ${name} (${account})`);
+const keepStored = (t: Terminal, what: string): Promise<boolean> => yesNo(t, `${what} is already stored in the Keychain. Keep it?`, true);
 
 const emailProblem = (value: string): string | null => (z.email().safeParse(value).success ? null : "That does not look like an e-mail address.");
 
@@ -339,7 +340,7 @@ const rutStep: Step = {
 
 /** A site the tracker signs in to with a RUT or an e-mail and a password. */
 type LoginSource = {
-  id: Exclude<SourceId, "mail" | "fintual">;
+  id: Exclude<SourceId, "mail" | "fintual" | "buda">;
   name: string;
   identifier: "rut" | "email";
   about: readonly string[];
@@ -650,6 +651,43 @@ const bcentralStep: Step = {
   },
 };
 
+const budaStep: Step = {
+  title: "Buda",
+  status(ctx) {
+    const enabled = switchOf(ctx, "buda");
+    if (enabled !== true) return enabled === false ? "off" : "not set up yet";
+    const lacking = [BUDA_KEY_ACCOUNT, BUDA_SECRET_ACCOUNT].filter((account) => ctx.keychain.storedAccount(BUDA_KEYCHAIN_SERVICE, account) === null);
+    return lacking.length === 0 ? "on: API key and secret stored" : `on, but MISSING in the Keychain: ${lacking.join(", ")}`;
+  },
+  async run(ctx) {
+    const t = ctx.terminal;
+    const isStored = (account: string): boolean => ctx.keychain.storedAccount(BUDA_KEYCHAIN_SERVICE, account) !== null;
+    t.say("Optional. Buda.com, the crypto exchange: its trades, deposits and withdrawals are read once a day with an");
+    t.say("API key, which you create on its site, in your account's settings, \"API Keys\".");
+    if (!(await yesNo(t, "Should the tracker read your Buda account?", switchOf(ctx, "buda") ?? isStored(BUDA_KEY_ACCOUNT)))) {
+      setSwitch(ctx, "buda", false);
+      t.say("Buda: its API is not read. History files put in cfraser/buda are still imported.");
+      return;
+    }
+    t.say("Create a READ-ONLY key: give it the read permission alone, never one to trade or withdraw. The tracker");
+    t.say("only ever reads, but Buda has no way to ask what a key may do, so this cannot be checked for you.");
+    t.say("Buda gives two texts, the key and its secret, and shows the secret once.");
+    const keepsKey = isStored(BUDA_KEY_ACCOUNT) && (await keepStored(t, "A Buda API key"));
+    // A new key comes with its own secret: the old one is not offered.
+    const keepsSecret = keepsKey && isStored(BUDA_SECRET_ACCOUNT) && (await keepStored(t, "Its secret"));
+    const trimmed = (typed: string): string => typed.trim();
+    // Both are typed before either is stored: half a pair signs nothing.
+    const key = keepsKey ? null : await askSecret(t, "Paste the Buda API key", trimmed);
+    const secret = keepsSecret ? null : await askSecret(t, "Paste the Buda API secret", trimmed);
+    if (key !== null) ctx.keychain.store(BUDA_KEYCHAIN_SERVICE, BUDA_KEY_ACCOUNT, key);
+    if (secret !== null) ctx.keychain.store(BUDA_KEYCHAIN_SERVICE, BUDA_SECRET_ACCOUNT, secret);
+    if (key !== null || secret !== null) t.say("Stored in the Keychain.");
+    setSwitch(ctx, "buda", true);
+    t.say("Buda is on, from the next nightly run. To see first what it would write, without writing:");
+    t.say("  npm run fetch:buda -w nw-tracker-ingest");
+  },
+};
+
 const secStep: Step = {
   title: "SEC contact e-mail",
   status(ctx) {
@@ -775,6 +813,7 @@ const STEPS: readonly Step[] = [
   bcentralStep,
   backupsStep,
   secStep,
+  budaStep,
 ];
 
 // -- The wizard ---------------------------------------------------------------------------------------
