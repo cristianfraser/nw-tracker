@@ -34,6 +34,18 @@ export function recordMailsWaiting(broker: MailBroker, count: number): void {
   writeFileAtomic(waitingFile(), `${JSON.stringify({ ...readWaiting(), [broker]: count })}\n`);
 }
 
+/** There while a Fintual trade waits for its name's ticker and the server wants the list Fintual keeps of its trades. */
+const listWantedFile = (): string => path.join(resolveCfraserDir(), ".fintual-listed-trades-wanted");
+
+/** Keep whether the server wanted Fintual's list after an applied import of its mails (`listed_trades_wanted`): the wallet read reads it then. */
+export function recordListedTradesWanted(wanted: boolean): void {
+  if (!wanted) return fs.rmSync(listWantedFile(), { force: true });
+  ensureDir(resolveCfraserDir());
+  writeFileAtomic(listWantedFile(), "");
+}
+
+export const listedTradesWanted = (): boolean => fs.existsSync(listWantedFile());
+
 /** The brokers with mails waiting. */
 export function brokersWithMailsWaiting(): ReadonlySet<MailBroker> {
   const waiting = readWaiting();

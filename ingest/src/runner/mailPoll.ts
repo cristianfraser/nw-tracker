@@ -4,7 +4,7 @@ import { mailAtomLeftOut } from "../mailPoll/dueState.js";
 import type { MailPollAtomId } from "../mailPoll/routes.js";
 import { ATOMS as A, runAtom, skipAtom, type Atom, type AtomForm } from "./atoms.js";
 import { LanePlan, type LaneOptions, type RunShape } from "./lanes.js";
-import { manualGapArgs, runMetlifeRead, settleStep } from "./molecules.js";
+import { manualGapArgs, runFintualWallet, runMetlifeRead, settleStep } from "./molecules.js";
 import type { StepOutcome, StepRunner } from "./steps.js";
 
 /**
@@ -225,7 +225,7 @@ export async function runMailPoll(x: StepRunner, o: MailPollOptions): Promise<Ma
       skipAtom(y, A.fintualWallet, "apply", "no Fintual mail imported");
       return 0;
     }
-    const r = await runAtom(y, A.fintualWallet, "apply");
+    const r = await runFintualWallet(y);
     return r.result.inserted ?? 0;
   }, 0);
 

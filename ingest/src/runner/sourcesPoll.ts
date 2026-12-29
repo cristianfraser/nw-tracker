@@ -11,7 +11,7 @@ import {
 import { ATOMS as A, atomSwitchedOff, runAtom, skipAtom, skipAtomIfSwitchedOff } from "./atoms.js";
 import { LanePlan, type LaneOptions, type Unit, type RunShape } from "./lanes.js";
 import { runLiderFetch, runLiderImport } from "./liderState.js";
-import { fetchCreatingDocuments, importBankFeeds, manualGapArgs, runMetlifeRead, runShipments, settleStep, type BankFeedImport } from "./molecules.js";
+import { fetchCreatingDocuments, importBankFeeds, manualGapArgs, runFintualWallet, runMetlifeRead, runShipments, settleStep, type BankFeedImport } from "./molecules.js";
 import type { StepRunner } from "./steps.js";
 
 /**
@@ -476,7 +476,7 @@ export async function runSourcesPoll(x: StepRunner, o: SourcesPollOptions): Prom
   // a credit is in the ledger within the hour it posts. (The full run reads it with the broker imports.)
   const wallet = imports
     ? unit("fintual-wallet", [imports], async (y) => {
-        const r = await runAtom(y, A.fintualWallet, dry ? "dry" : "apply");
+        const r = dry ? await runAtom(y, A.fintualWallet, "dry") : await runFintualWallet(y);
         return r.result.inserted ?? 0;
       }, 0)
     : null;
@@ -513,7 +513,7 @@ export async function runSourcesPoll(x: StepRunner, o: SourcesPollOptions): Prom
       await runAtom(y, A.dj1929Waiting, "apply");
       await runAtom(y, A.budaHistory, "apply");
       await runAtom(y, A.budaApi, "apply");
-      await runAtom(y, A.fintualWallet, "apply");
+      await runFintualWallet(y);
       const racionalMail = await runAtom(y, A.racionalEmails, "apply");
       return {
         racionalRead: racionalMail.result.read_brokers?.includes("racional") ?? false,

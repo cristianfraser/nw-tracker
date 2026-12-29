@@ -61,6 +61,7 @@ import { applyCardPromotions } from "./cardPromotions/cardPromotionsApply.js";
 import { applyHolidayCalendars } from "./holidayCalendars/holidayCalendarsApply.js";
 import { applyMarketSessions } from "./marketCalendars/marketSessionsApply.js";
 import { applyBrokerCatalog, registerNotifiedFundSymbols } from "./brokerCatalog.js";
+import { applyBrokerListedTrades } from "./brokerListedTrades.js";
 import { settleFundNameContradictions } from "./brokerFundNames.js";
 import { applySecurityIssuers } from "./secIssuers.js";
 import { applyUtilityBills, settleUtilityBills } from "./utilityBillsApply.js";
@@ -243,6 +244,8 @@ const HANDLERS: IngestHandlerMap = {
       return { details };
     },
   },
+  // Which mail is which trade is decided when the mails come, as they are the ones that print the names.
+  "broker.listed_trades": { apply: ({ payload }) => ({ details: applyBrokerListedTrades(payload) }) },
   "security.issuers": { apply: ({ payload }) => ({ details: applySecurityIssuers(payload) }) },
   "card.payment_receipt": {
     apply({ payload, envelope }) {

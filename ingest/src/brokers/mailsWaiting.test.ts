@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import type { BrokerNotificationPlanRow } from "nw-tracker-contracts";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { brokersWithMailsWaiting, recordMailsWaiting, rowsWaiting } from "./mailsWaiting.js";
+import { brokersWithMailsWaiting, listedTradesWanted, recordListedTradesWanted, recordMailsWaiting, rowsWaiting } from "./mailsWaiting.js";
 
 const row = (over: Partial<BrokerNotificationPlanRow>): BrokerNotificationPlanRow =>
   ({ occurred_on: "2098-03-02", kind: "buy", amount: 10, currency: "usd", legs: null, state: "manual", ...over }) as BrokerNotificationPlanRow;
@@ -33,5 +33,15 @@ describe("broker mails that wait", () => {
     expect([...brokersWithMailsWaiting()]).toEqual(["fintual", "racional"]);
     recordMailsWaiting("fintual", 0);
     expect([...brokersWithMailsWaiting()]).toEqual(["racional"]);
+  });
+
+  it("remembers that Fintual's list is wanted until an import wants it no more", () => {
+    vi.stubEnv("CFRASER_CSV_DIR", fs.mkdtempSync(path.join(os.tmpdir(), "nw-waiting-")));
+    recordListedTradesWanted(false);
+    expect(listedTradesWanted()).toBe(false);
+    recordListedTradesWanted(true);
+    expect(listedTradesWanted()).toBe(true);
+    recordListedTradesWanted(false);
+    expect(listedTradesWanted()).toBe(false);
   });
 });

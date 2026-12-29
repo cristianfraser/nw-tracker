@@ -11,9 +11,10 @@
 import type { BrokerCatalogBroker, BrokerNotification } from "nw-tracker-contracts";
 import { addDaysIso } from "nw-tracker-contracts";
 import { accountOrNull, BROKER_SETTLEMENT_WINDOW_DAYS, brokerAdapter } from "./brokerAdapter.js";
-import { brokerInstrumentNameKey } from "./brokerInstruments.js";
+import { brokerInstrumentNameKey, symbolKey } from "./brokerInstruments.js";
 import { notificationChileYmd } from "./brokerNotifications.js";
 import { db } from "./db.js";
+import { roundToMinorIn } from "./displayUnits.js";
 import { minorAmountSql } from "./moneySql.js";
 
 /** `symbol`: null when the row is no trade of a position against the broker's dollars any more (a person changed it). */
@@ -49,9 +50,12 @@ export function bookedTradesOfMails(broker: BrokerCatalogBroker, batch: readonly
 
 type FiguresRow = { movement_id: number; symbol: string };
 
+/** The most a mail's rounding to 4 decimals moves a share count. */
+const MAIL_ROUNDING = 0.000051;
+
 /** A 4-decimal share count is a mail's rounding of the fill (`fintualWalletListApply.ts`); any other is exact. */
 function unitsTolerance(units: string): number {
-  return (units.split(".")[1]?.length ?? 0) === 4 ? 0.000051 : 0.000001;
+  return (units.split(".")[1]?.length ?? 0) === 4 ? MAIL_ROUNDING : 0.000001;
 }
 
 /**
@@ -74,6 +78,22 @@ export function tradesOfSameFigures(broker: BrokerCatalogBroker, n: BrokerNotifi
        ORDER BY m.id`
     )
     .all(wallet, n.currency, addDaysIso(day, -window), addDaysIso(day, window), n.amount, Number(n.units), opts.exact ? 1e-8 : unitsTolerance(n.units)) as FiguresRow[];
+}
+
+/** The mails that rows on file of a trade of these figures, on its own ticker and day, were booked as. */
+export function mailsOfTradesOnFile(broker: BrokerCatalogBroker, trade: { kind: TradeKind; symbol: string; day: string; amount: number; currency: string; units: string }): string[] {
+  const wallet = dollarWallet(broker);
+  if (wallet == null) return [];
+  const [cash, position] = trade.kind === "buy" ? ["from_account_id", "to_account_id"] : ["to_account_id", "from_account_id"];
+  const rows = db
+    .prepare(
+      `SELECT e.message_id, a.equity_ticker AS symbol FROM movements m JOIN accounts a ON a.id = m.${position}
+       JOIN movement_event_times e ON e.movement_id = m.id AND e.source = 'broker_mail'
+       WHERE m.${cash} = ? AND a.equity_ticker IS NOT NULL AND m.currency = ? AND m.occurred_on = ? AND m.amount_minor = ? AND ABS(ABS(m.units_delta) - ?) <= ?`
+    )
+    // A row may hold the shares as its mail rounded them.
+    .all(wallet, trade.currency, trade.day, roundToMinorIn(trade.amount, trade.currency), Number(trade.units), MAIL_ROUNDING) as { message_id: string; symbol: string }[];
+  return rows.flatMap((r) => (symbolKey(r.symbol) === symbolKey(trade.symbol) ? [r.message_id] : []));
 }
 
 /**

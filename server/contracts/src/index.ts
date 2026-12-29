@@ -58,6 +58,7 @@ export * from "./kinds/cardPromotions.js";
 export * from "./kinds/holidayCalendars.js";
 export * from "./kinds/marketSessions.js";
 export * from "./kinds/brokerCatalog.js";
+export * from "./kinds/brokerListedTrades.js";
 export * from "./kinds/securityIssuers.js";
 export * from "./holidayNames.js";
 export * from "./pastedListing.js";

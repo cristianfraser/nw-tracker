@@ -36,6 +36,8 @@ export type StepResult = {
   read_brokers?: string[];
   /** Mails of the broker an import left waiting for what the installation may get later (`brokers/mailsWaiting.ts`). */
   mails_waiting?: number;
+  /** Fintual's own list of trades was sent for the trade mails that wait for a ticker: the runner sends them again. */
+  listed_trades_sent?: true;
   /** Racional lists of an earlier crawl still staged: one with a held row, to be sent again (`racional/importReadsMain.ts`). */
   racional_lists_staged?: number;
   /** The brokers whose mail `fetch:emails` staged this run («fintual», «racional»). */

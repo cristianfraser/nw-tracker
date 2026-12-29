@@ -9,6 +9,7 @@ import {
   cashInterestsEnvelope,
   catalogEnvelope,
   holdingsEnvelope,
+  listedTradesEnvelope,
   positionsEnvelope,
   readCashInterests,
   readCatalog,
@@ -78,10 +79,11 @@ const ENVELOPES: Record<string, (from: FintualReadFrom) => Promise<unknown>> = {
   "cash interests": async (from) => cashInterestsEnvelope(some(await readCashInterests(from))),
   "dollar balance": async (from) => balanceEnvelope(some(await readWalletBalance(from)), "fintual-wallet-balance"),
   "peso balance": async (from) => balanceEnvelope(some(await readPesoBalance(from)), "fintual-peso-balance"),
+  "listed trades": async (from) => listedTradesEnvelope(some(await readWalletList(from, false, () => undefined))),
   "wallet list": async (from) => {
     const { value, read_at } = some(await readWalletList(from, true, (err) => expect.fail(String(err))));
-    if (value.pending !== null) throw new Error(value.pending);
-    return walletListEnvelope(value, read_at);
+    if (!("movements" in value.compare)) throw new Error("not comparable");
+    return walletListEnvelope(value.compare, read_at);
   },
 };
 
@@ -103,9 +105,31 @@ it("sends the same catalog from the walk and from its file", async () => {
 it("fails a wallet list whose shares could not be kept, and sends without shares the site did not give", async () => {
   const ignored = vi.fn();
   const failing = (err: Error): FintualGql => (operation, query, variables, opts) => (operation === "NwTrackerStocksPositions" ? Promise.reject(err) : site(operation, query, variables, opts));
-  expect((await readWalletList({ stored: false, gql: failing(new Error("HTTP 500")) }, true, ignored))?.value).toMatchObject({ pending: null, holdings: null });
+  expect((await readWalletList({ stored: false, gql: failing(new Error("HTTP 500")) }, true, ignored))?.value).toMatchObject({ compare: { holdings: null } });
   await expect(readWalletList({ stored: false, gql: failing(new AnswerNotKeptError("x", "disk full")) }, true, ignored)).rejects.toThrow("disk full");
   expect(ignored).toHaveBeenCalledTimes(1);
+});
+
+const order = (id: string, over: object) => ({ id, assetOrder: { id: `${id}0`, capital: usd(60), asset: { symbol: "ZZWL" }, fulfilledAt: "2097-10-02T02:30:00Z", shares: 1.123456789, state: "fulfilled", ...over } });
+/** The site with other lists, asked for nothing but them when `alone`. */
+const listing = (over: object, alone = false): FintualGql => (operation, query, variables, opts) =>
+  operation === "NwTrackerWalletMovements" ? Promise.resolve({ ...structuredClone(LISTS), ...over }) : alone ? Promise.reject(new Error("HTTP 500")) : site(operation, query, variables, opts);
+
+it("sends the executed trades of a list with an order open, from the one answer kept of it", async () => {
+  const gql = listing({ stocksWalletAssetSubscriptionInstructions: [order("6", {}), order("7", { fulfilledAt: null, shares: null, state: "declared" }), order("8", { fulfilledAt: null, state: "canceled" })] }, true);
+  const live = some(await readWalletList({ stored: false, gql }, false, () => undefined));
+  expect(live.value.compare).toEqual({ pending: "a buy" });
+  expect(listedTradesEnvelope(live).payload.trades).toEqual([{ list_id: "fintual-buy:6", kind: "buy", ticker: "ZZWL", occurred_on: "2097-10-01", amount: 60, currency: "usd", units: "1.123456789" }]);
+  expect(listedTradesEnvelope(some(await readWalletList({ stored: true, gql: noSite }, false, () => undefined)))).toEqual(listedTradesEnvelope(live));
+});
+
+it("sends the executed trades beside a list the app does not read, or a balance the site did not give", async () => {
+  const trades = { stocksWalletAssetRedemptionInstructions: [order("9", {})] };
+  for (const gql of [listing({ ...trades, stocksWalletCashMergers: [{ id: "1" }] }), listing(trades, true)]) {
+    const read = some(await readWalletList({ stored: false, gql }, false, () => undefined));
+    expect(read.value.trades).toHaveLength(1);
+    expect(read.value.compare).toEqual({ failed: expect.any(Error) as Error });
+  }
 });
 
 it("keeps the names of the queries and their variables, not their text nor the page", async () => {

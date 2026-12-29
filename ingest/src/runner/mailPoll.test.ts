@@ -61,6 +61,12 @@ describe("runMailPoll", () => {
     }
   });
 
+  it("sends Fintual's mails again after its wallet read sent the list they wait for", async () => {
+    const { x, calls } = fakeRunner({ "fetch:emails": { staged: 1, mail_brokers: ["fintual"] }, "import:fintual-wallet": { listed_trades_sent: true } });
+    await runMailPoll(x, mailOptions({ due: dueOf("broker-fetch") }).options);
+    expect(calls.filter((c) => c.includes("fintual"))).toEqual(["import:fintual-positions --apply", "import:fintual-emails --apply", "import:fintual-wallet --apply", "import:fintual-emails --apply"]);
+  });
+
   it("runs only the due commands, each with its reason, and settles what it stored", async () => {
     const { x, calls, notes } = fakeRunner({ "import:transfer-mails": { inserted: 1 } });
     const { options, recorded } = mailOptions({ due: dueOf("transfer-mails") });

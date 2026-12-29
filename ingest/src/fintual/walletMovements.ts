@@ -2,7 +2,8 @@
  * Fintual's whole dollar-wallet list, read from the site's own `/gql/` (the lists the wallet's
  * movements page asks for, operation `WalletMovements`, captured 2026-10-30), when the wallet's
  * stated balance differs from the app's ledger: the server pairs each movement with the ledger and
- * books what the mails missed (`broker.movements` with `wallet_balance`).
+ * books what the mails missed (`broker.movements` with `wallet_balance`). Its executed trades are also
+ * sent by themselves (`broker.listed_trades`), as they say which ticker a trade mail's company name is.
  *
  * Every amount is decoded positive in dollars; `occurred_on` is Fintual's own day where it states
  * one (a dividend's and interest's `date`), else the Chile day of the execution instant (a dollar
@@ -95,6 +96,27 @@ const movement = (m: Omit<BrokerMovement, "currency" | "price" | "commission" | 
   ...m,
 });
 
+/** The executed trades of the merged pages: they need nothing of the other lists, so what is pending or unread there hides none. */
+export function decodeFintualTrades(data: Obj): BrokerMovement[] {
+  const out: BrokerMovement[] = [];
+  for (const [field, kind] of [["stocksWalletAssetSubscriptionInstructions", "buy"], ["stocksWalletAssetRedemptionInstructions", "sell"]] as const) {
+    for (const t of list(data, field)) {
+      const order = t.assetOrder as Obj | null;
+      const what = `${kind} ${String(t.id)}`;
+      if (order == null || order.fulfilledAt == null) continue; // cancelled or still pending: no dollars moved
+      if (order.state !== "fulfilled") throw new Error(`Fintual ${what}: filled but in state ${JSON.stringify(order.state)}`);
+      const ticker = symbolOf(order.asset, what);
+      const day = chileDay(order.fulfilledAt, what);
+      out.push(movement({
+        movement_id: `fintual-${kind}:${String(t.id)}`, kind, ticker, occurred_on: day.on, occurred_at: day.at,
+        amount: dollars(order.capital, what), units: sharesText(order.shares, what), order_id: String(order.id).slice(0, 64),
+        title: `${kind === "buy" ? "Compra" : "Venta"} ${ticker}`,
+      }));
+    }
+  }
+  return out;
+}
+
 /** Decode the merged pages of every list into the wallet's dollar movements. */
 export function decodeFintualWalletMovements(data: Obj): BrokerMovement[] {
   for (const field of UNREAD_PAGED) {
@@ -150,36 +172,28 @@ export function decodeFintualWalletMovements(data: Obj): BrokerMovement[] {
     }));
   }
 
-  for (const [field, kind] of [["stocksWalletAssetSubscriptionInstructions", "buy"], ["stocksWalletAssetRedemptionInstructions", "sell"]] as const) {
-    for (const t of list(data, field)) {
-      const order = t.assetOrder as Obj | null;
-      const what = `${kind} ${String(t.id)}`;
-      if (order == null || order.fulfilledAt == null) continue; // cancelled or still pending: no dollars moved
-      if (order.state !== "fulfilled") throw new Error(`Fintual ${what}: filled but in state ${JSON.stringify(order.state)}`);
-      const ticker = symbolOf(order.asset, what);
-      const day = chileDay(order.fulfilledAt, what);
-      out.push(movement({
-        movement_id: `fintual-${kind}:${String(t.id)}`, kind, ticker, occurred_on: day.on, occurred_at: day.at,
-        amount: dollars(order.capital, what), units: sharesText(order.shares, what), order_id: String(order.id).slice(0, 64),
-        title: `${kind === "buy" ? "Compra" : "Venta"} ${ticker}`,
-      }));
-    }
-  }
+  out.push(...decodeFintualTrades(data));
   return out;
 }
 
+const PENDING = [
+  ["stocksPendingDomesticBankWithdrawals", "a withdrawal"],
+  ["stocksPendingDivestments", "a sale"],
+  ["stocksUsdPaymentsPendingPayments", "a payment"],
+] as const;
+const ORDERS = [["stocksWalletAssetSubscriptionInstructions", "a buy"], ["stocksWalletAssetRedemptionInstructions", "a sale"]] as const;
+
 /**
- * True when Fintual lists something pending that the balance may already count — a withdrawal, a
- * divestment, a payment, or an order neither filled nor cancelled: read again later.
+ * What Fintual lists as pending that the balance may already count, null when nothing: a withdrawal, a divestment, a
+ * payment, or an order neither filled nor cancelled. Read again later.
  */
-export function fintualWalletHasPending(data: Obj): boolean {
-  if (["stocksPendingDomesticBankWithdrawals", "stocksPendingDivestments", "stocksUsdPaymentsPendingPayments"].some((f) => list(data, f).length > 0)) return true;
-  return ["stocksWalletAssetSubscriptionInstructions", "stocksWalletAssetRedemptionInstructions"].some((f) =>
-    list(data, f).some((t) => {
-      const order = t.assetOrder as Obj | null;
-      return order != null && order.fulfilledAt == null && order.state !== "canceled";
-    })
-  );
+export function fintualWalletPending(data: Obj): string | null {
+  const open = (t: Obj) => {
+    const order = t.assetOrder as Obj | null;
+    return order != null && order.fulfilledAt == null && order.state !== "canceled";
+  };
+  const what = [...PENDING.filter(([f]) => list(data, f).length > 0), ...ORDERS.filter(([f]) => list(data, f).some(open))].map(([, name]) => name);
+  return what.length === 0 ? null : [...new Set(what)].join(" and ");
 }
 
 /** Every page of every list, merged into one answer. */

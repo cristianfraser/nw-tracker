@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fintualWalletListCents } from "nw-tracker-contracts";
-import { decodeFintualWalletMovements, fintualWalletHasPending } from "./walletMovements.js";
+import { decodeFintualWalletMovements, fintualWalletPending } from "./walletMovements.js";
 
 const usd = (amount: number) => ({ amount, currency: "USD" });
 
@@ -54,11 +54,12 @@ describe("decodeFintualWalletMovements", () => {
     expect(() => decodeFintualWalletMovements(answer({ stocksWalletWithdrawals: [{ transactionUuid: "x", tag: "other", amount: usd(1), executedAt: "2097-11-03T15:00:00Z" }] }))).toThrow(/tag/);
   });
 
-  it("tells a pending withdrawal or sale apart", () => {
-    expect(fintualWalletHasPending(answer())).toBe(false);
-    expect(fintualWalletHasPending(answer({ stocksUsdPaymentsPendingPayments: [{ id: "p" }] }))).toBe(true);
+  it("names what is pending", () => {
     // An order neither filled nor cancelled holds cash the list does not show yet.
-    const open = { id: "9", assetOrder: { id: "90", capital: usd(5), asset: { symbol: "ZZWL" }, fulfilledAt: null, shares: null, state: "pending" } };
-    expect(fintualWalletHasPending(answer({ stocksWalletAssetSubscriptionInstructions: [open] }))).toBe(true);
+    const open = [{ id: "9", assetOrder: { id: "90", capital: usd(5), asset: { symbol: "ZZWL" }, fulfilledAt: null, shares: null, state: "declared" } }];
+    expect(fintualWalletPending(answer())).toBeNull();
+    expect(fintualWalletPending(answer({ stocksWalletAssetSubscriptionInstructions: open }))).toBe("a buy");
+    expect(fintualWalletPending(answer({ stocksWalletAssetRedemptionInstructions: open, stocksPendingDivestments: [{ divestmentOperationUuid: "d" }] }))).toBe("a sale");
+    expect(fintualWalletPending(answer({ stocksPendingDomesticBankWithdrawals: [{ id: "w" }], stocksUsdPaymentsPendingPayments: [{ id: "p" }] }))).toBe("a withdrawal and a payment");
   });
 });
