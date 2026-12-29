@@ -128,7 +128,7 @@ describe("lookUpFundName", () => {
 describe("sendAskingYahoo", () => {
   const row = (name: string, occurred_on: string, lookup_due: boolean) => ({ occurred_on, unknown_fund: { name, price: 1, lookup_due } }) as BrokerNotificationPlanRow;
   const answered = (name: string): BrokerFundNameLookup => ({ name, looked_up_at: "2026-02-25T12:00:00.000Z", result: { status: "answered", complete: true, listings: [], traded: null } });
-  const run = async (planned: BrokerNotificationPlanRow[], lookUp = async (name: string) => answered(name)) => {
+  const run = async (planned: BrokerNotificationPlanRow[], lookUp = async (name: string) => answered(name), list?: { wanted: boolean; coming: boolean }) => {
     const mails: BrokerNotificationsPayload = { broker: "fintual", notifications: [], unclassified: [] };
     const sent: BrokerFundNameLookup[][] = [];
     const asked: [string, readonly string[]][] = [];
@@ -136,9 +136,10 @@ describe("sendAskingYahoo", () => {
       mails,
       async ({ fund_name_lookups }) => {
         sent.push(fund_name_lookups ?? []);
-        return { broker: "fintual", planned, written: sent.length } as unknown as BrokerNotificationsApplyDetails;
+        return { broker: "fintual", planned, written: sent.length, ...(list?.wanted ? { listed_trades_wanted: true } : {}) } as unknown as BrokerNotificationsApplyDetails;
       },
-      async (name, days) => (asked.push([name, days]), lookUp(name))
+      async (name, days) => (asked.push([name, days]), lookUp(name)),
+      () => list?.coming ?? false
     );
     return { sent, asked, out };
   };
@@ -153,6 +154,14 @@ describe("sendAskingYahoo", () => {
     expect(asked).toEqual([["A", ["2026-02-20", "2026-02-24"]]]);
     expect(sent).toEqual([[], [answered("A")]]);
     expect([out.first.written, out.second?.details.written]).toEqual([1, 2]);
+  });
+
+  it("looks nothing up while the broker's own list is wanted and on its way", async () => {
+    const due = [row("A", "2026-02-20", true)];
+    const held = await run(due, undefined, { wanted: true, coming: true });
+    expect([held.asked, held.sent, held.out.second]).toEqual([[], [[]], null]);
+    expect((await run(due, undefined, { wanted: true, coming: false })).asked).toHaveLength(1);
+    expect((await run(due, undefined, { wanted: false, coming: true })).asked).toHaveLength(1);
   });
 
   it("stops at a lookup that failed, and at the most names of one import", async () => {

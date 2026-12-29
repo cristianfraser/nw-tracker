@@ -237,9 +237,12 @@ paths:
   - It never books a withdrawal, whose destination and fee only the wire mails know, and restates one thing on a row on
     file: a buy's shares, when a mail booked them rounded to 4 decimals and the list states the whole fill.
   - An unread kind of movement with rows in it throws, because the list must add up to the balance. Anything pending
-    puts the comparison off to a later run, never the sending of its executed trades.
+    puts the comparison off to a later run, never the sending of its executed trades; a failure of that sending never
+    puts the comparison off.
   - The list is also read while a waiting trade mail wants it (`listed_trades_wanted`): the server stops wanting it once a
     read an hour later than the mail did not settle the name, or every poll would read it for a name only a person knows.
+    Where Fintual just answered, a name is looked up only after that list, or a wrong lookup would be booked before the
+    list says so; after two hours without it the lookup goes ahead (`listedTradesComing`).
   - `--holdings` also lets it book a symbol's trades by their stated shares. The scheduled runs do not pass it yet. `--reconcile` compares the list even when
     everything agrees, and only reports without `--apply`.
 

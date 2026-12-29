@@ -11,6 +11,7 @@ import { BROKER_PLAN_ANSWERED_CODES, BROKER_PLAN_WAITING_CODES, type BrokerNotif
 import { parseJsonWith } from "nw-tracker-contracts/formats/json";
 import { z } from "zod";
 import { ensureDir, resolveCfraserDir, writeFileAtomic } from "../paths.js";
+import { lastReadingAt } from "../rawReadings.js";
 
 export type MailBroker = "fintual" | "racional";
 
@@ -37,14 +38,28 @@ export function recordMailsWaiting(broker: MailBroker, count: number): void {
 /** There while a Fintual trade waits for its name's ticker and the server wants the list Fintual keeps of its trades. */
 const listWantedFile = (): string => path.join(resolveCfraserDir(), ".fintual-listed-trades-wanted");
 
-/** Keep whether the server wanted Fintual's list after an applied import of its mails (`listed_trades_wanted`): the wallet read reads it then. */
+/** Keep whether the server wanted Fintual's list after an applied import of its mails (`listed_trades_wanted`): the wallet read reads it then. The file's date is since when. */
 export function recordListedTradesWanted(wanted: boolean): void {
   if (!wanted) return fs.rmSync(listWantedFile(), { force: true });
+  if (listedTradesWanted()) return;
   ensureDir(resolveCfraserDir());
   writeFileAtomic(listWantedFile(), "");
 }
 
 export const listedTradesWanted = (): boolean => fs.existsSync(listWantedFile());
+
+/** The wallet is read after each import of new mail and every hour: twice that is a list that does not come. */
+const LIST_COMES_WITHIN_MS = 2 * 60 * 60_000;
+
+/**
+ * Whether a list the server wants is about to be read: Fintual answered a read just now (so an install that never signed
+ * in, or whose session ended, waits for nothing) and the list has not been wanted for long.
+ */
+export function listedTradesComing(now = Date.now()): boolean {
+  const answered = lastReadingAt("fintual");
+  if (answered == null || now - answered.getTime() > LIST_COMES_WITHIN_MS) return false;
+  return !listedTradesWanted() || now - fs.statSync(listWantedFile()).mtimeMs <= LIST_COMES_WITHIN_MS;
+}
 
 /** The brokers with mails waiting. */
 export function brokersWithMailsWaiting(): ReadonlySet<MailBroker> {
