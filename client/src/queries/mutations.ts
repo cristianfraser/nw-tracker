@@ -9,13 +9,13 @@ import type {
   FlowCcExpenseLineSource,
   AccountDetailBundleResponse,
   CcExpenseBigGroupDto,
-  RefundablePurchase,
 } from "../types";
 import {
   expenseLineMatchesCategoryPatch,
   expenseLineMatchesPurchaseKey,
   expenseLineMatchesPurchaseBigGroupPatch,
 } from "../ccExpenseLineBuckets";
+import type { RefundLineRef } from "../refundLinkDraft";
 import type { DashboardBundle } from "./fetchers";
 import { queryKeys, spentLinesModeOfKey } from "./keys";
 import { invalidateResources, resources } from "./resources";
@@ -881,52 +881,23 @@ export function useDeleteManualExpenseMutation() {
   });
 }
 
-export type LinkCardRefundVars = { account_id: number; line_id: number; purchase: RefundablePurchase };
-
-/** The credit as its purchase's refund, from what the picker already shows of the purchase (its receipt comes later). */
-export function applyCardRefundLinkPatch(lines: FlowCcExpenseLineRow[], vars: LinkCardRefundVars): FlowCcExpenseLineRow[] {
-  const { line_id, purchase_key, purchase_date, name, category_slug } = vars.purchase;
-  return lines.map((ln) => {
-    if (ln.source !== "cc" || ln.account_id !== vars.account_id || ln.statement_line_id !== vars.line_id) return ln;
-    const { refund_suggestion: _asked, refund_link_broken: _broken, ...credit } = ln;
-    const takesCategory = ln.category_slug === "unclassified" && category_slug !== "unclassified";
-    return {
-      ...credit,
-      refund_of: { line_id, purchase_key, purchase_date, manual: true },
-      ...(name.kind === "refund_of" ? {} : { name: { kind: "refund_of" as const, purchase: name } }),
-      ...(takesCategory ? { category_slug, category_unique: true } : {}),
-    };
-  });
-}
-
 /**
- * A card credit names the purchase it refunds, or names none again: the refund's name, its
- * category (it takes the purchase's while «sin categoría») and every total built on the lines move.
- * `onError` reports to the row: the instant update can take away the control that asked.
+ * A refund names the purchases it pays back, or names none again. Its parts move to other months and
+ * categories, so nothing is drawn before the server answers: every list and total built on the lines refetches.
  */
-export function useLinkCardRefundMutation(opts: { onError: (err: Error) => void }) {
+export function useLinkRefundMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (vars: LinkCardRefundVars) =>
-      api.linkCardRefund({ account_id: vars.account_id, line_id: vars.line_id, purchase_line_id: vars.purchase.line_id }),
-    onMutate: (vars) => patchLineLists(queryClient, (lines) => applyCardRefundLinkPatch(lines, vars)),
-    onError: (err, _vars, previous) => {
-      restoreQueries(queryClient, previous);
-      opts.onError(err);
-    },
-    onSettled: () => {
-      void invalidateResources(queryClient, resources.expenseLines());
-    },
+    mutationFn: (body: FlowsReq.RefundLinkPut) => api.linkRefund(body),
+    onSuccess: () => invalidateResources(queryClient, resources.expenseLines()),
   });
 }
 
-export function useUnlinkCardRefundMutation() {
+export function useUnlinkRefundMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (vars: { account_id: number; line_id: number }) => api.unlinkCardRefund(vars.account_id, vars.line_id),
-    onSettled: () => {
-      void invalidateResources(queryClient, resources.expenseLines());
-    },
+    mutationFn: (ref: RefundLineRef) => api.unlinkRefund(ref),
+    onSuccess: () => invalidateResources(queryClient, resources.expenseLines()),
   });
 }
 

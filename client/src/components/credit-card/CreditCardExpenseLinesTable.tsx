@@ -1,6 +1,6 @@
 import { DEMO_EDITS_LIMITED } from "../../demoEdits";
 import { chileTodayYmd } from "../../calendarMonth";
-import { createContext, Fragment, type ChangeEvent, type ComponentProps, type MouseEvent, type ReactNode, useCallback, useContext, useMemo, useState, useEffect, useEffectEvent } from "react";
+import { createContext, Fragment, type ChangeEvent, type ComponentProps, type MouseEvent, type ReactNode, useCallback, useContext, useDeferredValue, useMemo, useState, useEffect, useEffectEvent } from "react";
 import { Button, Input } from "@crfrsr/ui";
 import { cn } from "../../cn";
 import { shownNameText, useTranslation } from "../../i18n";
@@ -14,10 +14,13 @@ import type {
   CcExpenseBigGroupDto,
   CcExpenseCategoryDto,
   FlowCcExpenseLineRow,
-  RefundablePurchase,
+  RefundCandidate,
   LatestMovementCreditKind,
   LatestMovementDirection,
 } from "../../types";
+import type { Money } from "nw-tracker-contracts/dto/flows";
+import type { RefundLinkPut } from "nw-tracker-contracts/requests/flows";
+import { linkedChoices, refundLinkPurchases, toggleChoice, type RefundChoice, type RefundLineRef } from "../../refundLinkDraft";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { loadableClass } from "../ui/Loadable";
 import { Pill } from "../ui/Pill";
@@ -51,9 +54,9 @@ import {
   useUpdateCcPurchaseCuotasMutation,
   useSetStatementLineCuotasMutation,
   usePostVendorBranchChoiceMutation,
-  useHeldCardRefundCandidates,
-  useLinkCardRefundMutation,
-  useUnlinkCardRefundMutation,
+  useHeldRefundCandidates,
+  useLinkRefundMutation,
+  useUnlinkRefundMutation,
 } from "../../queries/hooks";
 import { Tooltip } from "../ui/Tooltip";
 import { nextSeenKeys } from "../../rowArrivalAnimation";
@@ -848,131 +851,210 @@ function PlanCuotasControls({ line }: { line: FlowCcExpenseLineRow }) {
   );
 }
 
+/** «Refunded» on a purchase, with how much came back while it is not all of it. */
+function refundedText(refunded: NonNullable<FlowCcExpenseLineRow["refunded"]>, t: ReturnType<typeof useTranslation>["t"]): string {
+  if (refunded.whole) return t("expenses.creditCard.lineRow.refund.refundedWhole");
+  const amount = refunded.refunds.map((r) => formatMoney(r.amount)).join(" + ");
+  return t("expenses.creditCard.lineRow.refund.refundedPart", { amount });
+}
+
 /**
- * A card credit's «Reembolso de…» (`cardRefundLinks.ts` on the server): the one same-merchant
- * purchase the server suggests, for one confirm; else a picker of the purchases it may refund; a
- * credit the user linked shows its purchase's day and may be unlinked. The server decides what it
- * may do (`can_link_refund`).
+ * A refund's «Reembolso de…» (`cardRefundLinks.ts` on the server): the purchases it pays back, which a
+ * person may change or undo; the one purchase the server suggests, for one confirm; else the picker.
+ * The server decides what it may do (`can_link_refund`).
  */
-function RefundLinkControl({ line, failure }: { line: FlowCcExpenseLineRow; failure: ActionError }) {
+export function RefundLinkControl({ line, failure }: { line: FlowCcExpenseLineRow; failure: ActionError }) {
   const { t } = useTranslation();
-  const { displayUnit } = useDisplayPreferences();
   const [open, setOpen] = useState(false);
-  const link = useLinkCardRefundMutation({ onError: failure.onError });
-  const unlink = useUnlinkCardRefundMutation();
-  // Held across a unit switch while open (dimmed, in its own unit).
-  const candidates = useHeldCardRefundCandidates("expenseRow.refundCandidates", displayUnit, line.account_id, line.statement_line_id, open);
+  const link = useLinkRefundMutation();
+  const unlink = useUnlinkRefundMutation();
   const busy = link.isPending || unlink.isPending;
   const { error: failureText, onError, clear } = failure;
-  const failureNode = failureText ? (
-    <p className="error" role="alert">
-      {failureText}
-    </p>
-  ) : null;
-  const linkTo = (purchase: RefundablePurchase) => {
+  if (line.source !== "cc" && line.source !== "checking") {
+    throw new Error(`expense line ${line.statement_line_id} (${line.source}) can link no purchase`);
+  }
+  const ref: RefundLineRef = { source: line.source, account_id: line.account_id, line_id: line.statement_line_id };
+  const save = (purchases: RefundLinkPut["purchases"]) => {
     clear();
-    link.mutate(
-      { account_id: line.account_id, line_id: line.statement_line_id, purchase },
-      { onSuccess: () => setOpen(false) }
-    );
+    link.mutate({ ...ref, purchases }, { onSuccess: () => setOpen(false), onError });
   };
-
-  if (line.refund_link_broken) {
-    return (
-      <div className={styles.panelBigGroup}>
-        <span className="error">{t("expenses.creditCard.lineRow.refund.broken")}</span>
-        <Button
-          variant="ghost"
-          size="sm"
-          disabled={busy}
-          onClick={() => unlink.mutate({ account_id: line.account_id, line_id: line.statement_line_id }, { onError })}
-        >
-          {t("expenses.creditCard.lineRow.refund.unlink")}
-        </Button>
-        {failureNode}
-      </div>
-    );
-  }
-
-  if (line.refund_of?.manual) {
-    return (
-      <div className={styles.panelBigGroup}>
-        <span className="muted">{t("expenses.creditCard.lineRow.refund.label")}</span>
-        <span className="mono muted">{line.refund_of.purchase_date}</span>
-        <Button
-          variant="ghost"
-          size="sm"
-          disabled={busy}
-          onClick={() => unlink.mutate({ account_id: line.account_id, line_id: line.statement_line_id }, { onError })}
-        >
-          {t("expenses.creditCard.lineRow.refund.unlink")}
-        </Button>
-        {failureNode}
-      </div>
-    );
-  }
-
+  const linked = line.refund_purchases ?? [];
   const suggestion = line.refund_suggestion;
-  const loadError = candidates.error;
+  const paused = line.refund_links_paused === true;
+  const isLinked = linked.length > 0 || line.refund_link_broken === true || paused;
   return (
     <div className={styles.refundLink}>
-      {!open ? (
-        <div className={styles.panelBigGroup}>
-          {suggestion ? (
-            <>
-              <span className="muted">{t("expenses.creditCard.lineRow.refund.suggestion")}</span>
-              <span>{shownNameText(suggestion.name)}</span>
-              <span className="mono muted">{suggestion.purchase_date}</span>
-              <span className="mono">
-                <MoneyAmount money={{ amount: suggestion.amount, converted: null }} />
-              </span>
-              <Button size="sm" disabled={busy} onClick={() => linkTo(suggestion)}>
-                {t("expenses.creditCard.lineRow.refund.confirm")}
-              </Button>
-            </>
-          ) : null}
-          <Button variant="ghost" size="sm" onClick={() => setOpen(true)}>
-            {suggestion ? t("expenses.creditCard.lineRow.refund.other") : t("expenses.creditCard.lineRow.refund.pick")}
-          </Button>
-        </div>
+      {line.refund_link_broken ? <span className="error">{t("expenses.creditCard.lineRow.refund.broken")}</span> : null}
+      {paused ? <p className="muted">{t("expenses.creditCard.lineRow.refund.paused")}</p> : null}
+      {open ? (
+        <RefundPurchasesPicker refund={ref} whole={line.refund_part?.whole ?? { ...line.amount, value: -line.amount.value }} busy={busy} onSave={save} onClose={() => setOpen(false)} />
       ) : (
-        <div className={loadableClass(candidates.loading)}>
-          {loadError ? (
-            <p className="error">{loadError instanceof Error ? loadError.message : t("common.loadFailed")}</p>
-          ) : candidates.data && candidates.data.candidates.length === 0 ? (
-            <p className="muted">{t("expenses.creditCard.lineRow.refund.empty")}</p>
-          ) : (
-            candidates.data ? (
-              // The candidates' own unit (held across a switch), not the lines table's.
-              <ExpenseLinesUnitScope unit={candidates.data.unit}>
-                <ul role="list" aria-label={t("expenses.creditCard.lineRow.refund.pickAria")} className={styles.refundCandidates}>
-                  {candidates.data.candidates.map((c) => (
-                    <li key={c.line_id}>
-                      <button
-                        type="button"
-                        className={cn(styles.refundCandidate, c.merchant_match && styles.refundCandidateMatch)}
-                        data-row-click=""
-                        disabled={busy}
-                        onClick={() => linkTo(c)}
-                      >
-                        <span className="mono muted">{c.purchase_date}</span>
-                        <span className={styles.refundCandidateName}>{shownNameText(c.name)}</span>
-                        <span className="mono">
-                          <MoneyAmount money={c} />
-                        </span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </ExpenseLinesUnitScope>
-            ) : null
-          )}
-          <Button variant="ghost" size="sm" onClick={() => setOpen(false)}>
-            {t("expenses.creditCard.lineRow.refund.close")}
-          </Button>
-        </div>
+        <>
+          {linked.length > 0 ? (
+            <ul role="list" aria-label={t("expenses.creditCard.lineRow.refund.label")} className={styles.refundCandidates}>
+              {linked.map((p) => (
+                <li key={p.flow_id} className={styles.panelBigGroup}>
+                  <span className="muted">{t("expenses.creditCard.lineRow.refund.label")}</span>
+                  <span>{shownNameText(p.name)}</span>
+                  <span className="mono muted">{p.purchase_date}</span>
+                  <span className="mono">{formatMoney(p.amount)}</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          <div className={styles.panelBigGroup}>
+            {suggestion ? (
+              <>
+                <span className="muted">{t("expenses.creditCard.lineRow.refund.suggestion")}</span>
+                <span>{shownNameText(suggestion.name)}</span>
+                <span className="mono muted">{suggestion.purchase_date}</span>
+                <span className="mono">{formatMoney(suggestion.amount)}</span>
+                <Button size="sm" disabled={busy} onClick={() => save([{ flow_id: suggestion.flow_id, amount: null }])}>
+                  {t("expenses.creditCard.lineRow.refund.confirm")}
+                </Button>
+              </>
+            ) : null}
+            {paused ? null : (
+              <Button variant="ghost" size="sm" disabled={busy} onClick={() => setOpen(true)}>
+                {isLinked
+                  ? t("expenses.creditCard.lineRow.refund.change")
+                  : suggestion
+                    ? t("expenses.creditCard.lineRow.refund.other")
+                    : t("expenses.creditCard.lineRow.refund.pick")}
+              </Button>
+            )}
+            {isLinked ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={busy}
+                onClick={() => {
+                  clear();
+                  unlink.mutate(ref, { onError });
+                }}
+              >
+                {t("expenses.creditCard.lineRow.refund.unlink")}
+              </Button>
+            ) : null}
+          </div>
+        </>
       )}
-      {failureNode}
+      {failureText ? (
+        <p className="error" role="alert">
+          {failureText}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/** The purchases a refund may pay back, ticked one or several, each with the part a person may say. */
+export function RefundPurchasesPicker({
+  refund,
+  whole,
+  busy,
+  onSave,
+  onClose,
+}: {
+  refund: RefundLineRef;
+  /** All the money that came back. */
+  whole: Money;
+  busy: boolean;
+  onSave: (purchases: RefundLinkPut["purchases"]) => void;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const { displayUnit } = useDisplayPreferences();
+  const [search, setSearch] = useState("");
+  const q = useDeferredValue(search.trim());
+  // Null until the person changes something: the picker shows what is linked.
+  const [edited, setEdited] = useState<RefundChoice[] | null>(null);
+  // Held across a unit switch and a search (dimmed, in its own unit).
+  const { data, loading, error } = useHeldRefundCandidates("expenseRow.refundCandidates", displayUnit, refund, q, true);
+  const choices = edited ?? linkedChoices(data?.linked ?? []);
+  const chosen = new Set(choices.map((c) => c.purchase.flow_id));
+  const listed = data ? [...data.linked, ...data.candidates].filter((c) => !chosen.has(c.flow_id)) : [];
+  const typed = refundLinkPurchases(choices, whole);
+  const purchaseRow = (c: RefundCandidate, checked: boolean) => (
+    <label className={cn(styles.refundCandidate, (checked || c.merchant_match) && styles.refundCandidateMatch)} data-row-click="">
+      <input type="checkbox" checked={checked} disabled={busy} onChange={() => setEdited(toggleChoice(choices, c))} />
+      <span className="mono muted">{c.purchase_date}</span>
+      <span className={styles.refundCandidateName}>
+        <Joined parts={[shownNameText(c.name), c.origin_label]} />
+      </span>
+      <span className="mono">
+        <MoneyAmount money={c} />
+      </span>
+    </label>
+  );
+  return (
+    <div className={cn(styles.refundLink, loadableClass(loading))}>
+      <Input
+        type="search"
+        size="sm"
+        value={search}
+        aria-label={t("expenses.creditCard.lineRow.refund.search")}
+        placeholder={t("expenses.creditCard.lineRow.refund.search")}
+        onChange={(e: ChangeEvent<HTMLInputElement>) => setSearch(e.target.value)}
+      />
+      {error ? <p className="error">{error instanceof Error ? error.message : t("common.loadFailed")}</p> : null}
+      {data ? (
+        // The candidates' own unit (held across a switch), not the lines table's.
+        <ExpenseLinesUnitScope unit={data.unit}>
+          {choices.length > 0 ? (
+            <ul role="list" aria-label={t("expenses.creditCard.lineRow.refund.chosenAria")} className={styles.refundCandidates}>
+              {choices.map((choice) => (
+                <li key={choice.purchase.flow_id} className={styles.refundChosen}>
+                  {purchaseRow(choice.purchase, true)}
+                  <Input
+                    type="text"
+                    inputMode="decimal"
+                    size="sm"
+                    className={cn("mono", styles.refundPart)}
+                    value={choice.part}
+                    disabled={busy}
+                    aria-label={t("expenses.creditCard.lineRow.refund.partAria", {
+                      name: shownNameText(choice.purchase.name),
+                      amount: formatMoney(choice.purchase.refundable),
+                    })}
+                    aria-invalid={!parseNumberInput(choice.part).ok || undefined}
+                    placeholder={t("expenses.creditCard.lineRow.refund.partAuto")}
+                    onChange={(e: ChangeEvent<HTMLInputElement>) =>
+                      setEdited(choices.map((c) => (c === choice ? { ...c, part: e.target.value } : c)))
+                    }
+                  />
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {choices.length > 0 ? <p className={cn("muted", styles.panelFacts)}>{t("expenses.creditCard.lineRow.refund.partHint")}</p> : null}
+          {listed.length > 0 ? (
+            <ul role="list" aria-label={t("expenses.creditCard.lineRow.refund.pickAria")} className={cn(styles.refundCandidates, styles.refundListed)}>
+              {listed.map((c) => (
+                <li key={c.flow_id}>{purchaseRow(c, false)}</li>
+              ))}
+            </ul>
+          ) : (
+            <p className="muted">{t("expenses.creditCard.lineRow.refund.empty")}</p>
+          )}
+          {data.more ? <p className={cn("muted", styles.panelFacts)}>{t("expenses.creditCard.lineRow.refund.more")}</p> : null}
+        </ExpenseLinesUnitScope>
+      ) : null}
+      {!typed.ok ? <span className={cn("error", styles.refundError)} role="alert">{typed.message}</span> : null}
+      <div className={styles.panelBigGroup} data-form-actions="">
+        <Button
+          size="sm"
+          disabled={busy || edited == null || !typed.ok || choices.length === 0}
+          onClick={() => {
+            if (typed.ok) onSave(typed.purchases);
+          }}
+        >
+          {t("expenses.creditCard.lineRow.refund.save")}
+        </Button>
+        <Button variant="ghost" size="sm" disabled={busy} onClick={onClose}>
+          {t("expenses.creditCard.lineRow.refund.close")}
+        </Button>
+      </div>
     </div>
   );
 }
@@ -1021,7 +1103,8 @@ function ExpenseLineRow({
   const refundFailure = useActionError();
   const toggleTool = (tool: NonNullable<typeof openTool>) => setOpenTool((cur) => (cur === tool ? null : tool));
   // A payslip deduction's category is the deduction's own: no picker, no bulk select, no group.
-  const fixedCategory = ln.source === "payslip";
+  // A linked refund reads its purchase's category and group.
+  const fixedCategory = ln.source === "payslip" || ln.category_from_purchase === true;
   const canSelect = !hideOrigin && selectable && selection != null && !fixedCategory && !ln.annulment;
   const selected = canSelect && selection.isSelected(ln);
 
@@ -1083,12 +1166,18 @@ function ExpenseLineRow({
   const refundAsks = canLinkRefund && (ln.refund_suggestion != null || ln.refund_link_broken === true);
   // A credit the user already linked shows its link in the panel at once: it waits on nothing, so it
   // is neither a strip nor a badge, and it needs no tool.
-  const refundLinked = canLinkRefund && !refundAsks && ln.refund_of?.manual === true;
+  const refundLinked = canLinkRefund && !refundAsks && (ln.refund_purchases != null || ln.refund_links_paused === true);
   const refundTool = canLinkRefund && !refundAsks && !refundLinked;
   // A purchase the feed tagged as in cuotas asks for its count on top; any other is a tool.
   const cuotasTool = (canMakeInstallment && !ln.cuota_purchase_kind) || canEditInstallment;
   const hasTools =
     bigGroupInPanel || cuotasTool || canEditPieces || refundTool || canAnnul || canUndoAnnul || canEditManual || canDelete;
+  // A refund counted in its purchase's month says when the money came; its purchase, that it came back.
+  const refundBadge = ln.refund_part
+    ? t("expenses.creditCard.lineRow.refund.received", { date: ln.refund_part.received_on })
+    : ln.refunded
+      ? refundedText(ln.refunded, t)
+      : null;
   // Read-only facts, one quiet line: where the line came from, the bank's own text, its piece state.
   const facts = [
     originLabel(ln.origin),
@@ -1150,6 +1239,9 @@ function ExpenseLineRow({
             backgroundColor={seriesColor("neutral", "#6b7280")}
           />
         ) : null}
+        {refundBadge ? (
+          <Pill data-swatch={undefined} size="small" label={refundBadge} backgroundColor={seriesColor("neutral", "#6b7280")} />
+        ) : null}
         {flow?.credit_kind ? (
           <CreditKindTag kind={flow.credit_kind} />
         ) : annulment ? (
@@ -1191,6 +1283,7 @@ function ExpenseLineRow({
                   : null,
               categoryName,
               annulled ? t("expenses.creditCard.lineRow.annulled.badge", { date: annulled.annulled_on }) : null,
+              refundBadge,
               originLabel(ln.origin),
               bigGroups.find((g) => g.slug === ln.big_group_slug)?.label,
               lineCuotaText(ln),

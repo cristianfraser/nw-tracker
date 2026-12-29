@@ -25,6 +25,9 @@ import {
   type FlowsOverviewPayload,
 } from "./flowsOverview.js";
 import { addCalendarMonths } from "nw-tracker-contracts";
+import { withRefundPurchases } from "./cardRefundLinks.js";
+import type { ExpenseLineShaped } from "./expenseLineTypes.js";
+import { gastosMonthRows } from "./flowsExpensesGastos.js";
 import { lineMoneyFromBuilderFields, lineValueIn } from "./lineMoney.js";
 import { loadPayslipSavingsLines, type PayslipSavingsLine } from "./payslipExpenseLines.js";
 import { monthEndUtcYmd } from "./calendarMonth.js";
@@ -828,6 +831,19 @@ describe("cash model", () => {
     }).find((r) => r.period_month === "2024-02")!;
     expect(feb.card_spent).toBe(170_000);
     expect(feb.expenses).toBe(170_000);
+  });
+
+  it("a card refund linked to last month's purchase: spending falls there, the card's debt when the money came", () => {
+    const day = { expense_month: "2024-03", billing_month: "2024-03", purchase_month: "2024-03", occurred_on: "2024-03-12", purchase_on: "2024-03-12", first_seen_on: "2024-03-12" };
+    const refund = cardLine({ statement_line_id: 501, amount_clp: -30_000, card_refund: true, purchase_key: "line-pr:501", flow_id: 902, ...day });
+    const links = new Map([[902, [{ purchase_flow_id: 901, amount_minor: null, currency: null }]]]);
+    const lines = withRefundPurchases([cardLine({ flow_id: 901 }), refund] as ExpenseLineShaped[], links, () => null, TODAY);
+    const asReceived = gastosMonthRows(lines.map(({ spending_lines: _s, ...l }) => l), "split", "clp");
+    const rows = months({ income: NO_INCOME, deposits: [], lines, gastosByMonth: gastosMonthRows(lines, "split", "clp"), gastosAsReceivedByMonth: asReceived });
+    const zero = { cash_unexplained: 0, cash_change: 0 };
+    expect(rows.find((r) => r.period_month === "2024-02")).toMatchObject({ expenses: 170_000, refunds_moved: -30_000, card_spent: 200_000, net_worth_change: -200_000, ...zero });
+    // Nothing else was spent in March: its row still says the card's debt fell.
+    expect(march(rows)).toMatchObject({ expenses: 0, refunds_moved: 30_000, card_spent: -30_000, net_worth_change: 30_000, ...zero });
   });
 
   it("a mortgage dividendo paid by card: the card spends it whole, carrying in expenses, amortización in deposits", () => {

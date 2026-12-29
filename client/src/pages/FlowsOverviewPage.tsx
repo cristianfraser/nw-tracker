@@ -19,6 +19,7 @@ import { LoadError } from "../components/ui/LoadError";
 /** The net-worth change's parts, as the server derives it (`derivedFlowsOverviewFields`). */
 const NET_WORTH_PARTS: readonly { labelKey: string; value: (r: FlowsOverviewTotals) => number }[] = [
   { labelKey: "flows.overview.savings", value: (r) => r.savings },
+  { labelKey: "flows.overview.refundsMoved", value: (r) => r.refunds_moved },
   { labelKey: "flows.overview.contributionsOutsidePayslip", value: (r) => r.contributions_outside_payslip },
   { labelKey: "flows.overview.pl", value: (r) => r.pl },
   { labelKey: "flows.overview.cashFx", value: (r) => r.cash_fx },
@@ -118,7 +119,7 @@ export function FlowsOverviewPage() {
         </span>
         <span className="muted flow-summary-note">
           (
-          {NET_WORTH_PARTS.map((part, i) => (
+          {NET_WORTH_PARTS.filter((part) => part.labelKey !== "flows.overview.refundsMoved" || part.value(fullTotals) !== 0).map((part, i) => (
             <span key={part.labelKey}>
               {i > 0 ? " · " : null}
               {t(part.labelKey)} <span className="mono">{formatFlowMoney(part.value(fullTotals), unit)}</span>

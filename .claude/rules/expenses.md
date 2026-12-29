@@ -79,6 +79,8 @@ paths:
 - **Two bases, each labelled (user decision)**: the Expenses page totals by the day spent (`expenses.spent.basis`), the
   Flows overview by month of purchase with cuotas in the month billed (`flows.overview.expensesBasis`). The same month
   can differ between them.
+- **What adds up spending reads `spendingLines(lines)`**, where a linked refund is in its purchases' months; cash, card
+  debt and the list as received read the lines themselves (cards.md, «Two views of one line»).
 
 ## Manual expenses, line pieces and big groups (`expenseLinePieces.ts`)
 

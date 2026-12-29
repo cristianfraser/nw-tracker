@@ -134,21 +134,33 @@ export function joinLateRowsToKeyedFlow(flowId: number, dbHandle: Database = db)
 }
 
 /**
- * A card refund link (migration 365) follows both its ends from one flow onto another: the refund's
- * own link (the preferred flow's stays when both carry one) and the purchase it names; a link the
- * move turns onto itself goes. Every path that folds a flow into another calls it before the fold
- * deletes `from`, or the link cascades away unseen.
+ * Refund links follow both their ends from one flow onto another. Of the refund's purchases, the preferred
+ * flow's set stays when both flows carry one. A refund that names both flows as its purchases names one
+ * after: the parts the person said add up, and a part not said on either leaves the sum not said. A link
+ * the move would turn onto itself goes. Every path that folds a flow into another calls it before the fold
+ * deletes `from`, or the links cascade away unseen.
  */
 function moveCardRefundLinks(from: number, to: number, prefer: "from" | "to", dbHandle: Database): void {
-  if (prefer === "from") {
-    dbHandle
-      .prepare(`DELETE FROM card_refund_links WHERE flow_id = ? AND EXISTS (SELECT 1 FROM card_refund_links x WHERE x.flow_id = ?)`)
-      .run(to, from);
-  }
-  dbHandle.prepare(`UPDATE OR IGNORE card_refund_links SET flow_id = ? WHERE flow_id = ?`).run(to, from);
-  dbHandle.prepare(`DELETE FROM card_refund_links WHERE flow_id = ?`).run(from);
-  dbHandle.prepare(`DELETE FROM card_refund_links WHERE flow_id = ? AND purchase_flow_id = ?`).run(to, from);
-  dbHandle.prepare(`UPDATE card_refund_links SET purchase_flow_id = ? WHERE purchase_flow_id = ?`).run(to, from);
+  const run = (sql: string, ...flows: number[]) => dbHandle.prepare(sql).run(...flows);
+  run(`DELETE FROM card_refund_links WHERE (flow_id = ? AND purchase_flow_id = ?) OR (flow_id = ? AND purchase_flow_id = ?)`, from, to, to, from);
+  const holds = (flow: number) => dbHandle.prepare(`SELECT 1 FROM card_refund_links WHERE flow_id = ?`).get(flow) != null;
+  if (holds(from) && holds(to)) run(`DELETE FROM card_refund_links WHERE flow_id = ?`, prefer === "from" ? to : from);
+  run(`UPDATE card_refund_links SET flow_id = ? WHERE flow_id = ?`, to, from);
+  // SET reads the row as it was, so a NULL part on either side makes the sum NULL (and its currency with it).
+  run(
+    `UPDATE card_refund_links SET amount_minor = card_refund_links.amount_minor + x.amount_minor,
+       currency = CASE WHEN x.amount_minor IS NULL THEN NULL ELSE card_refund_links.currency END,
+       created_at = MIN(card_refund_links.created_at, x.created_at)
+     FROM card_refund_links x WHERE card_refund_links.purchase_flow_id = ? AND x.purchase_flow_id = ? AND x.flow_id = card_refund_links.flow_id`,
+    to,
+    from
+  );
+  run(
+    `DELETE FROM card_refund_links WHERE purchase_flow_id = ? AND flow_id IN (SELECT flow_id FROM card_refund_links WHERE purchase_flow_id = ?)`,
+    from,
+    to
+  );
+  run(`UPDATE card_refund_links SET purchase_flow_id = ? WHERE purchase_flow_id = ?`, to, from);
 }
 
 /**

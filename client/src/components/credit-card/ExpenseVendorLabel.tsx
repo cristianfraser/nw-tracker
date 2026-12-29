@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { cn } from "../../cn";
+import { formatMoney } from "../../format";
 import { shownNameText, useTranslation } from "../../i18n";
 import type { FlowCcExpenseLineRow } from "../../types";
 import { Tooltip, TooltipIconButton } from "../ui/Tooltip";
@@ -28,6 +29,9 @@ export type ExpenseVendorSource = Pick<FlowCcExpenseLineRow, "name"> &
       | "annulled"
       | "annulment"
       | "refund_of"
+      | "refund_purchases"
+      | "refund_part"
+      | "refunded"
     >
   >;
 
@@ -125,6 +129,40 @@ export function useExpenseVendorInfo(source: ExpenseVendorLinks): ReactNode[] {
       <InfoBlock
         key="refundOf"
         lines={[t("expenses.creditCard.lineRow.refundOfPurchase", { date: source.refund_of.purchase_date })]}
+      />
+    );
+  }
+  const part = source.refund_part;
+  if (source.refund_purchases) {
+    blocks.push(
+      <InfoBlock
+        key="refundPurchases"
+        lines={source.refund_purchases.map((p) =>
+          t("expenses.creditCard.lineRow.refund.partFor", { amount: formatMoney(p.amount), name: shownNameText(p.name), date: p.purchase_date })
+        )}
+      />
+    );
+  }
+  if (part) {
+    blocks.push(
+      <InfoBlock
+        key="refundPart"
+        lines={[
+          t(part.rest ? "expenses.creditCard.lineRow.refund.restOf" : "expenses.creditCard.lineRow.refund.partOf", {
+            amount: formatMoney(part.whole),
+            date: part.received_on,
+          }),
+        ]}
+      />
+    );
+  }
+  if (source.refunded) {
+    blocks.push(
+      <InfoBlock
+        key="refunded"
+        lines={source.refunded.refunds.map((r) =>
+          t("expenses.creditCard.lineRow.refund.cameBack", { amount: formatMoney(r.amount), date: r.received_on })
+        )}
       />
     );
   }

@@ -3,6 +3,7 @@ paths:
   - "server/src/cc*"
   - "server/src/cards/**"
   - "server/src/card*"
+  - "server/src/refund*"
   - "server/src/creditCard*"
   - "server/src/recurring*"
   - "server/src/upcomingPayments*"
@@ -445,14 +446,22 @@ paths:
   - **A card credit is one by itself** (`markCardRefunds`), unless it is a payment, an abono de divisas, a debt transfer
     or a nota paired with its purchase. Readers ask the line's stored `kind` (`ccPaymentLines.ts`), never the shop's
     name.
-- **Only the user says which purchase a card credit refunds** (`cardRefundLinks.ts`): a partial refund or a price
-  difference comes with no reference, so a single likely candidate is only suggested. A pairing the bank's own data
-  decided is not the user's to undo.
-  - A link whose purchase is gone or on another card shows as broken on the row; it never fails the expense pipeline.
-  - **Fold one flow into another only through `mergeFlowInto`**, which moves the link; else it is deleted with the old
-    flow.
+- **Only the user says which purchases a refund pays back** (`cardRefundLinks.ts`), a card credit's or a marked
+  deposit's: it comes with no reference, so a card credit's single likely candidate is only suggested. A pairing the
+  bank's own data decided is not the user's to undo.
+  - **A linked part lowers spending where its purchase counts** (its month or its cuotas, its category and group); the
+    unlinked rest stays in the refund's month. The category filed on the refund is kept for that rest and for an undo.
+  - **Two views of one line** (`refundPlacement.ts`): what adds up SPENDING reads `spendingLines(lines)`; what adds up a
+    card, an account or a statement reads the line as received. A new reader must choose, or its months disagree.
+  - The overview's cash and net worth follow the money, not the purchase: `refunds_moved` is the difference.
+  - A link whose purchase is gone, on another card or filed outside spending («no cuenta») shows as broken on the row,
+    counts in the refund's own month, and never fails the expense pipeline. A refund filed outside spending counts no
+    link while it is so. Else net worth would move with a link, or spending would lose a part.
+  - **Fold one flow into another only through `mergeFlowInto`**, which moves its links; else they are deleted with the
+    old flow.
 - **An additional cardholder's charges are «Tarjeta adicional»** (`additional_card`), and that person's wires back are
-  refunds in the same category, so it nets to what is still owed (`additionalCardReimbursements.ts`). A charge the user
+  refunds in the same category, so it nets to what is still owed (`additionalCardReimbursements.ts`), by the day each
+  wire came even when it is linked. A charge the user
   moves to another category is the user's own spending.
   - **A feed row that names no holder means «not stated»**: a restated line keeps the card it has, and only a new line
     takes the main card. A row that says «additional» throws when the account has no additional card on record

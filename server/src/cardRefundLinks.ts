@@ -1,37 +1,30 @@
 /**
- * Card credits the user names as the refund of one purchase (`card_refund_links`, migration 365):
- * a partial refund («paid two, one came back»), the difference of an overcharge. The bank prints
- * such a credit with no reference to its purchase, so nothing pairs them on its own; the user picks
- * the purchase from the row's extras, among the candidates this module lists, and the expense
- * pipeline turns the link into the refund line's `refund_of` («Reembolso · <purchase>», the ⓘ card).
- * A credit with exactly one candidate under its own merchant carries that one as
- * `refund_suggestion`, for one confirm. Nothing is ever linked without the user.
+ * Refunds a person linked to the purchases they pay back (`card_refund_links`): a card credit the bank
+ * printed with no reference to its purchase, or a checking deposit marked as a refund of spending
+ * (`checkingExpenseRefunds.ts`). A link names flows, and both ends hold their flow, so a re-import that
+ * rewrites a row keeps it. This step reads the links, deals each refund over its purchases and hangs its
+ * parts from it (`refundPlacement.ts`). Nothing is linked without the person: a card credit with exactly one
+ * candidate under its own merchant only carries it as `refund_suggestion`, for one confirm.
  *
- * A link names flows, and both ends hold their flow (migration 366), so a re-import that rewrites
- * a line row keeps it. A purchase a cuota plan later took over (the line stays on file, superseded:
- * `oneShotLinesSupersededByPlans`) is read as that plan's whole price. A link whose purchase no line
- * stands for any more, or one on another card, is shown on the refund as broken (`refund_link_broken`),
- * for the user to undo.
+ * A purchase a cuota plan later took over (its line stays on file, superseded:
+ * `oneShotLinesSupersededByPlans`) reads as that plan's. A link whose purchase no line stands for any more, a
+ * card credit's on another card, or a mortgage payment's shows on the refund as broken
+ * (`refund_link_broken`) for the person to undo, and its part counts in the refund's own month.
  */
 import { db } from "./db.js";
 import { findLines, oneShotLinesSupersededByPlans } from "./cards/purchases.js";
-import { withRefundLinks } from "./expenseRefundLinks.js";
-import type { ExpenseLineCardRefundLinked, ExpenseLineWithMoney, FlowCcExpenseLineRow } from "./expenseLineTypes.js";
+import type { ExpenseLineFinished, ExpenseLineShaped, FlowCcExpenseLineRow } from "./expenseLineTypes.js";
+import { movementOn } from "./expenseLineDay.js";
 import { lineAmount } from "./lineMoney.js";
-import { chileCalendarAddDays } from "./chileDate.js";
+import { chileCalendarAddDays, chileCalendarTodayYmd } from "./chileDate.js";
+import { countsAsSpending } from "./gastosMesCounting.js";
+import { allocateRefunds, placeRefund, refundedLines, type AskedPart } from "./refundPlacement.js";
+import { lineDay, refundPurchaseIndex, type RefundPurchase, type RefundPurchaseIndex } from "./refundPurchaseIndex.js";
 
-/** How far before a credit its purchase may be (a return or a price correction weeks later). */
+/** How far before a card credit its purchase may be (a return or a price correction weeks later). */
 export const REFUND_CANDIDATE_WINDOW_DAYS = 120;
 
-/** At most this many candidates go to the picker, the merchant's own first, then the newest. */
-const MAX_CANDIDATES = 30;
-
 type Line = FlowCcExpenseLineRow;
-type Money = NonNullable<Line["amount"]>;
-
-function lineDay(l: Pick<Line, "purchase_on" | "occurred_on">): string {
-  return l.purchase_on ?? l.occurred_on;
-}
 
 /** Letters and digits of a merchant, upper case: «HOME STORE.CL (T)» → «HOMESTORECLT». */
 function merchantStem(l: Pick<Line, "merchant_key">): string {
@@ -42,23 +35,22 @@ function merchantStem(l: Pick<Line, "merchant_key">): string {
  * Same merchant: one stem holds the other (the bank cuts names, and a store's section prefixes its
  * own: «GARDEN ACME.CL» is Acme's), at five letters at least.
  */
-function sameMerchant(a: Line, b: Line): boolean {
+export function sameMerchant(a: Pick<Line, "merchant_key">, b: Pick<Line, "merchant_key">): boolean {
   const x = merchantStem(a);
   const y = merchantStem(b);
   if (x.length < 5 || y.length < 5) return false;
   return x.includes(y) || y.includes(x);
 }
 
-/** A card credit the user can name a purchase for: a refund line of a card, with a flow. */
-export function isLinkableCardRefund(
-  l: Pick<Line, "source" | "card_refund" | "statement_line_id" | "flow_id"> & {
+/** A refund a person can name purchases for: a card credit no document pairs, or a deposit marked as a refund. */
+export function isLinkableRefund(
+  l: Pick<Line, "source" | "card_refund" | "checking_refund" | "statement_line_id" | "flow_id"> & {
     amount?: Line["amount"];
     refund_of?: { manual?: true };
   }
 ): boolean {
   return (
-    l.source === "cc" &&
-    l.card_refund === true &&
+    ((l.source === "cc" && l.card_refund === true) || (l.source === "checking" && l.checking_refund === true)) &&
     l.statement_line_id > 0 &&
     l.flow_id != null &&
     lineAmount(l).value < 0 &&
@@ -66,77 +58,54 @@ export function isLinkableCardRefund(
   );
 }
 
-/**
- * One purchase as the picker offers it: its flow, the line that stands for it (the whole line, or
- * the one its pieces leave), every line of it and its whole amount.
- */
-export type RefundPurchase = { flow_id: number; line: Line; lines: Line[]; amount: Money; day: string };
-
-export type RefundCandidate = RefundPurchase & { merchant_match: boolean };
-
-/** The card purchases a credit may be the refund of, by card: built once per pipeline run. */
-export type RefundPurchaseIndex = Map<number, RefundPurchase[]>;
-
-/** Every card purchase (a one-shot or a plan's whole price) by card, one entry per flow. */
-export function refundPurchaseIndex(lines: readonly Line[]): RefundPurchaseIndex {
-  const byFlow = new Map<number, Line[]>();
-  for (const l of lines) {
-    if (l.source !== "cc" || l.flow_id == null) continue;
-    if (l.line_role !== "purchase" && l.line_role !== "installment_purchase_total") continue;
-    if (l.card_refund === true || l.nota_credito_role === "annulled_purchase" || l.annulled != null) continue;
-    const group = byFlow.get(l.flow_id);
-    if (group) group.push(l);
-    else byFlow.set(l.flow_id, [l]);
-  }
-  const index: RefundPurchaseIndex = new Map();
-  for (const [flowId, group] of byFlow) {
-    // A purchase broken into pieces is one candidate: its whole amount, under the line its pieces leave.
-    const line = group.find((l) => l.piece_seq == null) ?? group[0]!;
-    const currency = lineAmount(line).currency;
-    if (group.some((l) => lineAmount(l).currency !== currency)) {
-      throw new Error(`card purchase flow ${flowId} has lines in two currencies`);
-    }
-    const value = group.reduce((sum, l) => sum + lineAmount(l).value, 0);
-    if (value <= 0) continue;
-    const purchase: RefundPurchase = { flow_id: flowId, line, lines: group, amount: { value, currency }, day: lineDay(line) };
-    const forCard = index.get(line.account_id);
-    if (forCard) forCard.push(purchase);
-    else index.set(line.account_id, [purchase]);
-  }
-  return index;
+/** Whether a refund's link to the purchase stands: a card credit's is its own card's, and no refund follows a mortgage payment. */
+function linkStands(refund: Line, p: RefundPurchase): boolean {
+  return !p.mortgage && p.flow_id !== refund.flow_id && (refund.source !== "cc" || (p.line.source === "cc" && p.line.account_id === refund.account_id));
 }
 
-/**
- * The purchases a card credit may refund: the same card, a purchase in the credit's currency worth
- * at least the credit, bought on or before the credit's day and within
- * {@link REFUND_CANDIDATE_WINDOW_DAYS} of it. The merchant's own first, then the newest.
- */
-export function cardRefundCandidates(index: RefundPurchaseIndex, refund: Line): RefundCandidate[] {
-  const money = lineAmount(refund);
-  const refundDay = lineDay(refund);
-  const from = chileCalendarAddDays(refundDay, -REFUND_CANDIDATE_WINDOW_DAYS);
-  const out: RefundCandidate[] = [];
-  for (const p of index.get(refund.account_id) ?? []) {
-    if (p.flow_id === refund.flow_id || p.amount.currency !== money.currency || p.amount.value < -money.value) continue;
-    if (p.day > refundDay || p.day < from) continue;
-    out.push({ ...p, merchant_match: sameMerchant(p.line, refund) });
-  }
-  out.sort(
-    (a, b) =>
-      Number(b.merchant_match) - Number(a.merchant_match) ||
-      b.day.localeCompare(a.day) ||
-      a.line.statement_line_id - b.line.statement_line_id
+/** The purchases a person may link the refund to: spending of any day up to the refund's. */
+export function linkablePurchases(index: RefundPurchaseIndex, refund: Line): RefundPurchase[] {
+  const day = lineDay(refund);
+  return [...index.byFlow.values()].filter(
+    (p) =>
+      linkStands(refund, p) &&
+      p.day <= day &&
+      (refund.source !== "cc" || p.amount.currency === lineAmount(refund).currency)
   );
-  return out.slice(0, MAX_CANDIDATES);
 }
 
-/** The stored links: refund flow → purchase flow. */
-export function loadCardRefundLinks(): Map<number, number> {
-  const rows = db.prepare(`SELECT flow_id, purchase_flow_id FROM card_refund_links`).all() as {
-    flow_id: number;
-    purchase_flow_id: number;
-  }[];
-  return new Map(rows.map((r) => [r.flow_id, r.purchase_flow_id]));
+/**
+ * The one purchase to propose for a card credit, or null: of its own merchant, worth at least the credit, bought at
+ * most {@link REFUND_CANDIDATE_WINDOW_DAYS} before it, and the only such one. A deposit gets no proposal:
+ * the bank's text names who paid, not the shop.
+ */
+function suggestedPurchase(index: RefundPurchaseIndex, refund: Line, left: (p: RefundPurchase) => number): RefundPurchase | null {
+  if (refund.source !== "cc") return null;
+  const worth = -lineAmount(refund).value;
+  const from = chileCalendarAddDays(lineDay(refund), -REFUND_CANDIDATE_WINDOW_DAYS);
+  const fits = linkablePurchases(index, refund).filter((p) => p.day >= from && p.amount.value >= worth && sameMerchant(p.line, refund));
+  const [only] = fits;
+  return fits.length === 1 && only!.amount.value * left(only!) >= worth ? only! : null;
+}
+
+/** A stored link: the purchase and the part the person said, in the refund's coins (null = not said). */
+export type StoredRefundLink = { purchase_flow_id: number; amount_minor: number | null; currency: string | null };
+
+/** The stored links by refund flow, in the order the refunds were linked. */
+export function loadRefundLinks(): Map<number, StoredRefundLink[]> {
+  const rows = db
+    .prepare(
+      `SELECT flow_id, purchase_flow_id, amount_minor, currency FROM card_refund_links
+       ORDER BY MIN(created_at) OVER (PARTITION BY flow_id), flow_id, purchase_flow_id`
+    )
+    .all() as (StoredRefundLink & { flow_id: number })[];
+  const out = new Map<number, StoredRefundLink[]>();
+  for (const { flow_id, ...link } of rows) {
+    const links = out.get(flow_id);
+    if (links) links.push(link);
+    else out.set(flow_id, [link]);
+  }
+  return out;
 }
 
 /**
@@ -161,65 +130,72 @@ export function supersedingPlanFromDb(): SupersedingPlan {
   };
 }
 
-/**
- * Pipeline step (after «flow ids» and «line money»): a linked credit reads as its purchase's refund
- * (`refund_of`, marked `manual`); a link no line stands for marks the credit `refund_link_broken`;
- * an unlinked credit with a single same-merchant candidate carries it as `refund_suggestion`.
- */
-export function withCardRefundLinks(
-  lines: readonly ExpenseLineWithMoney[],
-  links: Map<number, number> = loadCardRefundLinks(),
-  supersedingPlan: SupersedingPlan = supersedingPlanFromDb()
-): ExpenseLineCardRefundLinked[] {
-  const refunds = new Set(lines.filter((l) => isLinkableCardRefund(l)));
-  if (refunds.size === 0) return [...lines];
-  const byFlow = new Map<number, Line>();
+/** Each linked refund with the purchases its links find among the lines, in the order they were linked. */
+export function askedRefunds(
+  lines: readonly Line[],
+  index: RefundPurchaseIndex,
+  links: ReadonlyMap<number, readonly StoredRefundLink[]>,
+  supersedingPlan: SupersedingPlan
+): { refund: Line; links: AskedPart[] }[] {
+  if (links.size === 0) return [];
+  const refundByFlow = new Map<number, Line>();
   for (const l of lines) {
-    if (l.source !== "cc" || l.flow_id == null || l.line_role === "installment_cuota") continue;
-    const seen = byFlow.get(l.flow_id);
-    // A purchase broken into pieces: the line the pieces leave of it stands for it.
-    if (!seen || (seen.piece_seq != null && l.piece_seq == null)) byFlow.set(l.flow_id, l);
+    if (!isLinkableRefund(l) || !links.has(l.flow_id!)) continue;
+    if (refundByFlow.has(l.flow_id!)) throw new Error(`flow ${l.flow_id} is two refund lines`);
+    refundByFlow.set(l.flow_id!, l);
   }
-  // A plan's whole price, by plan: what a superseded purchase reads as.
-  const planTotals = new Map<number, Line>();
-  for (const l of lines) {
-    if (l.source === "cc" && l.line_role === "installment_purchase_total" && l.installment_purchase_id != null) {
-      planTotals.set(l.installment_purchase_id, l);
-    }
-  }
-  let index: RefundPurchaseIndex | null = null;
-  const linked = new Set<Line>();
-  const suggestions = new Map<Line, RefundCandidate>();
-  const staged = lines.map((l) => {
-    if (!refunds.has(l) || l.refund_of != null) return l;
-    const purchaseFlow = links.get(l.flow_id!);
-    if (purchaseFlow != null) {
-      const plan = byFlow.has(purchaseFlow) ? null : supersedingPlan(purchaseFlow);
-      const purchase = byFlow.get(purchaseFlow) ?? (plan != null ? planTotals.get(plan) : undefined);
-      // The purchase must be the refund's own card's (`withRefundLinks` names it by card and line):
-      // a statement re-homed onto another master leaves the link for the user to undo.
-      if (!purchase || purchase.account_id !== l.account_id) return { ...l, refund_link_broken: true as const };
-      const next = { ...l, refund_of_line_id: purchase.statement_line_id };
-      linked.add(next);
-      return next;
-    }
-    index ??= refundPurchaseIndex(lines);
-    const sameMerchant = cardRefundCandidates(index, l).filter((c) => c.merchant_match);
-    if (sameMerchant.length === 1) suggestions.set(l, sameMerchant[0]!);
-    return l;
+  const purchaseOf = (flow: number): RefundPurchase | null => {
+    const own = index.byFlow.get(flow);
+    if (own) return own;
+    const plan = supersedingPlan(flow);
+    return (plan != null ? index.byPlan.get(plan) : undefined) ?? null;
+  };
+  return [...links].flatMap(([flow, stored]) => {
+    const refund = refundByFlow.get(flow);
+    // Filed outside spending, it has none to move: its links wait until it is filed back.
+    if (!refund || !countsAsSpending(refund)) return [];
+    const { currency } = lineAmount(refund);
+    return {
+      refund,
+      links: stored.map((l): AskedPart => {
+        if (l.currency != null && l.currency !== currency) throw new Error(`refund flow ${flow} is in ${currency}, its link's part in ${l.currency}`);
+        const purchase = purchaseOf(l.purchase_flow_id);
+        return { purchase: purchase && linkStands(refund, purchase) ? purchase : null, statedCoins: l.amount_minor };
+      }),
+    };
   });
-  const withLinks = linked.size > 0 ? withRefundLinks(staged) : staged;
-  return withLinks.map((l, i) => {
-    if (linked.has(staged[i]!)) return { ...l, refund_of: { ...l.refund_of!, manual: true as const } };
-    const suggested = suggestions.get(staged[i]!);
+}
+
+/**
+ * Pipeline step, the last one (the parts copy the finished lines): a linked refund names its purchases and carries
+ * its spending lines, the purchase says what came back of it, and an unlinked card credit may carry a suggestion.
+ */
+export function withRefundPurchases(
+  lines: readonly ExpenseLineShaped[],
+  links: ReadonlyMap<number, readonly StoredRefundLink[]> = loadRefundLinks(),
+  supersedingPlan: SupersedingPlan = supersedingPlanFromDb(),
+  today: string = chileCalendarTodayYmd()
+): ExpenseLineFinished[] {
+  if (!lines.some((l) => isLinkableRefund(l))) return [...lines];
+  const index = refundPurchaseIndex(lines);
+  const { allocations, outstanding } = allocateRefunds(askedRefunds(lines, index, links, supersedingPlan));
+  const dated = allocations.map((allocation) => ({ allocation, receivedOn: movementOn(allocation.refund, today) }));
+  const placed = new Map(dated.map(({ allocation, receivedOn }) => [allocation.refund, placeRefund(allocation, receivedOn)]));
+  const refunded = refundedLines(dated);
+  return lines.map((l) => {
+    const refund = placed.get(l);
+    // `placeRefund` copies the finished line and adds this step's fields.
+    if (refund) return refund as ExpenseLineFinished;
+    const back = refunded.get(l);
+    if (back) return { ...l, refunded: back };
+    if (isLinkableRefund(l) && !countsAsSpending(l)) return links.has(l.flow_id!) ? { ...l, refund_links_paused: true } : l;
+    const suggested = isLinkableRefund(l) && l.refund_of == null ? suggestedPurchase(index, l, outstanding) : null;
     if (!suggested) return l;
     const purchase = suggested.line;
     return {
       ...l,
       refund_suggestion: {
-        line_id: purchase.statement_line_id,
-        purchase_key: purchase.purchase_key,
-        category_slug: purchase.category_slug,
+        flow_id: suggested.flow_id,
         purchase_date: suggested.day,
         amount: suggested.amount,
         merchant: purchase.merchant,

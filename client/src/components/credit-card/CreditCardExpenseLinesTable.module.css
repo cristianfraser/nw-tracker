@@ -594,10 +594,22 @@
   cursor: pointer;
 }
 
-/* A card credit's «Reembolso de…»: the suggestion or the picker of purchases it may refund. */
+/* A refund's «Reembolso de…»: the purchases it pays back, the suggestion or the picker. */
 .refundLink {
   display: grid;
   gap: var(--space-3);
+}
+
+/* A long name gives way, not the day or the amount beside it. */
+.refundLink :global(.mono) {
+  white-space: nowrap;
+}
+
+/* In sight while the lines' own scroll box cuts the picker short. */
+.refundError {
+  position: sticky;
+  bottom: 0;
+  background: var(--surface);
 }
 
 .refundCandidates {
@@ -609,8 +621,8 @@
 .refundCandidate {
   display: grid;
   width: 100%;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: baseline;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-items: center;
   gap: var(--space-5);
   padding: var(--space-2) var(--space-3);
   border: 0;
@@ -624,7 +636,7 @@
 }
 
 .refundCandidate:hover,
-.refundCandidate:focus-visible {
+.refundCandidate:focus-within {
   background: var(--hover-bg, color-mix(in srgb, var(--accent) 12%, transparent));
   color: var(--text);
 }
@@ -639,6 +651,28 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* A ticked purchase and the field for its part, the field on its own line when narrow. */
+.refundChosen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+
+.refundChosen > .refundCandidate {
+  flex: 1 1 14rem;
+  width: auto;
+}
+
+.refundPart {
+  width: 8rem;
+}
+
+.refundListed {
+  max-height: 18rem;
+  overflow-y: auto;
 }
 
 /* A row wrapper of the animated «Últimos movimientos» list; the tint runs from the row-arrival animation. */

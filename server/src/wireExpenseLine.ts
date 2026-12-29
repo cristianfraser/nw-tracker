@@ -8,23 +8,28 @@
  * The line's names go out as its one shown name (`name`, `expenseShownName.ts`) plus the bank's text
  * for the ⓘ card (`name_detail`); the pipeline's name fields (`merchant`, `display_merchant`,
  * `payment_name`, `merchant_processor`, the refunded purchase's) stay inside the server too.
+ * A linked refund's spending lines (`spendingLines`) are sent as lines of their own, never inside it.
  * Every route that sends lines sends them through this. Typed structurally (no import of the server
  * line type) so the line builders can use it without an import cycle.
  */
-import type { FlowCcExpenseLineRow as WireExpenseLine, LineUnitValue, Money, RefundablePurchase } from "nw-tracker-contracts/dto/flows";
+import type { FlowCcExpenseLineRow as WireExpenseLine, LineUnitValue, Money, RefundablePurchase, RefundedPurchase } from "nw-tracker-contracts/dto/flows";
 import { shownNameFields, type ShownNameSource } from "./expenseShownName.js";
 import { lineAmount, lineConvertedForWire } from "./lineMoney.js";
 
 /** The wire fields a server line carries as they go out; the seam builds the others. */
 type WirePassThrough = Omit<
   WireExpenseLine,
-  "amount" | "converted" | "name" | "name_detail" | "manual_description" | "refund_of" | "refund_suggestion"
+  "amount" | "converted" | "name" | "name_detail" | "manual_description" | "refund_of" | "refund_suggestion" | "refund_purchases"
 >;
 
 type ServerLine = WirePassThrough &
   ShownNameSource & {
     refund_of?: ShownNameSource & NonNullable<WireExpenseLine["refund_of"]>;
     refund_suggestion?: ShownNameSource & Omit<RefundablePurchase, "name"> & { amount: Money };
+    refund_purchases?: (ShownNameSource & Omit<RefundedPurchase, "name">)[];
+    spending_lines?: unknown;
+    share_of?: Parameters<typeof lineConvertedForWire>[0]["share_of"];
+    slice_of_purchase_key?: string;
     amount_clp: number;
     amount_usd?: number | null;
     amount_usd_at_expense?: number | null;
@@ -56,8 +61,12 @@ export function toWireExpenseLine(l: ServerLine, unit: string): WireExpenseLine 
     display_merchant: _dm,
     payment_name: _pn,
     merchant_processor: _mp,
+    spending_lines: _sl,
+    share_of: _so,
+    slice_of_purchase_key: _sp,
     refund_of,
     refund_suggestion,
+    refund_purchases,
     ...wire
   } = l;
   const names = shownNameFields(l, `expense line ${l.purchase_key}`, refund_of);
@@ -72,13 +81,22 @@ export function toWireExpenseLine(l: ServerLine, unit: string): WireExpenseLine 
     ...(refund_suggestion
       ? {
           refund_suggestion: {
-            line_id: refund_suggestion.line_id,
-            purchase_key: refund_suggestion.purchase_key,
-            category_slug: refund_suggestion.category_slug,
+            flow_id: refund_suggestion.flow_id,
             purchase_date: refund_suggestion.purchase_date,
             amount: refund_suggestion.amount,
             name: shownNameFields(refund_suggestion, `expense line ${l.purchase_key} (suggested purchase)`).name,
           },
+        }
+      : {}),
+    ...(refund_purchases
+      ? {
+          refund_purchases: refund_purchases.map((p) => ({
+            flow_id: p.flow_id,
+            purchase_date: p.purchase_date,
+            name: shownNameFields(p, `expense line ${l.purchase_key} (refunded purchase)`).name,
+            amount: p.amount,
+            ...(p.stated ? { stated: true as const } : {}),
+          })),
         }
       : {}),
     converted,

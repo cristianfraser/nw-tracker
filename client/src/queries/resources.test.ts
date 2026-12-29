@@ -116,7 +116,7 @@ describe("resources", () => {
       queryKeys.flowsExpenseLines(unit, { kind: "uncategorized", include_pre_tax: false }, { page: 1, pageSize: 10 }),
       queryKeys.flowsExpensesSpent(params(unit)),
       queryKeys.flowsExpensesSpentLines(params(unit), "2026-11", null, null),
-      queryKeys.cardRefundCandidates(unit, 7, 8),
+      queryKeys.refundCandidates(unit, { source: "cc", account_id: 7, line_id: 8 }, ""),
       queryKeys.incomePage(unit),
       queryKeys.flowsDepositsPage(unit),
       queryKeys.watchlist(unit),
@@ -160,7 +160,7 @@ describe("resources", () => {
     );
     expect(entity(queryKeys.flowsOverview("usd", "split", 90))).toBe(entity(queryKeys.flowsOverview("clp", "total")));
     expect(entity(queryKeys.flowsPl("usd", 90))).toBe(entity(queryKeys.flowsPl("clp")));
-    expect(entity(queryKeys.cardRefundCandidates("usd", 7, 8))).not.toBe(entity(queryKeys.cardRefundCandidates("usd", 7, 9)));
+    expect(entity(queryKeys.refundCandidates("usd", { source: "cc", account_id: 7, line_id: 8 }, ""))).not.toBe(entity(queryKeys.refundCandidates("usd", { source: "checking", account_id: 7, line_id: 8 }, "")));
     expect(entity(queryKeys.projections("usd", "{}"))).toBe(entity(queryKeys.projections("clp", '{"a":1}')));
   });
 });

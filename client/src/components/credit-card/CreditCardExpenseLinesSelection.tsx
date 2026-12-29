@@ -21,7 +21,9 @@ import { Button } from "@crfrsr/ui";
 import { promptBox } from "../ui/messageBox";
 
 export function expenseLineRowKey(line: FlowCcExpenseLineRow): string {
-  return `${line.source}-${line.statement_line_id}-${line.purchase_key}`;
+  // The parts of one refund are the same line, counted in several places.
+  const part = line.refund_part ? `-${line.refund_part.seq}` : "";
+  return `${line.source}-${line.statement_line_id}-${line.purchase_key}${part}`;
 }
 
 type SelectionContextValue = {

@@ -1,3 +1,4 @@
+import type { RefundLineRef } from "../refundLinkDraft";
 import type { RecolorDefaults } from "nw-tracker-contracts/requests/accounts";
 import type { ChartReferenceLineCreate } from "nw-tracker-contracts/requests/referenceLines";
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
@@ -1063,12 +1064,12 @@ export function useHeldFlowsExpensesSummary(surface: string, unit: DisplayUnit) 
   );
 }
 
-/** The purchases a card credit may refund, fetched while its picker is open; held across a unit switch. */
-export function useHeldCardRefundCandidates(surface: string, unit: DisplayUnit, accountId: number, lineId: number, enabled: boolean) {
+/** The purchases a refund may pay back, fetched while its picker is open; held across a unit switch and a search. */
+export function useHeldRefundCandidates(surface: string, unit: DisplayUnit, ref: RefundLineRef, search: string, enabled: boolean) {
   return useHeldUnitQuery(
     {
-      queryKey: queryKeys.cardRefundCandidates(unit, accountId, lineId),
-      queryFn: () => api.cardRefundCandidates(unit, accountId, lineId),
+      queryKey: queryKeys.refundCandidates(unit, ref, search),
+      queryFn: () => api.refundCandidates(unit, ref, search),
       enabled,
     },
     unit,
@@ -1185,8 +1186,8 @@ export {
   useSaveIncomeRegimeMutation,
   useDeleteIncomeRegimeMutation,
   useSimulateIncomeRegimeMutation,
-  useLinkCardRefundMutation,
-  useUnlinkCardRefundMutation,
+  useLinkRefundMutation,
+  useUnlinkRefundMutation,
 } from "./mutations";
 
 /** The declared income regimes, each with the current month's simulated payslip, and the new-regime prefill. */

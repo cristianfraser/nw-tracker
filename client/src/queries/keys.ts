@@ -1,4 +1,5 @@
 import type { RecolorDefaults } from "nw-tracker-contracts/requests/accounts";
+import type { RefundLineRef } from "../refundLinkDraft";
 import type { ExpensesSpentParams, FlowsExpenseLinesSelector } from "../types";
 /**
  * A display unit: a lowercase core currency code the server loads (`clp`, `usd`, `eur`, …;
@@ -195,9 +196,9 @@ export const queryKeys = {
   /** The Expenses page's catalogs and summaries (categories, big groups, additional cards). */
   flowsExpensesSummaryAll: () => ["flowsExpenses", "summary"] as const,
   flowsExpensesSummary: (unit: DisplayUnit) => withEntity(["flowsExpenses", "summary", unit] as const, 2),
-  /** The purchases one card credit may refund (under `flowsExpenses()`: a line write refetches it). */
-  cardRefundCandidates: (unit: DisplayUnit, accountId: number, lineId: number) =>
-    withEntity(["flowsExpenses", "refundCandidates", accountId, lineId, unit] as const, 4),
+  /** The purchases one refund may pay back (under `flowsExpenses()`: a line write refetches it); held while a search is typed. */
+  refundCandidates: (unit: DisplayUnit, ref: RefundLineRef, search: string) =>
+    withEntity(["flowsExpenses", "refundCandidates", ref.source, ref.account_id, ref.line_id, unit, search] as const, 5),
   /**
    * The Expenses page by spending day, both payloads (the page's and its line lists); under
    * `flowsExpenses()`, so every line write refetches it.

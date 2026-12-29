@@ -91,7 +91,10 @@ export function lineAmount(l: Pick<MoneyFields, "amount">): Money {
 }
 
 /** What a value lookup reads (the rest of a line is never needed). */
-type LookupFields = Pick<MoneyFields, "amount" | "values" | "occurred_on" | "purchase_on">;
+type LookupFields = Pick<MoneyFields, "amount" | "values" | "occurred_on" | "purchase_on"> & {
+  /** A part of a linked refund is worth `factor` × what `line` is, in every unit but its own (`refundPlacement.ts`). */
+  share_of?: { line: LookupFields; factor: number };
+};
 
 /** Rate sources that put a card dollar line's pesos at a facturación's own rate, not the day's. */
 const FACTURACION_RATE_SOURCES: ReadonlySet<LineRateSource> = new Set(["paid", "live", "pay_by"]);
@@ -118,6 +121,12 @@ function derivedUnitValue(l: LookupFields, unit: string): LineUnitValue | null {
 
 /** The line's value in a display unit with how it was reached; null when it has none (no rate for its day). */
 export function lineConvertedIn(l: LookupFields, unit: string): LineUnitValue | null {
+  if (l.share_of) {
+    const amount = lineAmount(l);
+    if (amount.currency === unit) return { value: amount.value, rate_source: "native" };
+    const v = lineConvertedIn(l.share_of.line, unit);
+    return v == null ? null : { value: v.value * l.share_of.factor, rate_source: v.rate_source === "native" ? "day" : v.rate_source };
+  }
   if (!l.values) throw new Error("expense line without its money (the «line money» step has not run)");
   const own = l.values[unit];
   if (own) return own;

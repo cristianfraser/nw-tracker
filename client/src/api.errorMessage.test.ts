@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { apiErrorMessage, missingDataOfAnswer } from "./api";
+import i18n from "./i18n";
 
 describe("apiErrorMessage", () => {
   it("unwraps the server's { error } body", () => {
@@ -25,6 +26,11 @@ describe("apiErrorMessage", () => {
     const message = apiErrorMessage(body);
     expect(message).toContain("2026-09");
     expect(message).not.toBe("server English");
+  });
+
+  it("words a coded error itself: a refund filed outside spending", () => {
+    const body = JSON.stringify({ error: "server English", code: "refund_not_spending" });
+    expect(apiErrorMessage(body)).toBe(i18n.t("expenses.creditCard.lineRow.refund.notSpending"));
   });
 
   it("words a coded error itself: a page with nothing to work from yet, which the page reads as its empty state", () => {

@@ -109,6 +109,10 @@ type S_WireExpenseLine = Omit<
   | "merchant_processor"
   | "refund_of"
   | "refund_suggestion"
+  | "refund_purchases"
+  | "spending_lines"
+  | "share_of"
+  | "slice_of_purchase_key"
 > &
   Required<Pick<S_FlowCcExpenseLineRow, "amount">> & {
     converted: Dto.LineConverted | null;
@@ -116,6 +120,7 @@ type S_WireExpenseLine = Omit<
     manual_description?: string;
     refund_of?: Omit<NonNullable<S_FlowCcExpenseLineRow["refund_of"]>, "merchant" | "display_merchant" | "payment_name">;
     refund_suggestion?: Dto.RefundablePurchase & { amount: Dto.Money };
+    refund_purchases?: Dto.RefundedPurchase[];
   } & S_ShownNameFields;
 
 /**

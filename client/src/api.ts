@@ -37,6 +37,7 @@ import { formatInstrumentUnits, formatMoney } from "./format";
 import type { CashOpeningBalanceDto, PositionOpeningHoldingDto } from "nw-tracker-contracts/dto/accounts";
 import type { CardClosingDto } from "nw-tracker-contracts/dto/creditCard";
 import type { DisplayUnit } from "./queries/keys";
+import type { RefundLineRef } from "./refundLinkDraft";
 import { attachLiveInputs, LIVE_INPUTS_HEADER, parseLiveInputs, type LiveQuoteMoves } from "./liveInputs";
 
 const base = apiBase;
@@ -100,6 +101,8 @@ function codedErrorMessage(body: Record<string, unknown>): string | null {
     if (body.coins === true) return i18n.t("common.coinCostUnknown", { account: body.account, date: body.date, units: formatInstrumentUnits(body.units, "coin") });
     return i18n.t("common.costBasisUnknown", { account: body.account, date: body.date, units: formatInstrumentUnits(body.units, "shares") });
   }
+  // A refund filed outside spending («no cuenta»), which links to no purchase (server: `cardRefundLinkWrites.ts`).
+  if (body.code === "refund_not_spending") return i18n.t("expenses.creditCard.lineRow.refund.notSpending");
   const missing = missingDataOf(body);
   return missing && i18n.t(missing.key, missing.params);
 }
@@ -294,6 +297,10 @@ async function j<T>(path: string, init?: ApiRequestInit): Promise<T> {
 }
 
 /** The query both spent endpoints share (`range` only the page's). */
+function refundLineParams({ source, account_id, line_id }: RefundLineRef) {
+  return { source, account_id: String(account_id), line_id: String(line_id) };
+}
+
 function expensesSpentQuery(p: import("./types").ExpensesSpentParams): URLSearchParams {
   const q = new URLSearchParams({ unit: p.unit, mode: p.mode, level: p.level, range: p.range });
   if (p.includePreTax) q.set("include_pre_tax", "1");
@@ -1094,18 +1101,15 @@ export const api = {
       method: "POST",
       body: JSON.stringify(body),
     }),
-  /** The purchases a card credit may refund (the row's «Reembolso de…»). */
-  cardRefundCandidates: (unit: DisplayUnit, accountId: number, lineId: number) =>
-    j<import("./types").CardRefundCandidatesResponse>(
-      `/api/flows/expenses/refund-candidates?${new URLSearchParams({ unit, account_id: String(accountId), line_id: String(lineId) })}`
+  /** The purchases a refund may pay back (the row's «Reembolso de…»). */
+  refundCandidates: (unit: DisplayUnit, ref: RefundLineRef, search: string) =>
+    j<import("./types").RefundCandidatesResponse>(
+      `/api/flows/expenses/refund-candidates?${new URLSearchParams({ unit, ...refundLineParams(ref), q: search })}`
     ),
-  linkCardRefund: (body: FlowsReq.RefundLinkPut) =>
+  linkRefund: (body: FlowsReq.RefundLinkPut) =>
     j<{ ok: true }>("/api/flows/expenses/refund-links", { method: "PUT", body: JSON.stringify(body) }),
-  unlinkCardRefund: (accountId: number, lineId: number) =>
-    j<void>(
-      `/api/flows/expenses/refund-links?${new URLSearchParams({ account_id: String(accountId), line_id: String(lineId) })}`,
-      { method: "DELETE" }
-    ),
+  unlinkRefund: (ref: RefundLineRef) =>
+    j<void>(`/api/flows/expenses/refund-links?${new URLSearchParams(refundLineParams(ref))}`, { method: "DELETE" }),
   putCcExpensePurchaseBigGroup: (body: FlowsReq.PurchaseBigGroupPut) =>
     j<{ purchase_key: string; group_slug: string | null }>(
       "/api/flows/expenses/purchase-big-group",

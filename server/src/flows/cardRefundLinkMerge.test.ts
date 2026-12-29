@@ -48,4 +48,28 @@ describe("card refund links follow flow merges", () => {
     mergeFlowInto(purchase, refund, "to");
     expect(linkOf(refund)).toBeUndefined();
   });
+
+  const linksOf = (refundFlow: number) =>
+    db.prepare(`SELECT purchase_flow_id AS p, amount_minor AS a, currency AS c FROM card_refund_links WHERE flow_id = ? ORDER BY purchase_flow_id`).all(refundFlow);
+  const link = (refund: number, purchase: number, amount: number | null) =>
+    db.prepare(`INSERT INTO card_refund_links (flow_id, purchase_flow_id, amount_minor, currency) VALUES (?, ?, ?, ?)`).run(refund, purchase, amount, amount == null ? null : "clp");
+
+  it("adds up what a refund pays two purchases that turn out to be one, and leaves it unsaid when either part was", () => {
+    for (const [a, b, sum] of [[300, 200, 500], [300, null, null], [null, 200, null], [null, null, null]] as const) {
+      const [refund, one, two] = [newFlow(), newFlow(), newFlow()];
+      link(refund, one, a);
+      link(refund, two, b);
+      mergeFlowInto(one, two, "to");
+      expect(linksOf(refund)).toEqual([{ p: two, a: sum, c: sum == null ? null : "clp" }]);
+    }
+  });
+
+  it("keeps the preferred flow's purchases whole when both flows of a refund name some", () => {
+    const [older, newer, a, b, c] = [newFlow(), newFlow(), newFlow(), newFlow(), newFlow()];
+    link(older, a, 100);
+    link(older, b, null);
+    link(newer, c, null);
+    mergeFlowInto(older, newer, "from");
+    expect(linksOf(newer)).toEqual([{ p: a, a: 100, c: "clp" }, { p: b, a: null, c: null }]);
+  });
 });

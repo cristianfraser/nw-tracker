@@ -14,9 +14,10 @@ function row(
     cash_change: number;
     cash_fx?: number;
     projected_income?: number;
+    refunds_moved?: number;
   }
 ): FlowsOverviewRow {
-  const { income, expenses, deposits, pl = 0, card_spent = 0, card_paid = 0, cash_change, cash_fx = 0, projected_income = 0 } = legs;
+  const { income, expenses, deposits, pl = 0, card_spent = 0, card_paid = 0, cash_change, cash_fx = 0, projected_income = 0, refunds_moved = 0 } = legs;
   const savings = income - expenses;
   return {
     period_month,
@@ -24,6 +25,7 @@ function row(
     income,
     expenses,
     savings,
+    refunds_moved,
     deposits,
     contributions_outside_payslip: 10,
     card_spent,
@@ -31,10 +33,10 @@ function row(
     card_net: card_spent - card_paid,
     cash_change,
     cash_fx,
-    cash_unexplained: cash_change - (savings - deposits + card_spent - card_paid + cash_fx),
+    cash_unexplained: cash_change - (savings + refunds_moved - deposits + card_spent - card_paid + cash_fx),
     pl,
     investments_change: deposits + 10 + pl,
-    net_worth_change: savings + 10 + pl + cash_fx,
+    net_worth_change: savings + refunds_moved + 10 + pl + cash_fx,
     projected_income,
     projected_expenses: 0,
     projected_deposits: 0,
@@ -48,8 +50,8 @@ function row(
 describe("flows overview rows", () => {
   const months = [
     row("2023-12", { income: 100, expenses: 40, deposits: 10, pl: 5, cash_change: 50 }),
-    row("2024-01", { income: 200, expenses: 50, deposits: 20, pl: -3, card_spent: 30, cash_change: 160, cash_fx: 4 }),
-    row("2024-02", { income: 300, expenses: 60, deposits: 30, pl: 7, card_paid: 30, cash_change: 175, cash_fx: -1 }),
+    row("2024-01", { income: 200, expenses: 50, deposits: 20, pl: -3, card_spent: 30, cash_change: 160, cash_fx: 4, refunds_moved: -8 }),
+    row("2024-02", { income: 300, expenses: 60, deposits: 30, pl: 7, card_paid: 30, cash_change: 175, cash_fx: -1, refunds_moved: 3 }),
   ];
 
   it("rolls months up into calendar years, summing every field", () => {
@@ -61,6 +63,7 @@ describe("flows overview rows", () => {
       income: 500,
       expenses: 110,
       savings: 390,
+      refunds_moved: -5,
       deposits: 50,
       contributions_outside_payslip: 20,
       card_spent: 30,
@@ -68,11 +71,11 @@ describe("flows overview rows", () => {
       card_net: 0,
       cash_change: 335,
       cash_fx: 3,
-      // 335 − (390 − 50 + 30 − 30 + 3)
-      cash_unexplained: -8,
+      // 335 − (390 − 5 − 50 + 30 − 30 + 3)
+      cash_unexplained: -3,
       pl: 4,
       investments_change: 74,
-      net_worth_change: 417,
+      net_worth_change: 412,
       projected_income: 0,
       projected_expenses: 0,
       projected_deposits: 0,

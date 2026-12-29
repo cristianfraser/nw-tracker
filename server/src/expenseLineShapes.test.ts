@@ -5,7 +5,7 @@ import { withLineMoney } from "./lineMoney.js";
 import { isGastosRefundLine } from "./flowsExpensesGastos.js";
 
 /** Card 77 bills in dollars (a card like the US one); every other card in pesos. */
-const RULES = { isGastosRefundLine, isLinkableCardRefund: () => false, cardBillingCurrency: (accountId: number) => (accountId === 77 ? "usd" : "clp") };
+const RULES = { isGastosRefundLine, isLinkableRefund: () => false, cardBillingCurrency: (accountId: number) => (accountId === 77 ? "usd" : "clp") };
 
 function line(partial: Partial<FlowCcExpenseLineRow>): FlowCcExpenseLineRow {
   return {

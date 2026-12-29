@@ -407,7 +407,7 @@ export function cardLineFiledSignature(ref: CcLineRef): string | null {
     rows(`SELECT category_id FROM cc_expense_line_categories WHERE statement_line_id = ?`, ref.lineId),
     rows(`SELECT line_id FROM cc_planted_charge_lines WHERE line_id = ?`, ref.lineId),
     rows(`SELECT rowid AS id FROM flow_links WHERE flow_id = ? OR counterpart_flow_id = ? ORDER BY rowid`, flowId, flowId),
-    rows(`SELECT flow_id, purchase_flow_id FROM card_refund_links WHERE flow_id = ? OR purchase_flow_id = ? ORDER BY flow_id`, flowId, flowId),
+    rows(`SELECT flow_id, purchase_flow_id, amount_minor FROM card_refund_links WHERE flow_id = ? OR purchase_flow_id = ? ORDER BY flow_id, purchase_flow_id`, flowId, flowId),
     rows(`SELECT message_id FROM card_payment_receipt_claims WHERE flow_id = ?`, flowId),
     rows(`SELECT financing_link_id FROM cc_facturado_payment_charges WHERE flow_id = ? ORDER BY financing_link_id`, flowId),
     rows(`SELECT category_id FROM flow_refunds WHERE flow_id = ?`, flowId),

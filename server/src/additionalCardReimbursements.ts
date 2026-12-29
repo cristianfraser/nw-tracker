@@ -22,6 +22,8 @@ export type AdditionalCardChargeLineInput = GastosMesLine & {
   expense_month: string;
   amount?: Money;
   values?: Record<string, LineUnitValue>;
+  /** A linked refund's lines as spending counts them. */
+  spending_lines?: readonly AdditionalCardChargeLineInput[];
 };
 
 export type AdditionalCardsPeriodRow = {
@@ -140,17 +142,30 @@ export function buildAdditionalCardsSummary(
     if (v == null && isHomeCurrency(unit)) throw new Error(`additional-card line ${line.expense_month} without its pesos`);
     return v;
   };
-  for (const line of lines) {
+  // What is owed moves when the money comes: a linked refund stays in its month, at its own value there. Only its
+  // category is each part's purchase's.
+  const entries = lines.flatMap((from) =>
+    from.spending_lines == null
+      ? [{ line: from, from, part: 1 }]
+      : from.spending_lines
+          .filter((l) => countsTowardGastosMes(l, "split"))
+          .map((line) => ({ line, from, part: lineAmount(line).value / lineAmount(from).value }))
+  );
+  const counted = new Set<AdditionalCardChargeLineInput>();
+  for (const { line, from, part } of entries) {
+    const first = !counted.has(from);
     if (isAdditionalCardChargeLine(line)) {
-      const b = touch(line.expense_month);
-      b.charges = add(b.charges, valueOf(line));
-      b.charge_count += 1;
+      const b = touch(from.expense_month);
+      const v = valueOf(from);
+      b.charges = add(b.charges, v == null ? null : v * part);
+      if (first) b.charge_count += 1;
     } else if (isAdditionalCardReimbursementLine(line)) {
-      const b = touch(line.expense_month);
-      const v = valueOf(line);
-      b.reimbursements = add(b.reimbursements, v == null ? null : -v);
-      b.reimbursement_count += 1;
-    }
+      const b = touch(from.expense_month);
+      const v = valueOf(from);
+      b.reimbursements = add(b.reimbursements, v == null ? null : -v * part);
+      if (first) b.reimbursement_count += 1;
+    } else continue;
+    counted.add(from);
   }
 
   const byYear = new Map<string, Bucket>();
