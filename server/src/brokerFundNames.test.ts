@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { BrokerFundNameLookup, BrokerNotification } from "nw-tracker-contracts";
 import { appMessagesAttention, hasOpenAppMessage } from "./appMessages.js";
 import { registerNotifiedFundSymbols } from "./brokerCatalog.js";
+import { applyBrokerPositions } from "./brokerInstruments.js";
 import {
   brokerFundNameConditionKey,
   brokerFundNameContradictedConditionKey,
@@ -322,5 +323,163 @@ describe("a broker's read that prints the name beside another ticker", () => {
     expect(contradicted()).toBe(true);
     catalog("VHBR");
     expect(contradicted()).toBe(false);
+  });
+});
+
+describe("a dividend mail that prints the name beside its ticker", () => {
+  const paid = (ticker: string, at = "2097-03-01", o: Partial<BrokerNotification> = {}) =>
+    brokerNotification({ kind: "dividend", subject: `Recibiste un dividendo de ${ticker}`, occurred_at: `${at}T14:00:00Z`, ticker, fund_name: NAME, amount: 3.4, currency: "usd", ...o });
+  const dividend = paid("VHBR");
+  const other = paid("VHBB", "2097-03-02");
+  const positions = (symbol: string) =>
+    applyBrokerPositions({ broker: "fintual", read_at: "2097-04-01T12:00:00.000Z", positions: [{ symbol, name: NAME, shares: "1" }] }, { registered: [], unregistered: [] });
+  /** What the sends leave: the trades by ticker, the name's row and what is asked. */
+  const endOf = (sends: BrokerNotification[][]) => {
+    db.exec("SAVEPOINT vitest_dividend_names");
+    for (const batch of sends) send(undefined, batch);
+    const trades = db
+      .prepare(
+        `SELECT e.message_id, a.equity_ticker AS symbol, m.units_delta FROM movement_event_times e JOIN movements m ON m.id = e.movement_id
+         JOIN accounts a ON a.id IN (m.from_account_id, m.to_account_id) WHERE a.equity_ticker LIKE 'VHB%' ORDER BY e.message_id`
+      )
+      .all();
+    const names = db.prepare(`SELECT name_key, symbol, origin FROM broker_fund_names WHERE name = ?`).all(NAME);
+    const printed = db.prepare(`SELECT name_key, symbol FROM broker_dividend_names WHERE symbol LIKE 'VHB%' ORDER BY symbol`).all();
+    const end = { trades, names, printed, asks: asks(), contradicted: contradicted() };
+    db.exec("ROLLBACK TO vitest_dividend_names; RELEASE vitest_dividend_names");
+    return end;
+  };
+
+  it("books the trades of that name with no lookup, whichever mail comes first, and once", () => {
+    const together = endOf([[dividend, buy, sale]]);
+    expect(together.trades).toHaveLength(3);
+    expect(together).toMatchObject({ names: [{ symbol: "VHBR", origin: "booked_trades" }], printed: [{ symbol: "VHBR" }], asks: false, contradicted: false });
+    expect(endOf([[dividend], [buy, sale]])).toEqual(together);
+    expect(endOf([[buy, sale], [dividend, buy, sale]])).toEqual(together);
+    expect(endOf([[sale], [sale, dividend], [buy, sale, dividend], [buy, sale, dividend]])).toEqual(together);
+    send(undefined, [dividend, buy, sale]);
+    expect(send(undefined, [dividend, buy, sale]).written).toBe(0);
+  });
+
+  it("ends the question a waiting trade had raised", () => {
+    send([lookup({ listings: [], traded: null })]);
+    expect(asks()).toBe(true);
+    expect(states(send(undefined, [buy, sale, dividend]))).toEqual(["creates_account", "creates_account", "creates_account"]);
+    expect(asks()).toBe(false);
+    expect(db.prepare(`SELECT COUNT(*) AS n FROM broker_fund_name_questions WHERE name = ?`).get(NAME)).toEqual({ n: 0 });
+  });
+
+  it("matches the exact name only, and learns nothing from a mail that prints none", () => {
+    const waits = ["fund_name_unanswered"];
+    expect(states(send(undefined, [paid("VHBR", "2097-03-01", { fund_name: "Vitest Harbor" }), buy])).slice(1)).toEqual(waits);
+    expect(states(send(undefined, [paid("VHBR", "2097-03-01", { fund_name: null }), buy])).slice(1)).toEqual(waits);
+    // Case and spacing aside, as every name on file is compared.
+    expect(states(send(undefined, [paid("VHBR", "2097-03-01", { fund_name: "VITEST  harbor pbc" }), buy])).slice(1)).toEqual(["new"]);
+  });
+
+  it("resolves nothing from two tickers, in any order, and asks with both", () => {
+    const ends = [[[dividend, other, buy]], [[other], [dividend], [buy]], [[buy], [buy, dividend, other]]].map(endOf);
+    for (const end of ends) expect(end).toMatchObject({ names: [], printed: [{ symbol: "VHBB" }, { symbol: "VHBR" }], contradicted: false });
+    expect(states(send([lookup()], [dividend, other, buy])).slice(2)).toEqual(["fund_name_unanswered"]);
+    expect(asks()).toBe(true);
+    expect(question()).toMatchObject({ reason: "broker_lists_other", candidates: [{ symbol: "VHBB" }, { symbol: "VHBR" }] });
+  });
+
+  it("holds the next trade when a second ticker comes after one was booked", () => {
+    send(undefined, [dividend, buy]);
+    expect(states(send(undefined, [dividend, other, buy, sale]))).toEqual(["duplicate", "creates_account", "duplicate", "fund_name_contradicted"]);
+    expect(contradicted()).toBe(true);
+  });
+
+  it("never changes a person's answer: says so once, outlives a broker's read, and ends with the answer", async () => {
+    send([lookup({ listings: [listing("VHBR"), listing("VHBB")], traded: null })], [buy]);
+    await confirmBrokerFundName({ broker: "fintual", name: NAME, symbol: "VHBB" }, noDescribe);
+    expect(states(send(undefined, [dividend, buy]))).toEqual(["creates_account", "fund_name_contradicted"]);
+    expect(contradicted()).toBe(true);
+    catalog("VHBX", "Vitest Harbor Holdings");
+    expect(contradicted()).toBe(true);
+    expect(question()).toMatchObject({ reason: "broker_contradicts", candidates: [{ symbol: "VHBB" }, { symbol: "VHBR" }] });
+    await confirmBrokerFundName({ broker: "fintual", name: NAME, symbol: "VHBB" }, noDescribe);
+    expect(contradicted()).toBe(false);
+    expect(states(send(undefined, [dividend, buy]))).toEqual(["duplicate", "creates_account"]);
+    expect(contradicted()).toBe(false);
+  });
+
+  it.each([["positions", positions], ["catalog", catalog]] as const)("asks when the broker's %s print the name beside another ticker", (_name, read) => {
+    read("VHBB");
+    expect(states(send([lookup()], [dividend, buy]))).toEqual(["creates_account", "fund_name_unanswered"]);
+    expect(question()?.candidates.map((c) => c.symbol)).toEqual(["VHBB", "VHBR"]);
+    expect(asks()).toBe(true);
+  });
+
+  it("holds the next trade and asks when a later read prints the name beside the dividend's ticker and another: as when the read came first", () => {
+    send(undefined, [dividend, buy]);
+    catalog("VHBR");
+    expect(contradicted()).toBe(false);
+    catalog("VHBB");
+    expect(contradicted()).toBe(true);
+    expect(question()).toMatchObject({ reason: "broker_contradicts", candidates: [{ symbol: "VHBR" }, { symbol: "VHBB" }] });
+    expect(states(send(undefined, [dividend, buy, sale]))).toEqual(["duplicate", "duplicate", "fund_name_contradicted"]);
+  });
+
+  it("lets the person say it is the dividend's ticker after such a read, once", async () => {
+    send(undefined, [dividend, buy]);
+    catalog("VHBR");
+    catalog("VHBB");
+    await confirmBrokerFundName({ broker: "fintual", name: NAME, symbol: "VHBR" }, noDescribe);
+    expect(states(send(undefined, [dividend, buy, sale]))).toEqual(["duplicate", "duplicate", "new"]);
+    catalog("VHBB");
+    expect(contradicted()).toBe(false);
+  });
+
+  it("asks nothing of a name something else had settled before the dividend mail", () => {
+    send([lookup()], [buy]);
+    catalog("VHBR");
+    catalog("VHBB");
+    expect(states(send(undefined, [dividend, buy, sale]))).toEqual(["new", "duplicate", "new"]);
+    expect(contradicted()).toBe(false);
+  });
+
+  it("books a trade once on the ticker the person gives, when its first row was a second ticker's", async () => {
+    send(undefined, [dividend, buy]);
+    send(undefined, [dividend, other, buy]);
+    const answer = () => confirmBrokerFundName({ broker: "fintual", name: NAME, symbol: "VHBB" }, noDescribe);
+    await expect(answer()).rejects.toThrow(/1 trade\(s\) .* are booked on VHBR: delete them/);
+    const row = db.prepare(`SELECT movement_id AS id FROM movement_event_times WHERE message_id = ?`).get(buy.message_id) as { id: number };
+    db.prepare(`DELETE FROM movements WHERE id = ?`).run(row.id);
+    expect(states(send(undefined, [dividend, other, buy]))[2]).toBe("fund_name_contradicted");
+    await answer();
+    expect(contradicted()).toBe(false);
+    const again = send(undefined, [dividend, other, buy]);
+    expect(states(again)[2]).toBe("new");
+    expect(db.prepare(`SELECT a.equity_ticker AS symbol FROM movement_event_times e JOIN movements m ON m.id = e.movement_id JOIN accounts a ON a.id = m.to_account_id WHERE e.message_id = ?`).all(buy.message_id)).toEqual([{ symbol: "VHBB" }]);
+    expect(send(undefined, [dividend, other, buy]).written).toBe(0);
+    expect(contradicted()).toBe(false);
+  });
+
+  it("refuses a purchase of a dividend's amount whose name the broker's read puts elsewhere", () => {
+    positions("VHBB");
+    const same = paid("VHBR", DAY, { amount: 50 });
+    const held = send(undefined, [same, buy]);
+    expect(states(held)).toEqual(["creates_account", "manual"]);
+    expect(held.planned[1]?.detail).toMatch(/names VHBB but pairs by amount with a VHBR dividend/);
+  });
+
+  it("books the dividend itself the same with the name as without", () => {
+    const planned = (n: BrokerNotification) => {
+      db.exec("SAVEPOINT vitest_dividend_names");
+      const row = send(undefined, [n]).planned[0];
+      db.exec("ROLLBACK TO vitest_dividend_names; RELEASE vitest_dividend_names");
+      return row;
+    };
+    expect(planned(dividend)).toEqual(planned({ ...dividend, fund_name: null }));
+  });
+
+  it("registers the ticker of a trade its own send teaches, also from a dividend with no amount", async () => {
+    db.prepare(`DELETE FROM market_symbols WHERE ticker = 'VHBR'`).run();
+    const nudge = paid("VHBR", "2097-03-01", { amount: null });
+    const { registered } = await registerNotifiedFundSymbols({ broker: "fintual", notifications: [buy, nudge] }, { dryRun: false, describe: async () => FACTS });
+    expect(registered).toEqual(["VHBR"]);
+    expect(states(send(undefined, [buy, nudge]))).toEqual(["creates_account"]);
   });
 });

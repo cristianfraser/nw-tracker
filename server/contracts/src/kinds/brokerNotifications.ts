@@ -76,7 +76,7 @@ export const brokerNotificationSchema = z
       "deposit_announced",
     ]),
     ticker: z.string().regex(/^[A-Z][A-Z0-9.]{0,9}$/).nullable(),
-    /** The fund a buy names when it names no ticker («… acciones de <fund name>»). */
+    /** The company or fund it names: alone in a trade («… acciones de <fund name>»), beside `ticker` in a dividend. */
     fund_name: z.string().min(1).max(200).nullable(),
     /** The goal a withdrawal was paid from («Pagamos tu retiro de <goal>»). */
     goal_name: z.string().min(1).max(200).nullable(),

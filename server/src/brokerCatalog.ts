@@ -82,7 +82,7 @@ export async function registerNotifiedFundSymbols(
     const createsPosition = n.kind === "buy" || n.kind === "sell" || (n.kind === "dividend" && payload.broker === "fintual");
     if (!createsPosition || n.currency == null || !brokerNotificationIsBookable(n)) continue;
     // The symbol the mail states itself (Racional's «Invertiste en … (TICKER)»), else the one Fintual's fund name resolves to.
-    const symbol = n.ticker != null ? n.ticker.trim().toUpperCase() : payload.broker === "fintual" && n.fund_name != null ? (tickerFromFundName(n.fund_name) ?? settling.get(brokerInstrumentNameKey(n.fund_name)) ?? null) : null;
+    const symbol = n.ticker != null ? n.ticker.trim().toUpperCase() : payload.broker === "fintual" && n.fund_name != null ? (tickerFromFundName(n.fund_name, payload.notifications) ?? settling.get(brokerInstrumentNameKey(n.fund_name)) ?? null) : null;
     // A symbol the registry already shows under another provider symbol (a Bolsa line, «X» for `X.SN`) is that instrument.
     if (symbol != null && marketSymbol(symbol) == null && !displayedAs.get(symbol)) wanted.set(symbol, n.currency);
   }

@@ -9,8 +9,9 @@ import type {
 import { brokerNotificationIsBookable, isHomeCurrencyWithdrawalRequest, notificationEventYmd, racionalFetchDecision } from "./brokerNotifications.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { isNamedTrade } from "./brokerBookedTrades.js";
+import { recordBookedByDividendsAlone, recordDividendNames } from "./brokerInstruments.js";
 import { applyFundNameLookups, carryOverBookedNames, recordFundNameTrade, settleFundNameContradictions, settleFundNameQuestions } from "./brokerFundNames.js";
-import { applyFintualEmailMovementsWithIds, settleAndPlanFintualMails, tickerFromFundName } from "./fintualEmailImport.js";
+import { applyFintualEmailMovementsWithIds, onlyDividendsSayTicker, settleAndPlanFintualMails, tickerFromFundName } from "./fintualEmailImport.js";
 import { recordPaidWithdrawals, stampMailTimes } from "./fintualPaidWithdrawals.js";
 import { judgeOverdueRetiros } from "./fintualSplitRetiros.js";
 import { listOverdueUnconfirmedSyntheticRetiros } from "./fintualSyntheticRetiros.js";
@@ -65,7 +66,9 @@ const NOT_MOVEMENTS = new Set<BrokerNotificationsPayload["notifications"][number
 function applyFintualNotifications(payload: BrokerNotificationsPayload): BrokerNotificationsApplyDetails {
   const { broker, notifications } = payload;
   const accountsCreated = ensureBrokerCashAccountsStated(broker, notifications);
-  // Before the plan: a name whose trades are booked is their ticker, and one a lookup settles books in this same send.
+  // Before the plan, so what waited books in this same send: the names its dividend mails print beside a ticker,
+  // those whose trades are booked, and those a lookup settles.
+  recordDividendNames(broker, notifications);
   carryOverBookedNames(broker, notifications);
   const fundNamesResolved = applyFundNameLookups(payload, (name) => tickerFromFundName(name) != null);
   // A requested withdrawal is not a movement: a dollar one is kept until the wire's own mail
@@ -102,6 +105,10 @@ function applyFintualNotifications(payload: BrokerNotificationsPayload): BrokerN
   // The mail's send time orders the movement within its day (`movement_event_times`): a
   // re-sent mail stamps the movement it matched too, and the earliest mail's time stays.
   const eventTimesStamped = stampMailTimes(planned, applied.movement_ids);
+  // Before the names of the rows just booked are kept, which would say their tickers too.
+  for (const { source, duplicate_of, requires_manual } of planned) {
+    if (duplicate_of == null && requires_manual == null && isNamedTrade(source) && onlyDividendsSayTicker(source.fund_name)) recordBookedByDividendsAlone(broker, source.fund_name);
+  }
   // Again once each row has its mail: a reinvestment just booked by its dividend tells its name too.
   carryOverBookedNames(broker, notifications);
   for (const [index, { source }] of planned.entries()) {

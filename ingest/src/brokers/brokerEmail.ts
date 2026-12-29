@@ -91,7 +91,7 @@ export type BrokerEmailEvent = {
    */
   is_complete: boolean;
   ticker: string | null;
-  /** The fund a Fintual buy names («… acciones de <fund name>») — the ticker comes from it. */
+  /** The company or fund a Fintual trade names («… acciones de <fund name>»), with no ticker; a dividend prints both. */
   fund_name: string | null;
   /** The goal a Fintual retiro was paid from («Pagamos tu retiro de 🏦 Reserva» → «Reserva»). */
   goal_name: string | null;
@@ -467,6 +467,21 @@ export function subjectNamesMoney(subject: string): boolean {
   );
 }
 
+/**
+ * The company or fund name Fintual's dividend mail prints beside its ticker: until 2026-08 «Recibiste un dividendo de
+ * <name> por US $ …», since then a heading «Recibiste un dividendo de <name>. Hola …» over a body that puts the
+ * ticker there instead. Null when it prints none, two that differ, or one its transfer encoding broke («=»).
+ */
+function fintualDividendName(ticker: string, snippet: string): string | null {
+  const names = new Set<string>();
+  for (const said of normalizeSubject(snippet).split(/Recibiste un dividendo de /i).slice(1)) {
+    const name = (/^(.+?) por US \$/.exec(said) ?? /^(.+?)\.\s+Hola\b/.exec(said))?.[1]?.trim();
+    if (name && name.toUpperCase() !== ticker) names.add(name);
+  }
+  const [name, ...others] = names;
+  return name != null && others.length === 0 && name.length <= 200 && !/[=<>]/.test(name) ? name : null;
+}
+
 const FINTUAL_MATCHERS: Matcher[] = [
   {
     // "Recibiste un dividendo de SPY por 2,50 dólares" (template until 2026-08) — and, since
@@ -485,6 +500,7 @@ const FINTUAL_MATCHERS: Matcher[] = [
       const amountRaw = m[2] ?? body?.[1];
       return {
         ticker,
+        fund_name: fintualDividendName(ticker, snippet),
         currency: "usd",
         ...(amountRaw ? { amount: parseChileanNumber(amountRaw) } : {}),
       };
@@ -1009,7 +1025,9 @@ function eventRichness(e: BrokerEmailEvent): number {
     (e.goal_name != null ? 1 : 0) +
     (e.allocations != null ? 1 : 0) +
     (e.portfolio != null ? 1 : 0) +
-    (e.executed_at != null ? 1 : 0)
+    (e.executed_at != null ? 1 : 0) +
+    // Books nothing: it only decides between copies that say the same money.
+    (e.kind === "dividend" && e.fund_name != null ? 0.5 : 0)
   );
 }
 

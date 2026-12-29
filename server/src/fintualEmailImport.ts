@@ -62,7 +62,7 @@ import { claimedMovementId, depositLinesAmbiguousReason, goalRowWaitsForLine, ma
 import { syntheticRetiroMovementIdForMessageId } from "./fintualSyntheticRetiros.js";
 import { bookedTradesOfMails, isNamedTrade, tradesOfSameFigures } from "./brokerBookedTrades.js";
 import { fundNameIsContradicted, fundNameLookupDue, storedSymbolForFundName } from "./brokerFundNames.js";
-import { brokerSymbolForFundName, NEW_STOCK_BUCKET_SLUG, newStockBucketSlug } from "./brokerInstruments.js";
+import { brokerSymbolForFundName, brokerSymbolsForFundName, dividendSymbolsForFundName, NEW_STOCK_BUCKET_SLUG, newStockBucketSlug, symbolKey } from "./brokerInstruments.js";
 import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 /** The window `fintualCertImport` uses too, for the same reason (`BROKER_SETTLEMENT_WINDOW_DAYS`). */
@@ -79,18 +79,30 @@ const FUND_NAME_TICKERS: [RegExp, string][] = [
   [/Invesco PHLX Semiconductor ETF/i, "SOXQ"],
 ];
 
+const fundTicker = (fundName: string): string | null => FUND_NAME_TICKERS.find(([re]) => re.test(fundName))?.[1] ?? null;
+
+/** {@link tickerFromFundName} without the dividend mails. */
+function tickerBeforeDividends(fundName: string): string | null {
+  return storedSymbolForFundName("fintual", fundName) ?? fundTicker(fundName) ?? brokerSymbolForFundName("fintual", fundName);
+}
+
 /**
- * The ticker of the name a trade's mail prints: the one on file for it (`brokerFundNames.ts`), a fund
- * above, else the symbol Fintual itself prints beside that name (its positions read, then its catalog).
- * Null for a name none of them knows: it is looked up and, unless that is certain, asked.
+ * The ticker of the name a trade's mail prints: the one on file for it (`brokerFundNames.ts`), else a fund
+ * above or the symbol Fintual's reads print beside that name (its positions, then its catalog), else the one its
+ * dividend mails print, those of `batch` too. Null for a name none of them knows, and for one a dividend mail
+ * prints beside another ticker than the rest: it is looked up and, unless that is certain, asked.
  */
-export function tickerFromFundName(fundName: string): string | null {
-  const onFile = storedSymbolForFundName("fintual", fundName);
-  if (onFile != null) return onFile;
-  for (const [re, ticker] of FUND_NAME_TICKERS) {
-    if (re.test(fundName)) return ticker;
-  }
-  return brokerSymbolForFundName("fintual", fundName);
+export function tickerFromFundName(fundName: string, batch: readonly BrokerNotification[] = []): string | null {
+  const dividends = dividendSymbolsForFundName("fintual", fundName, batch);
+  const before = tickerBeforeDividends(fundName);
+  if (dividends.length === 0 || storedSymbolForFundName("fintual", fundName) != null) return before;
+  const symbols = [...(before != null ? [before] : brokerSymbolsForFundName("fintual", fundName)), ...dividends];
+  return new Set(symbols.map(symbolKey)).size === 1 ? requireAt(symbols, 0, "the name's ticker") : null;
+}
+
+/** Whether nothing but the dividend mails says a name's ticker. */
+export function onlyDividendsSayTicker(fundName: string): boolean {
+  return tickerBeforeDividends(fundName) == null && brokerSymbolsForFundName("fintual", fundName).length === 0 && dividendSymbolsForFundName("fintual", fundName).length > 0;
 }
 
 /** A trade whose company name has no ticker yet: its refusal, for the feeder's lookup and the app's question. */
@@ -99,7 +111,7 @@ function unansweredFundName(event: BrokerNotification) {
   if (name == null) return { requires_manual: `cannot tell which holding "${event.subject}" is: it names no company or fund` };
   return {
     code: "fund_name_unanswered" as const,
-    requires_manual: `no ticker is on file for "${name}": it is looked up, and asked under «Needs attention» unless one listing is certain`,
+    requires_manual: `no one ticker is on file for "${name}": it is looked up, and asked under «Needs attention» unless one listing is certain`,
     unknown_fund: { name, price: event.price ?? null, lookup_due: fundNameLookupDue("fintual", name) },
   };
 }
@@ -226,11 +238,13 @@ export function planFintualEmailMovement(
       // between the two is refused rather than resolved by precedence.
       const named = event.fund_name ? tickerFromFundName(event.fund_name) : null;
       const paired = pairedDividendTicker(event, batch);
-      if (named && paired && named !== paired) {
+      // Also when the pair's own dividend mail is what leaves the name without one ticker.
+      const stated = named ?? (event.fund_name ? tickerBeforeDividends(event.fund_name) : null);
+      if (stated && paired && stated !== paired) {
         return {
           ...base,
           requires_manual:
-            `"${event.subject}" names ${named} but pairs by amount with a ${paired} dividend — ` +
+            `"${event.subject}" names ${stated} but pairs by amount with a ${paired} dividend — ` +
             `resolve which holding this bought before importing`,
         };
       }

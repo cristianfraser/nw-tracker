@@ -38,7 +38,8 @@ end unless `--keep` is given.
   prices, rates and symbol facts, which the server fetches in a real installation. Which symbols it
   holds is personal, and it must be the capture's own installation: a symbol it lacks makes the server
   reach for its provider, and the replay fails.
-- **A fund name nobody looked up while its answers were kept is not looked up**: its trades wait as a question in the app.
+- **A fund name nobody looked up while its answers were kept is not looked up**: unless a dividend mail prints its ticker, its
+  trades wait. The app asks no question yet: that takes three failed lookups an hour apart, longer than a replay.
 - **A site's readings are sent as they stand at the end**: the newest account, positions and balances, not
   each one of its day (AFP UNO's certificates and MetLife's readings go one by one). A run's comparisons of
   those figures with the ledger are therefore not counted in the summary.
