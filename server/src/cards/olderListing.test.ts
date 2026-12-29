@@ -197,6 +197,24 @@ describe("a card listing that arrives late", () => {
     expect(ledger.annulled).toEqual(["2026-06-07 | 2026-06-10 | HOTEL DEMO | clp | 90000 | feed_drop | 0"]);
   });
 
+  it("equal purchases dropped together are each kept, and the one the bank bills in cuotas is its plan's", () => {
+    const close = { close: { date: "2026-05-19", clp: 2_000 } };
+    const c = open("santander");
+    may(c)();
+    statementDocument(c, JUNE, [billedLine("2026-06-04", "LIBRERIA DEMO", 5_000)])();
+    db.prepare(
+      `INSERT INTO cc_installment_purchases (account_id, card_group, canonical_row_id, purchase_date, total_amount_minor, currency, cuotas_totales, merchant, source)
+       VALUES (?, 'santander', 'vitest-older-plan', '2026-06-08', 60000, 'clp', 12, 'TIENDA BETA CENTRO', 'pdf')`
+    ).run(c.accountId);
+    listingDocument(
+      c,
+      "2026-06-08T23:00:00.000Z",
+      [0, 1, 2].map(() => listingLine("2026-06-07", "TIENDA BETA CEN", 60_000)),
+      close
+    )();
+    expect(cardLedger(c.accountId).annulled).toEqual([0, 1].map(() => "2026-06-07 | 2026-06-19 | TIENDA BETA CEN | clp | 60000 | statement_close | 0"));
+  });
+
   it("listings of the open cycle in any order: the newest is what the card shows, and what it dropped is annulled", () => {
     const close = { close: { date: "2026-06-19", clp: 5_000 } };
     const ledger = sameInEveryOrder("santander", (c) => ({

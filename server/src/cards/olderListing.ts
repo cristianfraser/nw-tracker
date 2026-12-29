@@ -6,7 +6,7 @@
  * each of its rows is held to what the later documents say, by the rules that settle an open bucket when its statement comes
  * (`planBucketSettlement`), and ends one of three ways:
  *
- *  - **on file**: a line stands for it, on a statement or in the open bucket, one row to one line. Nothing is written;
+ *  - **on file**: a line or a plan stands for it, one row to one of them. Nothing is written;
  *  - **dropped**: a charge nothing stands for, once a later close or a later whole listing shows it gone. It is kept as an
  *    annulled purchase, dated as if the listings had come in order (`listingReads.ts`);
  *  - **left**: everything else is imported as any listing's row is (a currency whose statement is not in yet, a purchase the
@@ -39,7 +39,7 @@ import { billingMonthContainingPurchase, nextPeriodStartIsoForBillingMonth } fro
 import { requireStoredCardLineKind } from "./lineKinds.js";
 import { listingMerchantsMatch } from "./listingLinePlan.js";
 import { droppedOn, newerListingRead, noteAnnulmentListed } from "./listingReads.js";
-import { findPlanForOneShotLine, merchantsMatchForCrossDedupe, merchantsSame, planRows } from "./purchases.js";
+import { findPlanAmong, listPlansForLineMatching, merchantsMatchForCrossDedupe, merchantsSame, planRows } from "./purchases.js";
 
 export type OlderListingRows = {
   /** The rows nothing accounts for yet, imported as any listing's. */
@@ -92,6 +92,7 @@ export function olderListingRows(
 ): OlderListingRows | null {
   const readOn = chileDayOf(opts.observedAt);
   const statements = listCcStatementsForAccount(accountId);
+  const near = MATCH_WINDOWS.feed_mirror.daysAfter;
   const newer = newerListingRead(accountId, opts.observedAt);
   const closesOf = new Map([...new Set(rows.map((r) => r.currency))].map((c) => [c, closesSince(statements, c, opts.statedCloseIso, readOn)]));
   if (!newer && [...closesOf.values()].every((c) => c.length === 0)) return null;
@@ -100,9 +101,24 @@ export function olderListingRows(
   const left = new Set<CcListingLine>(rows.filter(isReference));
   const annulments = listAnnulledPurchases(accountId).filter((a) => !a.bank_credit);
   const annulmentsShown = new Set<number>();
-  const plans = planRows([accountId]).map((p) => ({ id: p.id, purchase_date: String(p.purchase_date).slice(0, 10), total_amount: p.total_amount, currency: p.currency }));
-  const near = MATCH_WINDOWS.feed_mirror.daysAfter;
-
+  const plans = planRows([accountId]).map((p) => ({ id: p.id, purchase_date: String(p.purchase_date).slice(0, 10), total_amount: p.total_amount, currency: p.currency, merchant: p.merchant }));
+  const planMatchers = listPlansForLineMatching(accountId);
+  const plansTaken = new Set<number>();
+  /** The plan the row's purchase became: its total, its shop, near its day, one row to one plan. */
+  const takePlan = (r: Row): boolean => {
+    const amount = r.line.amount ?? 0;
+    const fits = plans
+      .filter((p) => !plansTaken.has(p.id) && p.currency === r.row.currency && sameCoin(p.total_amount, amount, p.currency) && merchantsMatchForCrossDedupe(p.merchant, r.row.merchant))
+      .map((p) => ({ id: p.id, days: Math.abs(daysBetweenIso(p.purchase_date, r.iso)) }))
+      .filter((p) => p.days <= near)
+      .sort((a, b) => a.days - b.days || a.id - b.id);
+    if (!fits[0]) return false;
+    plansTaken.add(fits[0].id);
+    return true;
+  };
+  /** Whether a plan covers a row: one no other row became, or a cuota of one (the Lider site lists each again at its purchase day). */
+  const planCovers = (merchant: string | null, iso: string, amount: number, currency: string): boolean =>
+    findPlanAmong(planMatchers.filter((p) => !plansTaken.has(p.id) || !sameCoin(p.total_amount, amount, p.currency)), merchant, iso, amount, currency) != null;
   for (const [currency, closes] of closesOf) {
     const byId = new Map<number, Row>();
     rows.forEach((row, i) => {
@@ -138,13 +154,14 @@ export function olderListingRows(
         prepaymentRoles: new Map(pending.filter((r) => r.row.plan_prepayment).map((r) => [r.line.id, "prepayment" as const])),
         filedSignature: () => null,
         cuotaPurchaseKind: cuotaKind,
-        planCoversOneShot: (merchant, iso, amount, cur) => findPlanForOneShotLine(accountId, merchant, iso, amount, cur) != null,
+        planCoversOneShot: planCovers,
         documentPlans: plans,
         lineKind,
         pendingPrepaymentCredits: [],
       });
 
-    let pending = [...byId.values()];
+    // The rows the bank already lists in cuotas are the plans' first.
+    let pending = [...byId.values()].filter((r) => r.row.cuota_purchase == null || !takePlan(r));
     /** Rows of a closed cycle its statement does not print as they are: a loose match of the statement, or none. */
     const loose: { r: Row; line: number | null }[] = [];
     for (const { month, period, sure } of closes) {
@@ -211,7 +228,7 @@ export function olderListingRows(
         out.onFile.set(r.row, twin);
         return;
       }
-      const annullable = bucketLineAnnullableGiven(r.line, cuotaKind(r.line.id)) && findPlanForOneShotLine(accountId, r.row.merchant, r.iso, r.line.amount!, currency) == null;
+      const annullable = bucketLineAnnullableGiven(r.line, cuotaKind(r.line.id)) && !planCovers(r.row.merchant, r.iso, r.line.amount!, currency);
       const drop = annullable ? droppedOn(accountId, { currency, purchase_date: r.iso }, opts.observedAt) : null;
       // A cycle that closed with its statement still to come: the newer listing rolled on and says nothing of it.
       if (drop && (billed || drop.basis === "feed_drop")) out.dropped.push({ row: r.row, ...drop });
@@ -219,7 +236,7 @@ export function olderListingRows(
     };
 
     for (const { r, line } of loose) {
-      if (takeAnnulment(r)) continue;
+      if (takePlan(r) || takeAnnulment(r)) continue;
       if (line != null) {
         out.onFile.set(r.row, line);
         continue;
@@ -253,7 +270,7 @@ export function olderListingRows(
         out.onFile.set(r.row, line);
         continue;
       }
-      if (takeAnnulment(r)) continue;
+      if (takePlan(r) || takeAnnulment(r)) continue;
       const loosely = restatedBy.get(r.line.id);
       if (loosely != null) out.onFile.set(r.row, loosely);
       else unexplained.push({ r, billed: false });
@@ -273,9 +290,15 @@ export function writeDroppedPurchases(accountId: number, dropped: OlderListingRo
   const { cardGroup, cardLast4 } = creditCardMasterMetaForAccount(accountId);
   for (const { row, day, basis } of dropped) {
     const month = billingMonthContainingPurchase(accountId, row.transaction_date);
-    const { statements } = listingStatements(accountId, cardGroup, cardLast4, [row], { lineBillingMonths: [month] });
-    const statement = statements[0]!;
-    const line = statement.lines[0]!;
+    // Keyed after the equal purchases already annulled, as a listing keys the equal rows it shows.
+    const equal = listAnnulledPurchases(accountId).filter(
+      (a) => a.purchase_date === row.transaction_date && a.currency === row.currency && sameCoin(a.amount, row.amount, row.currency) && merchantsSame(a.merchant, row.merchant)
+    ).length;
+    const copies = Array.from({ length: equal + 1 }, () => row);
+    const { statements } = listingStatements(accountId, cardGroup, cardLast4, copies, { lineBillingMonths: copies.map(() => month) });
+    const bucket = statements[0]!;
+    const line = bucket.lines[equal]!;
+    const statement = { ...bucket, lines: [line] };
     const { statementId, existed } = upsertCcStatementHeader(accountId, statement, [line]);
     const { inserted } = applyCardLinePlanDetailed(accountId, { deleteLineIds: [], insert: [{ statementId, statement, line, dedupeKey: line.document.dedupe_key, stamp: true }] });
     const { plan, annulled } = annulOpenBucketLines(accountId, inserted, { annulledOn: day, basis, evidence: opts.evidence });

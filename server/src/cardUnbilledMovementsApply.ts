@@ -494,7 +494,7 @@ function applyCardListing(
     account_id: accountId,
     lines_parsed: listed.length,
     inserted: result.inserted,
-    skipped_duplicate: result.skipped_duplicate + (older?.onFile.size ?? 0),
+    skipped_duplicate: result.skipped_duplicate + (older ? listed.length - older.left.length - older.dropped.length : 0),
     skipped_cuota_billing: result.skipped_cuota_billing,
     skipped_planted_same_purchase: result.skipped_planted_same_purchase,
     batch_id: result.batch_id,
