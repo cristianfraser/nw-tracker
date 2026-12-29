@@ -7,7 +7,7 @@
  * the flow a link names.
  */
 import type { Money } from "nw-tracker-contracts/dto/flows";
-import { isInstallmentCuotaZeroLine } from "./ccExpenseCategories.js";
+import { isCcExpenseTotalsExcludedSlug, isInstallmentCuotaZeroLine } from "./ccExpenseCategories.js";
 import { gastosSumMonthForLine, type CcInstallmentGastosMode } from "./ccExpensePeriodMonth.js";
 import { roundToCurrency } from "./displayUnits.js";
 import { splittableMortgageLinkOf } from "./expenseDepositLinks.js";
@@ -24,10 +24,13 @@ export type RefundPurchase = {
   line: Line;
   /** Every line of it. */
   lines: Line[];
-  /** What it cost, in its own currency. */
+  /** What it cost as spending, in its own currency. */
   amount: Money;
   day: string;
-  /** The lines that count it in each installment mode (the same lines for a plain purchase). */
+  /**
+   * The lines that count it in each installment mode (the same lines for a plain purchase). What is left of a purchase
+   * in pieces may be no spending of the person's («no cuenta»): a refund dealt there would leave the totals.
+   */
   places: Record<CcInstallmentGastosMode, Line[]>;
   /** The share of the cost (0–1) the bank's own refunds paid back: an annulment, a prepaid plan's credit note. */
   bankRefunded: number;
@@ -61,7 +64,9 @@ function standsForPurchase(l: Line): boolean {
 }
 
 function placesIn(lines: readonly Line[], mode: CcInstallmentGastosMode): Line[] {
-  return lines.filter((l) => gastosSumMonthForLine(l, mode) !== "" && !isInstallmentCuotaZeroLine(l));
+  const places = lines.filter((l) => gastosSumMonthForLine(l, mode) !== "" && !isInstallmentCuotaZeroLine(l));
+  const spending = places.filter((l) => !isCcExpenseTotalsExcludedSlug(l.category_slug));
+  return spending.length > 0 ? spending : places;
 }
 
 export function refundPurchaseIndex(lines: readonly Line[]): RefundPurchaseIndex {

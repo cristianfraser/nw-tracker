@@ -172,6 +172,17 @@ describe("a linked refund lowers spending where its purchases are", () => {
     expect(parts.map((l) => [l.category_slug, l.amount!.value]).sort()).toEqual([["food", -6_000], ["home", -4_000]]);
   });
 
+  it("pays back only what counts of a purchase whose rest is no spending of the person's", () => {
+    const lines = [
+      line(1, "2026-03-05", { amount_clp: 20_000, piece_seq: 1, purchase_key: "line-pr:refund-placement-1#split1", category_slug: "home" }),
+      line(1, "2026-03-05", { amount_clp: 30_000, pieces_remainder: true, category_slug: "no_cuenta" }),
+      deposit(9, "2026-08-15", 25_000),
+    ];
+    const linked = run(lines, { 9: { 1: null } });
+    expect(spending(linked)).toEqual({ "2026-08": -5_000 });
+    expect(at(linked, 9).refund_purchases!.map((p) => p.amount.value)).toEqual([20_000]);
+  });
+
   it("nets a dollar purchase to zero in pesos and in dollars, whatever the rate did since", () => {
     const usd = (value: number, clp: number) => ({ amount_clp: clp, amount_usd: value, amount_usd_at_expense: value });
     const lines = [line(1, "2026-03-05", usd(100, 90_000)), credit(9, "2026-06-15", 0, usd(-100, -97_000))];
