@@ -215,11 +215,11 @@ for (const fx of FIXTURES) {
 
     it("reads the post-close evidence in its own currency, the frame's: the financing kind, the header leg", () => {
       const lines = normalizedPostCloseLines(cardId);
-      const interest = lines.find((l) => l.key === `${NOTE}-a-interest`)!;
+      const interest = lines.find((l) => l.key.startsWith(`${NOTE}-a-interest|`))!;
       expect(interest).toMatchObject({ currency: fx.currency, amount: 10, frame_value: 10, financing: true });
-      expect(lines.find((l) => l.key === `${NOTE}-a-purchase`)!.financing).toBeUndefined();
+      expect(lines.find((l) => l.key.startsWith(`${NOTE}-a-purchase|`))!.financing).toBeUndefined();
       // The payment sits on the second statement and paid the first: a frame amount, as it is.
-      const payment = lines.find((l) => l.key === `${NOTE}-b-payment`)!;
+      const payment = lines.find((l) => l.key.startsWith(`${NOTE}-b-payment|`))!;
       expect(payment).toMatchObject({ currency: fx.currency, amount: -150, frame_value: -150 });
       const leg = lines.find((l) => l.key.startsWith("hdr-leg|"))!;
       expect(leg).toMatchObject({ iso: days.leg, currency: fx.currency, amount: -30, frame_value: -30 });
@@ -412,8 +412,8 @@ for (const fx of FIXTURES) {
         clearAggregationCache();
         // The pair is one reclassification: the abono is valued at minus what the cargo is booked at.
         const lines = normalizedPostCloseLines(cardId);
-        const to = lines.find((l) => l.key === `${NOTE}-traspaso-to`)!;
-        const from = lines.find((l) => l.key === `${NOTE}-traspaso-from`)!;
+        const to = lines.find((l) => l.key.startsWith(`${NOTE}-traspaso-to|`))!;
+        const from = lines.find((l) => l.key.startsWith(`${NOTE}-traspaso-from|`))!;
         // The cargo is in the card's frame: booked as it is.
         expect(to.frame_value).toBe(toAmount);
         expect(from).toMatchObject({ currency: other, amount: -fromAmount, frame_value: -to.frame_value! });

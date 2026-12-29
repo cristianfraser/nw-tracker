@@ -77,13 +77,13 @@ export type CuotaRetirementResult = {
 export function listStreamPaymentEventsForAccount(accountId: number, currency: string): StreamPaymentEvent[] {
   return getAggregationCached(cacheKeyCcBillingPart(accountId, `pago_events|${currency}`), () => {
     const lineRows = paymentLinesInStream(accountId, currency);
-    const { headers, legs } = headerPaymentEvents(accountId, currency, { dated: true });
+    const { headers, legs, legs_on_lines } = headerPaymentEvents(accountId, currency, { dated: true });
 
     const byKey = new Map<string, StreamPaymentEvent>();
     // A header a payment line of its own statement carries is that line's payment (`headerCarriedByBodyLine`).
     const bodyPayments = new Set(lineRows.map((r) => statementPaymentKey(r.statement_id, currency, r.amount)));
     for (const r of lineRows) {
-      const iso = normalizeTransactionDateIso(r.transaction_date);
+      const iso = legs_on_lines.get(r.line_id)?.paid_on ?? normalizeTransactionDateIso(r.transaction_date);
       if (!iso) continue;
       const amount = Math.abs(r.amount);
       if (amount === 0) continue;
