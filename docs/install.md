@@ -96,7 +96,8 @@ this repository's own documents, not a recipe from elsewhere.
 **You run:** steps 5 to 8, that is the clone and `scripts/install.sh`. The clone needs `git`, so step 1 comes first: where
 `xcode-select -p` fails, have the person do it. Your shell may not load their profile, so judge steps 2 to 8 by the script,
 not by `brew` or `nvm` not being found. It says what it installs, and stops with the exact command at whatever the person
-must do. Tell them what it is for, wait until they say it is done, and run it again. Homebrew and nvm are installed by the official command: the person runs it, or for nvm you do, once they said yes.
+must do. Tell them what it is for, wait until they say it is done, and run it again. Homebrew and nvm are installed by
+the official command: the person runs it, or for nvm you do, once they said yes.
 
 **The person does, in their own terminal window and not through you:**
 
