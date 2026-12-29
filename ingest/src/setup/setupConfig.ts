@@ -116,6 +116,15 @@ export function saveSetupConfig(config: SetupConfig): void {
   writeFileAtomic(file, `${JSON.stringify(setupConfigSchema.parse(config), null, 2)}\n`);
 }
 
+/** Switches one source on in the stored file and leaves every other key as it is written, which a load and a save would not. */
+export function switchSourceOn(source: SourceId): void {
+  const file = setupConfigPath();
+  const stored = parseJsonWith(z.looseObject({ sources: z.record(z.string(), z.unknown()) }), fs.readFileSync(file, "utf8"), file);
+  const next = { ...stored, sources: { ...stored.sources, [source]: { enabled: true } } };
+  setupConfigSchema.parse(next);
+  writeFileAtomic(file, `${JSON.stringify(next, null, 2)}\n`);
+}
+
 /** Whether each source is on, or null when the wizard never ran here (everything runs). */
 export function sourceSwitches(): Record<SourceId, boolean> | null {
   const config = loadSetupConfig();

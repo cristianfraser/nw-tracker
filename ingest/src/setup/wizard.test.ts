@@ -11,7 +11,7 @@ import { runRequestedRun } from "../runner/runRequest.js";
 import type { StepRunner } from "../runner/steps.js";
 import { loadSetupConfig, saveSetupConfig, sourceSwitchedOff } from "./setupConfig.js";
 import { TerminalClosedError, type Terminal } from "./terminal.js";
-import { runSetupWizard, type FintualSignIn, type MailCheckResult, type SetupDeps } from "./wizard.js";
+import { runBudaKeySetup, runSetupWizard, type FintualSignIn, type MailCheckResult, type SetupDeps } from "./wizard.js";
 
 const RUT = "12345678-5";
 
@@ -651,6 +651,39 @@ describe("npm run setup", () => {
       expect([renewed.items.get(KEY), renewed.items.get(SECRET)]).toEqual(["vt-key-2", "vt-secret-2"]);
       const half = await run(["14", "", "", "n", "vt-secret-3", ""], { keychain: yes });
       expect(half.stored).toEqual([SECRET]);
+    });
+
+    it("Buda's key alone: two hidden texts, its switch, and no other setting touched", async () => {
+      const buda = async (answers: string[], keychain = fakeKeychain(), platform: NodeJS.Platform = "darwin") => {
+        const t = scripted(answers);
+        return { outcome: await runBudaKeySetup({ terminal: t.terminal, keychain: keychain.keychain, platform }), text: t.text(), items: keychain.items, questions: t.questions };
+      };
+      const file = path.join(dir, "setup.json");
+      // Keys and answers a load and a save would rewrite, Buda unanswered or answered no.
+      for (const buda_ of [{}, { buda: { enabled: false } }]) {
+        const before = { version: 1, sources: { santander: { enabled: true }, metlife: { enabled: true }, ...buda_ }, rut: RUT };
+        fs.writeFileSync(file, JSON.stringify(before));
+        const r = await buda([" vt-key ", "vt-secret"]);
+        expect(r.questions).toHaveLength(2);
+        expect(Object.fromEntries(r.items)).toEqual({ "nw-tracker-buda/api-key": "vt-key", "nw-tracker-buda/api-secret": "vt-secret" });
+        expect(readJson("setup.json")).toEqual({ ...before, sources: { ...before.sources, buda: { enabled: true } } });
+        expect(r.text).toMatch(/READ-ONLY key/);
+        expect(r.text).not.toMatch(/vt-key|vt-secret/);
+      }
+      // A renewed pair replaces both.
+      const again = fakeKeychain({ "nw-tracker-buda/api-key": "old", "nw-tracker-buda/api-secret": "old" });
+      expect(Object.fromEntries((await buda(["k2", "s2"], again)).items)).toEqual({ "nw-tracker-buda/api-key": "k2", "nw-tracker-buda/api-secret": "s2" });
+      // No file: every source is on already, and a file would switch the others off.
+      fs.rmSync(file);
+      expect((await buda(["k3", "s3"])).outcome).toBe("done");
+      expect(fs.existsSync(file)).toBe(false);
+      expect(sourceSwitchedOff("buda")).toBeNull();
+      // A file nobody can read stops it before anything is asked.
+      fs.writeFileSync(file, "{");
+      const k = fakeKeychain();
+      await expect(buda([], k)).rejects.toThrow();
+      expect(k.items.size).toBe(0);
+      expect(await buda([], k, "linux")).toMatchObject({ outcome: "unsupported" });
     });
 
     it("SEC contact: the e-mail typed is kept and offered again, and a no is kept as an answer", async () => {

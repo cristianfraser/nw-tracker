@@ -168,7 +168,9 @@ the official CPI come from the SII. `BCENTRAL_EMAIL` and `BCENTRAL_PASSWORD` in 
 
 **Buda (optional):** the crypto exchange is read with an API key you create in your account's settings on its site.
 Make it a **read-only** key: Buda has no way to ask what a key may do, so setup cannot check it. The app only makes
-read requests. `npm run fetch:buda -w nw-tracker-ingest` shows what it would write, without writing.
+read requests. `npm run fetch:buda -w nw-tracker-ingest` shows what it would write, without writing. To store a new key
+later without going through the setup, run `npm run setup:buda`, on the Mac itself. If the tracker already holds Buda
+movements from another source, the nightly run writes nothing until you have run the fetch once with `-- --apply`.
 
 **SEC contact e-mail (optional):** the US estate-tax page needs to know who issues each US-listed security,
 which the SEC publishes. The SEC asks every program that reads its site to name a contact e-mail, so setup asks
