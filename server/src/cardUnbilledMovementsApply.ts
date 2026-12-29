@@ -18,6 +18,7 @@ import { ymCompare } from "./calendarMonth.js";
 import { billingMonthContainingPurchase, targetBillingMonthForManualImports } from "./cards/facturacion.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { listCcStatementsForAccount } from "./ccStatementsDb.js";
+import { isStatementSourceKind } from "./ccStatementSourceKind.js";
 import { db } from "./db.js";
 import { billingDetailCacheForAccount } from "./ccBillingDetailCache.js";
 import {
@@ -57,7 +58,7 @@ import {
   recordBankCupoCapture,
   type BankCupoCaptureResult,
 } from "./santanderBankCupo.js";
-import { addCalendarMonths } from "nw-tracker-contracts";
+import { addCalendarMonths, addDaysIso } from "nw-tracker-contracts";
 import {
   ccIssuerBySlug,
   requireCcIssuerSlug,
@@ -194,10 +195,13 @@ export function feedLineBillingMonths(
 /**
  * The facturación each row of a listing that states no close is filed under when the listing arrives after its cycle: the
  * cycle it was read in, or a later one the row is dated in. In today's open facturación the statement of that cycle, once it
- * comes, would not settle them. Undefined for a listing of today's open cycle, whose rows `listingStatements` files.
+ * comes, would not settle them. The day after a close whose statement is not in yet counts as the closed cycle's: the site may
+ * not have rolled its list. Undefined for a listing of today's open cycle, whose rows `listingStatements` files.
  */
 function lateBillingMonths(accountId: number, lines: readonly CcListingLine[], readOn: string): string[] | undefined {
-  const readIn = billingMonthContainingPurchase(accountId, readOn);
+  const dayBefore = billingMonthContainingPurchase(accountId, addDaysIso(readOn, -1));
+  const billed = listCcStatementsForAccount(accountId).some((st) => st.billing_month === dayBefore && isStatementSourceKind(st.source_kind));
+  const readIn = billed ? billingMonthContainingPurchase(accountId, readOn) : dayBefore;
   return readOn < chileCalendarTodayYmd() && ymCompare(readIn, targetBillingMonthForManualImports(accountId)) < 0 ? feedLineBillingMonths(accountId, lines, readIn) : undefined;
 }
 

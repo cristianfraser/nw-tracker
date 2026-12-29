@@ -150,19 +150,32 @@ describe("a card listing that arrives late", () => {
     expect(ledger.annulled).toEqual([]);
   });
 
-  it("a purchase the Lider site renames while its statement is missing between two others is the one that statement bills", () => {
-    vi.setSystemTime(new Date("2026-07-28T15:00:00Z"));
+  for (const [when, day, first, second] of [
+    ["in its cycle", "2026-06-10", "2026-06-10T15:00:00.000Z", "2026-06-11T15:00:00.000Z"],
+    ["the night after its close", "2026-06-19", "2026-06-20T04:31:00.000Z", "2026-06-20T15:00:00.000Z"],
+  ] as const) {
+    it(`a purchase the Lider site renames ${when}, its statement missing between two others, is the one that statement bills`, () => {
+      vi.setSystemTime(new Date("2026-07-28T15:00:00Z"));
+      const ledger = sameInEveryOrder("bci", (c) => ({
+        first: [may(c)],
+        any: [
+          listingDocument(c, first, [listingLine(day, "COMERCIAL INDUSTRIAL ALFA LIMITADA", 7_000)]),
+          listingDocument(c, second, [listingLine(day, "TIENDA ALFA CENTRO", 7_000)]),
+          statementDocument(c, JUNE, [billedLine(day, "TIENDA ALFA CENTRO", 7_000)]),
+          statementDocument(c, { from: "2026-06-20", close: "2026-07-19" }, [billedLine("2026-07-04", "LIBRERIA DEMO", 5_000)]),
+        ],
+      }));
+      expect(ledger.lines).toHaveLength(3);
+      expect(ledger.annulled).toEqual([]);
+    });
+  }
+
+  it("a purchase the Lider site lists the day after a close, not on that close's statement on file, waits in the next cycle", () => {
     const ledger = sameInEveryOrder("bci", (c) => ({
-      first: [may(c)],
-      any: [
-        listingDocument(c, "2026-06-10T15:00:00.000Z", [listingLine("2026-06-10", "COMERCIAL INDUSTRIAL ALFA LIMITADA", 7_000)]),
-        listingDocument(c, "2026-06-11T15:00:00.000Z", [listingLine("2026-06-10", "TIENDA ALFA CENTRO", 7_000)]),
-        statementDocument(c, JUNE, [billedLine("2026-06-10", "TIENDA ALFA CENTRO", 7_000)]),
-        statementDocument(c, { from: "2026-06-20", close: "2026-07-19" }, [billedLine("2026-07-04", "LIBRERIA DEMO", 5_000)]),
-      ],
+      first: [may(c), statementDocument(c, JUNE, [billedLine("2026-06-04", "LIBRERIA DEMO", 5_000)])],
+      any: [listingDocument(c, "2026-06-20T15:00:00.000Z", [listingLine("2026-06-19", "TIENDA ALFA CENTRO", 7_000)])],
     }));
-    expect(ledger.lines).toHaveLength(3);
-    expect(ledger.annulled).toEqual([]);
+    expect(ledger.lines).toContain("listing_open | 20/07/2026 | 19/06/2026 | TIENDA ALFA CENTRO | clp | 7000 | 4971 | card_purchase");
   });
 
   it("dollars: a purchase under another name is the one the dollar statement bills, also when the peso statement comes first", () => {
