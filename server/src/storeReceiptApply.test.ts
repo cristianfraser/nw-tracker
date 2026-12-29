@@ -503,6 +503,16 @@ describe("receipts matched to an existing card line (Jumbo)", () => {
     expect(resolveReceiptFacts(cencopay).card_line).toMatchObject({ status: "matched", account_id: accountId, line_date: "2037-01-04" });
   });
 
+  it("an Easy receipt pairs with an Easy line, never with another merchant whose name starts or goes on alike", () => {
+    const easy = jumbo("vitest-e1", { chain: "easy" });
+    cardLine("04/01/2037", "EASYJET000FICTICIO");
+    cardLine("04/01/2037", "MERPAGO*EASY PARKING");
+    cardLine("04/01/2037", "JUMBO FICTICIO");
+    expect(resolveReceiptFacts(easy).card_line).toEqual({ status: "no_card_line" });
+    cardLine("04/01/2037", "EASY FICTICIO");
+    expect(resolveReceiptFacts(easy).card_line).toMatchObject({ status: "matched", merchant: "EASY FICTICIO" });
+  });
+
   it("an undated photo takes its card line's date from the week up to the photo", () => {
     cardLine("02/01/2037", "CENCOSUD JUMBO");
     const facts = resolveReceiptFacts(jumbo("vitest-j2", { purchasedAt: null, photoTakenOn: "2037-01-05" }));

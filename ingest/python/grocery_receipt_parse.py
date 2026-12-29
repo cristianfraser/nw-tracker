@@ -16,7 +16,7 @@ import re
 from dataclasses import dataclass
 from typing import Callable
 
-from grocery_receipt_jumbo import parse_jumbo_text
+from grocery_receipt_jumbo import parse_easy_text, parse_jumbo_text
 from grocery_receipt_lider import parse_lider_text
 from grocery_receipt_model import Parsed, ReceiptParseError
 
@@ -46,6 +46,8 @@ CHAINS: tuple[Chain, ...] = (
     Chain("lider", ("76134946-5", "76134941-4"), (), parse_lider_text),
     # Cencosud Retail S.A. — Jumbo (2018 → today) / Santa Isabel.
     Chain("jumbo", ("81201000-K",), ("CENCOSUD RETAIL S.A.",), parse_jumbo_text),
+    # Easy Retail S.A. — Cencosud's home improvement stores.
+    Chain("easy", ("76568660-1",), ("EASY RETAIL S.A.",), parse_easy_text),
 )
 CHAINS_BY_RUT = {rut: c for c in CHAINS for rut in c.ruts}
 
