@@ -1,11 +1,13 @@
 /** Linking a deposit to the purchases it pays back, through the stored rows. Synthetic accounts, each case rolled back. */
 import { describe, expect, it } from "vitest";
 import { clearAggregationCache } from "./cacheRegistry.js";
+import { listForeignCheckingAccountIds } from "./checkingCartolaLoaders.js";
 import { createCcExpenseBigGroup, setCcExpensePurchaseBigGroup } from "./ccExpenseBigGroups.js";
 import { linkRefund, refundCandidatesResponse, unlinkRefund, type RefundLineRef } from "./cardRefundLinkWrites.js";
 import { markCheckingExpenseRefund, unmarkCheckingExpenseRefund } from "./checkingExpenseRefunds.js";
 import { db } from "./db.js";
 import { assignFlowExpenseLineCategory } from "./expenseAssignmentWrites.js";
+import { toMinorIn } from "./displayUnits.js";
 import { cachedFlowsExpenseLinesList } from "./flowsExpenseLineLists.js";
 import { gastosMonthRows } from "./flowsExpensesGastos.js";
 import { cachedFlowsExpenseLines } from "./flowsMortgageCarrying.js";
@@ -16,6 +18,7 @@ import { movementFlowId } from "./flows/flowIdentity.js";
 import { rolledBack } from "./ingestReceiver.js";
 import { insertMovement } from "./movementWrites.js";
 import { stateListingFactsOfFixtures } from "./test/dailyListingFacts.js";
+import { overrideFxDaily } from "./test/fxDailyFixture.js";
 
 let seq = 0;
 const world = (fn: (bank: number) => void) => () => {
@@ -155,6 +158,20 @@ describe("a deposit linked to the purchases it pays back", () => {
     expect(found("vitest nandu")).toEqual([a]);
     expect(found("77.000")).toEqual([old]);
     expect(found("2024-04")).toEqual([b]);
+  }));
+
+  it("finds a purchase by an amount with its cents as the list prints them", world((bank) => {
+    const { ref } = story(bank);
+    overrideFxDaily([["2024-05-05", 950], ["2024-05-06", 950]]);
+    const insert = db.prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, flow_kind) VALUES (?, ?, 'usd', ?, ?, ?)`);
+    const dollars = (usd: number, day: string, text: string, kind: string) =>
+      insert.run(listForeignCheckingAccountIds()[0], toMinorIn(Math.abs(usd), "usd"), day, `import:cartola|2024-05|Austin|${text}|doc:vitest-cents|on:${day}|amt:${Math.round(usd * 100)}|idx:${++seq}`, kind);
+    dollars(2_000, "2024-05-05", "VITEST CENTS IN", "fx_purchase");
+    dollars(-1_045.5, "2024-05-06", "VITEST CENTS SHOP", "withdrawal");
+    stateListingFactsOfFixtures();
+    clearAggregationCache();
+    const found = (q: string) => refundCandidatesResponse(ref, "clp", `cents ${q}`).candidates.map((c) => c.amount.value);
+    for (const typed of ["1.045,50", "1,045.50", "1045,5"]) expect(found(typed), typed).toEqual([1_045.5]);
   }));
 
   it("names no purchase once the deposit is no refund", world((bank) => {

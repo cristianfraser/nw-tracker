@@ -15,7 +15,7 @@ import {
 } from "./cardRefundLinks.js";
 import { chileCalendarAddDays } from "./chileDate.js";
 import { db } from "./db.js";
-import { fromMinorIn, wholeMinorIn } from "./displayUnits.js";
+import { fromMinorIn, roundToMinorIn, wholeMinorIn } from "./displayUnits.js";
 import { shownNameFields, shownNameSearchText } from "./expenseShownName.js";
 import type { FlowCcExpenseLineRow } from "./expenseLineTypes.js";
 import { cachedFlowsExpenseLines } from "./flowsMortgageCarrying.js";
@@ -61,10 +61,10 @@ function purchaseName(line: FlowCcExpenseLineRow) {
   return shownNameFields(line, `expense line ${line.purchase_key}`, line.refund_of).name;
 }
 
-/** Whether every word typed is in the purchase's name, its bank text or its day, or is digits of its amount. */
+/** Whether every word typed is in the purchase's name, its bank text or its day, or is digits of its amount, cents included as printed. */
 function matchesSearch(p: RefundPurchase, words: readonly string[]): boolean {
   const text = foldAccents(`${shownNameSearchText(purchaseName(p.line))} ${p.line.merchant ?? ""} ${p.day}`).toLowerCase();
-  const amount = String(p.amount.value).replace(/\D/g, "");
+  const amount = String(roundToMinorIn(p.amount.value, p.amount.currency));
   return words.every((w) => text.includes(w) || (/^[\d.,]+$/.test(w) && amount.includes(w.replace(/\D/g, ""))));
 }
 
