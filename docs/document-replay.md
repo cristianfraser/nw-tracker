@@ -40,7 +40,7 @@ end unless `--keep` is given.
   reach for its provider, and the replay fails.
 - **A fund name nobody looked up while its answers were kept is not looked up**: unless a dividend mail prints its ticker, its
   trades wait. The app asks no question yet: that takes three failed lookups an hour apart, longer than a replay.
-- **A site's readings are sent as they stand at the end**: the newest account, positions and balances, not
+- **A site's readings are sent as they stand at the end**: the newest account, positions, balances and Buda history, not
   each one of its day (AFP UNO's certificates and MetLife's readings go one by one). A run's comparisons of
   those figures with the ledger are therefore not counted in the summary.
 - **Fetching is not exercised** for those sources either: signing in, walking the pages, renewing a session, and
@@ -63,7 +63,8 @@ end unless `--keep` is given.
 | Source | Kept | Lost |
 |---|---|---|
 | Fintual | the certificates and cartolas, its mails, and since readings are kept (built 2026-12-26) the positions, the wallet (one reading a day for a month, then one a month) and the last two catalogs | what the site stated before that; the goals, which the server reads itself |
-| AFP UNO | since then the account of each read, which its certificates are sent with; every período once the whole history was read by hand (below) | without that read: certificates of a day with no account kept (every earlier one), and so the history before the last twelve months |
+| AFP UNO | since then the account of each read; since 2026-12-29 the certificates of every read, fewer once others state all they do (`certificateRetention.ts`); every período once the whole history was read by hand (below) | without that read: certificates of a day with no account kept, and so the history before the last twelve months |
+| Buda's API | since 2026-12-29 the last two reads, each the whole history | nothing the last read stated |
 | AFC | certificate, cartolas, and since then the balance the site states | the commission the app reckons between two cartolas |
 | MetLife | the portal's answers of every read, receipt mails while cached | nothing it has read, but a loan is entered by hand: until it is, its readings only wait for it |
 | Fund names without a ticker | since then the answers of each lookup | earlier lookups |
@@ -87,8 +88,13 @@ judges the files again. Only the prices, and the account of a fund that had none
 them. A período the command itself finds on one list alone stops nothing: `--apply` still writes. Files whose rows were
 all accepted are answered `duplicate` from then on.
 
-A cached mail unseen for 120 days is pruned (`mailCache.ts`), so an older installation gives back
-fewer mails than it imported.
+**Buda** may be on file twice, in files put by hand and in a reading of its API. A replay sends both: the server knows an
+event stated by the other route, whichever arrives first. A kept reading is never sent as the scheduled one, which would
+wait for a person after the files.
+
+**Mails** are kept for good since 2026-12-29 (`mailCache.ts`); before, one that no search returned for 120 days was
+deleted. A replay also gets a mail its source's search no longer returns, if the source still takes its subject. The cache
+is in no backup: after a lost disk, only what the mailboxes still hold comes back.
 
 ## State outside the database
 

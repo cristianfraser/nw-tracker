@@ -19,7 +19,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { FetchMessageObject, FetchQueryObject, ImapFlow, SearchObject } from "imapflow";
 import { hasDocument, recordDocument, type DocumentSource } from "../documentLedger.js";
-import { ensureDir, resolveCfraserDir } from "../paths.js";
+import { ensureDir, resolveCfraserDir, writeFileAtomic } from "../paths.js";
 import { log, logStep } from "../log.js";
 import { forgetHistoryProgress, historyMonths, readHistory, retrySkippedMails } from "./historyRead.js";
 import { MAIL_FULL_HISTORY_DAYS, mailReadWindowDays, mailStepCompleted, markMailStepCompleted, settleMailFirstRunState } from "./firstRun.js";
@@ -568,18 +568,19 @@ export async function archiveUids(
   // Downloaded once the fetch stream is done (a download inside it would wait on the stream).
   for (const a of pdfParts) {
     const { bytes } = await downloadPart(client, a.uid, a.part);
-    const dir = ensureDir(path.join(resolveCfraserDir(), spec.dir, "attachments"));
+    const dir = path.join(resolveCfraserDir(), spec.dir, "attachments");
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     // Named by the mail's id, not its UID: the same mail read under another UIDVALIDITY keeps its file.
     const tag = createHash("sha1").update(a.mail.message_id).digest("hex").slice(0, 12);
     const file = path.join(dir, `${a.mail.sent_at_chile.slice(0, 10)}-${tag}-${safeAttachmentName(a.filename, "attachment.pdf")}`);
-    fs.writeFileSync(file, bytes);
+    writeFileAtomic(file, bytes, 0o600);
     const text = execFileSync("pdftotext", ["-layout", file, "-"], { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
     a.mail.attachments!.push({ filename: a.filename, file, text });
   }
   for (const { uid, id } of toDownload) {
     const mail = built.get(uid);
     if (!mail) throw new Error(`mail ${uid} was searched but not fetched`);
-    cache.write(id, mail);
+    built.set(uid, cache.write(id, mail));
     downloaded.add(uid);
   }
   return { built, downloaded };
@@ -686,6 +687,5 @@ export function mergeInboxMails(perInbox: readonly (readonly ArchivedMail[])[]):
 export async function readMailWindow(session: MailSession, spec: ArchiveSpec, fromYmd: string, toYmd: string): Promise<{ mails: ArchivedMail[]; fresh: number }> {
   const cache = new MailCache(spec.dir, spec.label);
   const read = await session.runAll(spec.label, (client, inbox) => withAllMail(client, () => readInboxWindow(client, inbox, spec, cache, fromYmd, toYmd)));
-  cache.prune();
   return { mails: mergeInboxMails(read.map((r) => r.mails)), fresh: new Set(read.flatMap((r) => [...r.downloaded])).size };
 }

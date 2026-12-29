@@ -82,11 +82,11 @@ const tempBeside = (file: string): string => path.join(path.dirname(file), `.${p
 
 /**
  * Writes `file` through a hidden temp file beside it and a rename, so a crash mid-write leaves the
- * previous content (or nothing), never a truncated file a later read chokes on.
+ * previous content (or nothing), never a truncated file a later read chokes on. `mode`: the file's, when not the default.
  */
-export function writeFileAtomic(file: string, data: string | Buffer): void {
+export function writeFileAtomic(file: string, data: string | Buffer, mode?: number): void {
   const tmp = tempBeside(file);
-  fs.writeFileSync(tmp, data);
+  fs.writeFileSync(tmp, data, { mode });
   fs.renameSync(tmp, file);
 }
 

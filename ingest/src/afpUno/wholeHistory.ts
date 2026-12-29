@@ -13,10 +13,10 @@ import { createAnswerFile } from "../paths.js";
 import { storedReadings } from "../rawReadings.js";
 import {
   ACCOUNT_READING,
+  certificateFile,
   homeOf,
-  keptWholeHistories,
+  keptReads,
   recentPeriods,
-  wholeHistoryFile,
   yyyymmToPeriod,
   type Home,
   type StoredSend,
@@ -39,10 +39,10 @@ export function wholeHistoryRefusal(args: readonly string[], jobId: number | und
 
 /** The newest whole history on disk with the account of its read, or null when there is none. */
 export function keptWholeHistory(dir: string): StoredSend | null {
-  const { whole, halves } = keptWholeHistories(dir);
+  const { pairs, halves } = keptReads(dir, "whole");
   for (const name of halves) log(`AFP UNO: ${name} is left out: the other certificate of its read is not kept`);
   const readings = [...storedReadings(ACCOUNT_READING)];
-  for (const { at, contributions, movements } of whole.reverse()) {
+  for (const { at, contributions, movements } of pairs.reverse()) {
     const reading = readings.find((r) => r.at.getTime() === at.getTime());
     const home = reading && homeOf(reading);
     if (home) return { at, home, certificates: { contributions, movements, whole: true } };
@@ -73,7 +73,7 @@ export async function storeWholeHistory(dir: string, at: Date, home: Home, ask: 
       refused.push(`${name}, ${span}: ${err instanceof Error ? err.message : String(err)}`);
       continue;
     }
-    const file = path.join(dir, wholeHistoryFile(at, name));
+    const file = path.join(dir, certificateFile("whole", at, name));
     createAnswerFile(file, pdf);
     console.log(`  kept ${path.basename(file)} (${Math.ceil(pdf.length / 1024)} KB)`);
   }

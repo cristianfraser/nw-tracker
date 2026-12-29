@@ -16,7 +16,7 @@ import { parseJsonWith } from "nw-tracker-contracts/formats/json";
 import { chileDayOf } from "nw-tracker-contracts/formats/dates";
 import { BUDA_DIR, BUDA_HISTORY_FILE, BUDA_TRADE_DETAILS_FILE } from "../buda/importHistory.js";
 import { AFC_CERTIFICATE } from "../afc/home.js";
-import { wholeHistoryInstant } from "../afpUno/account.js";
+import { certificateRead } from "../afpUno/account.js";
 import { ATOMS, type Atom } from "../runner/atoms.js";
 import { ensureDir } from "../paths.js";
 import { readingInstant } from "../rawReadings.js";
@@ -108,7 +108,7 @@ const PDF = /\.pdf$/i;
 
 /** With a whole history kept, all of the AFP's documents: the server does not take one that states where the money came from after a year's certificates opened the ledger. */
 function afpArrival({ root }: RuleContext, day: string | null): string {
-  return filesIn(root, "afp-uno-certs").some((n) => wholeHistoryInstant(n) !== null) ? "afp-uno" : `afp-uno ${day}`;
+  return filesIn(root, "afp-uno-certs").some((n) => certificateRead(n)?.scope === "whole") ? "afp-uno" : `afp-uno ${day}`;
 }
 const JSON_FILE = /\.json$/;
 
@@ -222,9 +222,9 @@ export const DOCUMENT_RULES: readonly DocumentRule[] = [
     find: (ctx) =>
       files(["afp-uno-certs"], "afp-uno-certs", PDF)(ctx).flatMap((d) => {
         const name = path.basename(d.from);
-        const whole = wholeHistoryInstant(name);
-        if (whole === null && !/^\d{4}-\d{2}-\d{2}-(?:cotizaciones|movimientos)\.pdf$/.test(name)) return [];
-        const day = whole === null ? d.day : chileDayOf(whole);
+        const read = certificateRead(name);
+        if (read === null && !/^\d{4}-\d{2}-\d{2}-(?:cotizaciones|movimientos)\.pdf$/.test(name)) return [];
+        const day = read === null ? d.day : chileDayOf(read.at);
         return [{ ...d, day, together: afpArrival(ctx, day) }];
       }),
   },
@@ -237,6 +237,8 @@ export const DOCUMENT_RULES: readonly DocumentRule[] = [
   { kind: "fintual-reading", fetchedBy: "fintualPositions", find: readings("fintual-readings", /^positions-/) },
   { kind: "fintual-reading", fetchedBy: "fintualWallet", find: readings("fintual-readings", /^(?!positions-|catalog-)/) },
   { kind: "fintual-catalog", fetchedBy: "fintualCatalog", find: readings("fintual-readings", /^catalog-/) },
+  // Beside the files put by hand (below): the server knows one event stated by both, whichever arrives first.
+  { kind: "exchange-reading", fetchedBy: "budaApi", find: readings("buda-readings") },
   { kind: "fund-name-lookup", fetchedBy: null, find: readings("fund-name-readings") },
   {
     kind: "exchange-history",

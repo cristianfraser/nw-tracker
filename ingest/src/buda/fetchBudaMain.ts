@@ -4,6 +4,9 @@
  *
  *   npm run fetch:buda -w nw-tracker-ingest              # read, compare and report; writes nothing
  *   npm run fetch:buda -w nw-tracker-ingest -- --apply   # write
+ *   … -- --stored                                        # what an earlier read kept, with no key and no request
+ *
+ * Every answer is kept as received (`cfraser/buda-readings/`, the last two reads), before anything reads it.
  *
  * The nightly run adds `--scheduled`: where the accounts hold Buda movements of another source, the server then writes
  * nothing until a person has applied this route once (`exchangeHistoryApply.ts`).
@@ -19,7 +22,7 @@ import { reportKeyedNotices, reportStepResult } from "../stepResult.js";
 import { importBudaApi } from "./apiImport.js";
 
 const apply = process.argv.includes("--apply");
-const { exitCode, result, notices, judged } = await importBudaApi({ apply, scheduled: process.argv.includes("--scheduled") });
+const { exitCode, result, notices, judged } = await importBudaApi({ apply, scheduled: process.argv.includes("--scheduled"), stored: process.argv.includes("--stored") });
 reportStepResult(result);
 if (apply && notices != null) reportKeyedNotices("exchange-history-gap", notices, process.env, { subjectPrefixes: judged });
 process.exitCode = exitCode;

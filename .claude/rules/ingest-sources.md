@@ -559,6 +559,7 @@ paths:
     `npm run import:dj1929-broker-files -w nw-tracker-ingest -- --apply`.
 - **`exchange.account_history`: Buda's history** (`exchangeHistoryApply.ts`, `ingest/src/buda/`), sent whole every night by
   two routes: files put by hand in `cfraser/buda/`, and its API with a read-only key (`fetch:buda`, source `buda`).
+  - **A kept reading is sent without `unattended`** (`--stored`): after the files, a replay would otherwise wait for a person.
   - **The API client makes GET requests only** (`apiClient.ts`): never give it a method or a body. Its errors name the
     endpoint and the status, never the request, its cause or an answer's body.
   - **The nightly API read (`--scheduled`) writes nothing until a person applied that route once** where the crypto accounts
@@ -1119,7 +1120,10 @@ paths:
   `<source>-readings`, because the nightly copy leaves `*-captures` and `*-traces` out. An answer that cannot be written
   fails the read (`AnswerNotKeptError`): a `catch` around a site's request must let it through. A run sends only the
   reading it just took, never one an earlier failed send left; `--stored` sends the kept ones. Older files are dropped
-  only once the server took the newest.
+  only once the server took the newest (Buda's, each the whole history, also while the server has the run wait).
+- **A mail cache entry is never deleted**: a document replay reads it, and the mailbox may lose the mail. Never list the
+  folder in a normal run, and move no entry out of it: one a search returns again would count as new.
+- **An AFP UNO certificate goes only when others that can be sent again state all of it** (`certificateRetention.ts`).
 - **Stored readings are the record; history is never parsed again.** An accepted card parse
   (`ingest/python/cc_parse_acceptance.py`), a payslip's stored reading and a cartola's `ok` entry
   (`cartola_layout.py`) stand whatever the parser is now, because the parsers no longer read the old layouts. So a parser
