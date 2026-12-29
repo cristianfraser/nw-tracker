@@ -72,7 +72,7 @@ end unless `--keep` is given.
 
 **AFP certificates are found by what they print**, under any name in `cfraser/afp-uno-certs/`. A pair whose day kept no
 reading of the account is sent alone, once a pair of the whole life went before it. The next kept account checks them:
-if the ledger does not reach its balance, a pair is missing and the replay fails.
+if the ledger does not reach its balance, a pair is missing and the AFP step is in the summary's `failed_steps` (which does not change the exit status).
 
 **The whole history** is in the first read of a new installation, and comes back as one account through every manager.
 On one that already had its ledger it is read once, by hand, first without `--apply`:

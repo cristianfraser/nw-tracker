@@ -620,7 +620,7 @@ paths:
   - **Certificates with no reading of their day are sent alone** (`balance_source: "certificate"`): by a replay, which
     finds them by what they print, under any file name, and by the upload in the app. The server takes them only when
     they state the whole life, or list a row the account already holds; it never calls their own sum the AFP's balance.
-    The next reading of the account checks them, and a replay fails when the ledger does not reach it.
+    The next reading of the account checks them, and the replay's AFP step fails when the ledger does not reach it.
   - **A fund with no ledger is read in full, one with a ledger only by hand** (`--whole-history`, refused to a scheduled
     run): the server checks a full read against the ledger and writes nothing when they disagree. Its two PDFs are kept
     whatever the server answers, for a document replay, which **must send them before any year's certificates**: once
