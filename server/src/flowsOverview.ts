@@ -768,7 +768,9 @@ function rowFromBucket(periodKey: string, asOfDate: string, b: Bucket, unit: Gas
     ...derivedFlowsOverviewFields({
       income: round(b.income),
       expenses: round(b.expenses),
-      refunds_moved: round(b.refundsMoved),
+      // Between two rounded figures, so the cash and net worth rows stay where they were (a month's dollar row to
+      // the cent: its expenses come rounded).
+      refunds_moved: round(round(b.expenses) - round(b.expenses - b.refundsMoved)),
       deposits: round(b.deposits),
       contributions_outside_payslip: round(b.contributionsOutsidePayslip),
       card_spent: round(b.cardSpent),
