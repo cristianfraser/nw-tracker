@@ -24,6 +24,7 @@ import {
   type SourceId,
 } from "nw-tracker-contracts";
 import { parseJsonWith } from "nw-tracker-contracts/formats/json";
+import type { LiderReaderState } from "../lider/readerEnv.js";
 import { parsePort } from "../numberArgs.js";
 import { resolveInboxDir } from "../paths.js";
 import { ALL_ATOMS } from "../runner/atoms.js";
@@ -34,10 +35,7 @@ import { clientBuildOf, portFree } from "../start/startFacts.js";
 import { prerequisiteProblems, type MachineFacts } from "../start/startPlan.js";
 import { errorsInLog } from "./logErrors.js";
 import { PublishedSource, type RawError } from "./publishedSource.js";
-import { count, joined, line, listed, megabytes, moment, since, UNLISTED, version, writtenInCode, yesNo, type Shown } from "./shown.js";
-
-export type ReportSection = { title: string; lines: Shown[] };
-export type ProblemReport = { sections: ReportSection[]; /** This checkout's commit, which the last check must not take for a number. */ commit: string | null };
+import { count, joined, line, listed, megabytes, moment, since, UNLISTED, version, writtenInCode, yesNo, type ProblemReport, type ReportSection, type Shown } from "./shown.js";
 
 export type ReportPlace = { repoRoot: string; cfraserDir: string; databaseFile: string; env: NodeJS.ProcessEnv; now: Date };
 
@@ -75,37 +73,56 @@ const errorOf = (err: unknown): Pick<RawError, "class" | "code"> => {
 // -- Sections -----------------------------------------------------------------------------------
 
 function appLines({ repoRoot }: ReportPlace, commit: string | null): Shown[] {
-  if (commit === null) return [line`git does not say which commit this is`];
   const git = (...args: string[]): string => execFileSync("git", args, { cwd: repoRoot, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" } });
-  const status = git("status", "--porcelain").split("\n").filter((l) => l !== "");
-  const added = status.filter((l) => l.startsWith("??")).length;
-  const [behind, ahead] = git("rev-list", "--left-right", "--count", "origin/main...HEAD").trim().split(/\s+/).map(Number);
+  /** One fact each: a copy without origin/main still has a commit. */
+  const fact = (name: Shown, read: () => Shown): Shown => {
+    const answer = attempt(read);
+    return line`${name}: ${"value" in answer ? answer.value : line`git does not say`}`;
+  };
   return [
-    line`Commit: ${writtenInCode(commit)}, of ${moment(git("log", "-1", "--format=%cI").trim())}`,
-    line`Against origin/main as last fetched: ${count(ahead ?? 0)} commits of its own, ${count(behind ?? 0)} missing`,
-    line`Local changes: ${yesNo(status.length > 0)} (${count(status.length - added)} files changed, ${count(added)} not in git)`,
+    fact(line`Commit`, () => {
+      if (commit === null) throw new Error("no commit");
+      return line`${writtenInCode(commit)}, of ${moment(git("log", "-1", "--format=%cI").trim())}`;
+    }),
+    fact(line`Against origin/main as last fetched`, () => {
+      const [behind = NaN, ahead = NaN] = git("rev-list", "--left-right", "--count", "origin/main...HEAD").trim().split(/\s+/).map(Number);
+      return line`${count(ahead)} commits of its own, ${count(behind)} missing`;
+    }),
+    fact(line`Local changes`, () => {
+      const status = git("status", "--porcelain").split("\n").filter((l) => l !== "");
+      const added = status.filter((l) => l.startsWith("??")).length;
+      return line`${yesNo(status.length > 0)} (${count(status.length - added)} files changed, ${count(added)} not in git)`;
+    }),
   ];
 }
 
-function machineLines({ repoRoot }: ReportPlace, setup: SetupConfig | null): Shown[] {
-  const macos = spawnSync("sw_vers", ["-productVersion"], { encoding: "utf8" }).stdout ?? "";
-  const read = readMachineFacts(repoRoot);
-  // The one fact that is another program's text is reduced to a count before the rules word it.
+const LIDER_READER_STATES: readonly LiderReaderState[] = ["missing", "outdated", "current"];
+
+/**
+ * The machine as the rules of a start see it. Those rules (`startPlan.ts`) word their own sentences, so
+ * they are handed nothing that is not already shown, whatever they come to print: of the setup, its switches.
+ */
+export function machineLines(read: MachineFacts, setup: SetupConfig | null): Shown[] {
   const facts: MachineFacts = {
-    ...read,
+    platform: listed(read.platform, ["darwin", "linux", "win32"]) as string as NodeJS.Platform,
     nodeVersion: version(read.nodeVersion),
     wantedNodeVersion: version(read.wantedNodeVersion),
+    has: Object.fromEntries(Object.entries(read.has).map(([key, value]) => [key, typeof value === "boolean" ? value : listed(value, LIDER_READER_STATES)])) as unknown as MachineFacts["has"],
     pythonEnvBehind: read.pythonEnvBehind.length === 0 ? [] : [line`${count(read.pythonEnvBehind.length)} differences`],
   };
+  const switches: SetupConfig | null =
+    setup === null ? null : { version: 1, sources: Object.fromEntries(SOURCE_IDS.flatMap((source) => (setup.sources[source] ? [[source, { enabled: setup.sources[source].enabled }]] : []))) };
   const has = Object.entries(facts.has).flatMap(([key, value]) => (HAS_NAMES[key] ? [line`${HAS_NAMES[key]} ${typeof value === "boolean" ? yesNo(value) : writtenInCode(value)}`] : []));
-  const problems = prerequisiteProblems(facts, setup);
+  const problems = prerequisiteProblems(facts, switches);
   return [
-    line`macOS ${version(macos.trim())}, ${listed(process.arch, ["arm64", "x64"])}, Node ${version(read.nodeVersion)}`,
+    line`Node ${version(read.nodeVersion)}`,
     line`Present: ${joined(has, ", ")}`,
     problems.length === 0 ? line`Nothing a start needs is missing` : line`Missing for a start:`,
     ...problems.map((p) => line`  - ${writtenInCode(p)}`),
   ];
 }
+
+const systemLine = (): Shown => line`macOS ${version((spawnSync("sw_vers", ["-productVersion"], { encoding: "utf8" }).stdout ?? "").trim())}, ${listed(process.arch, ["arm64", "x64"])}`;
 
 function setupLines({ repoRoot, env }: ReportPlace, setup: SetupConfig | null): Shown[] {
   return [
@@ -295,7 +312,7 @@ export async function buildProblemReport(place: ReportPlace): Promise<ProblemRep
     ...appLines(place, commit),
     ...("error" in published ? [line`What is published cannot be told, so every error message below is withheld but the libraries' own`] : []),
   ]);
-  await section("Computer", () => machineLines(place, setup));
+  await section("Computer", () => [systemLine(), ...machineLines(readMachineFacts(place.repoRoot), setup)]);
   await section("Setup", () => ("error" in setupRead ? [line`the setup's file does not read:`, ...failed(setupRead.error)] : setupLines(place, setup)));
   await section("Running now", async () => [
     await healthLine(line`Server`, "PORT", DEFAULT_SERVER_PORT, "/api/health", place.env),

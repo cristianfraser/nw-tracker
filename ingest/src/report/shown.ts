@@ -28,19 +28,20 @@ export function listed(value: string | null, list: Iterable<string>): Shown {
  */
 export const writtenInCode = (text: string): Shown => text as Shown;
 
-export const count = (n: number): Shown => String(Math.trunc(n)) as Shown;
+// No number below reaches seven digits, which the last check (`privacyCheck.ts`) reads as an account's.
+export const count = (n: number): Shown => (n > 999_999 ? "over 999999" : String(Math.trunc(n))) as Shown;
 
-export const megabytes = (bytes: number): Shown => `${(bytes / 1_048_576).toFixed(1)} MB` as Shown;
+export const megabytes = (bytes: number): Shown => (bytes > 99_999 * 1_048_576 ? "over 99999 MB" : `${(bytes / 1_048_576).toFixed(1)} MB`) as Shown;
 
 /** A program's version: up to three numbers. */
-export const version = (text: string): Shown => (/^\d{1,4}(\.\d{1,4}){0,2}$/.test(text) ? (text as Shown) : ("(no version)" as Shown));
+export const version = (text: string): Shown => (/^\d{1,2}(\.\d{1,2}){0,2}$/.test(text) ? (text as Shown) : ("(no version)" as Shown));
 
 export const yesNo = (value: boolean): Shown => (value ? "yes" : "no") as Shown;
 
 /** An instant to the minute, in UTC: the computer's time zone is not said. */
 export function moment(iso: string): Shown {
   const at = new Date(iso);
-  return (Number.isNaN(at.getTime()) ? "at an unknown time" : `${at.toISOString().slice(0, 16).replace("T", " ")} UTC`) as Shown;
+  return (Number.isNaN(at.getTime()) || !/^20/.test(at.toISOString()) ? "at an unknown time" : `${at.toISOString().slice(0, 16).replace("T", " ")} UTC`) as Shown;
 }
 
 const DAY_MS = 86_400_000;
@@ -51,3 +52,6 @@ export function since(at: Date | null, now: Date): Shown {
   const days = (now.getTime() - at.getTime()) / DAY_MS;
   return (days < 1 ? "in the last day" : days < 7 ? "in the last week" : days < 31 ? "in the last month" : "more than a month ago") as Shown;
 }
+
+export type ReportSection = { title: string; lines: Shown[] };
+export type ProblemReport = { sections: ReportSection[]; /** This checkout's commit, which the last check must not take for a number. */ commit: string | null };

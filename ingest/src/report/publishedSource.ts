@@ -14,7 +14,7 @@ import path from "node:path";
 import { repoStackFrames } from "nw-tracker-contracts";
 import { triageFamilySpecOf } from "nw-tracker-contracts/requests/conditionFindings";
 import { personalValueIn } from "./privacyCheck.js";
-import { joined, line, listed, UNLISTED, writtenInCode, type Shown } from "./shown.js";
+import { count, joined, line, listed, UNLISTED, writtenInCode, type Shown } from "./shown.js";
 
 /** An error as stored or logged: nothing of it is shown but what {@link PublishedSource} says. */
 export type RawError = { class: string; code: string | null; message: string; stack: string | null };
@@ -224,7 +224,7 @@ export class PublishedSource {
     const frames = repoStackFrames(stack ?? "", (file) => this.files.has(file));
     if (order === "innermost-last") frames.reverse();
     if (frames.length === 0) return line`no frame in this repository`;
-    return joined(frames.slice(0, MAX_FRAMES).map((f) => writtenInCode(`${f.file}:${f.line}`)), " < ");
+    return joined(frames.slice(0, MAX_FRAMES).map((f) => line`${writtenInCode(f.file)}:${count(f.line)}`), " < ");
   }
 
   /** Where the server says an error happened: a method and route pattern, a site of the code, or a condition's prefix. */

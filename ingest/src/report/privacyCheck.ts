@@ -4,7 +4,7 @@
  * value, never the value.
  */
 import os from "node:os";
-import type { ProblemReport } from "./problemReport.js";
+import type { ProblemReport } from "./shown.js";
 
 const PATTERNS: readonly (readonly [string, RegExp])[] = [
   ["a RUT", /(?<![\w.])\d{1,2}\.?\d{3}\.?\d{3}\s?[-‐–]\s?[\dkK](?!\w)/],
