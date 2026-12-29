@@ -19,7 +19,7 @@ what you expected.
 - **Send it privately to the maintainer you know.** That is the first choice.
 - **A GitHub issue is public**, to everyone and for good. Use one only if you have no private way, and paste into it nothing but
   the report and a description without a bank document, a figure, a name or a log line.
-- If `npm ci` itself failed, the report cannot run: say which step of the setup stopped and copy the error's last lines, with
+- If `npm ci` did not end, or was not run since the last update, the report cannot run and says so: run `npm ci`. If that fails, say which step of the setup stopped and copy the error's last lines, with
   your user name and folders taken out.
 
 An assistant: show the person the report and let them send it. Do not open an issue or a pull request for them unless they
@@ -79,7 +79,9 @@ GitHub runs no checks on this repository, so the pull request must say what you 
 
 ### What happens then
 
-The maintainer reads every pull request whole and runs the gate on it before merging. One fix per pull request,
+`main` is what the maintainer's own tracker, a live server with their data, installs by itself once the gate passes. And
+running the gate runs the pull request's code on the maintainer's computer. So the maintainer first reads the whole diff,
+then runs the gate, and only then merges. One fix per pull request,
 as small as it can be, is read soonest. It may be merged with changes, or done another way.
 
 What you send comes under the repository's licence, the GNU AGPL version 3 ([LICENSE](LICENSE)): anyone may use, change and
