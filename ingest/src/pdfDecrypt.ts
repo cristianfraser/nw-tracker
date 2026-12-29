@@ -38,7 +38,7 @@ function firstLine(text: string): string | null {
  * is never touched.
  */
 export function decryptPdf(from: string, to: string, password: string): { warnings: string[] } {
-  const run = spawnSync("qpdf", ["--decrypt", "--password-file=-", from, to], { input: `${password}\n`, encoding: "utf8" });
+  const run = spawnSync("qpdf", ["--decrypt", "--password-file=-", from, to], { input: `${password}\n`, encoding: "utf8", timeout: 60_000 });
   if (run.error) {
     fs.rmSync(to, { force: true });
     const missing = (run.error as NodeJS.ErrnoException).code === "ENOENT";

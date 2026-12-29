@@ -56,6 +56,16 @@
       "nw-compiled": "./src/pensionCertificateUpload.js",
       "default": "./src/pensionCertificateUpload.ts"
     },
+    "./payslipUpload": {
+      "types": "./src/payslipUpload.ts",
+      "nw-compiled": "./src/payslipUpload.js",
+      "default": "./src/payslipUpload.ts"
+    },
+    "./payslipLineKinds": {
+      "types": "./src/payslipLineKinds.ts",
+      "nw-compiled": "./src/payslipLineKinds.js",
+      "default": "./src/payslipLineKinds.ts"
+    },
     "./depositCertificateUpload": {
       "types": "./src/depositCertificateUpload.ts",
       "nw-compiled": "./src/depositCertificateUpload.js",

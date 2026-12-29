@@ -103,8 +103,8 @@ describe("payroll parse index → employment.payslips", () => {
   it("many payslips of one fault are one notice, whose facts name each", () => {
     const held = Array.from({ length: 60 }, (_, i) => ({ document: `liquidaciones/${2030 + i}/${2030 + i}-01.pdf`, code: "unknown_layout" as const, reason: "x" }));
     const notices = heldPayslipNotices([...held, { document: OTHER, code: "no_text", reason: "x" }]);
-    expect(notices.map((n) => [n.subject, n.facts?.length])).toEqual([["layout", 60], ["scan", 1]]);
-    expect(notices[0]!.text).toMatch(/^60 payslip\(s\) not booked.*and \d+ more\.$/);
+    expect(notices.map((n) => [n.subject, n.facts?.length])).toEqual([["review", 61]]);
+    expect(notices[0]!.text).toMatch(/^61 payslip document\(s\) wait for you.*income page.*booked before stays.*and \d+ more\.$/);
     expect(notices[0]!.text.length).toBeLessThanOrEqual(INGEST_RUN_STEP_LINE_MAX);
     expect(heldPayslipNotices([])).toEqual([]);
   });

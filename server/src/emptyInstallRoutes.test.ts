@@ -226,6 +226,7 @@ const REFUSALS: Record<string, readonly number[]> = {
   "/api/daily-series": [404],
   "/api/groceries/products/:id": [404],
   "/api/groceries/receipt-photos": [503],
+  "/api/income/payslips/waiting": [503],
   "/api/groceries/receipt-photos/:dir/thumbnail": [404],
   "/api/tax-return/us": [404],
   // The year in progress, or one with no row to file, has no file.

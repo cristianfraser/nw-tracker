@@ -27,6 +27,7 @@ import {
   stageGroceryReceiptUpload,
 } from "../grocery/uploads.js";
 import { uploadDepositCertificate } from "../termDeposits/certificateUpload.js";
+import { confirmPayslip, discardWaitingPayslip, oneAtATime, listWaitingPayslips, uploadPayslip } from "../payroll/payslipIntake.js";
 import { uploadPensionCertificates } from "../pensionCertificates/upload.js";
 import { reportedSourceSwitches } from "../setup/setupConfig.js";
 import { readRunGates, RUN_GATE_VARS } from "../runner/runGates.js";
@@ -76,6 +77,12 @@ const { server } = createFeederServer({
   mailDueFallback: (now) => currentDueAtoms(now),
   depositCertificate: (content) => uploadDepositCertificate(content),
   pensionCertificates: (request) => uploadPensionCertificates(request),
+  payslips: {
+    upload: (request) => oneAtATime(() => uploadPayslip(request)),
+    confirm: (request) => oneAtATime(() => confirmPayslip(request)),
+    waiting: () => listWaitingPayslips(),
+    discard: (id) => discardWaitingPayslip(id),
+  },
   groceryReceipts: {
     upload: (u) => stageGroceryReceiptUpload(u),
     list: () => listGroceryStagedReceipts(),

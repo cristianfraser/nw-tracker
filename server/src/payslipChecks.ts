@@ -74,7 +74,7 @@ export type PayslipChecksRow = {
   checks: PayslipCheck[];
   /** The checks off by more than their rounding (a peso; a cent for FICA, a dollar for the US withholding). */
   differences: PayslipCheck[];
-  /** The month's parameters are not published yet (Previred publishes early the next month). */
+  /** The month's parameters are not on file: not published yet (Previred publishes early the next month), or older than the first one kept. */
   pending: boolean;
 };
 
@@ -85,6 +85,7 @@ type PayslipRow = {
   pension_fund: string | null;
   origin: "document" | "rebuilt";
   total_imponible_clp: number | null;
+  computed_totals: string | null;
 };
 
 type LineRow = { payslip_id: number; side: PayslipLineSide; section: string | null; kind: PayslipLineKind | null; amount: number };
@@ -109,10 +110,12 @@ export function buildPayslipChecks(): PayslipChecksRow[] {
 
 function buildClPayslipChecks(linesBy: Map<number, LineRow[]>): PayslipChecksRow[] {
   const params = loadPayrollParameters();
-  const latestParamsMonth = [...params.keys()].sort().at(-1) ?? "";
+  const paramsMonths = [...params.keys()].sort();
+  const firstParamsMonth = paramsMonths[0] ?? "";
+  const latestParamsMonth = paramsMonths.at(-1) ?? "";
   const payslips = db
     .prepare(
-      `SELECT id, period_month, pension_fund, origin, total_imponible_clp FROM payroll_work_earnings
+      `SELECT id, period_month, pension_fund, origin, total_imponible_clp, computed_totals FROM payroll_work_earnings
         WHERE jurisdiction = 'cl' AND earning_type = 'salary' AND liquido_currency = 'clp' ORDER BY period_month, id`
     )
     .all() as PayslipRow[];
@@ -132,8 +135,9 @@ function buildClPayslipChecks(linesBy: Map<number, LineRow[]>): PayslipChecksRow
     const m = params.get(p.period_month);
     if (!m) {
       // Previred publishes a month's indicators early the next month: a payslip newer than the
-      // newest published month waits; an older month without them is missing data.
-      if (p.period_month > latestParamsMonth) {
+      // newest published month waits, and one older than the first kept is not checked; a month
+      // between them without parameters is missing data.
+      if (p.period_month > latestParamsMonth || p.period_month < firstParamsMonth) {
         out.push({ payslip_id: p.id, period_month: p.period_month, jurisdiction: "cl", currency: "clp", pension_fund: p.pension_fund, origin: p.origin, checks: [], differences: [], pending: true });
         continue;
       }
@@ -152,7 +156,7 @@ function buildClPayslipChecks(linesBy: Map<number, LineRow[]>): PayslipChecksRow
     const add = (check: PayslipCheckName, expected: number, printed: number) =>
       checks.push({ check, expected, printed, difference: printed - expected });
 
-    if (p.total_imponible_clp != null) add("taxable_base", base, p.total_imponible_clp);
+    if (p.total_imponible_clp != null && !p.computed_totals?.split(",").includes("taxable_base")) add("taxable_base", base, p.total_imponible_clp);
     if (pensionLine > 0) {
       if (!p.pension_fund) throw new Error(`payslip ${p.id} (${p.period_month}): an AFP line but no AFP named`);
       const rate = m.afp_worker_rates[p.pension_fund];

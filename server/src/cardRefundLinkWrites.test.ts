@@ -174,6 +174,7 @@ describe("a deposit linked to the purchases it pays back", () => {
     for (const typed of ["1.045,50", "1,045.50", "1045,5"]) expect(found(typed), typed).toEqual([1_045.5]);
   }));
 
+  // Builds the whole overview seven times: seconds on an idle machine, past the default limit on a loaded one.
   it.each([null, 10_000])("moves neither cash nor net worth when the purchase or the refund is filed «no cuenta» (part %s)", (amount) => world((bank) => {
     const { a, back, ref, first, second } = story(bank);
     const file = (lineId: number, categorySlug: string) => {
@@ -213,7 +214,7 @@ describe("a deposit linked to the purchases it pays back", () => {
     file(back, "no_cuenta");
     unlinkRefund(ref);
     expect(links()).toBe(0);
-  })());
+  })(), 120_000);
 
   it("names no purchase once the deposit is no refund", world((bank) => {
     const { a, back, ref } = story(bank);

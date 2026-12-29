@@ -78,7 +78,7 @@ README, "Setting up your own tracker", explains each source, where your data is 
 | Pension fund | AFP UNO | Every other AFP |
 | Unemployment fund | AFC | |
 | Mortgage | MetLife | Every other lender |
-| Payslips | Buk | Every other payroll site |
+| Payslips | Buk; any other employer's, uploaded as PDF or typed on the Income page | Scanned images: they are typed |
 | Bills | Enel, Metrogas | Every other company |
 
 **By hand, in the app:** stocks, crypto, option contracts, and cash in pesos or dollars ("New account" in the Control

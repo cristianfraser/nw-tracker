@@ -10,11 +10,15 @@ import {
   FEEDER_SOURCE_SWITCHES_PATH,
   GROCERY_RECEIPTS_FEEDER_PATH,
   JOB_HEARTBEAT_INTERVAL_MS,
+  PAYSLIPS_FEEDER_PATH,
   PENSION_CERTIFICATES_FEEDER_PATH,
   depositCertificateUploadRequestSchema,
   feederParseRequestSchema,
   groceryReceiptUploadRequestSchema,
   ingestRunPoll,
+  payslipConfirmSchema,
+  payslipDiscardSchema,
+  payslipUploadRequestSchema,
   pensionCertificateUploadRequestSchema,
   ingestRunRequestSchema,
   type CardStatementPdfIssuer,
@@ -26,6 +30,10 @@ import {
   type IngestPollKind,
   type IngestRunCompletion,
   type MailDueAnswer,
+  type PayslipConfirm,
+  type PayslipDraft,
+  type PayslipUploadAnswer,
+  type PayslipUploadRequest,
   type PensionCertificateUploadAnswer,
   type PensionCertificateUploadRequest,
   type IngestRunRequest,
@@ -74,6 +82,8 @@ export type FeederDeps = {
   depositCertificate?: (content: Buffer) => Promise<DepositCertificateUploadAnswer>;
   /** An AFP's two certificates uploaded in the app (`POST /pension-certificates`, `pensionCertificates/upload.ts`); absent = 404. */
   pensionCertificates?: (request: PensionCertificateUploadRequest) => Promise<PensionCertificateUploadAnswer>;
+  /** Payslips handed in on the income page (`/payslips`, `payroll/payslipIntake.ts`); absent = 404. */
+  payslips?: PayslipsDeps;
   /** The mail probe (`POST /mail/due`): which mail commands are due now; absent = 404. */
   mailDue?: () => Promise<MailDueAnswer>;
   /** What is due from the stored state alone, answered when the probe fails (`MailDueAnswer.probe_error`). */
@@ -90,6 +100,14 @@ export type GroceryReceiptsDeps = {
   thumbnail: (dir: string) => Buffer;
   retry: (dir: string) => void;
   remove: (dir: string) => void;
+};
+
+/** The payslips' side; a refusal is an error with `status` and `code`, as an upload's. */
+export type PayslipsDeps = {
+  upload: (request: PayslipUploadRequest) => Promise<PayslipUploadAnswer>;
+  confirm: (request: PayslipConfirm) => Promise<PayslipUploadAnswer>;
+  waiting: () => PayslipDraft[];
+  discard: (id: string) => void;
 };
 
 /** An uploaded document refused: an error with `status` and `code`. */
@@ -123,6 +141,23 @@ async function handleDocumentUpload<T>(upload: ((request: T) => Promise<object>)
   } catch (err) {
     sendUploadError(res, err);
   }
+}
+
+/** Answer one `/payslips` request; false when the path is not one of them. */
+async function handlePayslips(deps: PayslipsDeps | undefined, req: http.IncomingMessage, res: http.ServerResponse, pathname: string): Promise<boolean> {
+  const route = `${req.method} ${pathname}`;
+  if (route === `POST ${PAYSLIPS_FEEDER_PATH}/upload`) await handleDocumentUpload(deps?.upload, payslipUploadRequestSchema, req, res);
+  else if (route === `POST ${PAYSLIPS_FEEDER_PATH}`) await handleDocumentUpload(deps?.confirm, payslipConfirmSchema, req, res);
+  else if (route === `POST ${PAYSLIPS_FEEDER_PATH}/discard`) {
+    await handleDocumentUpload(deps && (async ({ id }: { id: string }) => (deps.discard(id), { ok: true })), payslipDiscardSchema, req, res);
+  } else if (route === `GET ${PAYSLIPS_FEEDER_PATH}/waiting` && deps) {
+    try {
+      send(res, 200, { drafts: deps.waiting() });
+    } catch (err) {
+      sendUploadError(res, err);
+    }
+  } else return false;
+  return true;
 }
 
 /** Answer one `/grocery-receipts` request; false when the path is not one of them. */
@@ -265,6 +300,7 @@ export function createFeederServer(deps: FeederDeps): { server: http.Server; cur
       if (req.method === "GET" && url.pathname === "/health") return send(res, 200, { ok: true, running: current });
       if (req.method === "GET" && url.pathname === FEEDER_SOURCE_SWITCHES_PATH) return send(res, 200, deps.sourceSwitches());
       if (await handleGroceryReceipts(deps.groceryReceipts, req, res, url.pathname)) return;
+      if (await handlePayslips(deps.payslips, req, res, url.pathname)) return;
       if (req.method === "POST" && url.pathname === DEPOSIT_CERTIFICATES_FEEDER_PATH) {
         const { depositCertificate } = deps;
         return handleDocumentUpload(depositCertificate && ((r: { content_base64: string }) => depositCertificate(Buffer.from(r.content_base64, "base64"))), depositCertificateUploadRequestSchema, req, res);

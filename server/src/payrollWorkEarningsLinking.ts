@@ -1,4 +1,5 @@
 import { addDaysIso, daysBetweenIso } from "nw-tracker-contracts/formats/dates";
+import type { PayslipDeposit } from "nw-tracker-contracts/payslipUpload";
 import { minorAmountSql } from "./moneySql.js";
 import { monthEndUtcYmd } from "./calendarMonth.js";
 import { addCalendarMonths } from "./ccYearMonth.js";
@@ -164,6 +165,18 @@ export function findPayrollAutoLinkMovement(
     return { kind: "ambiguous", movement_ids: ties.map((t) => t.c.movement_id) };
   }
   return { kind: "linked", movement_id: best.c.movement_id };
+}
+
+/**
+ * The deposit a person is shown as evidence of a net pay: the only one of exactly it around the payday that pays no
+ * other payslip than `document`. Null with none or several. It pairs nothing.
+ */
+export function onlyDepositOf(netPay: number, periodMonth: string, document: string | null): PayslipDeposit | null {
+  if (netPay <= 0) return null;
+  const paid = new Set((db.prepare(`SELECT movement_id FROM payroll_work_earnings WHERE movement_id IS NOT NULL AND source_pdf IS NOT ?`).all(document) as { movement_id: number }[]).map((r) => r.movement_id));
+  const found = listPayrollLinkCandidates().filter((c) => c.amount_clp === netPay && !paid.has(c.movement_id) && inLinkDateWindow(c.received_on, periodMonth));
+  const [only] = found;
+  return only && found.length === 1 ? { movement_id: only.movement_id, received_on: only.received_on, amount: only.amount_clp } : null;
 }
 
 /**

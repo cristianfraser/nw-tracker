@@ -131,6 +131,8 @@ is in no backup: after a lost disk, only what the mailboxes still hold comes bac
 (`payroll-parsing-output/per-pdf/<SHA-256 of the PDF>.json`), so a capture must hold that folder. A reading comes with the
 payslip whose bytes and path it names; one that contradicts its own file name stops the replay, and one of no captured
 payslip is named as left out. A payslip that has one is not parsed: a replay tests the parser only on those that have none.
+One a person corrected or typed is such a reading too (`*.typed.json` with no PDF), and what they said of an employer's
+labels is in `payslip-answers.json`: a replay asks none of it again.
 
 ## State outside the database
 

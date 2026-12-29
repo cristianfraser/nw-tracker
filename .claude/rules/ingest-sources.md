@@ -532,6 +532,20 @@ paths:
   - **A payslip that is not read, does not add up or prints a line of no known kind holds back only itself**, and is
     named in a `payslip-unread` notice, one per kind of fault. So a request may lack payslips that are on file: the
     deposit of one it does not carry stays taken.
+- **Any employer's payslip is read by where its words are printed** (`ingest/python/payslip_columns.py`); a known
+  layout's own reader wins. No OCR and no model.
+  - **It is booked with nobody's word only when nothing is in doubt** (`payslipJudge.ts`): sums that agree with two
+    printed figures, every line known, and amounts the law allows, the month's income tax among them
+    (`server/src/payslipDoubts.ts`: the UTM and the tables are the server's). The last is there because two exchanged
+    amounts of one side add up. Loosening any of it books wrong lines in silence.
+  - A RUT is the employer's only by its label or the payslip's head: an AFP, a bank or the payroll program prints its
+    own. The worker's is told from the representative's the same way.
+  - **A total the payslip does not print is computed and named** in `computed_totals`; it is never shown as printed.
+  - What a person says of a label is kept per employer (`payslip-answers.json`), never added to the shared table
+    (`contracts/src/payslipLineKinds.ts`): another employer may use the word otherwise.
+  - Uploads, typed ones and inbox PDFs go through `payslipIntake.ts`. It files a payslip after the server took it,
+    never before. A corrected one keeps the first one's `document`, so its row, deposit and links stay.
+  - Another person's RUT refuses it. An install that names no RUT asks whose it is, once.
   - The printed AFP line holds two things: 10 % of the taxable base is savings, the rest is the AFP's commission.
   - A finiquito is a payslip too, `<YYYY-MM>-finiquito.pdf` beside the month's.
   - A contribution's payroll month is `pension_contribution_periods`, never the movement's date: one payment may cover

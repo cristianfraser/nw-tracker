@@ -2,6 +2,7 @@ import { useMutation, useQueryClient, type QueryClient, type QueryFilters } from
 import { api } from "../api";
 import type * as FlowsReq from "nw-tracker-contracts/requests/flows";
 import type { IncomeRegimeBody, IncomeRegimeSimulateBody } from "nw-tracker-contracts/requests/incomeRegimes";
+import type { PayslipConfirm } from "nw-tracker-contracts/payslipUpload";
 import type { SetShipmentTrackingInput } from "nw-tracker-contracts/requests/shipments";
 import type {
   ManualExpenseInput,
@@ -850,6 +851,38 @@ export function useSaveIncomeRegimeMutation() {
     },
     onSuccess: () => {
       void invalidateResources(queryClient, resources.incomeRegimes());
+    },
+  });
+}
+
+/** A payslip PDF handed in: booked, on file already, waiting for the person, or locked. */
+export function useUploadPayslipMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (vars: { file: File; password: string }) => api.uploadPayslip(vars.file, vars.password),
+    onSettled: (answer) => {
+      void invalidateResources(queryClient, answer?.status === "booked" ? resources.payslips() : resources.payslipsWaiting());
+    },
+  });
+}
+
+/** The person's form: a draft answered, or a payslip typed with no PDF. */
+export function useConfirmPayslipMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: PayslipConfirm) => api.confirmPayslip(body),
+    onSuccess: (answer) => {
+      void invalidateResources(queryClient, answer.status === "booked" ? resources.payslips() : resources.payslipsWaiting());
+    },
+  });
+}
+
+export function useDiscardPayslipMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.discardPayslip(id),
+    onSettled: () => {
+      void invalidateResources(queryClient, resources.payslipsWaiting());
     },
   });
 }

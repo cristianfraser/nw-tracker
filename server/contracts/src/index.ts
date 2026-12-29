@@ -18,6 +18,8 @@ export * from "./parse.js";
 export * from "./groceryReceiptUploads.js";
 export * from "./depositCertificateUpload.js";
 export * from "./pensionCertificateUpload.js";
+export * from "./payslipLineKinds.js";
+export * from "./payslipUpload.js";
 export * from "./pensionIssuers.js";
 export * from "./kinds/cardPaymentReceipt.js";
 export * from "./kinds/brokerNotifications.js";

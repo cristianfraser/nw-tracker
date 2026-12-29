@@ -43,6 +43,10 @@ export type FlowWorkEarningRow = {
   linked_received_on: string | null;
   linked_amount_clp: number | null;
   linked_account_label: string | null;
+  /** `read` off its document as printed; `confirmed`: a person settled what was read; `typed`: with no document. */
+  entry: "read" | "confirmed" | "typed";
+  /** The totals it does not print, summed from its lines. */
+  computed_totals: string[];
 };
 
 type DbPayrollRow = {
@@ -84,6 +88,8 @@ type DbPayrollRow = {
   linked_received_on: string | null;
   linked_amount_clp: number | null;
   linked_account_label: string | null;
+  entry: "read" | "confirmed" | "typed";
+  computed_totals: string | null;
 };
 
 export function loadPayrollWorkEarnings(): FlowWorkEarningRow[] {
@@ -98,7 +104,7 @@ export function loadPayrollWorkEarnings(): FlowWorkEarningRow[] {
          p.desc_apv_clp, p.desc_other_clp, p.total_descuentos_clp, ${minorAmountSql("p.liquido_minor", "p.liquido_currency")} AS liquido,
          p.liquido_currency, p.wire_received_on,
          p.uf_mes, p.utm_mes, p.tope_previsional_uf, p.tope_cesantia_uf,
-         p.source_pdf, p.movement_id, p.link_source,
+         p.source_pdf, p.movement_id, p.link_source, p.entry, p.computed_totals,
          m.occurred_on AS linked_received_on,
          -- CLP leg of the linked movement; the LEFT JOIN miss must stay NULL (not 0).
          (CASE WHEN m.id IS NULL THEN NULL
@@ -114,7 +120,7 @@ export function loadPayrollWorkEarnings(): FlowWorkEarningRow[] {
     .all() as DbPayrollRow[];
 
   return rows.map((row) => {
-    const { liquido, liquido_currency, ...rest } = row;
+    const { liquido, liquido_currency, computed_totals, ...rest } = row;
     let liquido_clp: number;
     let liquido_usd: number | null;
     if (row.jurisdiction === "us") {
@@ -141,6 +147,7 @@ export function loadPayrollWorkEarnings(): FlowWorkEarningRow[] {
     }
     return {
       ...rest,
+      computed_totals: computed_totals === null ? [] : computed_totals.split(","),
       liquido_clp,
       liquido_usd,
       // A US stub's deposit is dollars: no peso leg to show (the table shows the net pay instead).

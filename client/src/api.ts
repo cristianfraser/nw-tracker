@@ -22,6 +22,7 @@ import type { OffHoursPricesSetting } from "nw-tracker-contracts/requests/settin
 import type { DashboardClocksPut } from "nw-tracker-contracts/requests/dashboardClocks";
 import type { ChartReferenceLinesResponse } from "nw-tracker-contracts/dto/referenceLines";
 import type { ChartReferenceLineCreate } from "nw-tracker-contracts/requests/referenceLines";
+import type { PayslipConfirm, PayslipPageAnswer, PayslipRefusal, PayslipsWaitingResponse } from "nw-tracker-contracts/payslipUpload";
 import type { IncomeRegimeBody, IncomeRegimeSimulateBody } from "nw-tracker-contracts/requests/incomeRegimes";
 import type {
   IncomeRegimeSimulateResponse,
@@ -75,6 +76,14 @@ function demoReadOnlyMessage(status: number, body: string): string | null {
   return null;
 }
 
+const PAYSLIP_REFUSAL_KEYS: Record<PayslipRefusal["error"] | "ingest_unavailable", string> = {
+  not_a_pdf: "payslipIntake.refusals.not_a_pdf",
+  not_a_payslip: "payslipIntake.refusals.not_a_payslip",
+  another_person: "payslipIntake.refusals.another_person",
+  draft_gone: "payslipIntake.refusals.draft_gone",
+  ingest_unavailable: "common.ingestUnavailable",
+};
+
 /**
  * A route error with a `code` the client words itself (its fields fill the copy); null for any
  * other. Translated at call time.
@@ -84,6 +93,8 @@ function codedErrorMessage(body: Record<string, unknown>): string | null {
   if (body.code === "checking_ledger_contradicted" && typeof body.month === "string") {
     return i18n.t("accountDetail.checking.ledgerContradicted", { month: body.month });
   }
+  // A payslip not taken in, and any document while the service that reads them is down (server: `payslipUpload.ts`, `ingestFeeder.ts`).
+  if (typeof body.reason === "string" && body.reason in PAYSLIP_REFUSAL_KEYS) return i18n.t(PAYSLIP_REFUSAL_KEYS[body.reason as PayslipRefusal["error"]]);
   // A held stock whose instrument has no ISIN on file (server: `usEstateExposure.ts`).
   if (body.code === "isin_missing" && Array.isArray(body.tickers)) {
     return i18n.t("taxReturn.estate.isinMissing", { tickers: body.tickers.join(", ") });
@@ -1090,6 +1101,15 @@ export const api = {
   updateIncomeRegime: (id: number, body: IncomeRegimeBody) =>
     j<IncomeRegimeViewDto>(`/api/income/regimes/${id}`, { method: "PUT", body: JSON.stringify(body) }),
   deleteIncomeRegime: (id: number) => j<void>(`/api/income/regimes/${id}`, { method: "DELETE" }),
+  uploadPayslip: (file: File, password: string) => {
+    const form = new FormData();
+    form.append("file", file);
+    if (password !== "") form.append("password", password);
+    return jForm<PayslipPageAnswer>("/api/income/payslips/upload", form);
+  },
+  confirmPayslip: (body: PayslipConfirm) => j<PayslipPageAnswer>("/api/income/payslips", { method: "POST", body: JSON.stringify(body) }),
+  payslipsWaiting: () => j<PayslipsWaitingResponse>("/api/income/payslips/waiting"),
+  discardPayslip: (id: string) => j<void>("/api/income/payslips/discard", { method: "POST", body: JSON.stringify({ id }) }),
   createManualExpense: (body: FlowsReq.ManualExpenseRequest) =>
     j<{ id: number }>("/api/flows/expenses/manual", { method: "POST", body: JSON.stringify(body) }),
   updateManualExpense: (id: number, body: FlowsReq.ManualExpenseRequest) =>

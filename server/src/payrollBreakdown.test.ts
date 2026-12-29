@@ -14,6 +14,7 @@ const PAYSLIP: ClPayslip = {
   employer: { name: "VITEST EMPLEADOR SPA", rut: null },
   pay_period_label: null,
   kind: "salary",
+  pension_fund: "habitat",
   earnings: { base_salary: 1_000_000, meal_allowance: 50_000, transport_allowance: null, bonus: null, taxable_total: 1_000_000, non_taxable_total: 50_000, total: 1_050_000 },
   deductions: { pension: 104_600, health: 80_000, income_tax: 10_000, unemployment_insurance: 6_000, voluntary_pension: null, other: 9_000, total: 209_600 },
   net_pay: 840_400,

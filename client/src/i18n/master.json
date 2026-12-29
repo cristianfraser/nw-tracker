@@ -7529,6 +7529,10 @@
     }
   },
   "common": {
+    "ingestUnavailable": {
+      "en": "The part of the app that reads documents does not answer. Check that it is running, then try again.",
+      "es": "La parte de la app que lee documentos no responde. Revisa que esté funcionando y vuelve a intentar."
+    },
     "openPage": { "en": "Open page", "es": "Abrir página" },
     "browse": {
       "en": "Browse…",
@@ -8179,6 +8183,552 @@
       "notNegative": { "en": "Must not be negative", "es": "No puede ser negativo" }
     }
   },
+  "payslipIntake": {
+    "title": {
+      "en": "Add a payslip",
+      "es": "Agregar una liquidación de sueldo"
+    },
+    "hint": {
+      "en": "Upload the PDF your employer gives you, of any employer. One that adds up is booked at once; any other opens in a form with what was read. Several at once are fine.",
+      "es": "Sube el PDF que te da tu empleador, cualquiera sea. La que cuadra se registra sola; las demás se abren en un formulario con lo que se leyó. Puedes subir varias."
+    },
+    "file": {
+      "en": "Payslip PDF",
+      "es": "PDF de la liquidación"
+    },
+    "password": {
+      "en": "Password of the PDF",
+      "es": "Clave del PDF"
+    },
+    "upload": {
+      "en": "Upload",
+      "es": "Subir"
+    },
+    "reading": {
+      "en": "Reading…",
+      "es": "Leyendo…"
+    },
+    "typeByHand": {
+      "en": "Type one by hand",
+      "es": "Escribir una a mano"
+    },
+    "unnamed": {
+      "en": "Payslip",
+      "es": "Liquidación"
+    },
+    "waiting": {
+      "en": "Waiting for you ({{count}})",
+      "es": "Esperan por ti ({{count}})"
+    },
+    "review": {
+      "en": "Review",
+      "es": "Revisar"
+    },
+    "discard": {
+      "en": "Discard",
+      "es": "Descartar"
+    },
+    "discardTitle": {
+      "en": "Discard this payslip?",
+      "es": "¿Descartar esta liquidación?"
+    },
+    "discardMessage": {
+      "en": "The PDF kept here is deleted and nothing is booked. You can upload it again.",
+      "es": "Se borra el PDF guardado aquí y no se registra nada. Puedes volver a subirlo."
+    },
+    "answer": {
+      "booked": {
+        "en": "booked: {{month}}, {{employer}}, net pay {{net}}.",
+        "es": "registrada: {{month}}, {{employer}}, líquido {{net}}."
+      },
+      "duplicate": {
+        "en": "already on file: {{month}}, {{employer}}, net pay {{net}}.",
+        "es": "ya estaba: {{month}}, {{employer}}, líquido {{net}}."
+      },
+      "review": {
+        "en": "not booked yet: it needs your review.",
+        "es": "aún no se registra: necesita tu revisión."
+      },
+      "password": {
+        "en": "it is locked: type its password and upload again.",
+        "es": "tiene clave: escríbela y vuelve a subir."
+      },
+      "passwordWrong": {
+        "en": "that password does not open it.",
+        "es": "esa clave no la abre."
+      }
+    },
+    "refusals": {
+      "not_a_pdf": {
+        "en": "The file is not a PDF, or it is damaged.",
+        "es": "El archivo no es un PDF, o está dañado."
+      },
+      "not_a_payslip": {
+        "en": "This does not look like a Chilean payslip. If it is one, type it by hand.",
+        "es": "Esto no parece una liquidación de sueldo. Si lo es, escríbela a mano."
+      },
+      "another_person": {
+        "en": "This payslip prints another person's RUT. Nothing was kept.",
+        "es": "Esta liquidación tiene el RUT de otra persona. No se guardó nada."
+      },
+      "draft_gone": {
+        "en": "This payslip no longer waits: it was booked or discarded.",
+        "es": "Esta liquidación ya no espera: se registró o se descartó."
+      }
+    },
+    "titleReview": {
+      "en": "Review the payslip",
+      "es": "Revisar la liquidación"
+    },
+    "titleType": {
+      "en": "Type a payslip",
+      "es": "Escribir una liquidación"
+    },
+    "whyReview": {
+      "en": "It was not booked by itself because:",
+      "es": "No se registró sola porque:"
+    },
+    "figures": {
+      "earnings": {
+        "en": "total earnings",
+        "es": "total de haberes"
+      },
+      "taxable": {
+        "en": "taxable earnings",
+        "es": "haberes imponibles"
+      },
+      "not_taxable": {
+        "en": "non-taxable earnings",
+        "es": "haberes no imponibles"
+      },
+      "deductions": {
+        "en": "total deductions",
+        "es": "total de descuentos"
+      },
+      "legal": {
+        "en": "legal deductions",
+        "es": "descuentos legales"
+      },
+      "other": {
+        "en": "other deductions",
+        "es": "otros descuentos"
+      },
+      "net": {
+        "en": "net pay",
+        "es": "líquido"
+      }
+    },
+    "problems": {
+      "no_text": {
+        "en": "It is a scanned image, which the app does not read: type its lines.",
+        "es": "Es una imagen escaneada, que la app no lee: escribe sus líneas."
+      },
+      "no_lines": {
+        "en": "No line was found.",
+        "es": "No se encontró ninguna línea."
+      },
+      "sums": {
+        "en": "The lines read do not add up to: {{items}}.",
+        "es": "Las líneas leídas no suman: {{items}}."
+      },
+      "ambiguous": {
+        "en": "It can be read in two ways that both add up.",
+        "es": "Se puede leer de dos formas y ambas cuadran."
+      },
+      "unread_amount": {
+        "en": "Something among the amounts was not understood: {{items}}.",
+        "es": "Algo entre los montos no se entendió: {{items}}."
+      },
+      "mixed_numbers": {
+        "en": "Its amounts are written with dots and with commas.",
+        "es": "Sus montos están escritos con puntos y con comas."
+      },
+      "no_net": {
+        "en": "The net pay was not found.",
+        "es": "No se encontró el líquido."
+      },
+      "several_nets": {
+        "en": "It prints more than one net pay.",
+        "es": "Imprime más de un líquido."
+      },
+      "several_payslips": {
+        "en": "The PDF holds more than one payslip and this is the first: book it, then type the others by hand.",
+        "es": "El PDF trae más de una liquidación y esta es la primera: regístrala y escribe las otras a mano."
+      },
+      "few_totals": {
+        "en": "It prints no totals to check the lines with: compare each one.",
+        "es": "No imprime totales con que comprobar las líneas: compáralas una a una."
+      },
+      "no_period": {
+        "en": "Its month is not clear.",
+        "es": "No está claro de qué mes es."
+      },
+      "no_employer": {
+        "en": "Its employer is not clear.",
+        "es": "No está claro cuál es el empleador."
+      },
+      "no_pension_fund": {
+        "en": "It does not say which AFP.",
+        "es": "No dice cuál AFP."
+      },
+      "unknown_lines": {
+        "en": "Say what these lines are; the app remembers it for this employer: {{items}}.",
+        "es": "Di qué son estas líneas; la app lo recuerda para este empleador: {{items}}."
+      },
+      "taxable_base": {
+        "en": "The AFP does not fit the taxable base: check it, or type the base the AFP was charged on (above the pension cap it is less than the taxable earnings).",
+        "es": "La AFP no calza con la base imponible: revísala, o escribe la base sobre la que se cobró la AFP (sobre el tope previsional es menor que los haberes imponibles)."
+      },
+      "odd_amounts": {
+        "en": "These amounts are unlike what the law gives for this pay; check them: {{items}}.",
+        "es": "Estos montos no se parecen a lo que da la ley para este sueldo; revísalos: {{items}}."
+      },
+      "income_tax": {
+        "en": "The income tax is not the one this pay gives with the month's table: check it.",
+        "es": "El impuesto no es el que da la tabla del mes para este sueldo: revísalo."
+      },
+      "whose": {
+        "en": "Nothing says it is yours: book it only if it is.",
+        "es": "Nada dice que sea tuya: regístrala solo si lo es."
+      },
+      "another_person": {
+        "en": "It prints another person's RUT, so it cannot be booked.",
+        "es": "Tiene el RUT de otra persona: no se puede registrar."
+      },
+      "same_month": {
+        "en": "This month already has a payslip of this employer.",
+        "es": "Este mes ya tiene una liquidación de este empleador."
+      },
+      "refused": {
+        "en": "It could not be booked: {{items}}.",
+        "es": "No se pudo registrar: {{items}}."
+      }
+    },
+    "deposit": {
+      "en": "One deposit of exactly the net pay reached your account: {{amount}} on {{date}}.",
+      "es": "Un solo abono de exactamente el líquido llegó a tu cuenta: {{amount}} el {{date}}."
+    },
+    "month": {
+      "en": "Month (YYYY-MM)",
+      "es": "Mes (AAAA-MM)"
+    },
+    "type": {
+      "en": "Kind",
+      "es": "Tipo"
+    },
+    "typeOption": {
+      "salary": {
+        "en": "Payslip",
+        "es": "Liquidación de sueldo"
+      },
+      "severance": {
+        "en": "Severance settlement (finiquito)",
+        "es": "Finiquito"
+      }
+    },
+    "employer": {
+      "en": "Employer",
+      "es": "Empleador"
+    },
+    "employerRut": {
+      "en": "Employer's RUT (optional)",
+      "es": "RUT del empleador (opcional)"
+    },
+    "pensionFund": {
+      "en": "AFP",
+      "es": "AFP"
+    },
+    "health": {
+      "en": "Health (optional)",
+      "es": "Salud (opcional)"
+    },
+    "none": {
+      "en": "Not stated",
+      "es": "No indicada"
+    },
+    "side": {
+      "haber": {
+        "en": "Earnings",
+        "es": "Haberes"
+      },
+      "descuento": {
+        "en": "Deductions",
+        "es": "Descuentos"
+      }
+    },
+    "lineLabel": {
+      "en": "Name on the payslip",
+      "es": "Nombre en la liquidación"
+    },
+    "lineAmount": {
+      "en": "Amount",
+      "es": "Monto"
+    },
+    "lineKind": {
+      "en": "What it is",
+      "es": "Qué es"
+    },
+    "kindPick": {
+      "en": "Choose…",
+      "es": "Elige…"
+    },
+    "kind": {
+      "base_salary": {
+        "en": "Base salary",
+        "es": "Sueldo base"
+      },
+      "gratification": {
+        "en": "Legal bonus (gratificación)",
+        "es": "Gratificación"
+      },
+      "bonus": {
+        "en": "Bonus, overtime or commission",
+        "es": "Bono, horas extra o comisión"
+      },
+      "allowance": {
+        "en": "Allowance (meals, transport…)",
+        "es": "Asignación (colación, movilización…)"
+      },
+      "life_insurance_benefit": {
+        "en": "Insurance paid by the employer",
+        "es": "Seguro pagado por el empleador"
+      },
+      "absence": {
+        "en": "Absence or leave",
+        "es": "Ausencia o licencia"
+      },
+      "vacation_pay": {
+        "en": "Vacation pay",
+        "es": "Feriado o vacaciones"
+      },
+      "indemnity_notice": {
+        "en": "Indemnity for notice",
+        "es": "Indemnización por aviso previo"
+      },
+      "indemnity_years_of_service": {
+        "en": "Indemnity for years of service",
+        "es": "Indemnización por años de servicio"
+      },
+      "indemnity_voluntary": {
+        "en": "Voluntary indemnity",
+        "es": "Indemnización voluntaria"
+      },
+      "contractor_fee": {
+        "en": "Contractor fee",
+        "es": "Honorarios"
+      },
+      "other_taxable": {
+        "en": "Other, taxable",
+        "es": "Otro haber imponible"
+      },
+      "other_non_taxable": {
+        "en": "Other, not taxable",
+        "es": "Otro haber no imponible"
+      },
+      "pension": {
+        "en": "AFP (pension)",
+        "es": "AFP"
+      },
+      "health": {
+        "en": "Health (Fonasa or Isapre, legal 7 %)",
+        "es": "Salud (Fonasa o Isapre, 7 % legal)"
+      },
+      "health_additional": {
+        "en": "Health plan above the 7 %",
+        "es": "Adicional de salud (sobre el 7 %)"
+      },
+      "unemployment": {
+        "en": "Unemployment insurance",
+        "es": "Seguro de cesantía"
+      },
+      "income_tax": {
+        "en": "Income tax",
+        "es": "Impuesto único"
+      },
+      "voluntary_pension": {
+        "en": "Voluntary pension (APV)",
+        "es": "APV"
+      },
+      "life_insurance": {
+        "en": "Insurance",
+        "es": "Seguro"
+      },
+      "advance": {
+        "en": "Advance on pay",
+        "es": "Anticipo"
+      },
+      "social_security": {
+        "en": "AFP, health and unemployment together (finiquito)",
+        "es": "AFP, salud y cesantía juntas (finiquito)"
+      },
+      "transfer_fee": {
+        "en": "Transfer fee",
+        "es": "Comisión de transferencia"
+      },
+      "other_legal": {
+        "en": "Other legal deduction",
+        "es": "Otro descuento legal"
+      },
+      "other_deduction": {
+        "en": "Other deduction (loan, union, fund…)",
+        "es": "Otro descuento (préstamo, sindicato, caja…)"
+      }
+    },
+    "addLine": {
+      "haber": {
+        "en": "Add an earning",
+        "es": "Agregar haber"
+      },
+      "descuento": {
+        "en": "Add a deduction",
+        "es": "Agregar descuento"
+      }
+    },
+    "removeLine": {
+      "en": "Remove",
+      "es": "Quitar"
+    },
+    "removeLineNamed": {
+      "en": "Remove the line {{label}}",
+      "es": "Quitar la línea {{label}}"
+    },
+    "printed": {
+      "en": "Figures the payslip prints",
+      "es": "Cifras que imprime la liquidación"
+    },
+    "printedHint": {
+      "en": "Leave empty a total it does not print. What the employer pays apart is not a deduction.",
+      "es": "Deja vacío un total que no imprime. Lo que paga el empleador aparte no es un descuento."
+    },
+    "totalEarnings": {
+      "en": "Total earnings",
+      "es": "Total haberes"
+    },
+    "totalDeductions": {
+      "en": "Total deductions",
+      "es": "Total descuentos"
+    },
+    "taxableBase": {
+      "en": "Taxable base",
+      "es": "Base imponible"
+    },
+    "netPay": {
+      "en": "Net pay",
+      "es": "Líquido a pagar"
+    },
+    "sum": {
+      "earnings": {
+        "en": "Earnings add up to",
+        "es": "Los haberes suman"
+      },
+      "deductions": {
+        "en": "Deductions add up to",
+        "es": "Los descuentos suman"
+      },
+      "net": {
+        "en": "Earnings less deductions:",
+        "es": "Haberes menos descuentos:"
+      }
+    },
+    "sumHolds": {
+      "en": "✓ as printed",
+      "es": "✓ igual que lo impreso"
+    },
+    "sumOff": {
+      "en": "✗ printed {{stated}}: {{off}} apart",
+      "es": "✗ impreso {{stated}}: {{off}} de diferencia"
+    },
+    "sumNotPrinted": {
+      "en": "(no printed total to compare)",
+      "es": "(sin total impreso con que comparar)"
+    },
+    "sumNoNet": {
+      "en": "(type the net pay)",
+      "es": "(escribe el líquido)"
+    },
+    "sumsUnread": {
+      "en": "An amount is not a whole number of pesos.",
+      "es": "Un monto no es un número entero de pesos."
+    },
+    "sameMonth": {
+      "en": "This month already has a payslip of this employer, with net pay {{net}}. This one:",
+      "es": "Este mes ya tiene una liquidación de este empleador, con líquido {{net}}. Esta:"
+    },
+    "sameMonthOption": {
+      "replace": {
+        "en": "corrects it and takes its place",
+        "es": "la corrige y toma su lugar"
+      },
+      "add": {
+        "en": "is another payment of the month: keep both",
+        "es": "es otro pago del mes: guardar ambas"
+      }
+    },
+    "notCounted": {
+      "en": "Printed and not counted ({{count}})",
+      "es": "Impreso y no contado ({{count}})"
+    },
+    "notCountedWhy": {
+      "employer": {
+        "en": "paid by the employer",
+        "es": "lo paga el empleador"
+      },
+      "information": {
+        "en": "information only",
+        "es": "solo informativo"
+      }
+    },
+    "save": {
+      "en": "Book it",
+      "es": "Registrar"
+    },
+    "saving": {
+      "en": "Booking…",
+      "es": "Registrando…"
+    },
+    "errors": {
+      "required": {
+        "en": "Required.",
+        "es": "Obligatorio."
+      },
+      "wholePesos": {
+        "en": "Whole pesos, without decimals.",
+        "es": "Pesos enteros, sin decimales."
+      },
+      "month": {
+        "en": "Write it as YYYY-MM.",
+        "es": "Escríbelo como AAAA-MM."
+      },
+      "rut": {
+        "en": "This RUT is not valid.",
+        "es": "Este RUT no es válido."
+      },
+      "kind": {
+        "en": "Say what this line is.",
+        "es": "Di qué es esta línea."
+      },
+      "pensionFund": {
+        "en": "Choose the AFP.",
+        "es": "Elige la AFP."
+      },
+      "noLines": {
+        "en": "Type its lines.",
+        "es": "Escribe sus líneas."
+      },
+      "sums": {
+        "en": "The lines do not add up to the figures above: nothing is booked until they do.",
+        "es": "Las líneas no suman las cifras de arriba: no se registra nada hasta que cuadren."
+      },
+      "sameMonth": {
+        "en": "Choose one.",
+        "es": "Elige una."
+      },
+      "fields": {
+        "en": "Something is missing: see the fields marked above.",
+        "es": "Falta algo: revisa los campos marcados arriba."
+      }
+    }
+  },
   "income": {
     "rowLabelNoParts": {
       "en": "{{period}}: {{total}}, {{lines}}",
@@ -8406,6 +8956,10 @@
         "es": "Bruto vs líquido"
       },
       "fields": {
+        "other_withheld": {
+          "en": "Other deductions of the payslip",
+          "es": "Otros descuentos de la liquidación"
+        },
         "gross": {
           "en": "Gross pay",
           "es": "Bruto"
@@ -8502,6 +9056,38 @@
     }
   },
   "workEarnings": {
+    "entry": {
+      "confirmed": {
+        "en": "You settled what was read of this payslip.",
+        "es": "Tú resolviste lo que se leyó de esta liquidación."
+      },
+      "typed": {
+        "en": "You typed this payslip; there is no document.",
+        "es": "Escribiste esta liquidación; no hay documento."
+      }
+    },
+    "computedTotals": {
+      "en": "The payslip does not print: {{totals}}. The app added up its lines.",
+      "es": "La liquidación no imprime: {{totals}}. La app sumó sus líneas."
+    },
+    "computedTotal": {
+      "taxable_base": {
+        "en": "taxable base",
+        "es": "base imponible"
+      },
+      "non_taxable_total": {
+        "en": "non-taxable total",
+        "es": "total no imponible"
+      },
+      "total_earnings": {
+        "en": "total earnings",
+        "es": "total de haberes"
+      },
+      "total_deductions": {
+        "en": "total deductions",
+        "es": "total de descuentos"
+      }
+    },
     "yearRowSeverance": {
       "en": ", of which severance {{amount}}",
       "es": ", de ello finiquito {{amount}}"

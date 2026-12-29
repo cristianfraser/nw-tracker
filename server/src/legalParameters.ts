@@ -105,6 +105,12 @@ export function pensionCapUf(year: number): number {
   return cap;
 }
 
+/** The cap of a year, or of the newest one before it on file (it moves some 3 % a year); null before the first. */
+export function pensionCapOnOrBefore(year: number): number | null {
+  const known = Object.keys(PENSION_CAP_UF).map(Number).filter((y) => y <= year);
+  return known.length === 0 ? null : PENSION_CAP_UF[Math.max(...known)]!;
+}
+
 /**
  * The unemployment insurance cap in UF: 1,5 × the pension cap rounded to a decimal — the published
  * caps differ from it by up to 0,3 UF; real payslips read Previred's figure, only the demo uses this.

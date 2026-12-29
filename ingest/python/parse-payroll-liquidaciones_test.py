@@ -290,6 +290,18 @@ class RunTest(unittest.TestCase):
             {"2030-08.pdf": "unknown_layout", "2030-07.pdf": "no_text", "2030-06.pdf": "unread"},
         )
 
+    def test_a_typed_payslip_is_read_as_the_app_wrote_it_and_a_replaced_one_not_at_all(self) -> None:
+        def typed(name: str, document: str) -> None:
+            self.put(name, json.dumps({"version": 1, "parsed": {"source_pdf": document, "liquido_clp": 5}}))
+
+        typed("2030-05-taller.typed.json", "liquidaciones/2030/2030-05-taller.typed.json")
+        typed("2030-04-taller.typed.json", "liquidaciones/2030/another.typed.json")
+        typed("kept/2030-05-taller.0a.typed.json", "liquidaciones/2030/2030-05-taller.typed.json")
+        self.put("kept/2030-09.0a.pdf", BUK_TEXT)
+        index = self.run_main()
+        self.assertEqual([r["source_pdf"] for r in index["rows"]], ["liquidaciones/2030/2030-05-taller.typed.json"])
+        self.assertEqual([(f["document"], f["code"]) for f in index["failures"]], [("liquidaciones/2030/2030-04-taller.typed.json", "unread")])
+
     def test_a_missing_tool_fails_the_run(self) -> None:
         self.put("2030-09.pdf", BUK_TEXT)
 

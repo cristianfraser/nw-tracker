@@ -324,6 +324,8 @@ export const DOCUMENT_RULES: readonly DocumentRule[] = [
     find: ({ root }) => filesIn(root, ".").filter((n) => n === FINTUAL_CERTIFICADO_CANONICAL_NAME).map((from) => ({ day: null, from, to: path.join("inbox", "certificado_de_transacciones.csv") })),
   },
   { kind: "payslip", fetchedBy: "bukPayslipMails", find: payslips },
+  // Handed in and not answered yet: they wait again.
+  { kind: "payslip", fetchedBy: null, find: inPlace("payslips-waiting") },
   // Of its payslip's kind, so that a gap in one is a gap in the other.
   { kind: "payslip", fetchedBy: null, find: (ctx) => payslipReadings(ctx).taken },
   { kind: "payroll-parameters", fetchedBy: null, find: files(["previred-indicadores"], "previred-indicadores", PDF) },
@@ -339,7 +341,7 @@ export function holdsDocumentOf(atom: AtomKey, cfraser: string): boolean {
 const PUBLIC_KINDS: ReadonlySet<string> = new Set(["payroll-parameters", "fintual-catalog", "fund-name-lookup"]);
 
 /** What the setup wizard or a person wrote: carried whole. None holds a secret (those are in the Keychain). */
-const SETTINGS = /^(setup|[a-z-]+-fetch|organize-identifiers|hoa-mail|inbox-not-statements)\.json$/;
+const SETTINGS = /^(setup|[a-z-]+-fetch|organize-identifiers|payslip-answers|hoa-mail|inbox-not-statements)\.json$/;
 
 /** Top-level names that hold no raw document: state, caches, derived files, or what a sign-in left. */
 const NOT_DOCUMENTS = [
@@ -354,7 +356,7 @@ export const RULE_FOLDERS: ReadonlySet<string> = new Set([
   "credit-card-statements", "cartolas-cuenta-corriente", "cartolas-cuenta-corriente-me", "cartolas-cuenta-vista", "cartolas-linea-credito", "cartolas-otras-cuentas",
   "certificados-depositos-a-plazo", "documents", "inbox", "santander-payment-receipts", "santander-movements", "santander-captures", "santander-statement-json",
   "checking-ultimos-movimientos", "lider-card-feed", "racional-movements", "lider-boletas", "grocery-receipts", "fintual-acciones", "apple-mail", "broker-emails", "mail-cache",
-  "afc-certs", "afc-readings", "afp-uno-readings", "afp-uno-certs", "metlife-captures", "metlife-readings", "fintual-readings", "fund-name-readings", "buda", "buda-readings", "liquidaciones", "payroll-parsing-output", "previred-indicadores",
+  "afc-certs", "afc-readings", "afp-uno-readings", "afp-uno-certs", "metlife-captures", "metlife-readings", "fintual-readings", "fund-name-readings", "buda", "buda-readings", "liquidaciones", "payslips-waiting", "payroll-parsing-output", "previred-indicadores",
 ]);
 
 export type Capture = { root: string; settings: string[]; documents: CapturedDocument[]; leftOut: string[] };

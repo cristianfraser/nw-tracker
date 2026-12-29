@@ -292,6 +292,12 @@ export function PayslipList({
               <option value="severance">{t("income.chart.severance")}</option>
             </select>
           </div>
+          {row.entry !== "read" ? <p className={cn("muted", styles.small)}>{t(`workEarnings.entry.${row.entry}`)}</p> : null}
+          {row.computed_totals.length > 0 ? (
+            <p className={cn("muted", styles.small)}>
+              {t("workEarnings.computedTotals", { totals: row.computed_totals.map((f) => t(`workEarnings.computedTotal.${f}`)).join(", ") })}
+            </p>
+          ) : null}
           {c && (c.pending || c.differences.length > 0) ? (
             <ul className={cn(styles.receiptChecks, styles.small)}>
               {c.pending ? <li className="muted">{t("workEarnings.checksPending")}</li> : null}

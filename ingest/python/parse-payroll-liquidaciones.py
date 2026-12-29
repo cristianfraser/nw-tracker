@@ -3,9 +3,11 @@
 """
 Parse Chilean payroll liquidación PDFs under cfraser/liquidaciones/ into JSON cache.
 
-System tools: poppler (`pdftotext`). Formats read: Buk's liquidación (`buk`) and the Dirección del
-Trabajo's electronic finiquito (`dt_finiquito`); a PDF with no text layer (a scan) or any other
-layout is left out and named in the index (`failures`), and the others go on. Payslips of earlier employers are on file as read (their stored readings).
+System tools: poppler (`pdftotext`). Layouts with a reader of their own: Buk's liquidación (`buk`) and the
+Dirección del Trabajo's electronic finiquito (`dt_finiquito`). A PDF with no text layer (a scan) or of any
+other layout is named in the index (`failures`): the importer reads it by its columns (`payslip_columns.py`)
+or asks the person, and either leaves a stored reading here. So does a payslip corrected in the app; one
+typed with no PDF is its own file, `<YYYY>/<YYYY-MM>-<employer>.typed.json`.
 
 From repo root:
   npm run parse:payroll-liquidaciones
@@ -610,16 +612,35 @@ def write_cache(path: Path, version: str, parsed: Dict[str, Any]) -> None:
 # `<YYYY>/<name>.pdf` (ingest/src/buk/payslipCopies.ts). The copies are not payslips of their own:
 # each must read exactly as the payslip does, or the month fails.
 COPIES_DIRNAME = "sources"
+# What a corrected payslip replaced (`ingest/src/payroll/payslipFiles.ts`): kept, never read.
+KEPT_DIRNAME = "kept"
+TYPED_SUFFIX = ".typed.json"
 
 
 def is_copy_path(path: Path) -> bool:
     return COPIES_DIRNAME in path.relative_to(LIQUIDACIONES_DIR).parts[:-1]
 
 
+def is_kept_path(path: Path) -> bool:
+    return KEPT_DIRNAME in path.relative_to(LIQUIDACIONES_DIR).parts[:-1]
+
+
+def list_typed_paths() -> List[Path]:
+    return sorted(p for p in LIQUIDACIONES_DIR.rglob(f"*{TYPED_SUFFIX}") if not is_kept_path(p))
+
+
+def load_typed(path: Path) -> Dict[str, Any]:
+    """A payslip a person typed: the row as the app wrote it, whose document is this file."""
+    parsed = json.loads(path.read_text(encoding="utf-8")).get("parsed")
+    if not isinstance(parsed, dict) or parsed.get("source_pdf") != rel_source_pdf(path):
+        raise ValueError("it does not name itself as its document")
+    return parsed
+
+
 def list_pdf_paths() -> List[Path]:
     if not LIQUIDACIONES_DIR.is_dir():
         raise RuntimeError(f"liquidaciones dir not found: {LIQUIDACIONES_DIR}")
-    return [p for p in pdf_files(LIQUIDACIONES_DIR, recursive=True) if not is_copy_path(p)]
+    return [p for p in pdf_files(LIQUIDACIONES_DIR, recursive=True) if not is_copy_path(p) and not is_kept_path(p)]
 
 
 def copy_paths_for(payslip: Path) -> List[Path]:
@@ -720,6 +741,13 @@ def main() -> int:
         except Exception as e:
             failures.append({"document": rel, "code": e.code if isinstance(e, PayslipUnread) else "unread", "reason": str(e) or e.__class__.__name__})
             print(f"  FAIL {rel}: {e}", file=sys.stderr)
+
+    for path in list_typed_paths():
+        try:
+            parsed_rows.append(load_typed(path))
+        except Exception as e:
+            failures.append({"document": rel_source_pdf(path), "code": "unread", "reason": str(e) or e.__class__.__name__})
+            print(f"  FAIL {rel_source_pdf(path)}: {e}", file=sys.stderr)
 
     for orphan in orphan_copy_paths():
         waiting.append({"document": rel_source_pdf(orphan), "since": filed_at(orphan)})

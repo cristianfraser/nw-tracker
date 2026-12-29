@@ -23,7 +23,7 @@ import { PENDING_LIMIT_DAYS, pendingPastLimit } from "../pendingLimit.js";
 export type ParsedPayrollRow = ParsedPayrollRowContract;
 
 /** A payslip (or a source's copy of one) that is not booked, and why. */
-export type HeldPayslip = { document: string; code: ParsedPayrollFailure["code"] | "copy"; reason: string };
+export type HeldPayslip = { document: string; code: ParsedPayrollFailure["code"] | "copy" | "review"; reason: string };
 
 export function payrollParseIndexPath(): string {
   return path.join(resolveCfraserDir(), "payroll-parsing-output", "all.json");
@@ -62,24 +62,63 @@ export function readPayrollParseIndex(file = payrollParseIndexPath(), now = new 
   return { parser_version: raw.parser_version ?? "unknown", payslips, held };
 }
 
-const NOT_BOOKED = "Each one's deposit stays an income without its deductions.";
+/** Where payslips are handed in and corrected (client `PayslipIntake.tsx`). */
+const PAYSLIPS_PAGE = "/flows/income#payslips";
+/** The document waits, which says nothing of its payslip: one booked before stays when its PDF stops reading. */
+const MEANWHILE = "Until then, one that was booked before stays as it was, and the deposit of a new one is an income without its deductions.";
 
 /** One `payslip-unread` notice per kind of fault, however many payslips have it. */
 export function heldPayslipNotices(held: readonly HeldPayslip[]): KeyedNotice[] {
   const of = (code: HeldPayslip["code"], item: (h: HeldPayslip) => string) => held.filter((h) => h.code === code).map((h) => item(h).slice(0, 200));
-  const layouts = of("unknown_layout", (h) => h.document);
-  const scans = of("no_text", (h) => h.document);
+  const review = held.filter((h) => h.code === "review" || h.code === "unknown_layout" || h.code === "no_text").map((h) => `${h.document}: ${h.reason}`.slice(0, 200));
   const unread = of("unread", (h) => `${h.document}: ${h.reason}`);
   const copies = of("copy", (h) => h.document);
   return [
-    ...gapNotice("layout", `${layouts.length} payslip(s) not booked: the app does not know their layout. It reads Buk's payslip and the Dirección del Trabajo's electronic finiquito. ${NOT_BOOKED} Nothing to do: the files are kept and booked once a version reads them.`, layouts),
-    ...gapNotice("scan", `${scans.length} payslip(s) not booked: they are scanned images, and the app reads no image. ${NOT_BOOKED} If the employer gives the original PDF, put it in the place of the scan.`, scans),
-    ...gapNotice("unread", `${unread.length} payslip(s) not booked: what was read does not agree with itself or is not understood. ${NOT_BOOKED} Compare each with its PDF:`, unread),
+    ...gapNotice("review", `${review.length} payslip document(s) wait for you. Open them on the income page (${PAYSLIPS_PAGE}): the form has what was read and says what does not hold; correct it, or type what is missing, and book it. ${MEANWHILE}`, review),
+    ...gapNotice("unread", `${unread.length} payslip document(s) not taken: what was read does not agree with itself or is not understood. ${MEANWHILE} Compare each with its PDF:`, unread),
     ...gapNotice("copy", `${copies.length} copy(ies) of a payslip that is not on file after ${PENDING_LIMIT_DAYS} days: bring the month's payslip, or remove the copy:`, copies),
   ];
 }
 
-function payslipFromParsedRow(r: ParsedPayrollRow): ClPayslip {
+/** A payslip as its stored reading states it: {@link payslipFromParsedRow} the other way. */
+export function parsedRowOf(p: ClPayslip): ParsedPayrollRow {
+  const { earnings: e, deductions: d } = p;
+  return {
+    source_pdf: p.document,
+    format: "form",
+    period_month: p.period_month,
+    employer_name: p.employer.name,
+    employer_rut: p.employer.rut,
+    pay_period_label: p.pay_period_label,
+    earning_type: p.kind,
+    pension_fund: p.pension_fund ?? null,
+    health_provider: p.health_provider ?? null,
+    entry: p.entry,
+    computed_totals: p.computed_totals,
+    base_salary_clp: e.base_salary,
+    colacion_clp: e.meal_allowance,
+    movilizacion_clp: e.transport_allowance,
+    gratificacion_clp: e.bonus,
+    total_imponible_clp: e.taxable_total,
+    total_no_imponible_clp: e.non_taxable_total,
+    total_haberes_clp: e.total,
+    desc_afp_clp: d.pension,
+    desc_health_clp: d.health,
+    desc_tax_clp: d.income_tax,
+    desc_cesantia_clp: d.unemployment_insurance,
+    desc_apv_clp: d.voluntary_pension,
+    desc_other_clp: d.other,
+    total_descuentos_clp: d.total,
+    liquido_clp: p.net_pay,
+    uf_mes: p.indices.uf,
+    utm_mes: p.indices.utm,
+    tope_previsional_uf: p.indices.pension_cap_uf,
+    tope_cesantia_uf: p.indices.unemployment_cap_uf,
+    lines: p.lines,
+  };
+}
+
+export function payslipFromParsedRow(r: ParsedPayrollRow): ClPayslip {
   return {
     jurisdiction: "cl",
     pay_period: "monthly",
@@ -89,6 +128,9 @@ function payslipFromParsedRow(r: ParsedPayrollRow): ClPayslip {
     pay_period_label: r.pay_period_label,
     kind: r.earning_type ?? "salary",
     pension_fund: r.pension_fund ?? null,
+    health_provider: r.health_provider,
+    entry: r.entry,
+    computed_totals: r.computed_totals,
     earnings: {
       base_salary: r.base_salary_clp,
       meal_allowance: r.colacion_clp,
@@ -108,7 +150,7 @@ function payslipFromParsedRow(r: ParsedPayrollRow): ClPayslip {
       total: r.total_descuentos_clp,
     },
     net_pay: r.liquido_clp,
-    lines: (r.lines ?? []).map((l) => ({ position: l.position, side: l.side, section: l.section, label: l.label, amount: l.amount })),
+    lines: (r.lines ?? []).map((l) => ({ position: l.position, side: l.side, section: l.section, label: l.label, amount: l.amount, kind: l.kind })),
     indices: { uf: r.uf_mes, utm: r.utm_mes, pension_cap_uf: r.tope_previsional_uf, unemployment_cap_uf: r.tope_cesantia_uf },
   };
 }

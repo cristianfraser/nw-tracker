@@ -17,12 +17,14 @@
  * compared with what is stored and written only when they differ: a re-import of an unchanged
  * set writes nothing (every write is a change-log row that drops caches).
  */
-import type { ClPayslip, EmploymentPayslipsApplyDetails, EmploymentPayslipsPayload, Payslip, UsPayslip } from "nw-tracker-contracts";
+import type { ClPayslip, EmploymentPayslipsApplyDetails, EmploymentPayslipsPayload, Payslip, PayslipProblem, UsPayslip } from "nw-tracker-contracts";
 import { db } from "./db.js";
 import { toMinorIn } from "./displayUnits.js";
 import { minorAmountSql } from "./moneySql.js";
 import { PAYSLIP_LINES_SQL } from "./payslipLines.js";
-import { payslipLineKind, UnknownPayslipLineError, type PayslipLineKind, type PayslipLineSide } from "./payslipLineKinds.js";
+import { payslipLineKind, UnknownPayslipLineError, type ClPayslipLineKind, type PayslipLineKind, type PayslipLineSide } from "./payslipLineKinds.js";
+import { payslipDoubts } from "./payslipDoubts.js";
+import { loadPayrollParameters } from "./payrollParametersApply.js";
 import { findPayrollAutoLinkMovement, findUsPayrollAutoLinkMovement, listPayrollLinkCandidates } from "./payrollWorkEarningsLinking.js";
 
 const UPSERT_SQL = `
@@ -34,7 +36,7 @@ INSERT INTO payroll_work_earnings (
   total_descuentos_clp, liquido_minor, liquido_currency,
   uf_mes, utm_mes, tope_previsional_uf, tope_cesantia_uf,
   source_pdf, parse_version, movement_id, link_source, pension_fund,
-  jurisdiction, pay_period, pay_date, w4_filing_status
+  jurisdiction, pay_period, pay_date, w4_filing_status, entry, computed_totals, health_provider
 ) VALUES (
   @period_month, @employer_name, @employer_rut, @pay_period_label, @earning_type,
   @base_salary_clp, @colacion_clp, @movilizacion_clp, @gratificacion_clp,
@@ -43,7 +45,7 @@ INSERT INTO payroll_work_earnings (
   @total_descuentos_clp, @liquido_minor, @liquido_currency,
   @uf_mes, @utm_mes, @tope_previsional_uf, @tope_cesantia_uf,
   @source_pdf, @parse_version, @movement_id, @link_source, @pension_fund,
-  @jurisdiction, @pay_period, @pay_date, @w4_filing_status
+  @jurisdiction, @pay_period, @pay_date, @w4_filing_status, @entry, @computed_totals, @health_provider
 )
 ON CONFLICT(source_pdf) DO UPDATE SET
   period_month = excluded.period_month,
@@ -79,6 +81,9 @@ ON CONFLICT(source_pdf) DO UPDATE SET
   pay_period = excluded.pay_period,
   pay_date = excluded.pay_date,
   w4_filing_status = excluded.w4_filing_status,
+  entry = excluded.entry,
+  computed_totals = excluded.computed_totals,
+  health_provider = excluded.health_provider,
   imported_at = datetime('now'),
   movement_id = CASE
     WHEN payroll_work_earnings.link_source = 'manual' AND payroll_work_earnings.movement_id IS NOT NULL
@@ -125,6 +130,9 @@ type PayslipDbRow = {
   source_pdf: string;
   parse_version: string;
   pension_fund: string | null;
+  entry: "read" | "confirmed" | "typed";
+  computed_totals: string | null;
+  health_provider: string | null;
   movement_id: number | null;
   link_source: "auto" | "manual" | null;
 };
@@ -164,6 +172,9 @@ function clPayslipRow(p: ClPayslip, parserVersion: string): PayslipDbRow {
     source_pdf: p.document,
     parse_version: parserVersion,
     pension_fund: p.pension_fund ?? null,
+    entry: p.entry ?? "read",
+    computed_totals: p.computed_totals?.length ? [...p.computed_totals].sort().join(",") : null,
+    health_provider: p.health_provider ?? null,
     movement_id: null,
     link_source: null,
   };
@@ -204,6 +215,9 @@ function usPayslipRow(p: UsPayslip, parserVersion: string): PayslipDbRow {
     source_pdf: p.document,
     parse_version: parserVersion,
     pension_fund: null,
+    entry: "read",
+    computed_totals: null,
+    health_provider: null,
     movement_id: null,
     link_source: null,
   };
@@ -215,10 +229,14 @@ function payslipRow(p: Payslip, parserVersion: string): PayslipDbRow {
 
 type ImportedLine = { position: number; side: PayslipLineSide; section: string | null; label: string; amount: number };
 
+/** Every line's kind: the one a person stated, else the label table's. */
+const lineKindsOf = (p: Payslip): PayslipLineKind[] =>
+  p.lines.map((l) => ("kind" in l && l.kind !== undefined ? l.kind : payslipLineKind(l.side, l.label, p.jurisdiction)));
+
 function importedLines(p: Payslip): ImportedLine[] {
   return p.jurisdiction === "us"
     ? p.lines.map((l) => ({ position: l.position, side: l.side, section: null, label: l.label, amount: l.amount }))
-    : p.lines.map((l) => ({ ...l }));
+    : p.lines.map(({ position, side, section, label, amount }) => ({ position, side, section, label, amount }));
 }
 
 /** Columns a re-import overwrites (compared in a dry run). */
@@ -251,6 +269,9 @@ const COMPARED = [
   "pay_period",
   "pay_date",
   "w4_filing_status",
+  "entry",
+  "computed_totals",
+  "health_provider",
 ] as const;
 
 /** Columns whose stored value decides whether the final row is written (the compared fields plus the kept or paired ones). */
@@ -260,6 +281,33 @@ type StoredLine = ImportedLine & { kind: string | null };
 
 function lineKey(l: StoredLine): string {
   return `${l.position}|${l.side}|${l.section ?? ""}|${l.label}|${l.amount}|${l.kind ?? ""}`;
+}
+
+const isOnFile = (document: string): boolean => db.prepare(`SELECT 1 FROM payroll_work_earnings WHERE source_pdf = ?`).get(document) !== undefined;
+
+/** The doubts of a payslip nobody has looked at. */
+function unseenDoubts(p: Payslip, kinds: readonly PayslipLineKind[]): PayslipProblem[] {
+  if (p.jurisdiction !== "cl" || !p.first_reading || isOnFile(p.document)) return [];
+  const taxable_base = p.computed_totals?.includes("taxable_base") ? null : p.earnings.taxable_total;
+  return payslipDoubts({ ...p, taxable_base, lines: p.lines.map((l, i) => ({ ...l, kind: kinds[i] as ClPayslipLineKind })) });
+}
+
+const PAYSLIP_KEY_SQL = `SELECT source_pdf FROM payroll_work_earnings
+  WHERE source_pdf <> ? AND jurisdiction = 'cl' AND origin = 'document' AND period_month = ? AND earning_type = ?
+    AND COALESCE(employer_rut, employer_name) = ? AND liquido_minor = ? AND liquido_currency = 'clp' AND total_haberes_clp IS ?`;
+
+/** Why a Chilean payslip cannot be stored as sent, or null: what its readers would stop at, or the same payslip under another name. */
+function clPayslipFault(p: ClPayslip, kinds: readonly PayslipLineKind[], parameters: ReturnType<typeof loadPayrollParameters>): string | null {
+  if (kinds.includes("pension")) {
+    if (p.earnings.taxable_total == null) return "it has an AFP line and no taxable base to split it with";
+    if (p.kind === "salary") {
+      if (!p.pension_fund) return "it has an AFP line and names no AFP";
+      const month = parameters.get(p.period_month);
+      if (month && month.afp_worker_rates[p.pension_fund] == null) return `AFP ${p.pension_fund} took no contributions in ${p.period_month}`;
+    }
+  }
+  const same = !isOnFile(p.document) ? (db.prepare(PAYSLIP_KEY_SQL).get(p.document, p.period_month, p.kind, p.employer.rut ?? p.employer.name, toMinorIn(p.net_pay, "clp"), p.earnings.total) as { source_pdf: string } | undefined) : undefined;
+  return same ? `the same payslip is on file as ${same.source_pdf}` : null;
 }
 
 export function applyEmploymentPayslips(payload: EmploymentPayslipsPayload): EmploymentPayslipsApplyDetails {
@@ -275,9 +323,15 @@ export function applyEmploymentPayslips(payload: EmploymentPayslipsPayload): Emp
   // Every line's kind is decided before anything is written: an unknown label refuses its payslip, whole, and no other.
   const kinds = new Map<string, PayslipLineKind[]>();
   const refused: EmploymentPayslipsApplyDetails["refused"] = [];
+  const parameters = loadPayrollParameters();
   for (const p of payload.payslips) {
     try {
-      kinds.set(p.document, importedLines(p).map((l) => payslipLineKind(l.side, l.label, p.jurisdiction)));
+      const lineKinds = lineKindsOf(p);
+      const fault = p.jurisdiction === "cl" ? clPayslipFault(p, lineKinds, parameters) : null;
+      const doubts = fault ? [] : unseenDoubts(p, lineKinds);
+      if (fault) refused.push({ document: p.document, reason: fault });
+      else if (doubts.length > 0) refused.push({ document: p.document, reason: `${doubts.map((d) => d.code).join(", ")}: not what the month's legal figures give for its pay`, doubts });
+      else kinds.set(p.document, lineKinds);
     } catch (err) {
       if (!(err instanceof UnknownPayslipLineError)) throw err;
       refused.push({ document: p.document, reason: err.message });

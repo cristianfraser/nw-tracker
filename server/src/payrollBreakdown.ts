@@ -47,7 +47,9 @@ export const PAYROLL_BREAKDOWN_FIELDS = [
   "hsa",
   /** US: vested RSUs delivered as shares, not cash. */
   "stock_paid",
-  /** Insurance + fees + a finiquito's combined contributions + advances + shares paid: the deductions with no column of their own. */
+  /** Deductions of no other kind: a loan's instalment, union dues, a court's withholding. */
+  "other_withheld",
+  /** Insurance + fees + a finiquito's combined contributions + advances + shares paid + the ones of no other kind: the deductions with no column of their own. */
   "other_deductions",
   "deductions",
   "net",
@@ -93,7 +95,9 @@ const GROSS_GROUP: Partial<Record<PayslipLineKind, PayrollBreakdownField>> = {
   bonus: "gross_taxable",
   life_insurance_benefit: "gross_taxable",
   absence: "gross_taxable",
+  other_taxable: "gross_taxable",
   allowance: "gross_non_taxable",
+  other_non_taxable: "gross_non_taxable",
   vacation_pay: "gross_indemnities",
   indemnity_notice: "gross_indemnities",
   indemnity_years_of_service: "gross_indemnities",
@@ -114,6 +118,8 @@ const DEDUCTION_GROUP: Partial<Record<PayslipLineKind, PayrollBreakdownField>> =
   life_insurance: "insurance",
   transfer_fee: "fees",
   advance: "advance",
+  other_legal: "other_withheld",
+  other_deduction: "other_withheld",
   federal_income_tax: "income_tax",
   social_security_tax: "social_security_medicare",
   medicare_tax: "social_security_medicare",
@@ -189,7 +195,7 @@ function nativeBreakdown(p: PayslipRow, lines: readonly LineRow[]): Record<Payro
     v.pension += split.mandatory;
     v.pension_commission += split.commission;
   }
-  v.other_deductions = v.insurance + v.fees + v.social_security + v.advance + v.stock_paid;
+  v.other_deductions = v.insurance + v.fees + v.social_security + v.advance + v.stock_paid + v.other_withheld;
   v.net = v.gross - v.deductions;
   if (Math.abs(v.net - p.liquido) > 0.005) {
     throw new Error(`payslip ${p.id}: gross − deductions = ${v.net}, net pay ${p.liquido}`);

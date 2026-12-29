@@ -14,6 +14,7 @@ import { registerTaxReturnRoutes } from "./taxReturn.js";
 import { registerBrokerCatalogRoutes } from "./brokerCatalogs.js";
 import { registerTaxResidencyRoutes } from "./taxResidency.js";
 import { registerIncomeRegimeRoutes } from "./incomeRegimes.js";
+import { registerIncomePayslipRoutes } from "./incomePayslips.js";
 import { registerCalendarRoutes } from "./calendar.js";
 import { registerPendingArrivalRoutes } from "./pendingArrivals.js";
 import { registerShipmentRoutes } from "./shipments.js";
@@ -43,6 +44,7 @@ export function registerApiRoutes(app: express.Express): void {
   registerBrokerCatalogRoutes(app);
   registerTaxResidencyRoutes(app);
   registerIncomeRegimeRoutes(app);
+  registerIncomePayslipRoutes(app);
   registerCalendarRoutes(app);
   registerPendingArrivalRoutes(app);
   registerShipmentRoutes(app);

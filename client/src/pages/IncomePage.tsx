@@ -4,6 +4,7 @@ import { IncomeMonthlyChart } from "../components/charts/IncomeMonthlyChart";
 import { IncomeMonthList } from "../components/income/IncomeMonthList";
 import { IncomeSideLists } from "../components/income/IncomeSideLists";
 import { IncomeRegimeTile } from "../components/income/IncomeRegimeTile";
+import { PayslipIntake } from "../components/income/PayslipIntake";
 import { PayslipList } from "../components/income/PayslipList";
 import { PayrollBreakdownSection } from "../components/income/PayrollBreakdownSection";
 import { useDisplayPreferences } from "../context/DisplayPreferencesContext";
@@ -138,6 +139,8 @@ export function IncomePage() {
       <PageGridTile id="regime">
         <IncomeRegimeTile />
       </PageGridTile>
+
+      <PayslipIntake />
 
       <PageGridTile id="work-earnings">
         <PayslipList

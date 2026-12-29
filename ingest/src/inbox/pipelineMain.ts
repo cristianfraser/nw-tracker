@@ -61,6 +61,7 @@ import { stagedCheckingMovementFiles } from "../santander/checkingMovements.js";
 import { listStagedReceiptFiles } from "../santander/paymentReceipts.js";
 import { reportWaitingReceipts } from "../santander/sendPaymentReceipts.js";
 import { loadRootDotenv } from "../rootDotenv.js";
+import { takeInboxPayslips } from "../payroll/payslipIntake.js";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
 import { reportKeyedNotices, reportStepResult } from "../stepResult.js";
 import { parseReconciliationPath, withheldStatementProblems } from "../cards/parseReconciliation.js";
@@ -158,6 +159,19 @@ async function main(): Promise<void> {
   }
 
   const filedAt = new Date().toISOString();
+
+  if (!skipOrganize && !dryRun && inboxHoldsPdf(resolveInboxDir())) {
+    // Before the organizer, which knows bank papers only: what is no payslip stays for it.
+    console.log("\n=== Payslips dropped in cfraser/inbox ===");
+    try {
+      const taken = await takeInboxPayslips(resolveInboxDir(), ingestClient());
+      for (const t of taken) console.log(`  ${t.file}: ${t.status === "review" ? "waits for you on the income page" : t.status}`);
+      if (taken.length === 0) console.log("None.");
+    } catch (err) {
+      console.error(`FAILED — ${describeIngestFailure(err)}`);
+      deferredFailureCode = deferStepFailure(deferredFailureCode, 1);
+    }
+  }
 
   let organizeManifest = emptyCfraserOrganizeManifest();
   if (!skipOrganize) {

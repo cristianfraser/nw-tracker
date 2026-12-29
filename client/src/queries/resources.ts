@@ -53,6 +53,16 @@ export const resources = {
     { queryKey: queryKeys.flowsExpenses() },
     { queryKey: queryKeys.dashboardAll() },
   ],
+  /** A payslip booked: what waits, the income and expenses it states, the tax drafts, and the notice that named it. */
+  payslips: (): Invalidation[] => [
+    { queryKey: queryKeys.payslipsWaiting() },
+    { queryKey: queryKeys.income() },
+    { queryKey: queryKeys.flowsExpenses() },
+    { queryKey: queryKeys.dashboardAll() },
+    { queryKey: queryKeys.taxReturnAll() },
+    { queryKey: queryKeys.messagesAll() },
+  ],
+  payslipsWaiting: (): Invalidation[] => [{ queryKey: queryKeys.payslipsWaiting() }],
   /** A shipment closed by hand: the calendar and the home bundle's «Upcoming» list deliveries. */
   shipments: (): Invalidation[] => [{ queryKey: queryKeys.calendarAll() }, { queryKey: queryKeys.dashboardAll() }],
   /** Every año tributario's draft (a rent mark or a place's DFL-2 flag moves its codes). */

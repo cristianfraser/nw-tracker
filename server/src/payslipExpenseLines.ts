@@ -64,6 +64,8 @@ type PayslipDeduction = {
   day: string;
   /** Pesos per unit of the line's amount (1 on a peso payslip). */
   pesosPerUnit: number;
+  /** What the AFP lines printed before this one add up to: the split is the payslip's, not the line's. */
+  pensionBefore: number;
 };
 
 /** Every deduction line of every payslip, in payslip and position order. */
@@ -100,21 +102,29 @@ function loadPayslipDeductions(): PayslipDeduction[] {
       if (p.total_haberes_clp == null || !(grossUsd > 0)) throw new Error(`payslip ${p.id}: a dollar payslip without its peso gross`);
       pesosPerUnit = p.total_haberes_clp / grossUsd;
     }
+    let pensionBefore = 0;
     for (const l of lines) {
       if (l.side !== "descuento") continue;
       if (l.kind == null) throw new Error(`payslip ${p.id}: a line without a kind — re-run the payslip import`);
-      out.push({ payslip: p, line: { ...l, kind: l.kind }, day, pesosPerUnit });
+      out.push({ payslip: p, line: { ...l, kind: l.kind }, day, pesosPerUnit, pensionBefore });
+      if (l.kind === "pension") pensionBefore += l.amount;
     }
   }
   return out;
 }
 
-/** The mandatory 10 % of a printed AFP line and the AFP's commission (the rest). */
+/**
+ * The mandatory 10 % of a printed AFP line and the AFP's commission (the rest). A payslip that prints the commission
+ * on a line of its own fills the 10 % with its lines in order, and what is left over is commission.
+ */
 function splitPayslipPensionLine(d: PayslipDeduction): { mandatory: number; commission: number } {
   if (d.payslip.total_imponible_clp == null) {
     throw new Error(`payslip ${d.payslip.id}: an AFP line without a taxable base to split it`);
   }
-  return splitPensionLine(d.line.amount, d.payslip.total_imponible_clp);
+  if (d.pensionBefore === 0) return splitPensionLine(d.line.amount, d.payslip.total_imponible_clp);
+  const left = Math.max(0, splitPensionLine(d.pensionBefore, d.payslip.total_imponible_clp).mandatory - d.pensionBefore);
+  const mandatory = Math.min(left, d.line.amount);
+  return { mandatory, commission: d.line.amount - mandatory };
 }
 
 export function loadPayslipExpenseLineDrafts(): FlowCcExpenseLineRowDraft[] {

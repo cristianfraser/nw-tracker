@@ -2618,6 +2618,7 @@
     "paginationPageOf": "Pág. {{page}} de {{total}}"
   },
   "common": {
+    "ingestUnavailable": "La parte de la app que lee documentos no responde. Revisa que esté funcionando y vuelve a intentar.",
     "openPage": "Abrir página",
     "browse": "Examinar…",
     "noneOption": "(ninguno)",
@@ -2907,6 +2908,162 @@
       "notNegative": "No puede ser negativo"
     }
   },
+  "payslipIntake": {
+    "title": "Agregar una liquidación de sueldo",
+    "hint": "Sube el PDF que te da tu empleador, cualquiera sea. La que cuadra se registra sola; las demás se abren en un formulario con lo que se leyó. Puedes subir varias.",
+    "file": "PDF de la liquidación",
+    "password": "Clave del PDF",
+    "upload": "Subir",
+    "reading": "Leyendo…",
+    "typeByHand": "Escribir una a mano",
+    "unnamed": "Liquidación",
+    "waiting": "Esperan por ti ({{count}})",
+    "review": "Revisar",
+    "discard": "Descartar",
+    "discardTitle": "¿Descartar esta liquidación?",
+    "discardMessage": "Se borra el PDF guardado aquí y no se registra nada. Puedes volver a subirlo.",
+    "answer": {
+      "booked": "registrada: {{month}}, {{employer}}, líquido {{net}}.",
+      "duplicate": "ya estaba: {{month}}, {{employer}}, líquido {{net}}.",
+      "review": "aún no se registra: necesita tu revisión.",
+      "password": "tiene clave: escríbela y vuelve a subir.",
+      "passwordWrong": "esa clave no la abre."
+    },
+    "refusals": {
+      "not_a_pdf": "El archivo no es un PDF, o está dañado.",
+      "not_a_payslip": "Esto no parece una liquidación de sueldo. Si lo es, escríbela a mano.",
+      "another_person": "Esta liquidación tiene el RUT de otra persona. No se guardó nada.",
+      "draft_gone": "Esta liquidación ya no espera: se registró o se descartó."
+    },
+    "titleReview": "Revisar la liquidación",
+    "titleType": "Escribir una liquidación",
+    "whyReview": "No se registró sola porque:",
+    "figures": {
+      "earnings": "total de haberes",
+      "taxable": "haberes imponibles",
+      "not_taxable": "haberes no imponibles",
+      "deductions": "total de descuentos",
+      "legal": "descuentos legales",
+      "other": "otros descuentos",
+      "net": "líquido"
+    },
+    "problems": {
+      "no_text": "Es una imagen escaneada, que la app no lee: escribe sus líneas.",
+      "no_lines": "No se encontró ninguna línea.",
+      "sums": "Las líneas leídas no suman: {{items}}.",
+      "ambiguous": "Se puede leer de dos formas y ambas cuadran.",
+      "unread_amount": "Algo entre los montos no se entendió: {{items}}.",
+      "mixed_numbers": "Sus montos están escritos con puntos y con comas.",
+      "no_net": "No se encontró el líquido.",
+      "several_nets": "Imprime más de un líquido.",
+      "several_payslips": "El PDF trae más de una liquidación y esta es la primera: regístrala y escribe las otras a mano.",
+      "few_totals": "No imprime totales con que comprobar las líneas: compáralas una a una.",
+      "no_period": "No está claro de qué mes es.",
+      "no_employer": "No está claro cuál es el empleador.",
+      "no_pension_fund": "No dice cuál AFP.",
+      "unknown_lines": "Di qué son estas líneas; la app lo recuerda para este empleador: {{items}}.",
+      "taxable_base": "La AFP no calza con la base imponible: revísala, o escribe la base sobre la que se cobró la AFP (sobre el tope previsional es menor que los haberes imponibles).",
+      "odd_amounts": "Estos montos no se parecen a lo que da la ley para este sueldo; revísalos: {{items}}.",
+      "income_tax": "El impuesto no es el que da la tabla del mes para este sueldo: revísalo.",
+      "whose": "Nada dice que sea tuya: regístrala solo si lo es.",
+      "another_person": "Tiene el RUT de otra persona: no se puede registrar.",
+      "same_month": "Este mes ya tiene una liquidación de este empleador.",
+      "refused": "No se pudo registrar: {{items}}."
+    },
+    "deposit": "Un solo abono de exactamente el líquido llegó a tu cuenta: {{amount}} el {{date}}.",
+    "month": "Mes (AAAA-MM)",
+    "type": "Tipo",
+    "typeOption": {
+      "salary": "Liquidación de sueldo",
+      "severance": "Finiquito"
+    },
+    "employer": "Empleador",
+    "employerRut": "RUT del empleador (opcional)",
+    "pensionFund": "AFP",
+    "health": "Salud (opcional)",
+    "none": "No indicada",
+    "side": {
+      "haber": "Haberes",
+      "descuento": "Descuentos"
+    },
+    "lineLabel": "Nombre en la liquidación",
+    "lineAmount": "Monto",
+    "lineKind": "Qué es",
+    "kindPick": "Elige…",
+    "kind": {
+      "base_salary": "Sueldo base",
+      "gratification": "Gratificación",
+      "bonus": "Bono, horas extra o comisión",
+      "allowance": "Asignación (colación, movilización…)",
+      "life_insurance_benefit": "Seguro pagado por el empleador",
+      "absence": "Ausencia o licencia",
+      "vacation_pay": "Feriado o vacaciones",
+      "indemnity_notice": "Indemnización por aviso previo",
+      "indemnity_years_of_service": "Indemnización por años de servicio",
+      "indemnity_voluntary": "Indemnización voluntaria",
+      "contractor_fee": "Honorarios",
+      "other_taxable": "Otro haber imponible",
+      "other_non_taxable": "Otro haber no imponible",
+      "pension": "AFP",
+      "health": "Salud (Fonasa o Isapre, 7 % legal)",
+      "health_additional": "Adicional de salud (sobre el 7 %)",
+      "unemployment": "Seguro de cesantía",
+      "income_tax": "Impuesto único",
+      "voluntary_pension": "APV",
+      "life_insurance": "Seguro",
+      "advance": "Anticipo",
+      "social_security": "AFP, salud y cesantía juntas (finiquito)",
+      "transfer_fee": "Comisión de transferencia",
+      "other_legal": "Otro descuento legal",
+      "other_deduction": "Otro descuento (préstamo, sindicato, caja…)"
+    },
+    "addLine": {
+      "haber": "Agregar haber",
+      "descuento": "Agregar descuento"
+    },
+    "removeLine": "Quitar",
+    "removeLineNamed": "Quitar la línea {{label}}",
+    "printed": "Cifras que imprime la liquidación",
+    "printedHint": "Deja vacío un total que no imprime. Lo que paga el empleador aparte no es un descuento.",
+    "totalEarnings": "Total haberes",
+    "totalDeductions": "Total descuentos",
+    "taxableBase": "Base imponible",
+    "netPay": "Líquido a pagar",
+    "sum": {
+      "earnings": "Los haberes suman",
+      "deductions": "Los descuentos suman",
+      "net": "Haberes menos descuentos:"
+    },
+    "sumHolds": "✓ igual que lo impreso",
+    "sumOff": "✗ impreso {{stated}}: {{off}} de diferencia",
+    "sumNotPrinted": "(sin total impreso con que comparar)",
+    "sumNoNet": "(escribe el líquido)",
+    "sumsUnread": "Un monto no es un número entero de pesos.",
+    "sameMonth": "Este mes ya tiene una liquidación de este empleador, con líquido {{net}}. Esta:",
+    "sameMonthOption": {
+      "replace": "la corrige y toma su lugar",
+      "add": "es otro pago del mes: guardar ambas"
+    },
+    "notCounted": "Impreso y no contado ({{count}})",
+    "notCountedWhy": {
+      "employer": "lo paga el empleador",
+      "information": "solo informativo"
+    },
+    "save": "Registrar",
+    "saving": "Registrando…",
+    "errors": {
+      "required": "Obligatorio.",
+      "wholePesos": "Pesos enteros, sin decimales.",
+      "month": "Escríbelo como AAAA-MM.",
+      "rut": "Este RUT no es válido.",
+      "kind": "Di qué es esta línea.",
+      "pensionFund": "Elige la AFP.",
+      "noLines": "Escribe sus líneas.",
+      "sums": "Las líneas no suman las cifras de arriba: no se registra nada hasta que cuadren.",
+      "sameMonth": "Elige una.",
+      "fields": "Falta algo: revisa los campos marcados arriba."
+    }
+  },
   "income": {
     "rowLabelNoParts": "{{period}}: {{total}}, {{lines}}",
     "rowLabel": "{{period}}: {{total}} ({{parts}}), {{lines}}",
@@ -2969,6 +3126,7 @@
     "payroll": {
       "chartTitle": "Bruto vs líquido",
       "fields": {
+        "other_withheld": "Otros descuentos de la liquidación",
         "gross": "Bruto",
         "gross_taxable": "Imponible",
         "gross_non_taxable": "No imponible",
@@ -2996,6 +3154,17 @@
     }
   },
   "workEarnings": {
+    "entry": {
+      "confirmed": "Tú resolviste lo que se leyó de esta liquidación.",
+      "typed": "Escribiste esta liquidación; no hay documento."
+    },
+    "computedTotals": "La liquidación no imprime: {{totals}}. La app sumó sus líneas.",
+    "computedTotal": {
+      "taxable_base": "base imponible",
+      "non_taxable_total": "total no imponible",
+      "total_earnings": "total de haberes",
+      "total_deductions": "total de descuentos"
+    },
     "yearRowSeverance": ", de ello finiquito {{amount}}",
     "netSalary": "Líquido (sueldo)",
     "yearRowLabel": "{{period}}, {{count}}: líquido {{net}} de bruto {{gross}}, descuentos {{share}}",

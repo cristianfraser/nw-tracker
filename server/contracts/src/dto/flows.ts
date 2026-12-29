@@ -1353,6 +1353,7 @@ export const PAYROLL_BREAKDOWN_FIELDS = [
   "hsa",
   /** US: vested RSUs delivered as shares. */
   "stock_paid",
+  "other_withheld",
   /** Insurance + fees + a finiquito's combined contributions + advances + shares paid: the deductions with no column of their own. */
   "other_deductions",
   "deductions",
@@ -1427,6 +1428,10 @@ export interface FlowWorkEarningRow {
   link_source: PayrollLinkSource | null;
   linked_received_on: string | null;
   linked_account_label: string | null;
+  /** `read` off its document as printed; `confirmed`: a person settled what was read; `typed`: with no document. */
+  entry: "read" | "confirmed" | "typed";
+  /** The totals it does not print, summed from its lines (`PAYSLIP_COMPUTED_TOTALS`). */
+  computed_totals: string[];
   /** Net pay in the payload's unit (a dollar contract's own dollars; pesos at the pay day's rate). */
   liquido: number | null;
   /** The paired deposit's pesos in the payload's unit. */

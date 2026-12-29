@@ -121,6 +121,18 @@ describe("a capture put back as its fetchers left it", () => {
       expect(leftOut).toEqual([]);
     });
 
+    it("come with what a person typed, answered and has not answered yet, so that nothing is asked again", () => {
+      put("liquidaciones/2030/2030-05-taller.typed.json", { parsed: {} });
+      put("payslips-waiting/2030-06-02-abc.pdf");
+      put("payslip-answers.json", { version: 1, labels: [] });
+      const { documents, settings, leftOut } = readCapture(captured);
+      expect(documents.map((d) => [d.kind, d.day, d.to])).toEqual([
+        ["payslip", "2030-05-31", "liquidaciones/2030/2030-05-taller.typed.json"],
+        ["payslip", "2030-06-02", "payslips-waiting/2030-06-02-abc.pdf"],
+      ]);
+      expect([settings, leftOut]).toEqual([["payslip-answers.json"], []]);
+    });
+
     it("are left out by name when no captured payslip has those bytes at that path", () => {
       put(MARCH, "march, replaced");
       reading(MARCH, "march");

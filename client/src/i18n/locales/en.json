@@ -2618,6 +2618,7 @@
     "paginationPageOf": "Page {{page}} of {{total}}"
   },
   "common": {
+    "ingestUnavailable": "The part of the app that reads documents does not answer. Check that it is running, then try again.",
     "openPage": "Open page",
     "browse": "Browse…",
     "noneOption": "(none)",
@@ -2907,6 +2908,162 @@
       "notNegative": "Must not be negative"
     }
   },
+  "payslipIntake": {
+    "title": "Add a payslip",
+    "hint": "Upload the PDF your employer gives you, of any employer. One that adds up is booked at once; any other opens in a form with what was read. Several at once are fine.",
+    "file": "Payslip PDF",
+    "password": "Password of the PDF",
+    "upload": "Upload",
+    "reading": "Reading…",
+    "typeByHand": "Type one by hand",
+    "unnamed": "Payslip",
+    "waiting": "Waiting for you ({{count}})",
+    "review": "Review",
+    "discard": "Discard",
+    "discardTitle": "Discard this payslip?",
+    "discardMessage": "The PDF kept here is deleted and nothing is booked. You can upload it again.",
+    "answer": {
+      "booked": "booked: {{month}}, {{employer}}, net pay {{net}}.",
+      "duplicate": "already on file: {{month}}, {{employer}}, net pay {{net}}.",
+      "review": "not booked yet: it needs your review.",
+      "password": "it is locked: type its password and upload again.",
+      "passwordWrong": "that password does not open it."
+    },
+    "refusals": {
+      "not_a_pdf": "The file is not a PDF, or it is damaged.",
+      "not_a_payslip": "This does not look like a Chilean payslip. If it is one, type it by hand.",
+      "another_person": "This payslip prints another person's RUT. Nothing was kept.",
+      "draft_gone": "This payslip no longer waits: it was booked or discarded."
+    },
+    "titleReview": "Review the payslip",
+    "titleType": "Type a payslip",
+    "whyReview": "It was not booked by itself because:",
+    "figures": {
+      "earnings": "total earnings",
+      "taxable": "taxable earnings",
+      "not_taxable": "non-taxable earnings",
+      "deductions": "total deductions",
+      "legal": "legal deductions",
+      "other": "other deductions",
+      "net": "net pay"
+    },
+    "problems": {
+      "no_text": "It is a scanned image, which the app does not read: type its lines.",
+      "no_lines": "No line was found.",
+      "sums": "The lines read do not add up to: {{items}}.",
+      "ambiguous": "It can be read in two ways that both add up.",
+      "unread_amount": "Something among the amounts was not understood: {{items}}.",
+      "mixed_numbers": "Its amounts are written with dots and with commas.",
+      "no_net": "The net pay was not found.",
+      "several_nets": "It prints more than one net pay.",
+      "several_payslips": "The PDF holds more than one payslip and this is the first: book it, then type the others by hand.",
+      "few_totals": "It prints no totals to check the lines with: compare each one.",
+      "no_period": "Its month is not clear.",
+      "no_employer": "Its employer is not clear.",
+      "no_pension_fund": "It does not say which AFP.",
+      "unknown_lines": "Say what these lines are; the app remembers it for this employer: {{items}}.",
+      "taxable_base": "The AFP does not fit the taxable base: check it, or type the base the AFP was charged on (above the pension cap it is less than the taxable earnings).",
+      "odd_amounts": "These amounts are unlike what the law gives for this pay; check them: {{items}}.",
+      "income_tax": "The income tax is not the one this pay gives with the month's table: check it.",
+      "whose": "Nothing says it is yours: book it only if it is.",
+      "another_person": "It prints another person's RUT, so it cannot be booked.",
+      "same_month": "This month already has a payslip of this employer.",
+      "refused": "It could not be booked: {{items}}."
+    },
+    "deposit": "One deposit of exactly the net pay reached your account: {{amount}} on {{date}}.",
+    "month": "Month (YYYY-MM)",
+    "type": "Kind",
+    "typeOption": {
+      "salary": "Payslip",
+      "severance": "Severance settlement (finiquito)"
+    },
+    "employer": "Employer",
+    "employerRut": "Employer's RUT (optional)",
+    "pensionFund": "AFP",
+    "health": "Health (optional)",
+    "none": "Not stated",
+    "side": {
+      "haber": "Earnings",
+      "descuento": "Deductions"
+    },
+    "lineLabel": "Name on the payslip",
+    "lineAmount": "Amount",
+    "lineKind": "What it is",
+    "kindPick": "Choose…",
+    "kind": {
+      "base_salary": "Base salary",
+      "gratification": "Legal bonus (gratificación)",
+      "bonus": "Bonus, overtime or commission",
+      "allowance": "Allowance (meals, transport…)",
+      "life_insurance_benefit": "Insurance paid by the employer",
+      "absence": "Absence or leave",
+      "vacation_pay": "Vacation pay",
+      "indemnity_notice": "Indemnity for notice",
+      "indemnity_years_of_service": "Indemnity for years of service",
+      "indemnity_voluntary": "Voluntary indemnity",
+      "contractor_fee": "Contractor fee",
+      "other_taxable": "Other, taxable",
+      "other_non_taxable": "Other, not taxable",
+      "pension": "AFP (pension)",
+      "health": "Health (Fonasa or Isapre, legal 7 %)",
+      "health_additional": "Health plan above the 7 %",
+      "unemployment": "Unemployment insurance",
+      "income_tax": "Income tax",
+      "voluntary_pension": "Voluntary pension (APV)",
+      "life_insurance": "Insurance",
+      "advance": "Advance on pay",
+      "social_security": "AFP, health and unemployment together (finiquito)",
+      "transfer_fee": "Transfer fee",
+      "other_legal": "Other legal deduction",
+      "other_deduction": "Other deduction (loan, union, fund…)"
+    },
+    "addLine": {
+      "haber": "Add an earning",
+      "descuento": "Add a deduction"
+    },
+    "removeLine": "Remove",
+    "removeLineNamed": "Remove the line {{label}}",
+    "printed": "Figures the payslip prints",
+    "printedHint": "Leave empty a total it does not print. What the employer pays apart is not a deduction.",
+    "totalEarnings": "Total earnings",
+    "totalDeductions": "Total deductions",
+    "taxableBase": "Taxable base",
+    "netPay": "Net pay",
+    "sum": {
+      "earnings": "Earnings add up to",
+      "deductions": "Deductions add up to",
+      "net": "Earnings less deductions:"
+    },
+    "sumHolds": "✓ as printed",
+    "sumOff": "✗ printed {{stated}}: {{off}} apart",
+    "sumNotPrinted": "(no printed total to compare)",
+    "sumNoNet": "(type the net pay)",
+    "sumsUnread": "An amount is not a whole number of pesos.",
+    "sameMonth": "This month already has a payslip of this employer, with net pay {{net}}. This one:",
+    "sameMonthOption": {
+      "replace": "corrects it and takes its place",
+      "add": "is another payment of the month: keep both"
+    },
+    "notCounted": "Printed and not counted ({{count}})",
+    "notCountedWhy": {
+      "employer": "paid by the employer",
+      "information": "information only"
+    },
+    "save": "Book it",
+    "saving": "Booking…",
+    "errors": {
+      "required": "Required.",
+      "wholePesos": "Whole pesos, without decimals.",
+      "month": "Write it as YYYY-MM.",
+      "rut": "This RUT is not valid.",
+      "kind": "Say what this line is.",
+      "pensionFund": "Choose the AFP.",
+      "noLines": "Type its lines.",
+      "sums": "The lines do not add up to the figures above: nothing is booked until they do.",
+      "sameMonth": "Choose one.",
+      "fields": "Something is missing: see the fields marked above."
+    }
+  },
   "income": {
     "rowLabelNoParts": "{{period}}: {{total}}, {{lines}}",
     "rowLabel": "{{period}}: {{total}} ({{parts}}), {{lines}}",
@@ -2969,6 +3126,7 @@
     "payroll": {
       "chartTitle": "Gross vs net pay",
       "fields": {
+        "other_withheld": "Other deductions of the payslip",
         "gross": "Gross pay",
         "gross_taxable": "Taxable pay",
         "gross_non_taxable": "Non-taxable allowances",
@@ -2996,6 +3154,17 @@
     }
   },
   "workEarnings": {
+    "entry": {
+      "confirmed": "You settled what was read of this payslip.",
+      "typed": "You typed this payslip; there is no document."
+    },
+    "computedTotals": "The payslip does not print: {{totals}}. The app added up its lines.",
+    "computedTotal": {
+      "taxable_base": "taxable base",
+      "non_taxable_total": "non-taxable total",
+      "total_earnings": "total earnings",
+      "total_deductions": "total deductions"
+    },
     "yearRowSeverance": ", of which severance {{amount}}",
     "netSalary": "Net pay (salary)",
     "yearRowLabel": "{{period}}, {{count}}: net pay {{net}} of gross {{gross}}, deductions {{share}}",

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { payslipLineSchema } from "../kinds/employmentPayslips.js";
+import { PAYSLIP_COMPUTED_TOTALS, payslipLineSchema } from "../kinds/employmentPayslips.js";
 
 /**
  * JSON the Python parsers write and ingest reads (docs/untangle-plan.md F8). Each schema states
@@ -40,6 +40,10 @@ export const parsedPayrollRowSchema = z.looseObject({
   format: z.string().optional(),
   lines: z.array(payslipLineSchema).optional(),
   pension_fund: z.string().nullable().optional(),
+  health_provider: z.string().nullable().optional(),
+  /** Written by the app, not by a parser: how the payslip entered, and which totals its lines gave. */
+  entry: z.enum(["read", "confirmed", "typed"]).optional(),
+  computed_totals: z.array(z.enum(PAYSLIP_COMPUTED_TOTALS)).optional(),
 });
 
 /** The payroll parser's index, `all.json` (`PayrollParseIndex`). */

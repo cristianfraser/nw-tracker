@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { centsSchema, isoDateSchema, yearMonthSchema } from "../formats/index.js";
 import { defineIngestKind } from "../defineKind.js";
+import type { PayslipProblem } from "../payslipUpload.js";
+import { CL_PAYSLIP_LINE_KINDS, PAYSLIP_HABER_KINDS } from "../payslipLineKinds.js";
 
 /**
  * Payslips: what an employer paid and what it withheld, as each payslip prints it, under the law
@@ -26,10 +28,16 @@ export const payslipLineSchema = z
     section: z.enum(["imponible", "no_imponible", "legal", "other"]).nullable(),
     label: z.string().min(1).max(200),
     amount: pesos,
+    /** What the line is, as a person said; absent, the server reads it off the label. */
+    kind: z.enum(CL_PAYSLIP_LINE_KINDS).optional(),
   })
-  .strict();
+  .strict()
+  .refine((l) => l.kind === undefined || (PAYSLIP_HABER_KINDS as readonly string[]).includes(l.kind) === (l.side === "haber"), { message: "a line's kind is of the other side" });
 
 export type PayslipLine = z.infer<typeof payslipLineSchema>;
+
+/** The figures a payslip may not print, which its lines then give. */
+export const PAYSLIP_COMPUTED_TOTALS = ["taxable_base", "non_taxable_total", "total_earnings", "total_deductions"] as const;
 
 /** A Chilean liquidación. */
 export const clPayslipSchema = z
@@ -46,6 +54,15 @@ export const clPayslipSchema = z
     kind: z.enum(["salary", "severance"]),
     /** The AFP the pension contribution went to, as the payslip names it (lowercase); null when it names none. */
     pension_fund: z.string().regex(/^[a-z]+$/).nullable().optional(),
+    /** Fonasa or the Isapre, as the payslip names it (lowercase). */
+    health_provider: z.string().regex(/^[a-z]+$/).nullable().optional(),
+    /** `confirmed`: a person checked or corrected what was read; `typed`: written by hand, with no PDF. Absent: `read`. */
+    entry: z.enum(["read", "confirmed", "typed"]).optional(),
+    /** Read by its columns and not on file yet: the server's doubts send it to the person. One filed was taken before,
+     * and an import of what is on file asks nothing twice. */
+    first_reading: z.literal(true).optional(),
+    /** Which of the totals below are the lines' sums, not printed ones. */
+    computed_totals: z.array(z.enum(PAYSLIP_COMPUTED_TOTALS)).optional(),
     /** Haberes as printed; null when the payslip prints no such line (or it was not read). */
     earnings: z
       .object({
@@ -214,8 +231,9 @@ export type EmploymentPayslipsApplyDetails = {
   unmatched: { document: string; net_pay: number; period_month: string }[];
   /** Several deposits could pay it; none was chosen. */
   ambiguous: { document: string; movement_ids: number[] }[];
-  /** Left as they were, each with why: a printed line no kind is known for. The others were booked. */
-  refused: { document: string; reason: string }[];
+  /** Left as they were, each with why: a printed line no kind is known for. The others were booked. `doubts`: a person's
+   * word books it (sent again as `confirmed`). */
+  refused: { document: string; reason: string; doubts?: PayslipProblem[] }[];
   /** Dry run: each stored field the import would change, per payslip («new <document>» for a payslip not stored yet;
    * «lines <document>: …» when its printed lines differ from the stored ones). */
   changes: string[];

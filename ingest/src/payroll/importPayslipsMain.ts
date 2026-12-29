@@ -13,6 +13,7 @@ import path from "node:path";
 import { employmentPayslipsKind, type EmploymentPayslipsApplyDetails } from "nw-tracker-contracts";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
 import { reportKeyedNotices, reportStepResult } from "../stepResult.js";
+import { judgeWaitingPayslips, readyPayslips, waitingForReview } from "./payslipIntake.js";
 import { heldPayslipNotices, payrollParseIndexPath, readPayrollParseIndex } from "./payslips.js";
 
 const dryRun = process.argv.includes("--dry-run");
@@ -21,16 +22,21 @@ const strict = !process.argv.includes("--no-strict");
 async function main(): Promise<number> {
   const file = payrollParseIndexPath();
   const index = readPayrollParseIndex(file);
-  for (const h of index.held) console.error(`  not booked ${h.document}: ${h.reason}`);
-  if (index.payslips.length === 0) {
+  // What the layouts' own readers left: read by its columns, booked when it holds, else the person's.
+  const judged = judgeWaitingPayslips();
+  const ready = readyPayslips(judged);
+  const held = [...index.held.filter((h) => !judged.some((j) => j.document === h.document)), ...waitingForReview(judged)];
+  const payslips = [...index.payslips, ...ready.map((r) => r.payslip)];
+  for (const h of held) console.error(`  not booked ${h.document}: ${h.reason}`);
+  if (payslips.length === 0) {
     console.log("No payslip can be booked.");
-    if (!dryRun) reportKeyedNotices("payslip-unread", heldPayslipNotices(index.held));
-    reportStepResult({ nothing_to_do: index.held.length > 0 ? "no payslip on file can be booked" : "waits for the payslip of a copy" });
-    return strict && !dryRun && index.held.length > 0 ? 1 : 0;
+    if (!dryRun) reportKeyedNotices("payslip-unread", heldPayslipNotices(held));
+    reportStepResult({ nothing_to_do: held.length > 0 ? "no payslip on file can be booked" : "waits for the payslip of a copy" });
+    return strict && !dryRun && held.length > 0 ? 1 : 0;
   }
   let d: EmploymentPayslipsApplyDetails;
   try {
-    const result = await ingestClient().send(employmentPayslipsKind, { parser_version: index.parser_version, payslips: index.payslips }, {
+    const result = await ingestClient().send(employmentPayslipsKind, { parser_version: index.parser_version, payslips }, {
       channel: "file",
       ref: path.basename(file),
     }, { dryRun });
@@ -40,10 +46,13 @@ async function main(): Promise<number> {
     return 1;
   }
   // Absent from an older server.
-  const refused = (d.refused ?? []).map((r) => ({ ...r, code: "unread" as const }));
+  const refused = (d.refused ?? []).map(({ document, reason, doubts }) => ({ document, reason, code: doubts ? ("review" as const) : ("unread" as const) }));
   for (const r of refused) console.error(`  not booked ${r.document}: ${r.reason}`);
-  const held = [...index.held, ...refused];
-  if (!dryRun) reportKeyedNotices("payslip-unread", heldPayslipNotices(held));
+  held.push(...refused);
+  if (!dryRun) {
+    for (const r of ready) if (!refused.some((x) => x.document === r.payslip.document)) r.keep();
+    reportKeyedNotices("payslip-unread", heldPayslipNotices(held));
+  }
   if (dryRun) for (const c of d.changes) console.log(`  ${c}`);
   if (dryRun) console.log(`# dry-run: ${d.changes.length} of ${d.payslips} payslip(s) would change`);
   for (const l of d.links) console.log(`  linked ${l.document} → movement ${l.movement_id}`);

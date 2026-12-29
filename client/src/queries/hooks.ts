@@ -1188,11 +1188,19 @@ export {
   useSimulateIncomeRegimeMutation,
   useLinkRefundMutation,
   useUnlinkRefundMutation,
+  useUploadPayslipMutation,
+  useConfirmPayslipMutation,
+  useDiscardPayslipMutation,
 } from "./mutations";
 
 /** The declared income regimes, each with the current month's simulated payslip, and the new-regime prefill. */
 export function useIncomeRegimes() {
   return useQuery({ queryKey: queryKeys.incomeRegimes(), queryFn: () => api.incomeRegimes() });
+}
+
+/** The payslips handed in, or filed by a source, that nobody has settled. */
+export function usePayslipsWaiting(enabled: boolean) {
+  return useQuery({ queryKey: queryKeys.payslipsWaiting(), queryFn: () => api.payslipsWaiting(), enabled });
 }
 
 function portfolioGroupCcLedgerOptions(slug: string | undefined, unit: DisplayUnit) {

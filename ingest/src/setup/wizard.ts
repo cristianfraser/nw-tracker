@@ -837,7 +837,8 @@ const STEPS: readonly Step[] = [
     about: [
       "Buk is a payroll website that some employers use: where yours does, it is the site you open with your",
       "work e-mail to see your payslips, and signing in there downloads them. Each employer has its own address",
-      `there, like ${BUK_SITE_EXAMPLE}, which is asked next. If you have never heard of Buk, say no.`,
+      `there, like ${BUK_SITE_EXAMPLE}, which is asked next. If you have never heard of Buk, say no:`,
+      "any other employer's payslips are uploaded as PDF, or typed, in the app: Flows, then Income.",
     ],
     password: "Buk password",
     emailQuestion: "Your WORK e-mail, the one you sign in to Buk with",
