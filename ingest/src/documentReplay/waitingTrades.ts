@@ -1,8 +1,9 @@
 /** A replay's trades that were read and never booked, as its problems: one line per reason (`waitingBrokerTrades.ts` in the server names them). */
+import { WAITING_TRADE_REASONS } from "nw-tracker-contracts";
 import { z } from "zod";
 
-/** Reason codes, months and counts: anything else, such as a name, is refused before it reaches the summary's problems. */
-const waitingTradesSchema = z.record(z.string().regex(/^[a-z_]+(:[a-z_]+)?$/), z.record(z.string().regex(/^\d{4}-\d{2}$/), z.number().int().positive()));
+/** The known reasons, months and counts: anything else, such as a name, is refused before it reaches the summary's problems. */
+const waitingTradesSchema = z.partialRecord(z.enum(WAITING_TRADE_REASONS), z.record(z.string().regex(/^\d{4}-\d{2}$/), z.number().int().positive()));
 
 /** `waiting`: the summary's `waiting_trades`. */
 export function waitingTradeProblems(waiting: unknown): string[] {

@@ -15,5 +15,7 @@ it("says each reason on its own line, by month", () => {
 it("refuses a summary without the counts, or with anything but months and reason codes", () => {
   expect(() => waitingTradeProblems(undefined)).toThrow();
   expect(() => waitingTradeProblems({ mail_not_placed: { "Invented fund": 1 } })).toThrow();
+  expect(() => waitingTradeProblems({ inventedco: { "2026-03": 1 } })).toThrow();
+  expect(() => waitingTradeProblems({ "fund_name:inventedco": { "2026-03": 1 } })).toThrow();
   expect(() => waitingTradeProblems({ "Invented fund": { "2026-03": 1 } })).toThrow();
 });

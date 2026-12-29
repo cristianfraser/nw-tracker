@@ -16,6 +16,7 @@
  * Not counted, since no row is left of it: a Fintual trade mail without its amount or shares (`incomplete`, in the
  * broker's notice), a list's row that conflicts with the ledger and a list that could not be planned (both fail their step).
  */
+import type { WaitingTradeReason } from "nw-tracker-contracts";
 import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { FUND_NAME_QUESTION_REASONS, type FundNameQuestionReason } from "nw-tracker-contracts/dto/brokerFundNames";
 import { brokerReadCleanSince } from "./brokerReadCoverage.js";
@@ -26,9 +27,8 @@ import { MATCH_WINDOWS } from "./matching/windows.js";
 import { minorAmountSql } from "./moneySql.js";
 import { requireAt } from "./requireAt.js";
 
-type WaitingReason = `fund_name:${FundNameQuestionReason}` | "list_row_not_booked" | "portfolio_purchase" | "mail_without_amount" | "mail_reason_unclear" | "mail_not_placed";
 /** Trades by reason, then by month (`YYYY-MM`). */
-export type WaitingBrokerTrades = Partial<Record<WaitingReason, Record<string, number>>>;
+export type WaitingBrokerTrades = Partial<Record<WaitingTradeReason, Record<string, number>>>;
 
 const REASONS: ReadonlyMap<string, FundNameQuestionReason> = new Map(FUND_NAME_QUESTION_REASONS.map((r) => [r, r]));
 
@@ -79,9 +79,9 @@ function mayBe(asked: AskedTrade, mail: MailTrade): boolean {
  * share no id, so the trades that may be each other are judged together, and theirs is a reason only when they
  * pair up whole or all have the same one.
  */
-function fundNameReasons<T extends MailTrade>(broker: string, mails: readonly T[]): Map<T, WaitingReason> {
+function fundNameReasons<T extends MailTrade>(broker: string, mails: readonly T[]): Map<T, WaitingTradeReason> {
   const asked = askedTrades(broker);
-  const out = new Map<T, WaitingReason>();
+  const out = new Map<T, WaitingTradeReason>();
   for (const mail of mails) {
     if (out.has(mail)) continue;
     let together: T[] = [mail];
@@ -102,7 +102,7 @@ function fundNameReasons<T extends MailTrade>(broker: string, mails: readonly T[
 
 export function waitingBrokerTrades(): WaitingBrokerTrades {
   const out: WaitingBrokerTrades = {};
-  const add = (reason: WaitingReason, day: string) => {
+  const add = (reason: WaitingTradeReason, day: string) => {
     const months = (out[reason] ??= {});
     months[day.slice(0, 7)] = (months[day.slice(0, 7)] ?? 0) + 1;
   };
