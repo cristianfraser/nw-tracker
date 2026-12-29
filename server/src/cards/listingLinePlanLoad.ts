@@ -20,7 +20,6 @@ import { MATCH_WINDOWS } from "../matching/windows.js";
 import { cardPaymentEvidence, cardPaymentsOnFile, sameMoney } from "./cardPaymentsOnFile.js";
 import { isPaymentLikeCreditMerchant } from "../ccPlantedPayments.js";
 import { recurringPendingRule } from "../ccRecurringPendingLines.js";
-import { fuzzyDuplicateScanCovers } from "./fuzzyDuplicateScan.js";
 import type { CcListingLine } from "../ccWebPasteParse.js";
 import type {
   ListingLinePlanInput,
@@ -156,7 +155,7 @@ export function loadListingLinePlanInput(
   if (keys.length > 0) for (const r of selKeyHolders.all(accountId, JSON.stringify(keys)) as LineRow[]) byId.set(r.id, r);
   const scannedAmounts = new Map<string, Set<number>>();
   for (const r of rows) {
-    if (!fuzzyDuplicateScanCovers(r.currency) || !(r.amount > 0)) continue;
+    if (!(r.amount > 0)) continue;
     // A stored line is a whole coin: an amount between two coins matches none.
     const minor = wholeMinorIn(r.amount, r.currency);
     if (minor == null) continue;

@@ -272,6 +272,18 @@ describe("listing line planner", () => {
     expect(outcomes(planListingLines(input([row("2026-11-21", "APPLE.COM/BILL VITEST", 5.99, usd)], [lines[1]!])))).toEqual(["insert"]);
   });
 
+  it("a statement line holds one listed row, in any currency: the second equal row is another purchase", () => {
+    for (const money of [{ currency: "usd", amount: 4.99 }, { currency: "clp", amount: 4_990 }]) {
+      const { currency, amount } = money;
+      const billed = (id: number, date = "2026-11-10") => fileLine(id, date, "APPLE.COM/BILL", amount, { currency, source: "statement", in_window: false });
+      const listed = (date = "2026-11-10") => row(date, "APPLE.COM/BILL VITEST", amount, { currency });
+      expect(outcomes(planListingLines(input([listed()], [billed(71)])))).toEqual(["skip:statement_line"]);
+      expect(outcomes(planListingLines(input([listed(), listed()], [billed(71)])))).toEqual(["skip:statement_line", "insert"]);
+      expect(outcomes(planListingLines(input([listed(), listed()], [billed(71), billed(72)])))).toEqual(["skip:statement_line", "skip:statement_line"]);
+      expect(outcomes(planListingLines(input([listed("2026-11-12")], [billed(71)])))).toEqual(["insert"]);
+    }
+  });
+
   it("skips a row a statement line or a plan on file already is, and a planted charge's later listing", () => {
     const r1 = row("2026-11-10", "FARMACIA VITEST", 9_990);
     const r2 = row("2026-11-12", "MUNICIPALIDAD VITEST", 26_500);

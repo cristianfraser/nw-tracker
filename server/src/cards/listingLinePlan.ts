@@ -73,7 +73,6 @@ import { sameCoin } from "../matching/money.js";
 import { pairOneToOne } from "../matching/pairing.js";
 import { plantedPaymentFits } from "../ccPlantedPayments.js";
 import { pairCardPayments, type CardPaymentEvidence, type CardPaymentMade } from "./cardPaymentPairing.js";
-import { fuzzyDuplicateScanCovers } from "./fuzzyDuplicateScan.js";
 
 // ── input ────────────────────────────────────────────────────────────────────────────────────────
 
@@ -449,16 +448,18 @@ export function planListingLines(input: ListingLinePlanInput): ListingLinePlan {
       (r, l) => restate(r, l, "reworded")
     );
   }
-  // 3b. A row a statement line already holds (in a currency the fuzzy duplicate scan reads): same
-  // day, amount and merchant.
+  // 3b. A row a statement line already holds: same day, amount and merchant, one row to one line.
+  const billedTaken = new Set<number>();
   for (const r of input.rows) {
-    if (!fuzzyFree(r) || !charge(r) || !fuzzyDuplicateScanCovers(r.currency)) continue;
+    if (!fuzzyFree(r) || !charge(r)) continue;
     const hit = input.lines.find(
       (l) =>
-        l.source === "statement" && !l.installment && !claimed.has(l.id) && l.date === r.date && sameMoney(r, l) &&
+        l.source === "statement" && !l.installment && !claimed.has(l.id) && !billedTaken.has(l.id) && l.date === r.date && sameMoney(r, l) &&
         merchantsMatchForCrossDedupe(l.merchant, r.merchant)
     );
-    if (hit) skip(r, "statement_line", hit.id);
+    if (!hit) continue;
+    billedTaken.add(hit.id);
+    skip(r, "statement_line", hit.id);
   }
 
   // 3c. A payment being planted that a statement on file already bills (it arrived before the receipt
