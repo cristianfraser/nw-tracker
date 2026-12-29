@@ -43,6 +43,7 @@ import {
   US_ESTATE_NRA_UNIFIED_CREDIT,
   usEstateNraTax,
 } from "./usEstateTaxLaw.js";
+import { requireDollarRates } from "./noDataYet.js";
 
 /** The statute's currency: every figure of the meter is in it, whatever the display unit. */
 const USD = "usd"; // convention-ok: US estate tax is stated in dollars
@@ -101,7 +102,10 @@ function cashClass(payers: readonly AccountPayer[]): { cls: UsEstateExposureClas
 
 function usdValueToday(accountId: number): number {
   const v = accountTodayValue(accountId);
-  if (!v) throw new Error(`US estate exposure: account ${accountId} holds something but has no value today`);
+  if (!v) {
+    requireDollarRates();
+    throw new Error(`US estate exposure: account ${accountId} holds something but has no value today`);
+  }
   const usd = todayValueInUnit(accountId, v, USD);
   if (usd == null) throw new Error(`US estate exposure: account ${accountId} has no dollar rate today`);
   return roundToCurrency(usd, USD);
