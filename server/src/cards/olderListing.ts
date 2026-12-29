@@ -37,6 +37,7 @@ import { MATCH_WINDOWS } from "../matching/windows.js";
 import { minorAmountSql } from "../moneySql.js";
 import { billingMonthContainingPurchase, nextPeriodStartIsoForBillingMonth } from "./facturacion.js";
 import { requireStoredCardLineKind } from "./lineKinds.js";
+import { listingMerchantsMatch } from "./listingLinePlan.js";
 import { droppedOn, newerListingRead, noteAnnulmentListed } from "./listingReads.js";
 import { findPlanForOneShotLine, merchantsMatchForCrossDedupe, merchantsSame, planRows } from "./purchases.js";
 
@@ -155,7 +156,18 @@ export function olderListingRows(
         used.add(s.toLineId);
         settled.add(s.fromLineId);
       }
-      if (sure) {
+      if (!sure) {
+        // The day after the close the list may still show the cycle just billed, under the names it had: a row of that cycle is
+        // the one free line of its money. Any other row may be the new cycle's.
+        for (const s of plan.restatedBy) {
+          const r = byId.get(s.fromLineId)!;
+          const line = billed.find((l) => l.id === s.toLineId)!;
+          if (used.has(line.id) || !sameCoin(line.amount ?? 0, r.line.amount ?? 0, currency)) continue;
+          out.onFile.set(r.row, line.id);
+          used.add(line.id);
+          settled.add(r.line.id);
+        }
+      } else {
         const restated = new Map(plan.restatedBy.map((s) => [s.fromLineId, s.toLineId]));
         for (const id of [...plan.toDelete, ...plan.keptPrepaymentLines]) {
           if (settled.has(id)) continue;
@@ -182,13 +194,28 @@ export function olderListingRows(
       return true;
     };
     const open = file.filter((l) => l.source_kind === "listing_open");
-    /** `billed`: the statement of the row's cycle is on file, so its close settles what nothing stands for. */
-    const dropOrLeave = (r: Row, billed: boolean, whenKept: () => void): void => {
+    /** The rows nothing stands for; `billed`: the statement of their cycle is on file, so its close settles them. */
+    const unexplained: { r: Row; billed: boolean }[] = [];
+    // The Lider site can list a purchase twice while it settles, under the acquirer's name and the store's
+    // (`listedTwiceCandidates`). Its cupo of that day proves it only on that day: here the row beside it, on file, does.
+    const listedTwice = (r: Row): number | undefined => {
+      if (opts.statedCloseIso != null) return undefined;
+      const twins = [...byId.values()].filter(
+        (t) => t !== r && t.iso === r.iso && sameCoin(t.line.amount ?? 0, r.line.amount ?? 0, currency) && !listingMerchantsMatch(t.row.merchant, r.row.merchant, true)
+      );
+      return twins.length === 1 ? out.onFile.get(twins[0]!.row) : undefined;
+    };
+    const dropOrLeave = ({ r, billed }: (typeof unexplained)[number]): void => {
+      const twin = listedTwice(r);
+      if (twin != null) {
+        out.onFile.set(r.row, twin);
+        return;
+      }
       const annullable = bucketLineAnnullableGiven(r.line, cuotaKind(r.line.id)) && findPlanForOneShotLine(accountId, r.row.merchant, r.iso, r.line.amount!, currency) == null;
       const drop = annullable ? droppedOn(accountId, { currency, purchase_date: r.iso }, opts.observedAt) : null;
       // A cycle that closed with its statement still to come: the newer listing rolled on and says nothing of it.
       if (drop && (billed || drop.basis === "feed_drop")) out.dropped.push({ row: r.row, ...drop });
-      else whenKept();
+      else if (!billed) left.add(r.row);
     };
 
     for (const { r, line } of loose) {
@@ -208,11 +235,12 @@ export function olderListingRows(
         out.onFile.set(r.row, later.id);
         continue;
       }
-      dropOrLeave(r, true, () => undefined);
+      unexplained.push({ r, billed: true });
     }
 
     if (!newer) {
       for (const r of pending) left.add(r.row);
+      for (const u of unexplained) dropOrLeave(u);
       continue;
     }
     // The open cycle: a listing applied since is what the bank says of it now.
@@ -228,8 +256,9 @@ export function olderListingRows(
       if (takeAnnulment(r)) continue;
       const loosely = restatedBy.get(r.line.id);
       if (loosely != null) out.onFile.set(r.row, loosely);
-      else dropOrLeave(r, false, () => left.add(r.row));
+      else unexplained.push({ r, billed: false });
     }
+    for (const u of unexplained) dropOrLeave(u);
   }
   out.left = rows.filter((r) => left.has(r));
   out.annulments = [...annulmentsShown];

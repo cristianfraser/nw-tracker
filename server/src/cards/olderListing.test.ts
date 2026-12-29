@@ -39,7 +39,10 @@ describe("a card listing that arrives late", () => {
     return (card = { accountId, issuer, number: issuer === "santander" ? NUMBER : LAST4, last4: LAST4 });
   }
   function drop(): void {
-    if (card) deleteTempCardMaster(card.accountId);
+    if (card) {
+      deleteTempCardMaster(card.accountId);
+      db.prepare(`DELETE FROM cc_bank_cupo_captures WHERE source_file LIKE ?`).run(`vitest-doc listing ${LAST4} %`);
+    }
     card = null;
   }
 
@@ -109,6 +112,43 @@ describe("a card listing that arrives late", () => {
       expect(ledger.annulled).toEqual([]);
     });
   }
+
+  it("a list the Lider site has not rolled yet the day after the close shows the cycle just billed", () => {
+    const ledger = sameInEveryOrder("bci", (c) => ({
+      first: [may(c)],
+      any: [
+        listingDocument(c, "2026-06-20T15:00:00.000Z", [listingLine("2026-06-18", "COMERCIAL INDUSTRIAL ALFA LIMITADA", 7_000), listingLine("2026-06-20", "CINE DEMO", 8_000)]),
+        statementDocument(c, JUNE, [billedLine("2026-06-18", "TIENDA ALFA CENTRO", 7_000)]),
+      ],
+    }));
+    expect(ledger.lines).toHaveLength(3);
+    expect(ledger.annulled).toEqual([]);
+  });
+
+  it("a purchase the Lider site lists twice while it settles is one purchase", () => {
+    const ledger = sameInEveryOrder("bci", (c) => ({
+      first: [
+        may(c),
+        listingDocument(
+          c,
+          "2026-06-10T15:00:00.000Z",
+          [listingLine("2026-06-03", "TIENDA ALFA CENTRO", 7_000), listingLine("2026-06-04", "LIBRERIA DEMO", 5_000)],
+          { used: { clp: 14_000 } }
+        ),
+      ],
+      any: [
+        listingDocument(
+          c,
+          "2026-06-11T15:00:00.000Z",
+          [listingLine("2026-06-03", "COMERCIAL INDUSTRIAL ALFA LIMITADA", 7_000), listingLine("2026-06-03", "TIENDA ALFA CENTRO", 7_000), listingLine("2026-06-04", "LIBRERIA DEMO", 5_000)],
+          { used: { clp: 14_000 } }
+        ),
+        statementDocument(c, JUNE, [billedLine("2026-06-03", "TIENDA ALFA CENTRO", 7_000), billedLine("2026-06-04", "LIBRERIA DEMO", 5_000)]),
+      ],
+    }));
+    expect(ledger.lines).toHaveLength(3);
+    expect(ledger.annulled).toEqual([]);
+  });
 
   it("dollars: a purchase under another name is the one the dollar statement bills, also when the peso statement comes first", () => {
     const ledger = sameInEveryOrder("santander", (c) => ({
