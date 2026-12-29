@@ -636,17 +636,16 @@ export function useSetStatementLineCuotasMutation(opts: { accountId: number; onE
   });
 }
 
-export function useAccountImportMutation(opts: { accountId: number }) {
+export function useAccountImportMutation(opts: { accountId: number | null }) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (run: () => Promise<Record<string, unknown>>) => run(),
     onSettled: () => {
       void invalidateResources(
         queryClient,
-        ...cardWriteResources(opts.accountId),
+        ...(opts.accountId === null ? [resources.panelAccounts(), resources.deposits()] : [...cardWriteResources(opts.accountId), resources.accountMovements(opts.accountId)]),
         // A deposit certificate writes the account's rows, is what the tax drafts check the bank's
         // interest against, and ends the condition of its year.
-        resources.accountMovements(opts.accountId),
         resources.taxReturn(),
         resources.messageReadState()
       );

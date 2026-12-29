@@ -1144,6 +1144,7 @@
       "openLoan": "Abrir el crédito"
     },
     "addAccountTitle": "Nueva cuenta",
+    "addPensionTitle": "Nueva cuenta de AFP",
     "recolor": {
       "open": "Nuevos colores por defecto…",
       "title": "Nuevos colores por defecto",
@@ -1904,6 +1905,14 @@
       "depositCertificateApplied": "Certificado de {{year}} importado · períodos de depósitos: {{periods}} · filas cambiadas: {{rows}}",
       "depositCertificateDuplicate": "El certificado de {{year}} ya estaba importado · períodos de depósitos: {{periods}}",
       "depositCertificateHeld": "El certificado de {{year}} quedó guardado pero no se importó: {{reason}}. No hace falta subirlo de nuevo: la importación nocturna lo reintenta.",
+      "pensionCertificates": "Certificados de la AFP (los dos PDF)",
+      "pensionCertificatesHint": "El certificado de cotizaciones de tu AFP y el de movimientos de la cuenta obligatoria, pedidos en su sitio por todos los períodos, desde antes de tu afiliación al sistema. Con los dos, la cuenta queda con toda su historia, incluidos los años en AFP anteriores. Se leen los de AFP UNO; el de movimientos de AFP Modelo todavía no.",
+      "pensionContributionsPdf": "Certificado de cotizaciones",
+      "pensionMovementsPdf": "Certificado de movimientos",
+      "pensionCertificatesApplied": "Certificados de {{afp}} de {{from}} a {{to}} importados · filas agregadas: {{rows}}",
+      "pensionCertificatesWaiting": "{{rows}} filas esperan un valor cuota que aún no se publica. Vuelve a subir los mismos archivos en unos días.",
+      "pensionCertificatesDuplicate": "Los certificados de {{afp}} de {{from}} a {{to}} ya estaban importados.",
+      "pensionCertificatesRefused": "Los certificados de {{afp}} no se importaron y nada cambió: {{reasons}}.",
       "resultInsertedFlows": "Flujos insertados ({{n}})",
       "resultSkippedFlows": "Flujos omitidos ({{n}})",
       "resultFlowNone": "ninguno",
@@ -2754,6 +2763,7 @@
         "carga_tarjeta": "Carga desde tarjeta",
         "afp_fund_switch": "Traspaso AFP",
         "stock_split": "División de acciones",
+        "pension_manager_change": "Cambio de AFP",
         "history_gap": "Historia faltante",
         "opening_units": "Tenencia anterior a los documentos",
         "opening_balance": "Saldo anterior a los documentos"

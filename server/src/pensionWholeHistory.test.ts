@@ -251,6 +251,12 @@ describe("a pair no reading came with", () => {
   });
 });
 
+it("refuses the certificates of an AFP whose movement codes are not known", () => {
+  fresh(() => {
+    expect(() => send({ ...read("2022-11-22"), manager: "modelo" })).toThrow(/AFP MODELO's movement codes are not known yet/);
+  });
+});
+
 describe("certificates that do not prove the whole life", () => {
   const cases: [string, () => PensionAccountCertificatesPayload, RegExp][] = [
     ["start after the member joined", () => read("2022-11-22", { from: "2021-04" }), /start in 2021-04 and the member joined the pension system on 2021-02-15/],

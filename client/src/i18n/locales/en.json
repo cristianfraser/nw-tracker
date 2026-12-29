@@ -1144,6 +1144,7 @@
       "openLoan": "Open the loan"
     },
     "addAccountTitle": "New account",
+    "addPensionTitle": "New AFP account",
     "recolor": {
       "open": "New default colors…",
       "title": "New default colors",
@@ -1904,6 +1905,14 @@
       "depositCertificateApplied": "Certificate of {{year}} imported · deposit periods: {{periods}} · rows changed: {{rows}}",
       "depositCertificateDuplicate": "The certificate of {{year}} was already imported · deposit periods: {{periods}}",
       "depositCertificateHeld": "The certificate of {{year}} is on file but was not imported: {{reason}}. No need to upload it again: the nightly import retries it.",
+      "pensionCertificates": "AFP certificates (both PDFs)",
+      "pensionCertificatesHint": "Your AFP's contributions certificate and its movements certificate of the mandatory account, asked for on its site for all periods, from before you joined the pension system. With both, the account holds its whole history, the years at earlier AFPs included. AFP UNO's can be read; AFP Modelo's movements certificate not yet.",
+      "pensionContributionsPdf": "Contributions certificate",
+      "pensionMovementsPdf": "Movements certificate",
+      "pensionCertificatesApplied": "{{afp}} certificates of {{from}} to {{to}} imported · rows added: {{rows}}",
+      "pensionCertificatesWaiting": "{{rows}} rows wait for a unit value that is not published yet. Upload the same files again in a few days.",
+      "pensionCertificatesDuplicate": "The {{afp}} certificates of {{from}} to {{to}} were already imported.",
+      "pensionCertificatesRefused": "The {{afp}} certificates were not imported and nothing was changed: {{reasons}}.",
       "resultInsertedFlows": "Inserted flows ({{n}})",
       "resultSkippedFlows": "Skipped flows ({{n}})",
       "resultFlowNone": "none",
@@ -2754,6 +2763,7 @@
         "carga_tarjeta": "Top-up from card",
         "afp_fund_switch": "Pension fund switch",
         "stock_split": "Stock split",
+        "pension_manager_change": "Change of pension manager",
         "history_gap": "Missing history",
         "opening_units": "Shares held before the documents",
         "opening_balance": "Balance held before the documents"

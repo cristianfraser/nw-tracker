@@ -579,6 +579,7 @@ export const api = {
       supports_checking_cartola_xlsx: boolean;
       supports_cuenta_vista_web_paste: boolean;
       supports_deposit_certificate_pdf: boolean;
+      supports_pension_certificates_pdf: boolean;
     }>(`/api/accounts/${id}/import-specs`),
   importCcWebPaste: (id: string | number, text: string) =>
     j<Record<string, unknown>>(`/api/accounts/${id}/imports/cc-web-paste`, {
@@ -620,6 +621,16 @@ export const api = {
     form.append("file", file);
     return jForm<import("nw-tracker-contracts/depositCertificateUpload").DepositCertificateUploadAnswer>(
       `/api/accounts/${id}/imports/deposit-certificate-pdf`,
+      form
+    );
+  },
+  /** `id` null: where accounts are added, for an AFP with no account yet. */
+  importPensionCertificatesPdf: (id: string | number | null, files: { contributions?: File; movements?: File }) => {
+    const form = new FormData();
+    if (files.contributions) form.append("contributions", files.contributions);
+    if (files.movements) form.append("movements", files.movements);
+    return jForm<import("nw-tracker-contracts/pensionCertificateUpload").PensionCertificateUploadAnswer>(
+      id === null ? "/api/imports/pension-certificates-pdf" : `/api/accounts/${id}/imports/pension-certificates-pdf`,
       form
     );
   },

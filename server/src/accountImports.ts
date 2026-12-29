@@ -26,6 +26,7 @@ import {
 } from "./checkingPartialMovementsImport.js";
 import { parseCuentaVistaWebPasteText } from "./cuentaVistaWebPasteParse.js";
 import { createImportBatch } from "./importBatches.js";
+import { pensionCertificatesManager } from "./pensionCertificateUpload.js";
 import { isTermDepositAccount } from "./termDeposits.js";
 
 /**
@@ -46,6 +47,7 @@ export function accountImportSpecs(accountId: number) {
     supports_checking_cartola_xlsx: bucketKind === "cuenta_corriente",
     supports_cuenta_vista_web_paste: bucketKind === "cuenta_vista",
     supports_deposit_certificate_pdf: isTermDepositAccount(accountId),
+    supports_pension_certificates_pdf: pensionCertificatesManager(accountId) !== null,
   };
 }
 
