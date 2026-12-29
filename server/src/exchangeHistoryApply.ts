@@ -264,7 +264,7 @@ function apiMayWrite(payload: ExchangeAccountHistoryPayload): boolean {
 export function applyExchangeAccountHistory(payload: ExchangeAccountHistoryPayload, prepared: readonly ExchangeCoinFacts[], route: "file" | "api" = "file"): ExchangeAccountHistoryApplyDetails {
   return movementWrite(() => {
     if (route === "api" && !apiMayWrite(payload)) {
-      return { accounts_created: [], written: {}, on_file: 0, waiting_for_first_apply: true, new_events: [], differing: [], gaps: { sends_without_fee: [], receives_without_cost: [], unclear: [], fees_unsettled: [] } };
+      return { accounts_created: [], written: {}, on_file: 0, waiting_for_first_apply: true, new_events: [], fees_added: [], differing: [], gaps: { sends_without_fee: [], receives_without_cost: [], unclear: [], fees_unsettled: [] } };
     }
     storeCoinFacts(prepared);
     const accounts = new ExchangeAccounts();
@@ -275,6 +275,7 @@ export function applyExchangeAccountHistory(payload: ExchangeAccountHistoryPaylo
       written: {},
       on_file: 0,
       new_events: [],
+      fees_added: [],
       differing: [],
       gaps: { sends_without_fee: [], receives_without_cost: [], unclear: [], fees_unsettled: [] },
     };
@@ -390,7 +391,10 @@ export function applyExchangeAccountHistory(payload: ExchangeAccountHistoryPaylo
         else if (compareDecimals(e.network_fee, "0") > 0) {
           const fee = writeCoin(e.coin, e.day, "send_fee", 0, `-${e.network_fee}`, key, "cash_fee");
           // Part of a send on file: old coins, whose fee only now has a document.
-          if (found.as === "on_file") movementArrivesAs(fee, movementArrival(found.movementId));
+          if (found.as === "on_file") {
+            movementArrivesAs(fee, movementArrival(found.movementId));
+            details.fees_added.push({ day: e.day, coin: e.coin, units: e.units, fee: e.network_fee });
+          }
         }
       }
     }

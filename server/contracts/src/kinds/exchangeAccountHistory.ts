@@ -118,6 +118,8 @@ export type ExchangeAccountHistoryPayload = z.infer<typeof exchangeAccountHistor
 
 type EventFacts = { day: string; type: ExchangeEvent["type"]; asset: "clp" | ExchangeCoin; amount: string }; // convention-ok: the wallet of the one exchange read is in pesos
 
+type FeeOfSend = { day: string; coin: ExchangeCoin; units: string; fee: string };
+
 /** `details` of an applied `exchange.account_history`. */
 export type ExchangeAccountHistoryApplyDetails = {
   /** The accounts this send created, by name. */
@@ -130,6 +132,8 @@ export type ExchangeAccountHistoryApplyDetails = {
   waiting_for_first_apply?: true;
   /** The events written, as stated: what a person reads in a dry run. */
   new_events: EventFacts[];
+  /** The network fees written beside a send that was on file. */
+  fees_added: FeeOfSend[];
   /** Trades on file with other units or pesos than the history states, and sends (no `trade_id`) with another network fee: left as they are. */
   differing: { trade_id: string | null; day: string; coin: ExchangeCoin; on_file: string; stated: string }[];
   /** What the history leaves open, and nobody answered. */
@@ -141,6 +145,6 @@ export type ExchangeAccountHistoryApplyDetails = {
     /** Events a row on file may be, or not: nothing was written for them until a person settles which. */
     unclear: EventFacts[];
     /** Sends on file whose stated fee no row says, and that may be there in another form: a person settles it. */
-    fees_unsettled: { day: string; coin: ExchangeCoin; units: string; fee: string }[];
+    fees_unsettled: FeeOfSend[];
   };
 };

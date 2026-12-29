@@ -91,7 +91,7 @@ describe("import:buda-history", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "buda-"));
   afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
   const answer = (d: Partial<ExchangeAccountHistoryApplyDetails>) =>
-    ({ details: { accounts_created: [], written: {}, on_file: 0, new_events: [], differing: [], gaps: { sends_without_fee: [], receives_without_cost: [], unclear: [], fees_unsettled: [] }, ...d } }) as unknown as IngestResult;
+    ({ details: { accounts_created: [], written: {}, on_file: 0, new_events: [], fees_added: [], differing: [], gaps: { sends_without_fee: [], receives_without_cost: [], unclear: [], fees_unsettled: [] }, ...d } }) as unknown as IngestResult;
   const run = (send: (p: ExchangeAccountHistoryPayload, dry: boolean) => Promise<IngestResult>, apply = true) => importBudaHistory({ apply, dir, send, print: () => {} });
   const never = () => Promise.reject(new Error("sent"));
 

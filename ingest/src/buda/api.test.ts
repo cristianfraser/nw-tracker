@@ -83,7 +83,7 @@ function exchange(o: { lists?: Lists; balances?: Record<string, string> | (() =>
 }
 
 const NO_GAPS: ExchangeAccountHistoryApplyDetails["gaps"] = { sends_without_fee: [], receives_without_cost: [], unclear: [], fees_unsettled: [] };
-const answer = (gaps = NO_GAPS, more: Partial<ExchangeAccountHistoryApplyDetails> = {}) => ({ details: { accounts_created: [], written: {}, on_file: 0, new_events: [], differing: [], gaps, ...more } }) as unknown as IngestResult;
+const answer = (gaps = NO_GAPS, more: Partial<ExchangeAccountHistoryApplyDetails> = {}) => ({ details: { accounts_created: [], written: {}, on_file: 0, new_events: [], fees_added: [], differing: [], gaps, ...more } }) as unknown as IngestResult;
 
 async function run(x: ReturnType<typeof exchange>, o: { apply?: boolean; gaps?: typeof NO_GAPS; files?: ExchangeAccountHistoryPayload; now?: Date; scheduled?: boolean; details?: Partial<ExchangeAccountHistoryApplyDetails> } = {}) {
   const sent: { payload: ExchangeAccountHistoryPayload; dry: boolean }[] = [];
@@ -280,7 +280,8 @@ describe("fetch:buda", () => {
   });
 
   it("names what it would write in a dry run", async () => {
-    const r = await run(exchange(), { apply: false, details: { new_events: [{ day: "2031-05-09", type: "coin_send", asset: "eth", amount: "0.2" }] } });
+    const r = await run(exchange(), { apply: false, details: { new_events: [{ day: "2031-05-09", type: "coin_send", asset: "eth", amount: "0.2" }], fees_added: [{ day: "2031-05-10", coin: "eth", units: "0.05", fee: "0.002" }] } });
+    expect(r.text).toMatch(/to write: the network fee of 0\.002 of the 0\.05 ETH sent on 2031-05-10/);
     expect(r.text).toMatch(/to write: 2031-05-09 sent 0\.2 ETH/);
   });
 

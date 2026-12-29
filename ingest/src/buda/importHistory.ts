@@ -112,7 +112,10 @@ export async function sendBudaHistory(payload: ExchangeAccountHistoryPayload, o:
     written += Object.values(kinds).reduce((a, b) => a + b, 0);
   }
   out(`${written} movement(s) ${o.apply ? "written" : "to write"}; ${d.on_file} event(s) on file already.`);
-  if (!o.apply) for (const e of d.new_events) out(`  to write: ${e.day} ${UNCLEAR_WORDS[e.type]} ${e.amount} ${e.asset.toUpperCase()}`);
+  if (!o.apply) {
+    for (const e of d.new_events) out(`  to write: ${e.day} ${UNCLEAR_WORDS[e.type]} ${e.amount} ${e.asset.toUpperCase()}`);
+    for (const f of d.fees_added) out(`  to write: the network fee of ${f.fee} of the ${f.units} ${f.coin.toUpperCase()} sent on ${f.day}`);
+  }
   if (d.differing.length > 0) {
     out(`${d.differing.length} event(s) on file differ from the history and were left as they are:`);
     for (const t of d.differing) out(`  ${t.day} ${t.trade_id ?? "send"}: on file ${t.on_file}; the history says ${t.stated}`);

@@ -353,7 +353,7 @@ describe("exchange.account_history", () => {
       apply();
       const before = maxFirstSeenSeq();
       const idsOf = (kind: string) => db.prepare(`SELECT m.id FROM movements m JOIN crypto_movement_kinds k ON k.movement_id = m.id WHERE m.account_id = ? AND k.kind = ?`).pluck().all(idOf(ETH), kind) as number[];
-      apply(asOtherRoute(HISTORY));
+      expect(apply(asOtherRoute(HISTORY)).fees_added).toEqual([{ day: D(9), coin: "eth", units: "0.2", fee: "0.002" }]);
       expect(maxFirstSeenSeq()).toBe(before);
       expect(idsOf("send_fee").map((id) => movementArrival(id))).toEqual(idsOf("coin_out").map((id) => movementArrival(id)));
     });
