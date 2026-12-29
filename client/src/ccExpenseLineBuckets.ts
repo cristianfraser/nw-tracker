@@ -54,6 +54,8 @@ export function expenseLineMatchesCategoryPatch(
   source?: FlowCcExpenseLineSource
 ): boolean {
   if (source != null && ln.source !== source) return false;
+  // A linked refund reads its purchase's category, never one of its own.
+  if (ln.category_from_purchase) return false;
   if (expenseLineCategoryTargetId(ln) === targetLineId) return true;
   if (ln.statement_line_id === targetLineId) return true;
   if (ln.category_statement_line_id === targetLineId) return true;

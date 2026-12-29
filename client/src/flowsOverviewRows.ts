@@ -10,6 +10,7 @@ const FIELDS = [
   "income",
   "expenses",
   "savings",
+  "refunds_moved",
   "deposits",
   "contributions_outside_payslip",
   "card_spent",

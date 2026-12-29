@@ -27,10 +27,13 @@ const SERIES_LABEL_KEY: Record<FlowsOverviewSeries, string> = {
 };
 
 /** One line of an open period's sums: a figure of the server's row, as the sum counts it. */
-type SumLine = { labelKey: string; value: (r: FlowsOverviewTotals) => number; muted?: boolean };
+type SumLine = { labelKey: string; value: (r: FlowsOverviewTotals) => number; muted?: boolean; hiddenAtZero?: boolean };
+
+/** Linked refunds counted in their purchase's month, not where the money came; nothing in most periods. */
+const REFUNDS_MOVED: SumLine = { labelKey: "flows.overview.refundsMoved", value: (r) => r.refunds_moved, hiddenAtZero: true };
 
 /**
- * The period's twelve figures as the three sums the server derives them by
+ * The period's figures as the three sums the server derives them by
  * (`derivedFlowsOverviewFields`): each list adds up to its last line. Savings is the subtotal of
  * the two lines above it, so it reads muted and is not added again.
  */
@@ -41,6 +44,7 @@ const SUMS: readonly { headKey: string; lines: readonly SumLine[]; total: SumLin
       { labelKey: "flows.overview.income", value: (r) => r.income },
       { labelKey: "flows.overview.expenses", value: (r) => -r.expenses },
       { labelKey: "flows.overview.savings", value: (r) => r.savings, muted: true },
+      REFUNDS_MOVED,
       { labelKey: "flows.overview.deposits", value: (r) => -r.deposits },
       { labelKey: "flows.overview.cardSpentMinusPaid", value: (r) => r.card_net },
       { labelKey: "flows.overview.cashFx", value: (r) => r.cash_fx },
@@ -61,6 +65,7 @@ const SUMS: readonly { headKey: string; lines: readonly SumLine[]; total: SumLin
     headKey: "flows.overview.groupNetWorth",
     lines: [
       { labelKey: "flows.overview.savings", value: (r) => r.savings },
+      REFUNDS_MOVED,
       { labelKey: "flows.overview.contributionsOutsidePayslip", value: (r) => r.contributions_outside_payslip },
       { labelKey: "flows.overview.pl", value: (r) => r.pl },
       { labelKey: "flows.overview.cashFx", value: (r) => r.cash_fx },
@@ -183,7 +188,7 @@ export function FlowsOverviewPeriodList({
         {SUMS.map((sum) => (
           <div key={sum.headKey} className={rows.pairs}>
             <span className={rows.pairsHead}>{t(sum.headKey)}</span>
-            {sum.lines.map((line) => (
+            {sum.lines.filter((line) => !line.hiddenAtZero || line.value(row) !== 0).map((line) => (
               <Fragment key={line.labelKey}>
                 <span className={line.muted ? "muted" : undefined}>{t(line.labelKey)}</span>
                 <span className={cn("mono", rows.num, line.muted && "muted")}>{money(line.value(row))}</span>

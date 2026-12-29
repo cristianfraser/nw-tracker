@@ -7767,6 +7767,10 @@
         "en": "Cash change",
         "es": "Variación de caja"
       },
+      "refundsMoved": {
+        "en": "Refunds moved to their purchase's month",
+        "es": "Reembolsos llevados al mes de su compra"
+      },
       "cashFx": {
         "en": "Cash fx",
         "es": "Fx de caja"
@@ -8381,8 +8385,8 @@
       "es": "Reembolsos de gastos"
     },
     "refundsHint": {
-      "en": "Not income: money paying back spending (a shared expense, an additional card's charges). Each is a negative line in its category on the Expenses page, where its category is set.",
-      "es": "No son ingresos: dinero que devuelve un gasto (un gasto compartido, los cargos de una tarjeta adicional). Cada uno es una línea negativa en su categoría en Gastos, donde se asigna la categoría."
+      "en": "Not income: money paying back spending (a shared expense, an additional card's charges). Each is a negative line on the Expenses page, where you set its category or link it to the purchases it pays back.",
+      "es": "No son ingresos: dinero que devuelve un gasto (un gasto compartido, los cargos de una tarjeta adicional). Cada uno es una línea negativa en Gastos, donde le asignas la categoría o la vinculas a las compras que devuelve."
     },
     "refundsEmpty": {
       "en": "No credits marked as refunds.",
@@ -9756,13 +9760,28 @@
           "label": { "en": "Refund of", "es": "Reembolso de" },
           "suggestion": { "en": "Refund of this purchase?", "es": "¿Reembolso de esta compra?" },
           "confirm": { "en": "Confirm", "es": "Confirmar" },
-          "pick": { "en": "Find the purchase…", "es": "Buscar la compra…" },
+          "pick": { "en": "Find the purchases…", "es": "Buscar las compras…" },
           "other": { "en": "Another purchase…", "es": "Otra compra…" },
+          "change": { "en": "Change…", "es": "Cambiar…" },
+          "save": { "en": "Link", "es": "Vincular" },
           "close": { "en": "Close", "es": "Cerrar" },
           "unlink": { "en": "Unlink", "es": "Quitar" },
-          "broken": { "en": "The purchase this refund was linked to is no longer listed.", "es": "La compra de este reembolso ya no aparece." },
-          "pickAria": { "en": "Purchases this credit may refund", "es": "Compras que este abono puede reembolsar" },
-          "empty": { "en": "No purchase on this card fits: same currency, at least the credit, up to 120 days before.", "es": "Ninguna compra de esta tarjeta calza: misma moneda, al menos el abono, hasta 120 días antes." }
+          "search": { "en": "Search by name, amount or date", "es": "Buscar por nombre, monto o fecha" },
+          "broken": { "en": "A purchase this refund was linked to is no longer listed, or nothing is left of it to refund. That part counts in the refund's own month.", "es": "Una compra de este reembolso ya no aparece, o ya no le queda nada por reembolsar. Esa parte cuenta en el mes del reembolso." },
+          "pickAria": { "en": "Purchases this refund may pay back", "es": "Compras que este reembolso puede devolver" },
+          "chosenAria": { "en": "Purchases this refund pays back", "es": "Compras que este reembolso devuelve" },
+          "partAria": { "en": "Part for {{name}}, up to {{amount}}", "es": "Parte para {{name}}, hasta {{amount}}" },
+          "partAuto": { "en": "By cost", "es": "Según costo" },
+          "partHint": { "en": "Leave a part empty to split the refund by what each purchase cost.", "es": "Deja una parte vacía para repartir el reembolso según lo que costó cada compra." },
+          "empty": { "en": "No other purchase fits. Search to look further back.", "es": "Ninguna otra compra calza. Busca para ver más atrás." },
+          "more": { "en": "There are more: search to narrow the list.", "es": "Hay más: busca para acotar la lista." },
+          "received": { "en": "Received {{date}}", "es": "Recibido {{date}}" },
+          "partFor": { "en": "{{amount}} for {{name}} ({{date}})", "es": "{{amount}} por {{name}} ({{date}})" },
+          "partOf": { "en": "Part of a refund of {{amount}} received on {{date}}", "es": "Parte de un reembolso de {{amount}} recibido el {{date}}" },
+          "restOf": { "en": "What no purchase takes of a refund of {{amount}}", "es": "Lo que ninguna compra toma de un reembolso de {{amount}}" },
+          "refundedWhole": { "en": "Refunded", "es": "Reembolsada" },
+          "refundedPart": { "en": "{{amount}} refunded", "es": "{{amount}} reembolsados" },
+          "cameBack": { "en": "{{amount}} came back on {{date}}", "es": "{{amount}} volvieron el {{date}}" }
         },
         "refundOf": { "en": "Refund · {{name}}", "es": "Reembolso · {{name}}" },
         "refundOfPurchase": { "en": "Refund of the purchase of {{date}}", "es": "Reembolso de la compra del {{date}}" },

@@ -2,7 +2,6 @@ import { clpMoney } from "../test/lineMoneyFixture";
 import { describe, expect, it } from "vitest";
 import {
   applyCcExpenseLineCategoryPatch,
-  applyCardRefundLinkPatch,
   applyCcExpenseLineCategoryPatchFromServer,
   applyLineCuotasPatch,
   patchHomeRows,
@@ -228,24 +227,5 @@ describe("applyLineCuotasPatch", () => {
     expect(applyLineCuotasPatch([typed], { accountId: 32, purchaseId: 7, cuotas_totales: null }, whole)).toEqual([typed]);
     expect(applyLineCuotasPatch([typed], { accountId: 32, purchaseId: 7, cuotas_totales: 6 }, whole)[0]!.nro_cuota_total).toBe(6);
     expect(applyLineCuotasPatch([charge()], { ...byLine(3), accountId: 33 }, whole)).toEqual([charge()]);
-  });
-});
-
-describe("applyCardRefundLinkPatch", () => {
-  const purchase = { line_id: 7, purchase_key: "line-pr:bought", purchase_date: "2025-05-01", name: { kind: "text" as const, text: "STORE" }, category_slug: "food" };
-  const vars = { account_id: 32, line_id: 42, purchase };
-
-  it("names the purchase on the credit, which takes its category only while it has none", () => {
-    const credit = { ...sampleLine(), category_slug: "unclassified", refund_suggestion: { ...purchase, amount: { value: 1, currency: "clp" } } };
-    const [linked, other] = applyCardRefundLinkPatch([credit, { ...credit, statement_line_id: 43 }], vars);
-    expect(linked).toMatchObject({
-      refund_of: { line_id: 7, purchase_date: "2025-05-01", manual: true },
-      name: { kind: "refund_of", purchase: { kind: "text", text: "STORE" } },
-      category_slug: "food",
-      category_unique: true,
-    });
-    expect(linked!.refund_suggestion).toBeUndefined();
-    expect(other!.refund_of).toBeUndefined();
-    expect(applyCardRefundLinkPatch([{ ...credit, category_slug: "fun" }], vars)[0]).toMatchObject({ category_slug: "fun", category_unique: false });
   });
 });
