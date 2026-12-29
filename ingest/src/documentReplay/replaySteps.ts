@@ -8,20 +8,28 @@ import { holdsDocumentOf } from "./capture.js";
 
 type AtomKey = keyof typeof ATOMS;
 
-/** Gaps that are never a problem, and why. */
-const ACCEPTED_GAPS = {
-  only_in_database: "what the source answered is kept in the database only",
-  no_figure_of_the_person: "it states no figure of the person's, and is not kept",
-  no_backup_made: "a replay makes no backup",
-  read_in_the_session_only: "asked for during a sign-in, and not kept",
-  not_sent_by_ingest: "no command sends it",
-  sent_by_hand: "a person fetches and sends it, once a year",
-  public_data: "a public fact, read again when it is due",
-  filed_only: "it is filed and nothing reads it",
-  read_beside_others: "it only answers what another document leaves open",
-  not_everyone_has_it: "none was kept, and a person may have none",
-} as const;
-export type AcceptedGap = keyof typeof ACCEPTED_GAPS;
+/** Gaps that are never a problem, each with why. */
+export type AcceptedGap =
+  /** What the source answered is kept in the database only. */
+  | "only_in_database"
+  /** It states no figure of the person's, and is not kept. */
+  | "no_figure_of_the_person"
+  /** A replay makes no backup. */
+  | "no_backup_made"
+  /** Asked for during a sign-in, and not kept. */
+  | "read_in_the_session_only"
+  /** No command sends it. */
+  | "not_sent_by_ingest"
+  /** A person fetches and sends it, once a year. */
+  | "sent_by_hand"
+  /** A public fact, read again when it is due. */
+  | "public_data"
+  /** It is filed and nothing reads it. */
+  | "filed_only"
+  /** It only answers what another document leaves open. */
+  | "read_beside_others"
+  /** None was kept, and a person may have none. */
+  | "not_everyone_has_it";
 
 type ReplayStep =
   /** The product's command as it is. A mail command reads the captured mails (`stepPreload.ts`). */

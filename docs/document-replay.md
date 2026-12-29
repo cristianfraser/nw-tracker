@@ -34,7 +34,7 @@ or a key with nothing kept, and each kind the server never took, by its answers 
 two feed one kind, with a reason. `not_captured` is a problem while the source is in use (`sourcesInUse`): switched on in the captured `setup.json`
 or in the reference database, since a trial's switches can be off for what the installation has; on file there, where no switch is known.
 A source switched off in both is listed and no problem. `captured_not_sent` and `refused` always are problems. The other reasons are
-accepted (`ACCEPTED_GAPS`, and `left_out_by_selection`). A source whose documents were sent and that left no
+accepted (`AcceptedGap`, and `left_out_by_selection`). A source whose documents were sent and that left no
 account, while the reference has one, is a problem too. The mail counts as one source: which senders write to a person differs.
 
 `accounts_without_a_reader` lists the reference's accounts that no document makes, by reason and kind, all accepted (`accountsWithoutReader`):
