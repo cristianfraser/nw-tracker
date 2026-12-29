@@ -1,6 +1,6 @@
 /** Local Formulario 22 and Form 1040 (/tax-return page). */
 import express from "express";
-import { availableF22TaxYears, buildF22Payload, filedTaxYears } from "../f22/payload.js";
+import { availableF22TaxYears, buildF22Payload } from "../f22/payload.js";
 import { buildTaxReturnYears, defaultF22TaxYear } from "../taxReturnYears.js";
 import { availableUsTaxYears } from "../us1040/draft.js";
 import { filedF1040TaxYears } from "../us1040/filed.js";
@@ -11,14 +11,15 @@ import { requireLedgerData } from "../noDataYet.js";
 import { F1040_DEADLINE_MM_DD, openIncomeYear } from "../taxDefaultYear.js";
 import { formatDj1929Csv } from "nw-tracker-contracts/formats/dj1929Csv";
 import { buildF22Draft } from "../f22/draft.js";
+import { f22YearHasDocument } from "../f22/sources.js";
 import { buildDj1929, dj1929CsvRows } from "../dj1929/build.js";
 
 /**
- * A form filed at the SII is something to show by itself; without one, an empty ledger has nothing to
+ * A year a document states is something to show by itself; without one, an empty ledger has nothing to
  * work a year from, and the year's missing closing rate would be a 500 about nothing.
  */
 function requireSomethingToReturn(taxYear: number): void {
-  if (!filedTaxYears().includes(taxYear)) requireLedgerData();
+  if (!f22YearHasDocument(taxYear)) requireLedgerData();
 }
 
 export function registerTaxReturnRoutes(app: express.Express): void {
