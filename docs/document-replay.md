@@ -91,7 +91,7 @@ The files are all a replay needs of the site.
 
 A problem the server names keeps every row from being written and burns nothing: once it is settled the same command
 judges the files again. Only the prices, and the account of a fund that had none, stay after a refusal; both runs name
-them. A período the command itself finds on one list alone stops nothing: `--apply` still writes. Files whose rows were
+them. Certificates sent alone that are refused on an installation with no account leave neither. A período the command itself finds on one list alone stops nothing: `--apply` still writes. Files whose rows were
 all accepted are answered `duplicate` from then on.
 
 **Buda** may be on file twice, in files put by hand and in a reading of its API. A replay sends both: the server knows an
