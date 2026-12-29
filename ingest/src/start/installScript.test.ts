@@ -130,7 +130,7 @@ describe("scripts/install.sh", () => {
     { name: "command line tools that no longer run", env: { GIT_FAILS: "1" }, says: "xcrun: error: invalid active developer path" },
     { name: "a ZIP download", env: { NOT_A_CLONE: "1" }, says: "git clone https://github.com/cristianfraser/nw-tracker.git" },
     { name: "Homebrew", take: ["bin/brew", "bin/qpdf"], says: "Homebrew/install/HEAD/install.sh" },
-    { name: "nvm", take: ["bin/node"], says: "nvm-sh/nvm/v0.42.0/install.sh" },
+    { name: "nvm", take: ["bin/node"], says: "github.com/nvm-sh/nvm#installing-and-updating" },
   ];
   it.each(personal)("stops at $name with the person's command, and runs none of it", ({ env, take = [], says }) => {
     // Something after it is missing too: it is not reached.
@@ -139,7 +139,7 @@ describe("scripts/install.sh", () => {
     expect(code).toBe(1);
     expect(out).toContain("For you to do:");
     expect(out).toContain(says);
-    expect(out).toMatch(/Then run this again: .*\/scripts\/install\.sh\n$/);
+    expect(out).toMatch(/Then run this again: ".*\/scripts\/install\.sh"\n$/);
     expect(calls()).toEqual([]);
   });
 
@@ -190,6 +190,16 @@ describe("scripts/install.sh", () => {
     expect(first.out).toContain(`eval "$(${at("brew/bin/brew")} shellenv)" && npm run setup`);
     put("home/.zprofile", 'eval "$(/x/bin/brew shellenv)"\n');
     expect(run().out).not.toContain("new terminal windows");
+  });
+
+  it("with Homebrew's nvm, the command it names says where Node went", () => {
+    newMac();
+    remove("home/.nvm/nvm.sh");
+    // Beside the `brew` on PATH, `bin/brew`.
+    put("opt/nvm/nvm.sh", NVM);
+    const { code, out } = run();
+    expect(code).toBe(0);
+    expect(out).toContain(`export NVM_DIR="${at("home/.nvm")}" && . "${at("opt/nvm/nvm.sh")}" && nvm use && npm run setup`);
   });
 
   it("asks for no Homebrew where the tools came another way", () => {

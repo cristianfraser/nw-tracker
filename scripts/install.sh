@@ -7,7 +7,7 @@
 # It can be run again at any point: what is there is left alone. It installs only what needs no administrator
 # password and opens no window, and names it first: poppler, qpdf and uv with Homebrew, the Node of .nvmrc with nvm,
 # the npm packages, the Python environment. Apple's command line tools, Homebrew, nvm and Chrome are the person's:
-# their official commands are printed, never run. It writes no shell profile, runs no setup and starts nothing.
+# their official commands are printed or pointed to, never run. It writes no shell profile, runs no setup and starts nothing.
 #
 # Exit 0: this Mac is ready (the setup may still be to do). 1: something is missing or an install failed. 2: bad usage.
 #
@@ -37,7 +37,7 @@ person() {
   MISSING=1
   printf '  MISSING  %s\n           For you to do: %s\n' "$1" "$2"
   if [[ "$CHECK" == 1 ]]; then return; fi
-  printf '\nThen run this again: %s/scripts/install.sh\n' "$REPO"
+  printf '\nThen run this again: "%s/scripts/install.sh"\n' "$REPO"
   exit 1
 }
 # Something this script installs. True when it should do it now.
@@ -151,15 +151,18 @@ if ! node_is_wanted; then
     if [[ -n "$candidate" && -s "$candidate" ]]; then NVM_SH="$candidate"; break; fi
   done
   if [[ -z "$NVM_SH" ]]; then
-    person "nvm, which installs Node $WANTED" 'touch ~/.zshrc && curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.42.0/install.sh | bash
-           It is the command on https://github.com/nvm-sh/nvm. It adds lines to ~/.zshrc, which a new Mac does not have
-           (that is what the touch is for).'
+    person "nvm, which installs Node $WANTED" 'touch ~/.zshrc, then the install command on https://github.com/nvm-sh/nvm#installing-and-updating
+           It adds lines to ~/.zshrc, which a new Mac does not have (that is what the touch is for).'
   else
-    if [[ -z "${NVM_DIR:-}" ]]; then
-      export NVM_DIR="$HOME/.nvm"
-      in_profile "nvm.sh" || note "nvm is installed, but new terminal windows will not load it. To add it to your shell profile: echo '. \"$NVM_SH\"' >> ~/.zshrc"
+    had_nvm_dir="${NVM_DIR:-}"
+    export NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
+    # Homebrew's nvm.sh is outside NVM_DIR: loaded without it, it looks for Node beside itself.
+    set_dir=""
+    if [[ "$NVM_SH" != "$NVM_DIR/nvm.sh" ]]; then set_dir="export NVM_DIR=\"$NVM_DIR\" && "; fi
+    if [[ -z "$had_nvm_dir" ]]; then
+      in_profile "nvm.sh" || note "nvm is installed, but new terminal windows will not load it. To add it to your shell profile: echo '$set_dir. \"$NVM_SH\"' >> ~/.zshrc"
     fi
-    PREFIX_CMD="$PREFIX_CMD. \"$NVM_SH\" && nvm use && "
+    PREFIX_CMD="$PREFIX_CMD$set_dir. \"$NVM_SH\" && nvm use && "
     # shellcheck disable=SC1090 # the person's own nvm
     . "$NVM_SH" --no-use
     if [[ "$(nvm version "$WANTED")" != "v$WANTED" ]] && installs "Node $WANTED" "nvm install $WANTED"; then
