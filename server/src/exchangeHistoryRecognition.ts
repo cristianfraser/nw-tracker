@@ -15,11 +15,14 @@
  * - a trade: the row with its id; else one of the same day, side, coin, units and pesos, since the two routes give one
  *   trade different ids; else the only one of its very second that is nearly it.
  *
- * A send's network fee, where the history states one, goes to the send whose fee row says exactly it first. A fee row of
- * another day may be the fee stated: that send is unclear, or its fee would be written twice.
+ * A send's network fee, where the history states one, goes to the send whose fee row says exactly it first. One no row
+ * says is `feeHeld` when it may be on file in another form: the send is a person's row, which may hold it or have it
+ * recorded elsewhere, or a fee of the coin, whatever its day, or coins sent near it, are explained by no event.
  *
- * The history lists everything that moved, so a row that no event of its day took is somebody's word for a move of
- * another day: an event with no row of its own near one is unclear, not new.
+ * The history lists everything that moved, so a row that no event took is somebody's word for a move stated otherwise
+ * (another day, a rounded amount, two orders as one): an event with no row of its own near one of its side is unclear,
+ * not new, however far apart their amounts are. So is a trade of exactly a row's units and pesos on any day: an order
+ * that waited for its price has the day it was placed on one route and the day it was filled on another.
  */
 import { dayWithinWindow, type ExchangeAccountHistoryPayload, type ExchangeCoin, type ExchangeEvent, type ExchangeTrade } from "nw-tracker-contracts";
 import type { CryptoMovementKind } from "./cryptoMovementKinds.js";
@@ -27,7 +30,7 @@ import { MATCH_WINDOWS } from "./matching/windows.js";
 
 /** Pesos that entered or left the wallet, trades aside; `kind` is null on a row nobody gave one. */
 export type WalletRow = { id: number; day: string; side: "in" | "out"; amount: number; kind: "abono" | "retiro" | null };
-export type CoinRow = { id: number; coin: ExchangeCoin; day: string; units: number; kind: Extract<CryptoMovementKind, "coin_out" | "send_fee" | "coin_in" | "round_trip_return"> };
+export type CoinRow = { id: number; coin: ExchangeCoin; day: string; units: number; kind: Extract<CryptoMovementKind, "coin_out" | "send_fee" | "coin_in" | "round_trip_return">; /** Written by an import of the exchange's history, not by a person. */ byImport: boolean };
 /** The coin's row of a trade: in a swap, of the coin bought. `tradeId` and `at` (Chile wall clock) are null on a row without the exchange's record. */
 export type TradeRow = { id: number; coin: ExchangeCoin; day: string; side: "buy" | "sell" | "swap"; units: number; pesos: number; tradeId: string | null; at: string | null };
 
@@ -38,7 +41,7 @@ type CoinReceive = Extract<ExchangeEvent, { type: "coin_receive" }>;
 export type Recognition =
   | { as: "new" }
   /** `answered`: the row says what the history does not (a send's network fee, where coins came from). */
-  | { as: "on_file"; movementId: number; answered: boolean; /** The network fee the rows of a send say, in its coin; null: none. */ fee: number | null }
+  | { as: "on_file"; movementId: number; answered: boolean; /** The network fee the rows of a send say, in its coin; null: none. */ fee: number | null; /** The fee stated for a send may be on file in a form no rule reads. */ feeHeld?: true }
   | { as: "unclear" };
 
 /** Half of the ninth decimal: the exchange counts coins to that. */
@@ -80,7 +83,7 @@ function recogniseCash(events: readonly Extract<Untitled, { amount: number }>[],
     if (row) out.set(e, { as: "on_file", movementId: row.id, answered: true, fee: null });
   }
   for (const e of events) {
-    if (!out.has(e)) out.set(e, { as: free.some((r) => r.side === sideOf(e) && r.amount === e.amount && near(e.day, r.day)) ? "unclear" : "new" });
+    if (!out.has(e)) out.set(e, { as: free.some((r) => r.side === sideOf(e) && near(e.day, r.day)) ? "unclear" : "new" });
   }
 }
 
@@ -156,25 +159,21 @@ function recogniseCoins(events: readonly (CoinSend | CoinReceive)[], rows: reado
   for (const { send } of returned) out.set(send, { as: "unclear" });
 
   const rest = [...free];
-  // A fee entered another day, for a send whose own the history states.
-  const feeNear = (e: CoinSend) => statedFee(e) > 0 && rest.some((r) => r.kind === "send_fee" && near(e.day, r.day));
   for (const e of sends) {
     const own = out.get(e);
-    if (own?.as === "on_file" && !own.answered && feeNear(e)) out.set(e, { as: "unclear" });
+    if (own?.as !== "on_file" || own.answered || statedFee(e) === 0) continue;
+    const written = rows.find((r) => r.id === own.movementId)?.byImport === true;
+    if (!written || rest.some((r) => r.kind === "send_fee" || (r.kind === "coin_out" && near(e.day, r.day)))) out.set(e, { ...own, feeHeld: true });
   }
+  const isOut = (r: CoinRow) => r.kind === "coin_out" || r.kind === "send_fee";
   for (const e of events) {
-    if (out.has(e)) continue;
-    const units = Number(e.units);
-    // A row short of the units by the fee stated: whoever wrote it read the fee as part of what was sent.
-    const mayBe = (r: CoinRow) =>
-      near(e.day, r.day) && (e.type === "coin_send" ? (r.kind === "coin_out" && r.units > units - statedFee(e) - UNITS_EPS) || (r.kind === "send_fee" && statedFee(e) > 0) : (r.kind === "coin_in" || r.kind === "round_trip_return") && r.units < units + UNITS_EPS);
-    out.set(e, { as: rest.some(mayBe) ? "unclear" : "new" });
+    if (!out.has(e)) out.set(e, { as: rest.some((r) => near(e.day, r.day) && isOut(r) === (e.type === "coin_send")) ? "unclear" : "new" });
   }
 }
 
 /** What the two routes round a trade's pesos to: its price, amount and commission are each printed in whole pesos. */
 export const TRADE_PESOS_ROUNDING = 2;
-/** Two trades this near in units or in pesos may be one, stated differently. */
+/** Two trades of one second this near in units or in pesos are one, stated differently. */
 const ALIKE_SHARE = 0.02;
 /** The routes may take the time of one trade at different moments of it (quoted, ordered). */
 const SAME_TRADE_MINUTES = 10;
@@ -228,7 +227,11 @@ function recogniseTrades(trades: readonly ExchangeTrade[], rows: readonly TradeR
   pairOnly((t, r) => same(t, r) && sameSecond(t, r));
   pairOnly((t, r) => same(t, r) && timesAgree(t, r));
   pairOnly((t, r) => alike(t, r) && sameSecond(t, r));
-  for (const t of open()) out.set(t, { as: [...free].some((r) => near(t.at.slice(0, 10), r.day) && alike(t, r)) ? "unclear" : "new" });
+  const mayBe = (t: ExchangeTrade, r: TradeRow) => {
+    const f = tradeFacts(t);
+    return sameKind(t, r) && (near(t.at.slice(0, 10), r.day) || (f.pesos != null && sameUnits(r.units, f.units) && Math.abs(r.pesos - f.pesos) <= TRADE_PESOS_ROUNDING));
+  };
+  for (const t of open()) out.set(t, { as: [...free].some((r) => mayBe(t, r)) ? "unclear" : "new" });
 }
 
 /**

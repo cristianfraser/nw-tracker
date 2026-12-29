@@ -12,8 +12,9 @@
  *
  * - A trade moves exactly what the exchange says was paid and received; its commission is inside those legs.
  * - A coin sent leaves at its market value that day (that day's close at that day's rate). Its network fee is written
- *   only when stated: beside a send on file that says none, as a row of its own that arrived with the send. One on file
- *   that says another fee is reported, never restated.
+ *   only when stated: beside a send an earlier import wrote and that says none, as a row of its own that arrived with the
+ *   send. Beside a person's send it is left to them, who may have it on file in another form. One on file that says
+ *   another fee is reported, never restated.
  * - A coin received has units and no pesos: nothing says what it cost (`coin_in`), nor whether it is one sent before.
  * - A swap is valued on both legs at the market value of the coin bought.
  */
@@ -30,7 +31,7 @@ import { BUDA_ACCOUNT_IMPORT_KEY, COIN_ACCOUNT_IMPORT_KEYS } from "./accountIden
 import { upsertEquityDailySeries } from "./brokerageEquityMtm.js";
 import { loadBudaBufferAccountId, loadCryptoCoinAccountIdsFundedByBuda, recordBudaWalletMovementKind, recordBudaWalletMovementKindIfNone } from "./budaWallet.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
-import { recordCryptoMovementKind, type CryptoMovementKind } from "./cryptoMovementKinds.js";
+import { loadCryptoMovementKinds, recordCryptoMovementKind, type CryptoMovementKind } from "./cryptoMovementKinds.js";
 import { recordCryptoTradeDetail } from "./cryptoTradeDetails.js";
 import { db } from "./db.js";
 import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
@@ -59,6 +60,13 @@ const HISTORY_MARGIN_DAYS = 7;
 export type ExchangeCoinFacts = { ticker: string; facts: InstrumentFacts | null; closes: EodCloseSeries | null };
 
 const dayOf = (e: ExchangeEvent): string => (e.type === "trade" ? e.at.slice(0, 10) : e.day);
+
+/** An event in the words a person finds it by. */
+function factsOf(e: ExchangeEvent): ExchangeAccountHistoryApplyDetails["new_events"][number] {
+  if (e.type === "trade") return { day: dayOf(e), type: e.type, asset: e.coin, amount: (e.received.asset === e.coin ? e.received : e.paid).amount };
+  if (e.type === "cash_deposit" || e.type === "cash_withdrawal") return { day: e.day, type: e.type, asset: e.currency, amount: String(e.amount) };
+  return { day: e.day, type: e.type, asset: e.coin, amount: e.units };
+}
 
 function coinsOf(e: ExchangeEvent): ExchangeCoin[] {
   if (e.type === "cash_deposit" || e.type === "cash_withdrawal") return [];
@@ -194,9 +202,14 @@ class ExchangeAccounts {
 }
 
 /** The rows of the exchange's accounts that its events may be: a trade by its coin's row alone. */
-function rowsOnFile(accounts: ExchangeAccounts, coins: ReadonlySet<ExchangeCoin>): { wallet: WalletRow[]; coins: CoinRow[]; trades: TradeRow[] } {
-  const id = loadBudaBufferAccountId();
-  if (id == null) return { wallet: [], coins: [], trades: [] };
+function rowsOnFile(exchange: ExchangeAccountHistoryPayload["exchange"], accounts: ExchangeAccounts, coins: ReadonlySet<ExchangeCoin>): { wallet: WalletRow[]; coins: CoinRow[]; trades: TradeRow[] } {
+  // Coins may be on file without a wallet: their accounts are found beside it, so it is there first.
+  const id = accounts.wallet();
+  for (const coin of coins) {
+    const ids = db.prepare(`SELECT id FROM movements WHERE account_id = ?`).pluck().all(accounts.coin(coin)) as number[];
+    // One without its kind is a row no event could be compared with.
+    loadCryptoMovementKinds(ids);
+  }
   // One that a person typed has no kind, and a transfer of theirs names both accounts.
   const wallet = db
     .prepare(
@@ -207,9 +220,10 @@ function rowsOnFile(accounts: ExchangeAccounts, coins: ReadonlySet<ExchangeCoin>
     )
     .all({ id, currency: HOME_CURRENCY }) as WalletRow[];
   const ofCoin = db.prepare(
-    `SELECT m.id, substr(m.occurred_on, 1, 10) AS day, ABS(m.units_delta) AS units, k.kind
+    `SELECT m.id, substr(m.occurred_on, 1, 10) AS day, ABS(m.units_delta) AS units, k.kind,
+            EXISTS (SELECT 1 FROM flow_evidence e WHERE e.source_table = 'movements' AND e.source_row_id = m.id AND e.source_kind = 'broker_document' AND e.document_key LIKE @document) AS byImport
      FROM movements m JOIN crypto_movement_kinds k ON k.movement_id = m.id
-     WHERE m.account_id = ? AND k.kind IN ('coin_out', 'send_fee', 'coin_in', 'round_trip_return') ORDER BY m.id`
+     WHERE m.account_id = @account AND k.kind IN ('coin_out', 'send_fee', 'coin_in', 'round_trip_return') ORDER BY m.id`
   );
   const tradesOfCoin = db.prepare(
     `SELECT m.id, substr(m.occurred_on, 1, 10) AS day, IIF(k.kind = 'swap_in', 'swap', k.kind) AS side, ABS(m.units_delta) AS units,
@@ -219,24 +233,50 @@ function rowsOnFile(accounts: ExchangeAccounts, coins: ReadonlySet<ExchangeCoin>
   );
   return {
     wallet,
-    coins: [...coins].flatMap((coin) => (ofCoin.all(accounts.coin(coin)) as Omit<CoinRow, "coin">[]).map((r) => ({ ...r, coin }))),
+    coins: [...coins].flatMap((coin) => (ofCoin.all({ account: accounts.coin(coin), document: `${exchange}|%` }) as (Omit<CoinRow, "coin" | "byImport"> & { byImport: number })[]).map((r) => ({ ...r, byImport: r.byImport === 1, coin }))),
     trades: [...coins].flatMap((coin) => (tradesOfCoin.all(accounts.coin(coin)) as Omit<TradeRow, "coin">[]).map((r) => ({ ...r, coin }))),
   };
 }
 
-/** Runs in the receiver's transaction; `prepared` is what {@link prepareExchangeCoins} returned. */
-export function applyExchangeAccountHistory(payload: ExchangeAccountHistoryPayload, prepared: readonly ExchangeCoinFacts[]): ExchangeAccountHistoryApplyDetails {
+/** `app_settings`: since when the API's route of an exchange writes here by itself. */
+const apiWritesSinceKey = (exchange: string): string => `exchange_api_writes_since:${exchange}`;
+
+/**
+ * Whether the API's route may write. A person's send always may, and answers for the scheduled ones that follow, whatever
+ * it added. A scheduled one may once that happened, or where no crypto account holds a movement: elsewhere the history is
+ * on file from another source, and a person reads first what this one would add to it.
+ */
+function apiMayWrite(payload: ExchangeAccountHistoryPayload): boolean {
+  const key = apiWritesSinceKey(payload.exchange);
+  if (db.prepare(`SELECT 1 FROM app_settings WHERE key = ?`).get(key) !== undefined) return true;
+  const held = db
+    .prepare(
+      `SELECT 1 FROM movements m JOIN accounts a ON a.id IN (m.account_id, m.from_account_id, m.to_account_id)
+       JOIN asset_groups g ON g.id = a.asset_group_id WHERE g.slug LIKE 'brokerage_crypto__%' LIMIT 1`
+    )
+    .get();
+  if (payload.unattended && held !== undefined) return false;
+  db.prepare(`INSERT INTO app_settings (key, value) VALUES (?, ?)`).run(key, chileCalendarTodayYmd());
+  return true;
+}
+
+/** Runs in the receiver's transaction; `prepared` is what {@link prepareExchangeCoins} returned, `route` where the history was read. */
+export function applyExchangeAccountHistory(payload: ExchangeAccountHistoryPayload, prepared: readonly ExchangeCoinFacts[], route: "file" | "api" = "file"): ExchangeAccountHistoryApplyDetails {
   return movementWrite(() => {
+    if (route === "api" && !apiMayWrite(payload)) {
+      return { accounts_created: [], written: {}, on_file: 0, waiting_for_first_apply: true, new_events: [], differing: [], gaps: { sends_without_fee: [], receives_without_cost: [], unclear: [], fees_unsettled: [] } };
+    }
     storeCoinFacts(prepared);
     const accounts = new ExchangeAccounts();
-    const onFile = rowsOnFile(accounts, new Set(payload.events.flatMap((e) => ("coin" in e ? [e.coin] : []))));
+    const onFile = rowsOnFile(payload.exchange, accounts, new Set(payload.events.flatMap((e) => ("coin" in e ? [e.coin] : []))));
     const recognised = recogniseEvents(payload.events, onFile);
     const details: ExchangeAccountHistoryApplyDetails = {
       accounts_created: accounts.created,
       written: {},
       on_file: 0,
+      new_events: [],
       differing: [],
-      gaps: { sends_without_fee: [], receives_without_cost: [], unclear: [] },
+      gaps: { sends_without_fee: [], receives_without_cost: [], unclear: [], fees_unsettled: [] },
     };
     const count = (accountId: number, kind: string) => {
       const ofAccount = (details.written[accounts.name(accountId)] ??= {});
@@ -267,7 +307,7 @@ export function applyExchangeAccountHistory(payload: ExchangeAccountHistoryPaylo
       const found = recognised.get(t);
       if (found === undefined) throw new Error(`trade ${t.trade_id}: not judged against the rows on file`);
       if (found.as === "unclear") {
-        details.gaps.unclear.push({ day, type: "trade", asset: t.coin, amount: (t.received.asset === t.coin ? t.received : t.paid).amount });
+        details.gaps.unclear.push(factsOf(t));
         return;
       }
       if (found.as === "on_file") {
@@ -278,6 +318,7 @@ export function applyExchangeAccountHistory(payload: ExchangeAccountHistoryPaylo
         if (differs != null) details.differing.push({ trade_id: t.trade_id, day, coin: t.coin, ...differs });
         return;
       }
+      details.new_events.push(factsOf(t));
       const key = `trade ${t.trade_id}`;
       const record = (movementId: number) =>
         recordCryptoTradeDetail({
@@ -323,9 +364,10 @@ export function applyExchangeAccountHistory(payload: ExchangeAccountHistoryPaylo
       const found = recognised.get(e);
       if (found === undefined) throw new Error(`${key}: not judged against the rows on file`);
       if (found.as === "unclear") {
-        details.gaps.unclear.push({ day: e.day, type: e.type, ...(isCash ? { asset: e.currency, amount: String(e.amount) } : { asset: e.coin, amount: e.units }) });
+        details.gaps.unclear.push(factsOf(e));
         continue;
       }
+      if (found.as === "new") details.new_events.push(factsOf(e));
       if (found.as === "on_file") details.on_file += 1;
       if (isCash) {
         const kind = e.type === "cash_deposit" ? "abono" : "retiro";
@@ -344,6 +386,7 @@ export function applyExchangeAccountHistory(payload: ExchangeAccountHistoryPaylo
           continue;
         }
         if (e.network_fee == null) details.gaps.sends_without_fee.push({ day: e.day, coin: e.coin, units: e.units });
+        else if (found.as === "on_file" && found.feeHeld) details.gaps.fees_unsettled.push({ day: e.day, coin: e.coin, units: e.units, fee: e.network_fee });
         else if (compareDecimals(e.network_fee, "0") > 0) {
           const fee = writeCoin(e.coin, e.day, "send_fee", 0, `-${e.network_fee}`, key, "cash_fee");
           // Part of a send on file: old coins, whose fee only now has a document.
