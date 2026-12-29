@@ -252,7 +252,8 @@ type Bucket = {
   projectedExpenses: number;
   projectedDeposits: number;
   expenses: number;
-  refundsMoved: number;
+  /** The expenses with every refund on the day its money came: what the cash and net worth legs reconcile with. */
+  expensesReceived: number;
   deposits: number;
   contributionsOutsidePayslip: number;
   cardSpent: number;
@@ -263,7 +264,7 @@ type Bucket = {
 };
 
 function emptyBucket(): Bucket {
-  return { income: 0, projectedIncome: 0, projectedExpenses: 0, projectedDeposits: 0, expenses: 0, refundsMoved: 0, deposits: 0, contributionsOutsidePayslip: 0, cardSpent: 0, cardPaid: 0, cashChange: 0, cashFx: 0, pl: 0 };
+  return { income: 0, projectedIncome: 0, projectedExpenses: 0, projectedDeposits: 0, expenses: 0, expensesReceived: 0, deposits: 0, contributionsOutsidePayslip: 0, cardSpent: 0, cardPaid: 0, cashChange: 0, cashFx: 0, pl: 0 };
 }
 
 function bucketMap(): { map: Map<string, Bucket>; touch: (key: string) => Bucket } {
@@ -310,29 +311,6 @@ function lineGastosParts(
   }
   if (!countsTowardGastosMes(ln, mode)) return null;
   return { gasto: amount, card: onCard ? amount : 0 };
-}
-
-/**
- * What the linked refunds add to `refunds_moved`: each one's parts where they count, less the whole refund where its
- * money came. `keyOf` null = a line the rows leave out, as in the expenses.
- */
-function eachRefundMoved(
-  lines: readonly FlowCcExpenseLineRow[],
-  mode: CcInstallmentGastosMode,
-  unit: GastosUnit,
-  keyOf: (line: FlowCcExpenseLineRow) => string | null,
-  add: (key: string, amount: number) => void
-): void {
-  const count = (line: FlowCcExpenseLineRow, sign: number) => {
-    const parts = gastosSumMonthForLine(line, mode) ? lineGastosParts(line, mode, unit) : null;
-    const key = parts && keyOf(line);
-    if (key) add(key, sign * parts.gasto);
-  };
-  for (const ln of lines) {
-    if (!ln.spending_lines) continue;
-    count(ln, -1);
-    for (const part of ln.spending_lines) count(part, 1);
-  }
 }
 
 /**
@@ -768,9 +746,7 @@ function rowFromBucket(periodKey: string, asOfDate: string, b: Bucket, unit: Gas
     ...derivedFlowsOverviewFields({
       income: round(b.income),
       expenses: round(b.expenses),
-      // Between two rounded figures, so the cash and net worth rows stay where they were (a month's dollar row to
-      // the cent: its expenses come rounded).
-      refunds_moved: round(round(b.expenses) - round(b.expenses - b.refundsMoved)),
+      refunds_moved: round(round(b.expenses) - round(b.expensesReceived)),
       deposits: round(b.deposits),
       contributions_outside_payslip: round(b.contributionsOutsidePayslip),
       card_spent: round(b.cardSpent),
@@ -801,6 +777,8 @@ export type FlowsOverviewMonthInputs = {
   /** The payslips' savings deductions that count (`payslipSavingsCounted`). */
   payslipSavings: readonly PayslipSavingsLine[];
   gastosByMonth: readonly FlowsOverviewGastosMonth[];
+  /** The same with every linked refund on the day its money came; absent when none is linked. */
+  gastosAsReceivedByMonth?: readonly FlowsOverviewGastosMonth[];
   deposits: readonly FlowsOverviewDepositRow[];
   plMonthly: readonly PlPoint[];
   checkingAccountIds: ReadonlySet<number>;
@@ -840,15 +818,18 @@ export function aggregateFlowsOverviewMonths(
     }
   }
 
+  const receivedByMonth = inputs.gastosAsReceivedByMonth ?? inputs.gastosByMonth;
   // The month a linked refund's money came is in, though its spending went to another month.
-  const latestGastosMonth = [
-    latestNonEmptyGastosMonth(inputs.gastosByMonth),
-    ...inputs.lines.flatMap((l) => (l.spending_lines ? [l.expense_month] : [])),
-  ].reduce((latest, ym) => (ym != null && (latest == null || ym > latest) ? ym : latest), null);
-  for (const row of inputs.gastosByMonth) {
-    if (latestGastosMonth != null && row.period_month > latestGastosMonth) continue;
-    touch(row.period_month).expenses += row.gastos_mes;
-  }
+  const latestGastosMonth = [latestNonEmptyGastosMonth(inputs.gastosByMonth), latestNonEmptyGastosMonth(receivedByMonth)].reduce(
+    (latest, ym) => (ym != null && (latest == null || ym > latest) ? ym : latest)
+  );
+  const eachGastosMonth = (rows: readonly FlowsOverviewGastosMonth[], add: (b: Bucket, gastos: number) => void) => {
+    for (const row of rows) {
+      if (latestGastosMonth == null || row.period_month <= latestGastosMonth) add(touch(row.period_month), row.gastos_mes);
+    }
+  };
+  eachGastosMonth(inputs.gastosByMonth, (b, gastos) => (b.expenses += gastos));
+  eachGastosMonth(receivedByMonth, (b, gastos) => (b.expensesReceived += gastos));
   // Payroll deductions never reached the account: income here is the net pay received plus them.
   // The ones counted as gastos are in expenses, so savings does not count them twice; the ones
   // that are saving are deposits.
@@ -868,13 +849,6 @@ export function aggregateFlowsOverviewMonths(
     const parts = lineGastosParts(ln, installmentMode, unit);
     if (parts && parts.card !== 0) touch(month).cardSpent += parts.card;
   }
-  eachRefundMoved(
-    inputs.lines,
-    installmentMode,
-    unit,
-    (ln) => gastosSumMonthForLine(ln, installmentMode),
-    (month, amount) => (touch(month).refundsMoved += amount)
-  );
 
   addDeposits(inputs.deposits, inputs.checkingAccountIds, touch, (d) => d.slice(0, 7));
   subtractMortgageCarrying(
@@ -982,14 +956,10 @@ export function aggregateFlowsOverviewDays(
   };
   eachCounted(spendingLines(inputs.lines), (b, parts) => (b.expenses += parts.gasto));
   // What the cards charged moves with the money: a linked refund on its own day.
-  eachCounted(inputs.lines, (b, parts) => (b.cardSpent += parts.card));
-  eachRefundMoved(
-    inputs.lines,
-    installmentMode,
-    unit,
-    (ln) => gastosDayForLine(ln, inputs.cuotaPayByIso),
-    (day, amount) => (touch(day).refundsMoved += amount)
-  );
+  eachCounted(inputs.lines, (b, parts) => {
+    b.expensesReceived += parts.gasto;
+    b.cardSpent += parts.card;
+  });
 
   addDeposits(inputs.deposits, inputs.checkingAccountIds, touch, (d) => d.slice(0, 10));
   subtractMortgageCarrying(
@@ -1138,8 +1108,10 @@ type OverviewSourceInputs = {
   depositsByUnit: Map<string, FlowsOverviewDepositRow[]>;
   checkingAccountIds: number[];
   cardPayments: CardPaymentFromChecking[];
-  gastosByMonthByUnitMode: Map<string, FlowsOverviewGastosMonth[]>;
+  gastosByMonthByUnitMode: Map<string, GastosByMonth>;
 };
+
+type GastosByMonth = { counted: FlowsOverviewGastosMonth[]; asReceived: FlowsOverviewGastosMonth[] };
 
 function overviewSourceInputs(): OverviewSourceInputs {
   syncFlowsInputsWithLiveUsdRates();
@@ -1181,11 +1153,13 @@ function gastosByMonth(
   src: OverviewSourceInputs,
   unit: GastosUnit,
   mode: CcInstallmentGastosMode
-): FlowsOverviewGastosMonth[] {
+): GastosByMonth {
   const key = `${unit}|${mode}`;
   const cached = src.gastosByMonthByUnitMode.get(key);
   if (cached) return cached;
-  const rows = gastosMonthRows(src.lines, mode, unit);
+  const counted = gastosMonthRows(src.lines, mode, unit);
+  const linked = src.lines.some((l) => l.spending_lines != null);
+  const rows = { counted, asReceived: linked ? gastosMonthRows(src.lines.map(({ spending_lines: _s, ...l }) => l), mode, unit) : counted };
   src.gastosByMonthByUnitMode.set(key, rows);
   return rows;
 }
@@ -1229,7 +1203,7 @@ export function buildFlowsOverviewPayload(
   return getAggregationCached(cacheKeyFlowsOverview(unit, installmentMode, days), () => {
     const today = chileCalendarTodayYmd();
     const src = overviewSourceInputs();
-    const gastosMonths = gastosByMonth(src, unit, installmentMode);
+    const { counted: gastosMonths, asReceived } = gastosByMonth(src, unit, installmentMode);
     const deposits = depositsInUnit(src, unit);
     const payslipSavings = payslipSavingsCounted(src.payslipSavings, deposits);
     const checkingAccountIds = new Set(src.checkingAccountIds);
@@ -1255,6 +1229,7 @@ export function buildFlowsOverviewPayload(
         lines: src.lines,
         payslipSavings,
         gastosByMonth: gastosMonths,
+        gastosAsReceivedByMonth: asReceived,
         deposits,
         plMonthly,
         checkingAccountIds,

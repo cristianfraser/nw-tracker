@@ -128,7 +128,7 @@ function queriesByRoute(ids: { account: number; taxYears: number[] }): Record<st
     "/api/flows/expenses/spent": ["unit=clp", "unit=usd"],
     "/api/flows/expenses/spent/lines": ["unit=clp&month=2026-01"],
     "/api/flows/expenses/line-pieces": [`source=cc&line_id=${NO_ID}`],
-    "/api/flows/expenses/refund-candidates": [`unit=clp&account_id=${ids.account}&line_id=${NO_ID}`],
+    "/api/flows/expenses/refund-candidates": [`unit=clp&source=cc&account_id=${ids.account}&line_id=${NO_ID}`],
     "/api/flows/expenses/real-estate/candidates": [`expense_entry_id=${NO_ID}`],
     "/api/projections": UNIT,
     "/api/wealth-percentile": UNIT,

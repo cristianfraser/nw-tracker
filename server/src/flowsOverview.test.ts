@@ -838,7 +838,8 @@ describe("cash model", () => {
     const refund = cardLine({ statement_line_id: 501, amount_clp: -30_000, card_refund: true, purchase_key: "line-pr:501", flow_id: 902, ...day });
     const links = new Map([[902, [{ purchase_flow_id: 901, amount_minor: null, currency: null }]]]);
     const lines = withRefundPurchases([cardLine({ flow_id: 901 }), refund] as ExpenseLineShaped[], links, () => null, TODAY);
-    const rows = months({ income: NO_INCOME, deposits: [], lines, gastosByMonth: gastosMonthRows(lines, "split", "clp") });
+    const asReceived = gastosMonthRows(lines.map(({ spending_lines: _s, ...l }) => l), "split", "clp");
+    const rows = months({ income: NO_INCOME, deposits: [], lines, gastosByMonth: gastosMonthRows(lines, "split", "clp"), gastosAsReceivedByMonth: asReceived });
     const zero = { cash_unexplained: 0, cash_change: 0 };
     expect(rows.find((r) => r.period_month === "2024-02")).toMatchObject({ expenses: 170_000, refunds_moved: -30_000, card_spent: 200_000, net_worth_change: -200_000, ...zero });
     // Nothing else was spent in March: its row still says the card's debt fell.

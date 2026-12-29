@@ -1,10 +1,14 @@
 /** Linking a deposit to the purchases it pays back, through the stored rows. Synthetic accounts, each case rolled back. */
 import { describe, expect, it } from "vitest";
 import { clearAggregationCache } from "./cacheRegistry.js";
+import { createCcExpenseBigGroup, setCcExpensePurchaseBigGroup } from "./ccExpenseBigGroups.js";
 import { linkRefund, refundCandidatesResponse, unlinkRefund, type RefundLineRef } from "./cardRefundLinkWrites.js";
 import { markCheckingExpenseRefund, unmarkCheckingExpenseRefund } from "./checkingExpenseRefunds.js";
 import { db } from "./db.js";
 import { assignFlowExpenseLineCategory } from "./expenseAssignmentWrites.js";
+import { cachedFlowsExpenseLinesList } from "./flowsExpenseLineLists.js";
+import { gastosMonthRows } from "./flowsExpensesGastos.js";
+import { cachedFlowsExpenseLines } from "./flowsMortgageCarrying.js";
 import { cachedExpensesSpentLines, cachedExpensesSpentPayload } from "./flowsExpensesSpent.js";
 import { buildFlowsOverviewPayload } from "./flowsOverview.js";
 import { APP_EVIDENCE } from "./flows/movementEvidence.js";
@@ -32,6 +36,8 @@ function row(bank: number, amount: number, day: string, text: string): number {
   stateListingFactsOfFixtures();
   return id;
 }
+/** Every part a page lists says what the refund pays back and lets a person undo it. */
+const undoable = (l: { refund_purchases?: unknown[]; can_link_refund?: boolean }) => [l.refund_purchases?.length, l.can_link_refund];
 const SPENT = { unit: "clp", mode: "split", level: "category", excludedBigGroups: new Set<string>(), includePreTax: false } as const;
 const overview = () => {
   clearAggregationCache();
@@ -72,10 +78,36 @@ describe("a deposit linked to the purchases it pays back", () => {
     expect(part).toMatchObject({ amount: { value: -30_000 }, category_from_purchase: true, refund_part: { received_on: "2024-08-15", whole: { value: 45_000, currency: "clp" } } });
     expect(march.days.flatMap((d) => d.lines).find((l) => l.flow_id === a)!.refunded).toEqual({ refunds: [{ received_on: "2024-08-15", amount: { value: 30_000, currency: "clp" } }], whole: false });
 
+    expect(undoable(part)).toEqual([2, true]);
+
     unlinkRefund(ref);
     expect(overview()).toEqual(before);
     expect(db.prepare(`SELECT c.slug FROM flow_refunds r JOIN cc_expense_categories c ON c.id = r.category_id WHERE r.flow_id = ?`).pluck().get(movementFlowId(back))).toBe(slugs()[1]);
   }));
+
+  it.each(["split", "total"] as const)("every page gives the same months, and its big group the same total («%s»)", (mode) => world((bank) => {
+    const { a, b, ref } = story(bank);
+    const group = createCcExpenseBigGroup("vitest refund writes");
+    const keyOf = (flow: number) => cachedFlowsExpenseLines().find((l) => l.flow_id === flow)!.purchase_key;
+    for (const flow of [a, b]) setCcExpensePurchaseBigGroup({ purchaseKey: keyOf(flow), groupSlug: group.slug });
+    linkRefund(ref, [{ flow_id: a, amount: 30_000 }, { flow_id: b, amount: 10_000 }]);
+    clearAggregationCache();
+    const opts = { ...SPENT, mode, includePreTax: true };
+    const months = buildFlowsOverviewPayload("clp", mode, 0).months;
+    const gastos = new Map(gastosMonthRows(cachedFlowsExpenseLines(), mode, "clp").map((m) => [m.period_month, m.gastos_mes]));
+    for (const month of ["2024-03", "2024-04", "2024-08"]) {
+      const total = months.find((m) => m.period_month === month)!.expenses;
+      const page = cachedExpensesSpentLines(opts, { month, day: null, category: null });
+      expect([gastos.get(month), page.days.reduce((sum, d) => sum + d.total, 0)], month).toEqual([total, total]);
+    }
+    const usage = cachedExpensesSpentPayload(opts, "total").big_group_usage.find((g) => g.slug === group.slug)!;
+    expect(usage.total).toBe(50_000);
+    const listed = cachedFlowsExpenseLinesList("clp", { kind: "big_group", slug: group.slug, include_pre_tax: true });
+    expect(listed.lines.reduce((sum, l) => sum + l.amount.value, 0)).toBe(50_000);
+    // The rest of the refund stays in its month, out of the group, and is as undoable as the parts.
+    const rest = cachedExpensesSpentLines(opts, { month: "2024-08", day: null, category: null }).days.flatMap((d) => d.lines).find((l) => l.refund_part?.rest)!;
+    expect([rest.amount.value, rest.big_group_slug, ...undoable(rest)]).toEqual([-5_000, null, 2, true]);
+  })());
 
   it("counts by day what it counts by month", world((bank) => {
     const { a, ref } = story(bank);

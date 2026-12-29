@@ -189,6 +189,10 @@ describe("a linked refund lowers spending where its purchases are", () => {
       expect(at(linked, 9).refund_link_broken).toBe(true);
       expect(spending(linked)).toEqual({ "2026-03": 40_000, "2026-04": -15_000 });
     }
+    const cuota = { deposit_movement_id: 1, payment_clp: 40_000, amortization_clp: 30_000, carrying_clp: 10_000, depto_cuota: "7", depto_occurred_on: "2026-03-05", link_source: "auto" as const };
+    const mortgage = run([line(1, "2026-03-05", { amount_clp: 40_000, expense_deposit_links: [cuota] }), credit(9, "2026-04-10", 5_000)], { 9: { 1: null } });
+    expect(at(mortgage, 9)).toMatchObject({ refund_link_broken: true, refund_purchases: [] });
+    expect(spending(mortgage)["2026-04"]).toBe(-5_000);
   });
 
   it("keeps the month and the value of what an additional cardholder paid back", () => {

@@ -348,6 +348,17 @@ describe("credit-card config route", () => {
   });
 });
 
+describe("refund links", () => {
+  it("a refund that is not named, or not there, is the request's fault", async () => {
+    const path = "/api/flows/expenses/refund-links";
+    const at = { source: "checking", account_id: UNKNOWN_ID, line_id: UNKNOWN_ID };
+    expect((await call("PUT", path, { ...at, purchases: [] })).status).toBe(400);
+    expect((await call("PUT", path, { ...at, purchases: [{ flow_id: 1, amount: -5 }] })).status).toBe(400);
+    expect((await call("PUT", path, { ...at, purchases: [{ flow_id: 1, amount: null }] })).status).toBe(404);
+    expect((await call("DELETE", `${path}?account_id=${UNKNOWN_ID}&line_id=${UNKNOWN_ID}`)).status).toBe(400);
+  });
+});
+
 describe("income routes", () => {
   it("work earnings: a movement that is no candidate is a 400, candidates that cannot be built a 500", async () => {
     const notCandidate = await call("PATCH", "/api/work-earnings/1", { movement_id: UNKNOWN_ID });
