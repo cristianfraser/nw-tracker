@@ -1,5 +1,8 @@
 # Agent notes (nw-tracker)
 
+> **Asked only to install or run this for someone, not to change its code?** Nothing below applies: follow
+> `docs/install.md`, starting at «For AI assistants».
+
 > Global rules (fail fast, provenance, testing, i18n, commits) are in **GUIDELINES.md**. This file holds what applies in
 > every area; each area has its own file under `.claude/rules/`. How a part works is in its module's header comment:
 > these files hold what a change must keep, and why. Why a rule exists is in `docs/history/AGENTS-2026-11-12.md`.
