@@ -299,6 +299,8 @@ async function sendStored(): Promise<number> {
       // One that does not parse stays on disk, and must not hide the reads after it.
       console.log(`AFP UNO: FAILED — ${describeIngestFailure(err)}`);
       failedForGood = true;
+      // The server takes no whole history once a year's certificates opened the ledger: those wait for it.
+      if (send.certificates?.whole) break;
     }
   }
   const newest = sends.at(-1);
