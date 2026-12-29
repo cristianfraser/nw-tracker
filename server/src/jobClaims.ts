@@ -2,12 +2,11 @@ import type { ClaimedJobKind, JobCompleteRequest, JobEnqueueRequest } from "nw-t
 import { conditionTriageJobResultSchema } from "nw-tracker-contracts/requests/conditionFindings";
 import { CONDITION_TRIAGE_KIND, onConditionTriageJobComplete } from "./conditionTriage/triageQueue.js";
 import { currentJobQueueDecision } from "./jobQueueExecutor.js";
+import { JOB_KINDS, isJobKind } from "./jobKinds.js";
 import {
-  JOB_KINDS,
   claimJob,
   completeJob,
   enqueueJob,
-  isJobKind,
   jobById,
   listJobsByStatus,
   newestJobForSha,

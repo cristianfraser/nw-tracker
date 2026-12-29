@@ -12,6 +12,7 @@ import { dateFromSqliteUtc } from "../../sqliteUtc.js";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { repoStackFrames } from "nw-tracker-contracts";
 import type { CodePointer } from "nw-tracker-contracts/requests/conditionFindings";
 import { db } from "../../db.js";
 import type { TriageFamilyModule } from "./types.js";
@@ -43,50 +44,17 @@ export type StackErrorSlice = {
 
 /** At most this many code pointers (the contract's cap). */
 const MAX_POINTERS = 5;
-const REPO_TOP_DIRS = ["server", "ingest", "client"] as const;
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..");
 
-/** A frame of a V8 stack: the function (when named) and the location, `<path>:<line>:<column>`. */
-const FRAME = /^\s*at\s+(?:(.+?)\s+\()?(?:file:\/\/)?([^\s()]+):(\d+):\d+\)?\s*$/;
-
-/**
- * The stack's frames in this repository, innermost first, as code pointers: a frame's path is cut at
- * the first `server/`, `ingest/` or `client/` segment from which the file exists here (the stack
- * was written by another checkout of the repo). Dependencies (`node_modules`) and Node's own frames
- * are left out.
- */
+/** The stack's frames in this repository (`repoStackFrames`), innermost first, as code pointers. */
 export function inRepoStackFrames(stack: string, exists: (repoPath: string) => boolean = (p) => fs.existsSync(path.join(repoRoot, p))): CodePointer[] {
-  const out: CodePointer[] = [];
-  const seen = new Set<string>();
-  for (const line of stack.split("\n")) {
-    const m = FRAME.exec(line);
-    if (m == null) continue;
-    const [, fn, location, lineText] = m;
-    if (location == null || lineText == null || location.includes("/node_modules/")) continue;
-    const parts = location.split("/");
-    let repoPath: string | null = null;
-    for (const [i, part] of parts.entries()) {
-      if (!(REPO_TOP_DIRS as readonly string[]).includes(part)) continue;
-      const candidate = parts.slice(i).join("/");
-      if (exists(candidate)) {
-        repoPath = candidate;
-        break;
-      }
-    }
-    if (repoPath == null) continue;
-    const lineNo = Number(lineText);
-    const id = `${repoPath}:${lineNo}`;
-    if (seen.has(id)) continue;
-    seen.add(id);
-    const where = fn == null ? "" : ` (in ${fn.replace(/^async\s+/, "")})`;
-    out.push({
-      file: repoPath,
-      line: lineNo,
-      change: `Frame ${out.length + 1} of the error's stack${where}: the error passed here. Read it, from the innermost frame out.`.slice(0, 400),
-    });
-    if (out.length >= MAX_POINTERS) break;
-  }
-  return out;
+  return repoStackFrames(stack, exists)
+    .slice(0, MAX_POINTERS)
+    .map(({ file, line, fn }, i) => ({
+      file,
+      line,
+      change: `Frame ${i + 1} of the error's stack${fn === null ? "" : ` (in ${fn})`}: the error passed here. Read it, from the innermost frame out.`.slice(0, 400),
+    }));
 }
 
 /** The queue jobs running at `lastSeen` (UTC, SQLite's format), when the error is a `SQLITE_BUSY` (the write lock was held). */

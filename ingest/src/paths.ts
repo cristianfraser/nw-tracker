@@ -86,8 +86,13 @@ const tempBeside = (file: string): string => path.join(path.dirname(file), `.${p
  */
 export function writeFileAtomic(file: string, data: string | Buffer, mode?: number): void {
   const tmp = tempBeside(file);
-  fs.writeFileSync(tmp, data, { mode });
-  fs.renameSync(tmp, file);
+  try {
+    fs.writeFileSync(tmp, data, { mode });
+    fs.renameSync(tmp, file);
+  } catch (err) {
+    fs.rmSync(tmp, { force: true });
+    throw err;
+  }
 }
 
 /** An answer of a site that could not be kept: the read fails, whatever its caller does with a site's own errors. */

@@ -17,7 +17,8 @@
  * while they are still stuck); a new stuck job of the kind raises it again.
  */
 import { openAppMessageKeys, raiseConditionOnce, resolveAppMessages } from "./appMessages.js";
-import { JOB_KINDS, isJobKind, listJobsByStatus, queuedForPolicy, runningForPolicy, type JobKind, type JobRow } from "./jobQueue.js";
+import { JOB_KINDS, isJobKind, type JobKind } from "./jobKinds.js";
+import { listJobsByStatus, queuedForPolicy, runningForPolicy, type JobRow } from "./jobQueue.js";
 import { describeJobWait, leaseExpiresAt, pickNextJobs, type JobWaitReason } from "./jobQueuePolicy.js";
 
 const MINUTE_MS = 60_000;

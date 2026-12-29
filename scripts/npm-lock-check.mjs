@@ -4,7 +4,7 @@
  *
  *   node scripts/npm-lock-check.mjs [<repo root>]
  *
- * `npm start` and `npm run setup` run it first, and `scripts/install.sh` to decide on an `npm ci`. It is plain
+ * `npm start`, `npm run setup` and `npm run report` run it first, and `scripts/install.sh` to decide on an `npm ci`. It is plain
  * Node because those commands run through `tsx`, one of the packages it looks for: a check of their own could never
  * say that it is missing. The versions are compared, not file times (a checkout rewrites the
  * lock's), so packages left behind by an update are found too. npm writes its own record of what it installed,

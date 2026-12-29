@@ -190,4 +190,18 @@ Tests run per-workspace:
 cd server && npm run test
 ```
 
+Something fails, or you have a fix to send: [CONTRIBUTING.md](CONTRIBUTING.md).
+
 See `AGENTS.md` for architecture and conventions; each area's detail is in its topic file under `.claude/rules/`, listed at the top of `AGENTS.md`.
+
+## Licence
+
+Copyright (C) 2026 Cristian Fraser
+
+This program is open source under the GNU Affero General Public License, version 3 only ([LICENSE](LICENSE)). Anyone may
+use, change and share it, also for money, and whoever shares a changed version or offers one over a network must give its
+users the source under the same licence. It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
+without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+
+The fonts and some icon drawings are other people's and keep their own licences: `client/src/fonts/` (files beside them) and
+[THIRD_PARTY_ICONS.md](THIRD_PARTY_ICONS.md).

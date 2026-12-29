@@ -153,6 +153,9 @@ describe("the stack rule", () => {
     const pointers = inRepoStackFrames(stack);
     expect(pointers.map((p) => `${p.file}:${p.line}`)).toEqual(["server/src/runtimeErrors.ts:230", "server/src/routes/conditions.ts:41"]);
     expect(pointers[0]?.change).toContain("recordRuntimeError");
+    // A message that quotes a parser's traceback points nowhere by it: the error passed through the frames below.
+    const quoted = `Error: the parser failed\nTraceback (most recent call last):\n  File "${repoRoot}/ingest/python/cartola_layout.py", line 3, in read\n${stack}`;
+    expect(inRepoStackFrames(quoted)).toEqual(pointers);
   });
 
   it("writes a code_bug finding the contract takes, with the running job of a SQLITE_BUSY", () => {

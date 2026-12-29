@@ -56,6 +56,8 @@ import keep the Mac plugged in and awake. A scheduled run that was missed is mad
   that fixes it.
 - **A bank, a mailbox or a document:** the Activity page of the app, under "Needs attention", with what to do. One source
   failing does not stop the others. A wrong password is fixed with `npm run setup`.
+- **To ask for help:** `npm run report` writes `problem-report.txt`, which says what is wrong and is made to hold nothing
+  personal. Read it, then send it privately to the maintainer you know ([CONTRIBUTING.md](../CONTRIBUTING.md)). It sends nothing by itself.
 - **The logs** are `server.log`, `ingest-service.log` and `client-build.log` in `cfraser/`. They hold personal data: do
   not post them.
 
