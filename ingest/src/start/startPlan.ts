@@ -18,15 +18,16 @@ import type { SetupConfig } from "../setup/setupConfig.js";
 /** The sources whose step opens a Chrome window (every site sign-in but Lider's, which has its own reader). */
 const CHROME_SOURCES: readonly SourceId[] = ["santander", "fintual", "racional", "afp-uno", "afc", "buk", "metlife"];
 
-/** The machine's part of the facts (`machineFacts.ts`): what the setup wizard checks too. */
+/**
+ * The machine's part of the facts (`machineFacts.ts`): what the setup wizard checks too. The npm packages are not
+ * among them: this code runs on them, so `scripts/npm-lock-check.mjs` looks at them before it.
+ */
 export type MachineFacts = {
   platform: NodeJS.Platform;
   /** `process.versions.node` and the version `.nvmrc` names. */
   nodeVersion: string;
   wantedNodeVersion: string;
   has: {
-    /** `node_modules/.bin/tsx`: `npm ci` ran. */
-    dependencies: boolean;
     /** `better-sqlite3` loads in `server/`: npm may leave its install script unrun. */
     sqlite: boolean;
     qpdf: boolean;
@@ -102,8 +103,7 @@ function runtimeProblems(facts: MachineFacts): string[] {
   if (major(facts.nodeVersion) !== major(facts.wantedNodeVersion)) {
     problems.push(`Node ${facts.nodeVersion} is running, and this needs Node ${facts.wantedNodeVersion} (.nvmrc). Fix: nvm install && nvm use`);
   }
-  if (!facts.has.dependencies) problems.push("The dependencies are not installed. Fix: npm ci");
-  else if (!facts.has.sqlite) {
+  if (!facts.has.sqlite) {
     problems.push("The database module did not build (npm may skip its install script). Fix: (cd server/node_modules/better-sqlite3 && npx --yes node-gyp rebuild --release)");
   }
   return problems;
@@ -259,6 +259,10 @@ export function startCheckLines(facts: StartFacts): string[] {
       ""
     );
   }
-  if (!plan.ok) return [...lines, "It cannot start yet:", ...plan.problems.map((p) => `  - ${p}`)];
+  if (!plan.ok) {
+    // Not set up yet: the setup asks for the same tools, so they are named here before it.
+    const machine = facts.platform === "darwin" && facts.setup === null ? prerequisiteProblems(facts, null) : [];
+    return [...lines, "It cannot start yet:", ...[...machine, ...plan.problems].map((p) => `  - ${p}`)];
+  }
   return [...lines, "Everything it needs is here. It would start, in this order:", ...plan.services.map((s) => `  - ${s.label}; log: ${s.logFile}`), `  and serve the app on ${plan.url}`, ...plan.waitsForYou];
 }

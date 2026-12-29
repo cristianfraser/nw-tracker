@@ -29,7 +29,6 @@ export function readMachineFacts(repoRoot: string): MachineFacts {
     nodeVersion: process.versions.node,
     wantedNodeVersion: fs.readFileSync(path.join(repoRoot, ".nvmrc"), "utf8").trim(),
     has: {
-      dependencies: fs.existsSync(path.join(repoRoot, "node_modules", ".bin", "tsx")),
       sqlite: spawnSync(process.execPath, ["-e", 'require("better-sqlite3")(":memory:")'], { cwd: path.join(repoRoot, "server"), stdio: "ignore" }).status === 0,
       qpdf: onPath("qpdf"),
       pdftotext: onPath("pdftotext"),

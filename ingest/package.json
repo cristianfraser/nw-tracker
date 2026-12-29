@@ -66,6 +66,7 @@
     "setup": "tsx src/setup/setupMain.ts",
     "setup:buda": "tsx src/setup/budaKeyMain.ts",
     "start": "tsx src/start/startMain.ts",
+    "check:machine": "tsx src/start/machineCheckMain.ts",
     "import:checking-movements": "tsx src/santander/importCheckingMovementsMain.ts",
     "import:checking-usd-movements": "tsx --import ./src/handRun/preload.ts src/santander/importCheckingUsdMovementsMain.ts",
     "import:santander-receipts": "tsx src/santander/importPaymentReceiptsMain.ts",
