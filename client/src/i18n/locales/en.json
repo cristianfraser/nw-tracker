@@ -3582,6 +3582,7 @@
         "clearBigGroupAria": "Remove big group",
         "originCard": "Card {{name}} · {{last4}}",
         "originCardAdditional": "Card {{name}} · {{last4}} (additional card)",
+        "originCardAdditionalUnnamed": "Card {{name}} (additional card)",
         "originChecking": "Account {{name}}",
         "originManual": "Manual expense",
         "originPayslip": "Payroll deduction",

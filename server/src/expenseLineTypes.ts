@@ -27,7 +27,7 @@ export type ExpenseLineOrigin = {
   account_name: string | null;
   /** The plastic that made the charge (card lines): the line's origin card, else the master's. */
   card_last4: string | null;
-  /** The plastic is the additional cardholder's (`additional_card_last4s`). */
+  /** The plastic is the additional cardholder's (`additionalCardLast4s`); `card_last4` is null while no document names it. */
   additional: boolean;
 };
 

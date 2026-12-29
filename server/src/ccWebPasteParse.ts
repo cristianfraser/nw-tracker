@@ -16,7 +16,7 @@ import {
   targetBillingMonthForManualImports,
 } from "./cards/facturacion.js";
 import { ccOneShotDedupeKey, normCcMerchant } from "./ccDedupeKey.js";
-import { activeAdditionalCardLast4ForAccount } from "./ccAdditionalCardExpenseMatch.js";
+import { additionalCardOriginForAccount } from "./ccAdditionalCardExpenseMatch.js";
 import { db } from "./db.js";
 import { listCcStatementsForAccount } from "./ccStatementsDb.js";
 import { ccIssuerSlugForMasterAccount } from "./ccIssuerForAccount.js";
@@ -226,7 +226,7 @@ export function listingStatements(
   };
 
   let additionalLast4: string | null = null;
-  const additionalCardLast4 = () => (additionalLast4 ??= activeAdditionalCardLast4ForAccount(accountId));
+  const additionalCardLast4 = () => (additionalLast4 ??= additionalCardOriginForAccount(accountId));
 
   const skipped_cuota_billing: CcImportFlowItem[] = [];
   const skipped_saldo_inicial: CcImportFlowItem[] = [];

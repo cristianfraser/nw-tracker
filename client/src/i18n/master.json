@@ -10459,6 +10459,10 @@
           "en": "Card {{name}} · {{last4}} (additional card)",
           "es": "Tarjeta {{name}} · {{last4}} (tarjeta adicional)"
         },
+        "originCardAdditionalUnnamed": {
+          "en": "Card {{name}} (additional card)",
+          "es": "Tarjeta {{name}} (tarjeta adicional)"
+        },
         "originChecking": {
           "en": "Account {{name}}",
           "es": "Cuenta {{name}}"

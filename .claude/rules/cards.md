@@ -464,8 +464,10 @@ paths:
   wire came even when it is linked. A charge the user
   moves to another category is the user's own spending.
   - **A feed row that names no holder means «not stated»**: a restated line keeps the card it has, and only a new line
-    takes the main card. A row that says «additional» throws when the account has no additional card on record
-    (`activeAdditionalCardLast4ForAccount`).
+    takes the main card. A row that says «additional» names no plastic: it is stored under the additional card in use, or
+    under `UNNAMED_ADDITIONAL_CARD` while none is known, and never fails the listing. The statement line that bills it
+    teaches the plastic (`cards/additionalCardPlastics.ts`); one a statement merely prints teaches nothing, since it may
+    be the holder's older or newer one.
   - New wires are marked by hand, after each cartola:
     `npx tsx scripts/propose-card-reimbursements.ts --payer-note-token=<token>` from `server/`, then again with
     `--apply`.

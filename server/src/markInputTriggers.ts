@@ -477,7 +477,7 @@ export const UNLOGGED_TABLES: readonly string[] = [
 
 /** Tables with write triggers. */
 export const WRITE_LOGGED_TABLES: readonly string[] = [
-  "account_early_history", "accounts", "app_settings", "art107_instruments", "asset_groups",
+  "account_early_history", "accounts", "additional_card_plastics", "app_settings", "art107_instruments", "asset_groups",
   "bank_account_numbers",
   "bank_transfer_notices", "benchmarks", "broker_dj1929_files", "broker_dj1929_rows", "broker_read_coverage", "broker_unbooked_cash", "broker_withdrawal_requests", "buda_wallet_movement_kinds", "categories",
   "card_closed_marks", "card_paid_in_full", "card_replacements", "card_statement_gaps", "cc_expense_big_groups",

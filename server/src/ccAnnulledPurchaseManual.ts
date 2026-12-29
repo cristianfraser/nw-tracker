@@ -16,7 +16,8 @@ import { applyLinePlan, cardLineWrite, insertLines } from "./cards/lineWrites.js
 import { adoptFlow, flowExists, rowFlowId } from "./flows/flowAdoption.js";
 import { webPasteLineDedupeKey, type CcListingLine } from "./ccWebPasteParse.js";
 import { creditCardMasterMetaForAccount } from "./ccWebPasteParse.js";
-import { ccCardRegistry } from "./ccCardRegistry.js";
+import { isAdditionalCardExpenseLine } from "./ccAdditionalCardLine.js";
+import { cardLast4ForCreditCardAccount } from "./cards/facturacion.js";
 import {
   annulOpenBucketLines,
   annulledPurchaseById,
@@ -103,7 +104,7 @@ export function undoManualAnnulledPurchase(accountId: number, annulId: number): 
     currency,
     amount: row.amount,
     raw_line: row.merchant,
-    ...(row.origin_card_last4 && ccCardRegistry().additional_card_last4s.includes(row.origin_card_last4) ? { holder: "additional" as const } : {}),
+    ...(isAdditionalCardExpenseLine(row.origin_card_last4, cardLast4ForCreditCardAccount(accountId)) ? { holder: "additional" as const } : {}),
   };
   const base = webPasteLineDedupeKey(cardGroup, line);
   const dup = row.dedupe_key && row.dedupe_key.startsWith(`${base}#dup`) ? Number(row.dedupe_key.slice(base.length + 4)) : 0;

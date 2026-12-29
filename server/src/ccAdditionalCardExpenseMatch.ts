@@ -2,7 +2,6 @@ import { getFlowCategory, putFlowCategory } from "./flows/flowCategories.js";
 import { flowDeclinesAutoCategory, setFlowDeclinesAutoCategory } from "./flows/flowNotes.js";
 import type { Database } from "better-sqlite3";
 import { expenseKeyKind, isInstallmentContractKind } from "./expenseKeys.js";
-import { ccCardRegistry } from "./ccCardRegistry.js";
 import { db } from "./db.js";
 import { latestStatementOriginPlastics } from "./cards/purchases.js";
 import {
@@ -45,33 +44,19 @@ export function isInstallmentContractPurchaseKey(purchaseKey: string): boolean {
 }
 
 export { isAdditionalCardExpenseLine } from "./ccAdditionalCardLine.js";
-import { isAdditionalCardExpenseLine } from "./ccAdditionalCardLine.js";
+import { additionalCardLast4s, isAdditionalCardExpenseLine, UNNAMED_ADDITIONAL_CARD } from "./ccAdditionalCardLine.js";
 
 /**
- * The additional cardholder's card currently in use on a card account: the additional origin of
- * the account's latest statement that printed one (web-paste buckets left out — their origin is
- * this function's own answer). A listing that only says «additional» (the Santander feed) is
- * stored under it; a new plastic takes over once its first statement prints it, and the statement
- * then replaces the bucket's lines anyway. Throws when the account has none on record or two
- * share the latest statement: an «additional» line must never be stored as the holder's own.
+ * The plastic an «additional» listing row of a card account is stored under: the additional card in
+ * use, the one additional origin of the account's latest statement that printed one (listing
+ * buckets left out — their origin is this function's own answer). A new plastic takes over once its
+ * first statement prints it, and the statement then replaces the bucket's lines anyway. When none
+ * is known yet, or that statement prints several, the row names none (`UNNAMED_ADDITIONAL_CARD`):
+ * still an additional card's, never the holder's own and never a guess.
  */
-export function activeAdditionalCardLast4ForAccount(
-  accountId: number,
-  additionalCardLast4s: readonly string[] = ccCardRegistry().additional_card_last4s,
-  dbHandle: Database = db
-): string {
-  if (additionalCardLast4s.length === 0) {
-    throw new Error(`Card account ${accountId}: a line is marked additional, but no additional card is configured`);
-  }
-  const origins = latestStatementOriginPlastics(accountId, additionalCardLast4s, dbHandle);
-  if (origins.length !== 1) {
-    throw new Error(
-      origins.length === 0
-        ? `Card account ${accountId}: a line is marked additional, but no statement of this account prints an additional card`
-        : `Card account ${accountId}: its latest statement prints several additional cards (${origins.join(", ")})`
-    );
-  }
-  return origins[0]!;
+export function additionalCardOriginForAccount(accountId: number): string {
+  const origins = latestStatementOriginPlastics(accountId, additionalCardLast4s());
+  return origins.length === 1 ? origins[0]! : UNNAMED_ADDITIONAL_CARD;
 }
 
 export type ApplyAdditionalCardNoCuentaResult = {

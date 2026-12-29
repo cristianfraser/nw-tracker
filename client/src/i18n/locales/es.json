@@ -3582,6 +3582,7 @@
         "clearBigGroupAria": "Quitar grupo grande",
         "originCard": "Tarjeta {{name}} · {{last4}}",
         "originCardAdditional": "Tarjeta {{name}} · {{last4}} (tarjeta adicional)",
+        "originCardAdditionalUnnamed": "Tarjeta {{name}} (tarjeta adicional)",
         "originChecking": "Cuenta {{name}}",
         "originManual": "Gasto manual",
         "originPayslip": "Deducción de liquidación",

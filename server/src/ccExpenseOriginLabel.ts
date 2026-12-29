@@ -1,5 +1,5 @@
 import { accountKindSlugForAccountId } from "./accountBucket.js";
-import { isAdditionalCardExpenseLine } from "./ccAdditionalCardExpenseMatch.js";
+import { isAdditionalCardExpenseLine, UNNAMED_ADDITIONAL_CARD } from "./ccAdditionalCardLine.js";
 import { cardLast4ForCreditCardAccount } from "./cards/facturacion.js";
 import { db } from "./db.js";
 import type { ExpenseLineOrigin, FlowCcExpenseLineSource } from "./expenseLineTypes.js";
@@ -70,7 +70,7 @@ export function expenseLineOrigin(
   return {
     kind,
     account_name,
-    card_last4: origin || cardLast4Of(line.account_id) || null,
+    card_last4: origin === UNNAMED_ADDITIONAL_CARD ? null : origin || cardLast4Of(line.account_id) || null,
     additional: isAdditionalCardExpenseLine(line.origin_card_last4, line.primary_card_last4),
   };
 }

@@ -6,6 +6,7 @@ import { recordCardLineFlowFirstSeen } from "./flows/flowFirstSeen.js";
 import { ccStatementSourceKindOf, isListingSourceKind } from "./ccStatementSourceKind.js";
 import { isPlantedChargeSource, recordPlantedChargeLine } from "./ccPlantedCharges.js";
 import { applyAdditionalCardNoCuentaForLine } from "./ccAdditionalCardExpenseMatch.js";
+import { isAdditionalCardExpenseLine, UNNAMED_ADDITIONAL_CARD } from "./ccAdditionalCardLine.js";
 import { cardLineOnAccount, insertStoredCardLine, restateCardLineRow, storedDocumentLine, takeBackRetiredCardLineFlows } from "./cards/lineRowWrites.js";
 import type { ListingRowOutcome } from "./cards/listingLinePlan.js";
 import { normalizeTransactionDateIso } from "./ccInstallmentPayBy.js";
@@ -175,6 +176,11 @@ const findStmtByClose = db.prepare(
      AND source_kind != 'listing_open'
    ORDER BY id ASC`
 );
+
+/** Whether a restated listing line keeps the plastic it has: the row names none, or says «additional» of a line whose additional card is known. */
+function keepsItsPlastic(onFile: string | null, listed: string | null, primary: string | null): boolean {
+  return listed == null || (listed === UNNAMED_ADDITIONAL_CARD && isAdditionalCardExpenseLine(onFile, primary));
+}
 
 function maybeApplyAdditionalCardNoCuenta(
   accountId: number,
@@ -417,7 +423,9 @@ export function importCcStatementsMerge(
         // The row's plastic patches the line's when the row names one; a row that names none (a
         // pending feed row, a hand paste) keeps the plastic the line has — an additional card's
         // charge never turns into the titular's because a later listing left the holder out.
-        const restatedOrigin = line.origin_card_last4 == null ? cardLineOnAccount(outcome.line_id, accountId).origin_card_last4 : columns.origin_card_last4;
+        const restatedOrigin = keepsItsPlastic(cardLineOnAccount(outcome.line_id, accountId).origin_card_last4, line.origin_card_last4, cardLast4)
+          ? cardLineOnAccount(outcome.line_id, accountId).origin_card_last4
+          : columns.origin_card_last4;
         restatedRow.origin_card_last4 = restatedOrigin;
         const restated = restateCardLineRow(outcome.line_id, accountId, restatedRow);
         if (restatedRow.origin_card_last4 !== restated.before.origin_card_last4) linesOriginCardPatched += 1;

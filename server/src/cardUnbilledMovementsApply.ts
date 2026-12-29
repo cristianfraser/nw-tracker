@@ -43,6 +43,8 @@ import { feedDropAgreesWithBankCupo, planCupoGap, type CcCupoGapReport, type CcL
 import { matchPlanPrepayments, recordPlanPrepayments, type CcPlanPrepaymentPaired } from "./ccPlanPrepayments.js";
 import type { PlantedPaymentMatchResult } from "./ccPlantedPayments.js";
 import type { PlantedSamePurchase } from "./ccPlantedCharges.js";
+import { learnAdditionalPlastics, plasticOfCardLine, type AdditionalPlasticEvidence } from "./cards/additionalCardPlastics.js";
+import { UNNAMED_ADDITIONAL_CARD } from "./ccAdditionalCardLine.js";
 import { recordLinesListed } from "./cards/lineLastListed.js";
 import { settleRenamedRelistings } from "./cards/renamedRelistings.js";
 import { maxFirstSeenSeq } from "./flows/flowFirstSeen.js";
@@ -471,6 +473,7 @@ function applyCardListing(
     }
   }
   relistedAnnulments.push(...settleRenamedRelistings(accountId));
+  learnAdditionalPlastics(accountId, listedPlasticsBilled(accountId, lines, result.listing_plan));
   recordLinesListed(rowLines.values(), fetchedOnIso);
   // A listing proved by its cupo identity: the same identity against the app the write left.
   const cupoIdentity = checkListingCupoIdentityAfterWrite(accountId, identityDay, identities);
@@ -524,6 +527,18 @@ function listingRowLines(
     if (id != null) out.set(line, id);
   });
   return out;
+}
+
+/** The rows the listing marks «additional» that a statement already bills, each with the plastic the statement prints. */
+function listedPlasticsBilled(accountId: number, lines: readonly CcListingLine[], report: ListingLinePlanReport | null): AdditionalPlasticEvidence[] {
+  if (!report) return [];
+  const keys = webPasteListingDedupeKeys(creditCardMasterMetaForAccount(accountId).cardGroup, lines);
+  const additional = new Set(keys.filter((_, i) => lines[i]!.holder === "additional"));
+  return report.skipped.flatMap((k) => {
+    if (k.reason !== "statement_line" || k.line_id == null || !additional.has(k.row_key)) return [];
+    const billed = plasticOfCardLine(k.line_id);
+    return billed ? [{ listed: UNNAMED_ADDITIONAL_CARD, ...billed }] : [];
+  });
 }
 
 /**
