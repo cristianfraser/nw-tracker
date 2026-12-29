@@ -32,7 +32,7 @@ import { setDataColorFamilies } from "../../dataColors";
  * proportional chart it replaces there: Rango clips M/Y, yearly samples each year's last row.
  *
  * The axis stops at `COVERAGE_AXIS_CAP_PCT`: while the only debt is a small card balance the
- * coverage runs into the thousands of percent, and a 0-anchored axis holding that flattens the
+ * coverage runs into the thousands of percent, and an axis holding that flattens the
  * era that matters (20–110% against the mortgage). Each line is DRAWN clamped to the cap, so it
  * runs along the top edge instead of leaving the plot, and the run where it is clamped is
  * overlaid in a darker shade of its colour so the clamp is visible. The rows keep the true
@@ -273,7 +273,8 @@ function CoveragePercentView({
   );
 
   const yAxis = useMemo(() => {
-    let lo = 0;
+    // The dashed 100% line is always on the scale.
+    let lo = 100;
     let hi = 100;
     for (const row of rows) {
       for (const s of series) {

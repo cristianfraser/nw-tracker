@@ -590,9 +590,7 @@ export function LineChartPanel({
         ? visibleSeries.filter((s) => yScaleKeySet.has(s.dataKey))
         : visibleSeries.filter((s) => !s.isFaintReference);
     const { min, max } = minMaxForKeys(chartData, scaleSeries.map((s) => s.dataKey));
-    // App-wide rule: a value axis starts at 0 (non-negative series) or spans it (mixed-sign);
-    // a padded band around the data range would read a flat holding as a wild swing.
-    return buildNiceYAxis(min, max);
+    return buildNiceYAxis(min, max, { minStep: 1 });
   }, [chartData, visibleSeries, yScaleDataKeys]);
 
   // The reference lines the theme draws: all of them, or the one nearest the thick line.

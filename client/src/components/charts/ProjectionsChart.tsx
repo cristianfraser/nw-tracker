@@ -2,7 +2,7 @@ import { CartesianGrid, Legend, Line, XAxis, YAxis } from "recharts";
 import { AppLineChart } from "./AppLineChart";
 import { ChartEmptyState } from "./ChartEmptyState";
 import { ChartPanelTitleRow } from "./ChartPanelTitleRow";
-import { moneyYAxisProps, type ChartDisplayUnit } from "./chartLayout";
+import { buildNiceYAxis, minMaxForKeys, moneyYAxisProps, type ChartDisplayUnit } from "./chartLayout";
 import { cn } from "../../cn";
 import { formatCompactMoney, formatCurrency, formatGroupedDecimalTrimmed } from "../../format";
 import { formatYearMonthLabel } from "../../formatDateLabel";
@@ -86,6 +86,8 @@ export function ProjectionsChart({
       </div>
     );
   }
+  const { min, max } = minMaxForKeys(points, lines.map((l) => l.dataKey));
+  const yAxis = buildNiceYAxis(min, max, { minStep: 1 });
   const legendEl = (
     <ul className={cn("line-chart-legend", legendStyles.legend, styles.legend)}>
       {namedLines
@@ -129,8 +131,7 @@ export function ProjectionsChart({
             tickFormatter={(d) => String(d).slice(0, 4)}
             minTickGap={40}
           />
-          {/* Recharts picks these ticks, so the gutter is measured from the rendered labels. */}
-          <YAxis {...moneyYAxisProps(displayUnit, compactAxis)} />
+          <YAxis domain={yAxis.domain} ticks={yAxis.ticks} {...moneyYAxisProps(displayUnit, compactAxis, yAxis.ticks)} />
           {namedLines.map((l) => {
             const style = projectionLineStyle(l.dataKey);
             return (

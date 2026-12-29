@@ -246,25 +246,29 @@ export function formatUsd(n: number): string {
  * (`$2,xx M`, `$350k`), trailing zeros trimmed, separator per the app-wide convention.
  * Negatives keep the accounting parentheses every other money surface uses: `($5M)`.
  *
+ * `step` is the distance between an axis's ticks: a step finer than the rule's decimals adds the
+ * ones it needs, so neighbouring ticks never print alike (`$250M`, `$250,5M`, `$251M`).
+ *
  * NOT `Intl` `notation: "compact"`: es-CL renders locale words there (`10 M`, `350 mil`),
  * which breaks both the bilingual contract and the separator convention.
  */
-export function formatCompactMoney(n: number, unit: CurrencyDisplayUnit): string {
+export function formatCompactMoney(n: number, unit: CurrencyDisplayUnit, step?: number): string {
   if (!Number.isFinite(n)) return "—";
   const rounded = Math.round(n);
   const abs = Math.abs(rounded);
   const { before, after } = currencySymbolParts(unit, "bare");
-  const { mantissa, suffix, frac } = compactMagnitude(abs);
+  const { mantissa, suffix, frac } = compactMagnitude(abs, step);
   const body = `${before}${normalizeIntlNum(numFmt(0, frac).format(mantissa))}${suffix}${after}`;
   return rounded < 0 ? `(${body})` : body;
 }
 
 /** Magnitude split for {@link formatCompactMoney}; `frac` is the max (trimmed) decimal count. */
-function compactMagnitude(abs: number): { mantissa: number; suffix: string; frac: number } {
+function compactMagnitude(abs: number, step?: number): { mantissa: number; suffix: string; frac: number } {
+  const stepDecimals = (scale: number) => (step ? Math.max(0, Math.ceil(-Math.log10(step / scale) - 1e-9)) : 0);
   return magnitudeBand(
     abs,
-    (thousands) => (thousands >= 100 ? 0 : 1),
-    (millions) => (millions >= 100 ? 0 : 1)
+    (thousands) => Math.max(thousands >= 100 ? 0 : 1, stepDecimals(1_000)),
+    (millions) => Math.max(millions >= 100 ? 0 : 1, stepDecimals(1_000_000))
   );
 }
 

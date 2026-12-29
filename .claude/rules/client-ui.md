@@ -148,9 +148,8 @@ paths:
 
 **Axes** (`chartLayout.ts`)
 
-- **Every value chart's Y axis starts at 0**, or spans 0 with mixed signs (`buildNiceYAxis`). There are three
-  exceptions: the Rates page and the groceries inflation chart (`buildNiceYAxisPositiveBand`: a quote or an index is
-  about the move, and an UF axis from 0 is a flat line), and the wealth percentile's log axis, which cannot hold 0.
+- **A line chart's Y axis spans its data; one with bars or a fill down to zero includes 0**, by passing 0 in the range
+  it gives `buildNiceYAxis`: their length is the value, and a floating floor would cut it.
 - **X ticks are phased on January, and multi-year ones on round years**, whatever month the series starts in. Only the
   first and last points may sit off that phase. Known and left: on a daily chart whose first month is partial, that
   month's tick sits on the first day drawn, not on the 1st.

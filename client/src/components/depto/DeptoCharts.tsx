@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { cn } from "../../cn";
-import { buildNiceYAxis } from "../charts/chartLayout";
+import { buildNiceYAxis, smallestTickStep } from "../charts/chartLayout";
 import { useElementSize } from "../charts/useElementSize";
 import { formatDayMonthShortLabel, formatMonthShortLabel } from "../../formatDateLabel";
 import type {
@@ -103,8 +103,10 @@ export function ValueChart({
     { key: "deposited", text: formatMoney({ value: last.deposited, currency: unit }), fill: TONE_FILL.muted, y0: last.deposited },
     { key: "equity", text: formatMoney({ value: last.equity, currency: unit }), fill: TONE_FILL.acc, y0: last.equity },
   ];
-  const axis = buildNiceYAxis(0, Math.max(...pts.map((p) => p.value)));
-  const tickLabels = axis.ticks.map((t) => axisCompact(t, unit));
+  const drawn = pts.flatMap((p) => [p.value, p.equity, p.deposited]);
+  const axis = buildNiceYAxis(Math.min(...drawn), Math.max(...drawn), { minStep: 1 });
+  const tickStep = smallestTickStep(axis.ticks);
+  const tickLabels = axis.ticks.map((t) => axisCompact(t, unit, tickStep));
   const ml = Math.max(...tickLabels.map(textW)) + 8;
   const mr = Math.max(...ends.map((e) => textW(e.text))) + 12;
   const mt = 8;
@@ -282,7 +284,7 @@ export function PlChart({
   const plotW = w - ml - mr;
   const slot = plotW / points.length;
   const barAxis = mode === "pl" ? buildNiceYAxis(Math.min(0, ...barNums, ...lineVals), Math.max(0, ...barNums, ...lineVals)) : buildNiceYAxis(Math.min(0, ...barNums), Math.max(0, ...barNums));
-  const lineAxis = mode === "pl" ? barAxis : buildNiceYAxis(0, Math.max(...lineVals));
+  const lineAxis = mode === "pl" ? barAxis : buildNiceYAxis(Math.min(...lineVals), Math.max(...lineVals));
   const yBar = linear(barAxis.domain[0], barAxis.domain[1], h - mb, mt);
   const yLine = linear(lineAxis.domain[0], lineAxis.domain[1], h - mb, mt);
   const cx = (i: number) => ml + slot * (i + 0.5);

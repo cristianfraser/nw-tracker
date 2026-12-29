@@ -17,7 +17,7 @@ const SERIES = [
 /**
  * The basket index (price paid, list price) against the total and food IPC, every line 100 at
  * the first month (the groceries page). An index is about the move, so its axis is the padded
- * band around the data (`buildNiceYAxisPositiveBand`, client-ui.md «Axes»), not a 0-anchored one.
+ * band around the data (`buildNiceYAxisPositiveBand`).
  * A month the coverage rule leaves out has no basket point; the line runs across it, and the
  * tooltip's heading names the month's coverage.
  */

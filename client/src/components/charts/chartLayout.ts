@@ -21,9 +21,15 @@ export const CHART_TICK_STYLE = { fontSize: 11, fill: "var(--chart-tick-text, #9
 /** When a series is focused, other legend/tooltip rows fade to this opacity. */
 export const DIM_LEGEND_OPACITY = "var(--chart-dim-opacity, 0.32)";
 
-export function formatAxisValue(v: number, unit: ChartDisplayUnit, compact = false) {
-  if (compact) return formatCompactMoney(v, unit);
+export function formatAxisValue(v: number, unit: ChartDisplayUnit, compact = false, step?: number) {
+  if (compact) return formatCompactMoney(v, unit, step);
   return formatCurrency(v, unit);
+}
+
+/** Smallest distance between two ticks: what a short label has to resolve. */
+export function smallestTickStep(ticks: readonly number[]): number | undefined {
+  const gaps = ticks.slice(1).map((t, i) => t - ticks[i]!);
+  return gaps.length ? Math.min(...gaps) : undefined;
 }
 
 /** Recharts' Y-axis tick line and the gap between it and the label (its `tickSize` / `tickMargin` defaults). */
@@ -53,7 +59,8 @@ function tickLabelWidthPx(label: string): number {
  * between the chart's left edge and the labels.
  */
 export function yAxisWidthForTicks(ticks: readonly number[], unit: ChartDisplayUnit, compact = false): number {
-  const widest = Math.max(0, ...ticks.map((v) => tickLabelWidthPx(formatAxisValue(v, unit, compact))));
+  const step = smallestTickStep(ticks);
+  const widest = Math.max(0, ...ticks.map((v) => tickLabelWidthPx(formatAxisValue(v, unit, compact, step))));
   return Math.ceil(widest + Y_AXIS_TICK_SIZE_PX + Y_AXIS_TICK_MARGIN_PX);
 }
 
@@ -102,12 +109,13 @@ export function percentYAxisProps(ticks: readonly number[]) {
  * so it remains plain unit-testable functions.
  */
 export function moneyYAxisProps(unit: ChartDisplayUnit, compact = false, ticks?: readonly number[]) {
+  const step = ticks && smallestTickStep(ticks);
   return {
     width: ticks ? yAxisWidthForTicks(ticks, unit, compact) : ("auto" as const),
     tick: CHART_TICK_STYLE,
     axisLine: { stroke: AXIS_LINE_STROKE },
     tickLine: { stroke: CHART_TICK_LINE_STROKE },
-    tickFormatter: (v: number) => formatAxisValue(v, unit, compact),
+    tickFormatter: (v: number) => formatAxisValue(v, unit, compact, step),
   } as const;
 }
 
@@ -181,9 +189,13 @@ function withFineLowBandTicks(ticks: number[], step: number, y1: number, unit: n
 }
 
 /**
- * Y domain and explicit ticks with round steps; non-negative data uses domain `[0, y1]`.
- * Renders a horizontal reference at **y = 0** when that value lies on the scale: always for the `[0, y1]`
- * branch, and when the scale crosses zero for mixed-sign data (same stroke as axes; see `LineChartPanel`).
+ * Y domain and explicit ticks with round steps, spanning the data it is given. **A chart that draws
+ * bars or a fill down to zero passes 0 in its range** (`Math.min(0, min)`), since their length is
+ * the value; one that draws only lines passes the data's own range.
+ * `showZeroReference` asks for a horizontal line at y = 0, when that value lies on the scale.
+ *
+ * `minStep` is the finest step the axis's labels can tell apart (1 for money axes, which print
+ * whole units).
  *
  * `fineUnit` adds fine ticks at multiples of a fixed unit inside the (0, 5·unit) low band on top
  * of the sparse range-derived steps (see `withFineLowBandTicks`) — e.g. 1M CLP on the expenses
@@ -192,7 +204,7 @@ function withFineLowBandTicks(ticks: number[], step: number, y1: number, unit: n
 export function buildNiceYAxis(
   minData: number,
   maxData: number,
-  options?: { fineUnit?: number }
+  options?: { fineUnit?: number; minStep?: number }
 ): {
   domain: [number, number];
   ticks: number[];
@@ -209,24 +221,21 @@ export function buildNiceYAxis(
   }
   if (lo === hi) {
     const pad = Math.abs(hi) * 0.08 || 1;
-    if (hi > 0) return buildNiceYAxis(0, hi + pad, options);
-    if (hi < 0) return buildNiceYAxis(hi - pad, 0, options);
-    return { domain: [0, 1], ticks: [0, 0.25, 0.5, 0.75, 1], showZeroReference: false };
+    return buildNiceYAxis(lo - pad, hi + pad, options);
   }
 
   const targetDivisions = 6;
+  const step = Math.max(options?.minStep ?? 0, niceYStep((hi - lo) / targetDivisions));
 
   if (lo >= 0) {
-    const step = niceYStep(hi / targetDivisions || 1);
-    const y1 = Math.max(step, Math.ceil(hi / step) * step);
-    let ticks = buildTickList(0, y1, step);
-    if (options?.fineUnit) ticks = withFineLowBandTicks(ticks, step, y1, options.fineUnit);
-    /** Domain is anchored at 0; draw a baseline at y=0 (with X-axis) so the floor is visible on all-positive series. */
-    return { domain: [0, y1], ticks, showZeroReference: true };
+    const y0 = Math.floor(lo / step) * step;
+    const y1 = Math.ceil(hi / step) * step;
+    let ticks = buildTickList(y0, y1, step);
+    // The fine ticks fill the band just over zero, so they need a scale that reaches it.
+    if (options?.fineUnit && y0 === 0) ticks = withFineLowBandTicks(ticks, step, y1, options.fineUnit);
+    return { domain: [y0, y1], ticks, showZeroReference: y0 === 0 };
   }
 
-  const span = hi - lo;
-  const step = niceYStep(span / targetDivisions);
   const y1 = Math.ceil(hi / step) * step;
   // Bottom: hug the data floor instead of always snapping down to a full −step multiple. A shallow dip
   // below zero (e.g. −2.5M under a 50M step) would otherwise open a −50M gap. We clear the min by a small
@@ -242,11 +251,9 @@ export function buildNiceYAxis(
 }
 
 /**
- * Y-axis with a padded band around the data range — **the Rates page exception** to the
- * start-at-0 rule (`buildNiceYAxis`): a quote series (dólar, UF, EUR) is about the move, not the
- * level, and a 0-anchored UF axis is a flat line. Every value chart (valuations, flows, P/L,
- * prices) uses `buildNiceYAxis` instead. When `minData >= 0`, the domain never extends below 0
- * (padding only shrinks toward zero).
+ * Y-axis with a padded band around the data range, for the Rates page and the groceries inflation
+ * index. Every value chart (valuations, flows, P/L, prices) uses `buildNiceYAxis` instead. When
+ * `minData >= 0`, the domain never extends below 0 (padding only shrinks toward zero).
  */
 export function buildNiceYAxisPositiveBand(
   minData: number,

@@ -302,7 +302,8 @@ export function MonthlyPerformanceComboChart({
     const otherKeys = resolvedLineSeries.map((l) => l.dataKey);
     if (areaKey) otherKeys.push(areaKey);
     const { min, max } = stackedMinMax(densePoints, visibleBarSeries, otherKeys);
-    return buildNiceYAxis(min, max);
+    // Bars and the area grow from zero.
+    return buildNiceYAxis(Math.min(0, min), Math.max(0, max));
   }, [densePoints, visibleBarSeries, resolvedLineSeries, areaKey]);
 
   const plotPoints = useMemo(
