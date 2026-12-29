@@ -4,7 +4,7 @@
  * answered until then is saved, and running it again goes on from there.
  */
 import { fintualSignInAndStore } from "../fintual/sessionBrowser.js";
-import { keychainStore } from "../keychain.js";
+import { KeychainLockedError, keychainStore } from "../keychain.js";
 import { buildLiderReader } from "../lider/readerEnv.js";
 import { resolveRepoRoot } from "../paths.js";
 import { readMachineFacts } from "../start/machineFacts.js";
@@ -27,10 +27,15 @@ try {
   });
   if (outcome !== "done") process.exitCode = 1;
 } catch (err) {
-  if (!(err instanceof TerminalClosedError)) throw err;
+  if (!(err instanceof TerminalClosedError || err instanceof KeychainLockedError)) throw err;
   terminal.say();
-  terminal.say("Setup stopped. What you answered so far is saved: run npm run setup again to go on.");
-  process.exitCode = 130;
+  if (err instanceof KeychainLockedError) {
+    terminal.say(err.message);
+    process.exitCode = 1;
+  } else {
+    terminal.say("Setup stopped. What you answered so far is saved: run npm run setup again to go on.");
+    process.exitCode = 130;
+  }
 } finally {
   terminal.close();
 }
