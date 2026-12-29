@@ -611,18 +611,25 @@ paths:
   it. It re-uses a code that is still valid instead of mailing a new one.
 - **`pension_account.balance`, then `pension_account.certificates`: an AFP's mandatory account**, one read for all its
   funds (`pensionAccountCertificatesApply.ts`; the ledger's shape is in market-data.md «The AFP account's ledger and
-  price»). Only UNO has a fetcher; another manager needs a fetcher and parser that send these two kinds, nothing on the
-  server. The certificates are read only when the stated cuotas differ from the ledger's.
+  price»). Only UNO has a fetcher. **What an AFP prints is data** (`server/contracts/src/pensionIssuers.ts`): its printed
+  name, its name in the SP's file, its folio label, its movement codes. One whose codes are null is refused (Modelo, until
+  somebody has a real movements certificate); an unknown title, column, code or fund is refused by name, never guessed.
+  The certificates are read only when the stated cuotas differ from the ledger's.
   - **Missing rows are written only when nothing disagrees, in every fund**; anything else writes nothing and fails the
     step. A withdrawal is written as the money leaving, and its bank credit is paired on the mirror-pairs page.
+  - **Certificates with no reading of their day are sent alone** (`balance_source: "certificate"`): by a replay, which
+    finds them by what they print, under any file name, and by the upload in the app. The server takes them only when
+    they state the whole life, or list a row the account already holds; it never calls their own sum the AFP's balance.
+    The next reading of the account checks them, and a replay fails when the ledger does not reach it.
   - **A fund with no ledger is read in full, one with a ledger only by hand** (`--whole-history`, refused to a scheduled
     run): the server checks a full read against the ledger and writes nothing when they disagree. Its two PDFs are kept
-    whatever the server answers, for a document replay, which **must send them before any year's certificates**: a
-    ledger those opened refuses the arrival from an earlier manager. A refused read, or one with a row still pending, is not
+    whatever the server answers, for a document replay, which **must send them before any year's certificates**: once
+    something is filed on the opening those write, the whole life no longer replaces it. A refused read, or one with a row still pending, is not
     recorded as received (`retry`), so kept files can be sent again. No answer read so far lists the períodos there are: what the site did
     not serve is told by holding each certificate to the other and to the home page's movements.
   - The site returns the years at earlier managers too, with no manager printed: a row belongs to the manager whose
-    official price it carries (`pensionCertificateRows.ts`), and the earlier ones are counted, not written.
+    official price it carries (`pensionCertificateRows.ts`). They are written only as a proven whole life (market-data.md);
+    otherwise they are counted, and `pension-history:<account>` says why.
   - **UNO's movements certificate holds every fund's rows whatever fund it is asked for**: it is read once and split by
     the fund each row prints (`movementsByFund`).
   - **Money in another account than CCO (APV, cuenta 2) fails the run by name**: the app does not model it.

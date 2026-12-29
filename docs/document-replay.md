@@ -63,14 +63,19 @@ end unless `--keep` is given.
 | Source | Kept | Lost |
 |---|---|---|
 | Fintual | the certificates and cartolas, its mails, and since readings are kept (built 2026-12-26) the positions, the wallet (one reading a day for a month, then one a month) and the last two catalogs | what the site stated before that; the goals, which the server reads itself |
-| AFP UNO | since then the account of each read; since 2026-12-29 the certificates of every read, fewer once others state all they do (`certificateRetention.ts`); every período once the whole history was read by hand (below) | without that read: certificates of a day with no account kept, and so the history before the last twelve months |
+| AFP UNO | since then the account of each read; since 2026-12-29 the certificates of every read, fewer once others state all they do (`certificateRetention.ts`); every período once the whole history was read (below) | without that read, the history before the last twelve months |
 | Buda's API | since 2026-12-29 the last two reads, each the whole history, and an older one while Buda refuses them a list it gave that one | nothing the last read stated; the orders of a market Buda no longer lists |
 | AFC | certificate, cartolas, and since then the balance the site states | the commission the app reckons between two cartolas |
 | MetLife | the portal's answers of every read, receipt mails while cached | nothing it has read, but a loan is entered by hand: until it is, its readings only wait for it |
 | Fund names without a ticker | since then the answers of each lookup | earlier lookups |
 | Santander promotions, carriers' readings, SEC issuers | nothing: none states a figure of the person's | all |
 
-**AFP UNO's whole history** is read once, by hand, on the installation to be replayed, first without `--apply`:
+**AFP certificates are found by what they print**, under any name in `cfraser/afp-uno-certs/`. A pair whose day kept no
+reading of the account is sent alone, once a pair of the whole life went before it. The next kept account checks them:
+if the ledger does not reach its balance, a pair is missing and the replay fails.
+
+**The whole history** is in the first read of a new installation, and comes back as one account through every manager.
+On one that already had its ledger it is read once, by hand, first without `--apply`:
 
 ```
 npm run fetch:afp-uno -w nw-tracker-ingest -- --whole-history
@@ -79,7 +84,8 @@ npm run fetch:afp-uno -w nw-tracker-ingest -- --whole-history --apply
 
 The first signs in, keeps both certificates of every período in `cfraser/afp-uno-certs/whole-<instant>-*.pdf` beside
 `afp-uno-readings/account-<instant>.jsonl`, and reports what the server would write. The second sends the kept files, with
-no sign-in; `--again` asks the site for a new read, kept beside the first. A replay sends the newest whole history first, then the days read after it.
+no sign-in; `--again` asks the site for a new read, kept beside the first. A replay sends the newest whole history first, then the days read after it. Both PDFs can also be downloaded from the
+AFP's site and uploaded in the app.
 `--apply` also stores the official prices of those years, which the replay takes from the reference database.
 The files are all a replay needs of the site.
 

@@ -119,6 +119,12 @@ paths:
   `pension_open_transfers`, which every balance check must count.
 - **Two arrivals or departures of one account and day are two sides, told apart by their cuotas** (a balance in two
   funds may reach one; none seen yet); two alike fail the read.
+- **A proven whole life is one account of the present manager** (`pension_account_stays`, `pensionWholeHistory.ts`): only
+  on an install where no other pension account holds rows, from the month of joining, every row at one manager's price
+  and nothing left over. Otherwise what came before is the opening below. Each stay keeps the cuotas and price its rows
+  print; the account's own series (`…__whole`) joins the managers' prices.
+- **Its change of manager is one row of no money** (`pension_manager_change`) that swaps cuotas: never income, a deposit
+  or a transfer. A reader that adds `units_delta` over years adds cuotas of different funds.
 - **An arrival is an opening balance only when no other manager's account held units before its day, or its certificate
   states it left a manager with no account here in any fund** (told by the official price, never guessed between two
   nor with a manager's value of those days missing). **Even so it waits while an account still counts units from before

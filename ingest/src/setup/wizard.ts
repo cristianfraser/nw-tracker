@@ -818,7 +818,7 @@ const STEPS: readonly Step[] = [
     id: "afp-uno",
     name: "AFP UNO",
     identifier: "rut",
-    about: [`AFP UNO (pension fund): reads your balance and certificates. ${RUT_ABOUT}`, "Other AFPs are not read yet."],
+    about: [`AFP UNO (pension fund): reads your balance and certificates. ${RUT_ABOUT}`, "No other AFP can be signed in to yet."],
     password: "AFP UNO password (clave)",
   }),
   loginStep({
