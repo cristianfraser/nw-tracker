@@ -218,6 +218,29 @@ describe("a pair no reading came with", () => {
     });
   });
 
+  it("adds its rows to an account that holds some of them, and none to one that holds none", () => {
+    fresh(() => {
+      const later = (from: string, holdings: PensionAccountCertificatesPayload["holdings"] = []) => ({ ...read("2022-11-22", { from, balance_source: "certificate" as const }), holdings });
+      expect(send(later("2022-07"))).toMatchObject({ applied: false, inserted: 0 });
+      send(read("2022-08-23"));
+      expect(send(later("2022-09"))).toMatchObject({ applied: false, problems: [expect.stringMatching(/no reading of the account states its balance/)] });
+      expect(send(later("2022-07"))).toMatchObject({ applied: true, problems: [], inserted: 1 });
+      expect(send(later("2022-07"))).toMatchObject({ applied: true, problems: [], inserted: 0 });
+      // The next reading of the site is what checks them.
+      expect(applyPensionAccountBalance({ manager: "kappa", product: "mandatory", read_at: "2022-11-22T15:00:00Z", holdings: read("2022-11-22").holdings, recent_movements: [] })).toMatchObject({ certificates_needed: false, problems: [] });
+      expect(rows()).toHaveLength(9);
+    });
+  });
+
+  it("is the whole account of a member who never changed manager", () => {
+    fresh(() => {
+      const alone = { ...read("2022-11-22", { rows: [row("kappa", "110101", "2021-03-11", 5), ...OWN], stated: 15, balance_source: "certificate" }) };
+      expect(send(alone)).toMatchObject({ applied: true, problems: [], inserted: 5, funds: [{ opening: null }] });
+      expect(send(alone)).toMatchObject({ applied: true, problems: [], inserted: 0 });
+      expect(told()).toEqual([]);
+    });
+  });
+
   it("is refused when it does not: its own sum would hide what is missing", () => {
     fresh(() => {
       const partial = send(read("2022-11-22", { from: "2022-05", balance_source: "certificate" }));

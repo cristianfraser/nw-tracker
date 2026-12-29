@@ -116,8 +116,9 @@ export const pensionAccountCertificatesKind = defineIngestKind({
     .object({
       ...pensionAccountFields,
       /**
-       * `certificate`: no reading of the account came with these, and the holdings are the sums of their own rows. Taken only
-       * when the certificates prove the whole life. Absent: the manager's site states them.
+       * `certificate`: no reading of the account came with these. Certificates that start before the member joined the
+       * system state the sums of their own rows as holdings; any other states none, and is taken only on an account that
+       * holds rows of theirs. Absent: the manager's site states the holdings.
        */
       balance_source: z.literal("certificate").optional(),
       contributions: certificateHeaderSchema.extend({ rows: z.array(pensionContributionSchema) }).strict(),

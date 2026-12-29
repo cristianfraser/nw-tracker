@@ -17,6 +17,8 @@ export * from "./kinds/paymentProcessorReceipts.js";
 export * from "./parse.js";
 export * from "./groceryReceiptUploads.js";
 export * from "./depositCertificateUpload.js";
+export * from "./pensionCertificateUpload.js";
+export * from "./pensionIssuers.js";
 export * from "./kinds/cardPaymentReceipt.js";
 export * from "./kinds/brokerNotifications.js";
 export * from "./kinds/pendingArrivalsReport.js";
