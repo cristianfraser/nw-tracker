@@ -37,6 +37,7 @@ describe("apiErrorMessage", () => {
     const body = JSON.stringify({ error: "server English", code: "no_data_yet", reason: "ledger" });
     expect(apiErrorMessage(body)).not.toBe("server English");
     expect(missingDataOfAnswer(409, body)).toEqual({ key: "common.noDataYet.ledger" });
+    expect(missingDataOfAnswer(409, JSON.stringify({ code: "no_data_yet", reason: "net_worth" }))).toEqual({ key: "common.noDataYet.net_worth" });
     // The same install before its first market sync, by the page's own series or its display unit.
     expect(missingDataOfAnswer(409, JSON.stringify({ code: "series_not_synced", series: "observado_usd" }))).toEqual({ key: "common.seriesNotSynced.observado_usd" });
     expect(missingDataOfAnswer(409, JSON.stringify({ code: "unit_without_rates", unit: "usd" }))).toEqual({ key: "common.unitWithoutRates", params: { unit: "USD" } });

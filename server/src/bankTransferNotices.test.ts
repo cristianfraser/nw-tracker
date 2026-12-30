@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TransferNotice } from "nw-tracker-contracts";
-import { matchTransferNotices, type StatedAsTransfer, type TransferCandidateLeg } from "./bankTransferNotices.js";
+import { matchTransferNotices, type LegOnFile, type StatedAsTransfer, type TransferCandidateLeg } from "./bankTransferNotices.js";
 
 const CORRIENTE = 1;
 const VISTA = 2;
@@ -22,6 +22,8 @@ function notice(kind: TransferNotice["kind"], sent: string, amount: number, from
 const leg = (movement_id: number, account_id: number, day: string, amount: number, other: number | null = null): TransferCandidateLeg => ({
   movement_id, account_id, other_account_id: other, position: 0, day, amount,
 });
+
+const onFile = (text: string | null, paired_with: string | null = null): LegOnFile => ({ text, written_from: null, paired_with });
 
 describe("matchTransferNotices", () => {
   it("pairs an outgoing mail with the debit posted within the window, not a transfer between own accounts", () => {
@@ -68,6 +70,58 @@ describe("matchTransferNotices", () => {
     // A row nothing is known of is no better than a line whose print no rule knows.
     expect(pairedWith("other", null)).toEqual([40]);
     expect(pairedWith("transfer", "transfer")).toEqual([40]);
+  });
+
+  it("of a day's lines of the same pesos takes the one that prints the mail's counterpart, whichever was imported first", () => {
+    const mail = notice("incoming", "2036-08-03 10:00", 90000, null, "11111");
+    mail.from = { ...mail.from, name: "Ana María Prueba Demo" };
+    const prints = { hers: "Transf a PRUEBA DEMO ANA", his: "Transf a EJEMPLO SOTO LUIS", nobody: "Transf. Internet" };
+    const pairedWith = (first: keyof typeof prints, second: keyof typeof prints) => {
+      const lines = [first, second];
+      const legs = lines.map((_, i) => leg(50 + i, CORRIENTE, "2036-08-03", 90000));
+      const r = matchTransferNotices([mail], tracked, legs, undefined, undefined, undefined, undefined, (l) => onFile(prints[lines[l.movement_id - 50]!]));
+      return r.pairs.map((p) => lines[p.movement_id - 50]);
+    };
+    for (const other of ["his", "nobody"] as const) {
+      expect(pairedWith("hers", other)).toEqual(["hers"]);
+      expect(pairedWith(other, "hers")).toEqual(["hers"]);
+    }
+    expect(pairedWith("his", "nobody")).toEqual(["nobody"]);
+
+    // A RUT both state decides before the name: a namesake's line is not hers.
+    mail.from.rut = "11.111.111-1";
+    Object.assign(prints, { hers: "0111111111 Transf.", his: "0222222222 Transf. PRUEBA DEMO ANA" });
+    expect(pairedWith("his", "hers")).toEqual(["hers"]);
+  });
+
+  it("takes a day's lines with nothing to tell them apart in the statement's order, whichever was imported first", () => {
+    const mail = notice("incoming", "2036-08-03 10:00", 90000, null, "11111");
+    const legs = [{ ...leg(60, CORRIENTE, "2036-08-03", 90000), position: 7 }, { ...leg(61, CORRIENTE, "2036-08-03", 90000), position: 3 }];
+    expect(matchTransferNotices([mail], tracked, legs).pairs.map((p) => p.movement_id)).toEqual([61]);
+  });
+
+  it("of a day's lines with different texts that name nobody of the mail chooses none, and keeps a mail on the one it was on", () => {
+    const mail = notice("outgoing", "2036-08-03 10:00", 90000, "11111", "555", "Ana Prueba Demo");
+    const legs = [leg(70, CORRIENTE, "2036-08-04", -90000), leg(71, CORRIENTE, "2036-08-04", -90000)];
+    const match = (texts: readonly string[], pairedOn?: number) =>
+      matchTransferNotices([mail], tracked, legs, undefined, undefined, undefined, undefined, (l) => onFile(texts[l.movement_id - 70]!, l.movement_id === pairedOn ? mail.message_id : null));
+    for (const texts of [["Transf. Internet a otro Bancos", "Traspaso a Cuenta de Otro Banc"], ["Transf a EJEMPLO SOTO LUIS", "Transf a MODELO RUIZ EVA"]]) {
+      expect(match(texts)).toMatchObject({ pairs: [], ambiguous: [expect.stringContaining("70, 71")] });
+      expect(match(texts, 71).pairs.map((p) => p.movement_id)).toEqual([71]);
+    }
+    // Two relatives share the surnames, a joining word or a company's form is nobody's name, one shared name is not a person.
+    for (const texts of [
+      ["Transf a PRUEBA DEMO LUIS", "Transf a PRUEBA DEMO EVA"],
+      ["Transf a EJEMPLO SOTO LUIS", "Transf a ANA MODELO RUIZ"],
+    ]) {
+      expect(match(texts)).toMatchObject({ pairs: [], ambiguous: [expect.stringContaining("70, 71")] });
+      expect(match(texts, 71).pairs.map((p) => p.movement_id)).toEqual([71]);
+    }
+    mail.to = { ...mail.to, name: "Comercial de la Prueba SpA" };
+    expect(match(["Transf a MODELO SOTO LUIS", "Transf a EJEMPLO DE LA RUIZ SPA"])).toMatchObject({ pairs: [], ambiguous: [expect.stringContaining("70, 71")] });
+    mail.to = { ...mail.to, name: "Ana Prueba Demo" };
+    // One text twice: either line says the same of the mail.
+    expect(match(["Transf. Internet a otro Bancos", "Transf. Internet a otro Bancos"]).pairs.map((p) => p.movement_id)).toEqual([70]);
   });
 
   it("leaves a mail from before the account's first bank row unpaired as history, not as a missing row", () => {

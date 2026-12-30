@@ -59,6 +59,7 @@ import { requireAt } from "./requireAt.js";
 import { transferDayOfLine } from "./bankLineDay.js";
 import { recordDepositMailClaim, recordPromotedLine, retiroLineDays } from "./brokerMailTransfers.js";
 import { claimedMovementId, depositLinesAmbiguousReason, goalRowWaitsForLine, matchDepositCheckingLines, promoteCheckingLineToDeposit, releaseContestedDeposits, type DepositMailQuery, type StatedDeposit } from "./brokerDepositCheckingLines.js";
+import { planWithCertificadoPairsApart } from "./fintualCertificadoPairs.js";
 import { certificadoRowsRunThrough, replaceableCertificadoRow } from "./fintualCertificadoRows.js";
 import { syntheticRetiroMovementIdForMessageId } from "./fintualSyntheticRetiros.js";
 import { bookedTradesOfMails, isNamedTrade, tradesOfSameFigures } from "./brokerBookedTrades.js";
@@ -868,10 +869,12 @@ export function planFintualEmailMails(events: readonly BrokerNotification[]): Fi
 export function settleAndPlanFintualMails(events: readonly BrokerNotification[]): FintualEmailBatchPlan {
   const messageIds = new Set(events.map((e) => e.message_id));
   const unplaced = events.filter((e) => e.kind === "withdrawal_paid" && !e.destination_account).map((e) => ({ message_id: e.message_id, paid_on: eventChileYmd(e) }));
-  return planUntilNothingReleased(
-    () => planFintualEmailMails(events),
-    (plan, released) =>
-      releaseContestedDeposits("fintual", plan.open_deposits, messageIds, released, plan.stated_deposits) + releaseContestedRetiros(plan.open_retiros, messageIds, unplaced, released)
+  return planWithCertificadoPairsApart(events, () =>
+    planUntilNothingReleased(
+      () => planFintualEmailMails(events),
+      (plan, released) =>
+        releaseContestedDeposits("fintual", plan.open_deposits, messageIds, released, plan.stated_deposits) + releaseContestedRetiros(plan.open_retiros, messageIds, unplaced, released)
+    )
   );
 }
 

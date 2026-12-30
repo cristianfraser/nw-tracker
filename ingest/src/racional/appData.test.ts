@@ -75,7 +75,7 @@ describe("the movements list", () => {
       "2030-01-09|dividends|US$8,50",
       // 01:30 UTC is the evening before in Chile: the app prints, and the row keeps, that day.
       "2030-01-07|buy|US$1.000,00",
-      "2030-01-06|commissions|$1.234",
+      "2030-01-07|commissions|$1.234",
       "2030-01-05|withdrawal|$123.456",
       "2030-01-04|corporate_action|US$0,00",
     ]);

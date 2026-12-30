@@ -6,8 +6,9 @@
  *
  * Each file becomes one `card.unbilled_movements` payload (`cardFeed.ts`); the server applies it
  * and answers with what it did. A file moves to `imported/` only once the server has applied it;
- * the first failure stops the run and leaves that file and the later ones staged for the next. The
- * deposit-account balances of those are sent all the same (`feedBalances.ts`): no card explains them.
+ * the first failure stops the run and leaves that file and the later ones staged for the next. One the
+ * server holds under its name with other content (a conflict) is a problem of its own: it stays staged and
+ * the later ones are sent. The deposit-account balances of those are sent all the same (`feedBalances.ts`): no card explains them.
  */
 import { isHomeCurrency } from "nw-tracker-contracts/dto/apiConstants";
 import fs from "node:fs";
@@ -17,7 +18,7 @@ import {
   type CardUnbilledMovementsApplyDetails,
 } from "nw-tracker-contracts";
 import { resolveMovementsDir } from "../paths.js";
-import { sendStaged, WAIT_FOR_ACCOUNT_FLAG } from "../stagedFiles.js";
+import { conflictProblem, sendStaged, WAIT_FOR_ACCOUNT_FLAG } from "../stagedFiles.js";
 import { ingestClient } from "../serverApi.js";
 import { reportKeyedNotices, reportStepResult } from "../stepResult.js";
 import { listingJudgedSubjectPrefixes, listingShortNotices, printListingPlan } from "../cards/listingPlanPrint.js";
@@ -141,7 +142,10 @@ async function main(): Promise<number> {
     return 0;
   }
   const client = ingestClient();
-  const { exitCode, sent, waiting } = await sendStaged(files, {
+  const problems: string[] = [];
+  /** The files whose balances went with their cards. */
+  const balancesSent = new Set<string>();
+  const { exitCode, sent, conflicts, waiting } = await sendStaged(files, {
     waitForAccount: process.argv.includes(WAIT_FOR_ACCOUNT_FLAG),
     path: (file) => file,
     async send(file) {
@@ -158,24 +162,26 @@ async function main(): Promise<number> {
         label: name,
         ...(Number.isNaN(Date.parse(raw.fetchedAt)) ? {} : { fetched_at: raw.fetchedAt }),
       });
-      printDetails(result.details as CardUnbilledMovementsApplyDetails);
-      if (balances.payload) await sendFeedBalances(client, name, balances.payload);
+      if (result.status === "conflict") problems.push(conflictProblem(name, result));
+      else printDetails(result.details as CardUnbilledMovementsApplyDetails);
+      if (balances.payload) problems.push(...(await sendFeedBalances(client, name, balances.payload)));
+      balancesSent.add(file);
       return result;
     },
     report: () => undefined,
   });
   if (exitCode !== 0 || waiting) {
     // What stopped the cards says nothing of the accounts. In the files' order: the newest reading is the one judged.
-    const left = files.filter((file) => fs.existsSync(file));
-    if (!(await sendHeldBackBalances(client, left))) return 1;
+    problems.push(...(await sendHeldBackBalances(client, files.filter((file) => fs.existsSync(file) && !balancesSent.has(file)))));
   }
   if (exitCode === 0) {
     // json-ok: the staged file this run just decoded and sent
     const fetchedAt = waiting ? (JSON.parse(fs.readFileSync(waiting.doc, "utf8")) as SantanderMovementsFile).fetchedAt : null;
     reportWaitingFeed("santander-cards", waiting ? { fetchedAt, notKnown: waiting.notKnown } : null, chileDayOf(new Date()));
   }
-  if (exitCode === 0) console.log(`\nImported ${sent} of ${files.length} file(s); those moved to ${dir}/imported/`);
-  return exitCode;
+  if (exitCode === 0) console.log(`\nImported ${sent - conflicts} of ${files.length} file(s); those moved to ${dir}/imported/`);
+  if (problems.length > 0) reportStepResult({ problems });
+  return problems.length > 0 ? 1 : exitCode;
 }
 
 process.exitCode = await main();

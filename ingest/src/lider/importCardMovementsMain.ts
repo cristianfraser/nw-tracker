@@ -6,13 +6,14 @@
  *
  * Each file becomes one `card.unbilled_movements` payload (`cardFeed.ts`); the server applies it
  * and answers with what it did. A file moves to `imported/` only once the server has applied it;
- * the first failure stops the run and leaves that file and the later ones staged for the next.
+ * the first failure stops the run and leaves that file and the later ones staged for the next. One the
+ * server holds under its name with other content (a conflict) stays staged too, and the later ones are sent.
  */
 import fs from "node:fs";
 import path from "node:path";
 import { cardUnbilledMovementsKind, type CardUnbilledMovementsApplyDetails } from "nw-tracker-contracts";
 import { resolveCfraserDir } from "../paths.js";
-import { sendStaged } from "../stagedFiles.js";
+import { conflictProblem, sendStaged } from "../stagedFiles.js";
 import { ingestClient } from "../serverApi.js";
 import { reportKeyedNotices, reportStepResult } from "../stepResult.js";
 import { listingJudgedSubjectPrefixes, listingShortNotices, printListingPlan } from "../cards/listingPlanPrint.js";
@@ -98,7 +99,8 @@ async function main(): Promise<number> {
   }
   const client = ingestClient();
   let inserted = 0;
-  const { exitCode, sent } = await sendStaged(files, {
+  const problems: string[] = [];
+  const { exitCode, sent, conflicts } = await sendStaged(files, {
     path: (file) => file,
     async send(file) {
       const name = path.basename(file);
@@ -110,6 +112,10 @@ async function main(): Promise<number> {
         label: name,
         fetched_at: raw.observed_at,
       });
+      if (result.status === "conflict") {
+        problems.push(conflictProblem(name, result));
+        return result;
+      }
       const details = result.details as CardUnbilledMovementsApplyDetails;
       inserted += printDetails(details);
       // Each applied listing judges the cards it lists (only those): a short one stands, the others end.
@@ -118,9 +124,9 @@ async function main(): Promise<number> {
     },
     report: () => undefined,
   });
-  reportStepResult({ inserted });
-  if (exitCode === 0) console.log(`\nImported ${sent} file(s); originals moved to ${dir}/imported/`);
-  return exitCode;
+  reportStepResult({ inserted, ...(problems.length > 0 ? { problems } : {}) });
+  if (exitCode === 0) console.log(`\nImported ${sent - conflicts} file(s); originals moved to ${dir}/imported/`);
+  return problems.length > 0 ? 1 : exitCode;
 }
 
 process.exitCode = await main();

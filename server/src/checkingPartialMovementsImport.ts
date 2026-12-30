@@ -4,11 +4,11 @@ import { insertBankPesoMovement, movementWrite, restateBankRowDocument } from ".
 import { db } from "./db.js";
 import { resettleOpenBankHistoryGaps } from "./bankHistoryGaps.js";
 import { chileWallClockAt } from "./chileDate.js";
-import { recordBankPosting } from "./movementBankPostings.js";
+import { bankPostedOn, occurredOnBasis, recordBankPosting, redateMovementKeepingBankDay } from "./movementBankPostings.js";
 import { brokerPrintedIn } from "./brokerBankLines.js";
 import { printExplains } from "./brokerMoneyLines.js";
 import { dailyListingFacts, stateBankLineOnRow } from "./movementListingFacts.js";
-import { normalizeForPartialMatch, partialDescriptionsMatch, partialMovementSupersededByCartola } from "./checkingCartolaPartialReconcile.js";
+import { normalizeForPartialMatch, partialDescriptionsMatch, cartolaRowsOf } from "./checkingCartolaPartialReconcile.js";
 import { claimTransferLegForBankRow, loadTransferLegs, postingWindowStartOf, recordTransferLegCounterpart } from "./checkingTransferLegReconcile.js";
 import { priorChileBankDayYmd } from "./marketHolidays.js";
 import { applyMailTransferVerdicts, matchedMailTransfers, openMailTransfers } from "./brokerMailTransfers.js";
@@ -109,6 +109,28 @@ function partialRowOccurredOn(bankDate: string, fetchDay: string): string {
   return bankDate > fetchDay ? fetchDay : bankDate;
 }
 
+/**
+ * A row on file that a listing read before its bank day also shows: its money had moved by that read, so the row takes
+ * the read's day as it would have, had this listing come first. Only from its bank day or from a later read's: a day a
+ * mail, a receipt or a person stated stays. A transfer does so when the app paired it by itself from this row, whose
+ * day it has, and the row its undo gives back with it.
+ */
+function dateByEarlierRead(movementId: number, accountId: number, fetchDay: string): void {
+  const { occurred_on, account_id } = db.prepare(`SELECT occurred_on, account_id FROM movements WHERE id = ?`).get(movementId) as { occurred_on: string; account_id: number | null };
+  const bankDay = bankPostedOn(movementId, accountId);
+  if (fetchDay >= occurred_on || (occurred_on !== bankDay && occurredOnBasis(movementId, accountId) !== "fetch")) return;
+  if (account_id == null) {
+    const paired = db
+      .prepare(
+        `UPDATE movement_mirror_merges SET out_occurred_on = ?
+         WHERE transfer_movement_id = ? AND automatic = 1 AND out_occurred_on = ? AND (SELECT from_account_id FROM movements WHERE id = transfer_movement_id) = ?`
+      )
+      .run(fetchDay, movementId, occurred_on, accountId).changes;
+    if (paired === 0) return;
+  }
+  redateMovementKeepingBankDay({ movementId, accountId, occurredOn: fetchDay, bankPostedOn: bankDay, basis: "fetch" });
+}
+
 /** The Chile calendar day of the instant a listing was read. */
 function listingFetchDay(fetch: PartialListingFetch): string {
   if (!(fetch.fetchedAt instanceof Date) || !Number.isFinite(fetch.fetchedAt.getTime())) {
@@ -166,16 +188,30 @@ function importPartialMovements(
     // row of the listing is matched loosely against them.
     const exactOnFile = movements.map((mv) => {
       const row = (keyRows.all(partialMovementNote(mv), accountId) as { id: number }[]).find((r) => !claimedRows.has(r.id));
-      if (row != null) claimedRows.add(row.id);
+      if (row != null) {
+        claimedRows.add(row.id);
+        dateByEarlierRead(row.id, accountId, fetchDay);
+      }
       return row != null;
     });
-    const superseded = movements.map((mv, i) => !exactOnFile[i] && partialMovementSupersededByCartola(accountId, mv));
+    const superseded = movements.map((mv, i) => {
+      const listed = exactOnFile[i] ? [] : cartolaRowsOf(accountId, mv);
+      const row = listed.find((id) => !claimedRows.has(id));
+      if (row != null) {
+        claimedRows.add(row);
+        dateByEarlierRead(row, accountId, fetchDay);
+      }
+      return listed.length > 0;
+    });
     // A row on file the bank lists again under other text (a pending movement settled: the same
     // bank day, pesos and document, a description one is a prefix of — `partialDescriptionsMatch`)
     // is that row, never a second one.
     const relistedAs = movements.map((mv, i) => {
       const relisted = exactOnFile[i] || superseded[i] ? null : relistedDailyRow(accountId, mv, claimedRows);
-      if (relisted != null) claimedRows.add(relisted.id);
+      if (relisted != null) {
+        claimedRows.add(relisted.id);
+        dateByEarlierRead(relisted.id, accountId, fetchDay);
+      }
       return relisted;
     });
     // Then the transfers on file the rows left list.
@@ -233,6 +269,7 @@ function importPartialMovements(
       }
       const transferLegId = assigned.leg_of.get(i);
       if (transferLegId != null) {
+        dateByEarlierRead(transferLegId, accountId, fetchDay);
         claimTransferLegForBankRow(transferLegId, accountId, mv.occurred_on, { documentKey: note, listed: dailyListingFacts(mv) });
         recordTransferLegCounterpart(transferLegId, accountId, mv.description);
         // The bank listed the money a synthesized retiro / card-payment / transfer-mail transfer promised —

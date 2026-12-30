@@ -30,11 +30,16 @@ export const WAIT_FOR_ACCOUNT_FLAG = "--wait-for-account";
 /** `waiting`: the document the loop stopped at under `waitForAccount`, and what the server does not know. */
 export type SendStagedOutcome<D = unknown> = { exitCode: 0 | 1; sent: number; conflicts: number; waiting?: { doc: D; notKnown: string } };
 
+/** The problem of a document the server answered with a conflict: nothing of it was written, and the answer may carry no details. */
+export function conflictProblem(name: string, result: IngestResult): string {
+  return `${name}: conflict — ${result.message ?? "the server gave no reason"}`;
+}
+
 /**
  * Send `docs` one by one, in order. The first request that fails (server down, refusal) stops
  * the loop with exit 1: the rest wait for the next run. With `onAnsweredFailure`, a failure the
- * server answered fails only its document, which stays staged, and the loop goes on (exit 1). A conflict is logged and counted, and the
- * document stays staged for a human.
+ * server answered fails only its document, which stays staged, and the loop goes on (exit 1). A conflict is logged and counted, the
+ * document stays staged for a human, and the loop goes on: `send` and `report` read no details of it.
  */
 export async function sendStaged<D>(
   docs: readonly D[],

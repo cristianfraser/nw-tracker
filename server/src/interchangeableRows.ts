@@ -9,6 +9,7 @@ import { appFiledCategorySql, CHECKING_INTERNAL_TRANSFER_CC_EXPENSE_SLUG } from 
 import { isHomeCurrency } from "./displayUnits.js";
 import { movementFlowId } from "./flows/flowIdentity.js";
 import { FLOW_HOLDING_TABLES } from "./flows/flowTriggerSpecs.js";
+import { APP_DEPOSIT_LINK_SQL } from "./flows/mirrorLegFlows.js";
 import { listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts.js";
 import { movementRecordsNaming } from "./movementWrites.js";
 
@@ -23,7 +24,7 @@ export const NO_ANSWER_CATEGORY_SQL = `(category_id IS NULL OR ${appFiledCategor
  */
 export function holdsAnswer(movementId: number): boolean {
   const flowId = movementFlowId(movementId);
-  const byTheApp: Record<string, string> = { flow_categories: NO_ANSWER_CATEGORY_SQL, flow_links: "(kind = 'funded_deposit' AND link_source = 'auto')" };
+  const byTheApp: Record<string, string> = { flow_categories: NO_ANSWER_CATEGORY_SQL, flow_links: APP_DEPOSIT_LINK_SQL };
   return (
     [...FLOW_HOLDING_TABLES, "flow_links"].some((t) => db.prepare(`SELECT 1 FROM ${t} WHERE flow_id = ? AND NOT ${byTheApp[t] ?? "0"}`).get(flowId) != null) ||
     db.prepare(`SELECT 1 FROM flow_links WHERE counterpart_flow_id = ? AND NOT ${byTheApp.flow_links}`).get(flowId) != null
