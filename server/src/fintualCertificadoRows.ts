@@ -46,9 +46,17 @@ export function forgetMailOfCertificadoRow(movementId: number): void {
   for (const table of ["movement_event_times", "broker_deposit_mail_claims"]) db.prepare(`DELETE FROM ${table} WHERE movement_id = ?`).run(movementId);
 }
 
+/** SQL: every row of a goal only the certificado wrote, the ones since paired with their bank line as they were: whether they were is a matter of which document came first. */
+const CERTIFICADO_LEGS_SQL = `
+  SELECT m.account_id, m.occurred_on, m.currency, m.amount_minor, m.units_delta FROM movements m WHERE m.account_id IS NOT NULL AND ${certificadoRowSql("m")}
+  UNION ALL SELECT m.from_account_id, g.out_occurred_on, g.out_currency, g.out_amount_minor, g.out_units_delta
+    FROM movement_mirror_merges g JOIN movements m ON m.id = g.transfer_movement_id WHERE ${certificadoRowDocumentSql("g.out_source_kind", "g.out_document_key")}
+  UNION ALL SELECT m.to_account_id, g.in_occurred_on, g.in_currency, g.in_amount_minor, g.in_units_delta
+    FROM movement_mirror_merges g JOIN movements m ON m.id = g.transfer_movement_id WHERE ${certificadoRowDocumentSql("g.in_source_kind", "g.in_document_key")}`;
+
 /** The last day the certificado wrote a row of the account on; null when it wrote none. */
 export function certificadoRowsRunThrough(accountId: number): string | null {
-  return (db.prepare(`SELECT MAX(m.occurred_on) AS day FROM movements m WHERE m.account_id = ? AND ${certificadoRowSql("m")}`).get(accountId) as { day: string | null }).day;
+  return (db.prepare(`SELECT MAX(c.occurred_on) AS day FROM (${CERTIFICADO_LEGS_SQL}) c WHERE c.account_id = ?`).get(accountId) as { day: string | null }).day;
 }
 
 /**
@@ -70,8 +78,7 @@ export function learnGoalNamesFromCertificadoRows(notifications: readonly Broker
     if (n.kind === "goal_transfer" || n.kind === "withdrawal_paid") add(n, n.goal_name, n.amount, n.units, -1);
   }
   const rows = db.prepare(
-    `SELECT m.account_id, m.occurred_on, m.units_delta FROM movements m
-     WHERE m.account_id IS NOT NULL AND m.currency = 'clp' AND m.amount_minor = ? AND m.occurred_on BETWEEN ? AND ? AND ${certificadoRowSql("m")}`
+    `SELECT c.account_id, c.units_delta FROM (${CERTIFICADO_LEGS_SQL}) c WHERE c.currency = 'clp' AND c.amount_minor = ? AND c.occurred_on BETWEEN ? AND ?`
   );
   for (const { name, legs } of flows.values()) {
     if (fintualGoalAccountsNamed(name).length > 0) continue;

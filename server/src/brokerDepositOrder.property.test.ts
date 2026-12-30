@@ -39,13 +39,15 @@ import { brokerNotification, fintualRetiroPaid, goalBoughtLongAgo } from "./test
 import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 const GOALS = ["Vitest Orden Uno", "Vitest Orden Dos"] as const;
+const FORMER_NAME = "Vitest Meta Antigua";
 const NUMBER = "9900990077";
 const AMOUNT = 1_234_500;
 const NOW = "2097-04-02T15:00:00.000Z";
 
 /** `racional`: into that broker's peso cash; the others are Fintual's. */
 type DepositShape = "balance" | "goal" | "split" | "racional";
-type Deposit = { what: "deposit"; shape: DepositShape; day: number; double: boolean };
+/** `formerly`: straight to the first goal, whose mail prints a name it had before the certificado's. */
+type Deposit = { what: "deposit"; shape: DepositShape; day: number; double: boolean; formerly?: true };
 type Line = { what: "line"; day: number; double: boolean; named: boolean; credit?: boolean; /** Of a second checking account. */ other?: boolean; /** What it prints when it is no broker's money. */ prints?: "person" | "card" | "charge" | "term_deposit" };
 /** The mail that announces a goal's deposit, before the investment's own. */
 type Announcement = { what: "announcement"; day: number; double: boolean };
@@ -85,7 +87,7 @@ function mailOf(d: Mailed, n: number): BrokerNotification {
   const parts = d.shape === "goal" ? [pesos(d)] : [pesos(d) / 5, (pesos(d) * 4) / 5];
   return brokerNotification({
     kind: "goal_investment", subject: "Invertimos tu depósito", ...base, funded_from: "deposit", executed_on: ymd(d.day),
-    allocations: parts.map((amount, i) => ({ goal_name: GOALS[i]!, fund_name: "Vitest Fund", serie: "A", apv_regime: null, amount, units: `${10 * (n + 1) + i}.3457` })),
+    allocations: parts.map((amount, i) => ({ goal_name: d.formerly ? FORMER_NAME : GOALS[i]!, fund_name: "Vitest Fund", serie: "A", apv_regime: null, amount, units: `${10 * (n + 1) + i}.3457` })),
   });
 }
 
@@ -105,7 +107,7 @@ function sendCertificado(d: Certificado, docs: readonly { doc: Doc; n: number }[
     if (doc.what !== "deposit" && doc.what !== "investment" && doc.what !== "retiro") continue;
     const mail = mailOf(doc, n);
     if (doc.what === "retiro") add(GOALS[doc.goal]!, doc.day - d.early, -pesos(doc), Number(mail.units));
-    for (const a of mail.allocations ?? []) if (a.goal_name != null) add(a.goal_name, doc.day, a.amount, Number(a.units));
+    for (const a of mail.allocations ?? []) if (a.goal_name != null) add(a.goal_name === FORMER_NAME ? GOALS[0] : a.goal_name, doc.day, a.amount, Number(a.units));
   }
   const closing = new Map(goals.map((g) => [g.id, { lastDay: "2097-03-31", units: transactions.filter((t) => t.investment.id === g.id).reduce((s, t) => s + t.units_in - t.units_out, 0) }]));
   const { waiting } = importFintualCertificado(transactions, { maxMonth: "2097-12", automatic: { closing, otherSerie: new Map() } });
@@ -262,7 +264,8 @@ function after(docs: readonly { doc: Doc; n: number }[], then?: (poll: () => voi
     }
     // The expenses are read once more: the last settle may have joined what they had linked by its pesos.
     syncExpenseLinksNow();
-    const state = () => ({ ledger: ledger(), waiting: waiting(), joined: joined() });
+    const names = db.prepare(`SELECT goal_id, name_key FROM fintual_goal_names WHERE goal_id LIKE '99008810_' ORDER BY 1, 2`);
+    const state = () => ({ ledger: ledger(), waiting: waiting(), joined: joined(), names: names.all() });
     const left = state();
     poll();
     syncExpenseLinksNow();
@@ -540,6 +543,13 @@ describe("the certificado beside the mails of the same money and the bank's line
   ])("leave one ledger in every order: $name", ({ docs }) => {
     certificadoPairsSeen = 0;
     expectOneLedger(docs);
+    expect(certificadoPairsSeen).toBeGreaterThan(0);
+  }, 240_000);
+
+  // The mail first makes an account of the name, which the certificado's own import joins to the goal (`fintualCertificadoApply.ts`).
+  it("a mail read after the certificado that prints the goal's former name finds the goal by the row, paired or not", () => {
+    certificadoPairsSeen = 0;
+    expectOneLedger([{ what: "certificado", early: 0 }, listed(1), { what: "deposit", shape: "goal", day: 2, double: false, formerly: true }], (order) => order.indexOf(0) < order.indexOf(2));
     expect(certificadoPairsSeen).toBeGreaterThan(0);
   }, 240_000);
 
