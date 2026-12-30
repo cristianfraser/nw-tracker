@@ -176,6 +176,8 @@ export type CardStatementLinePlanInput = {
   /** Plan id → the line it was converted from. */
   plan_source_lines: [number, number][];
   closed_months: PlanClosedMonth[];
+  /** The months closed before this import: their annulled purchases were settled then. */
+  months_closed_before: string[];
   /** The open facturación once the headers are written (bucket moves). */
   open_billing_month: string | null;
   annulments: (AnnulmentForSettlement & { arrival: FlowArrival })[];
@@ -693,7 +695,7 @@ export function planCardStatementLines(input: CardStatementLinePlanInput): CardS
     for (const id of settlement.keptPrepaymentLines) keptPrepayment.add(id);
     // The annulments, the ones this close writes included, in the card's order (purchase day, id).
     const ordered = [...annulments].sort((a, b) => a.purchase_date.localeCompare(b.purchase_date) || a.id - b.id);
-    for (const d of planAnnulmentSettlements(ordered, settlement.matchable, new Set(), onFileBefore)) {
+    for (const d of planAnnulmentSettlements(ordered, settlement.matchable, new Set(), input.months_closed_before.includes(month.billing_month) ? onFileBefore : new Set())) {
       const a = d.annulment as (typeof annulments)[number];
       if (d.outcome === "billed") {
         // The statement line's flow folds into the annulment's (`planAnnulmentSettlements`).

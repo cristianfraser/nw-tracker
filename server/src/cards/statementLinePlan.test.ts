@@ -403,6 +403,7 @@ describe("planCardStatementLines (pure)", () => {
       plans_before: [],
       plans_after: [],
       plan_source_lines: [],
+      months_closed_before: [],
       closed_months: [
         {
           billing_month: "2026-06",

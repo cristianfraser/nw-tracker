@@ -48,6 +48,7 @@ import {
   nextPeriodStartIsoForBillingMonth,
   latestFeedBillingClose,
   targetBillingMonthForManualImports,
+  pdfClosedBillingMonthsForAccount,
 } from "./facturacion.js";
 import { misplacedBucketLineTarget, openWebPasteSourcePdf, parseOpenWebPasteBillingMonth } from "../ccOpenWebPasteRepair.js";
 import { creditCardMasterMetaForAccount } from "../ccWebPasteParse.js";
@@ -124,6 +125,7 @@ export function loadCardStatementLinePlanInput(
     )
     .all(accountId) as FileLineRow[];
   const planAmount = new Map(listOneShotLinesForAccount(accountId).map((l) => [l.statement_line_id, l.amount]));
+  const monthsClosedBefore = [...pdfClosedBillingMonthsForAccount(accountId)];
   const afterHeaders = readFactsAfterHeaders(accountId, statements, byStmt, json.supersededJsonStatementIds, replaceKeys, headersOnFile);
   const replacedStatementIds = afterHeaders.replacedStatementIds;
   const refRows = new Map(
@@ -267,6 +269,7 @@ export function loadCardStatementLinePlanInput(
     plans_after: dedupeInstallmentPurchaseLedgerRows([...rawPlans, ...documentPlans]),
     plan_source_lines: [...sourceLinesOfPlans(accountId)],
     closed_months: afterHeaders.closedMonths,
+    months_closed_before: monthsClosedBefore,
     open_billing_month: afterHeaders.openBillingMonth,
     annulments: listAnnulledPurchases(accountId).map((a) => ({
       ...a,

@@ -551,6 +551,15 @@ describe("statement-line plan applied", () => {
       expect(db.prepare(`SELECT category_id FROM flow_categories WHERE flow_id = ?`).all(lineByMerchant("TIENDA ONLINE").flow_id)).toEqual([{ category_id: a.category }]);
       expect(replaceStatementLines(accountId, [clp, usd], { replaceStatementKeys: statementKeysOf([clp, usd]) }).keep_rows.wrote).toBe(false);
     });
+
+    it("the same when the statement on file is sent again with the one that closes the month", () => {
+      usdOnFile();
+      const clp = statement([line("2026-06-05", "TIENDA ONLINE", 84_800, { id: "kra-e2e-tienda3" })]);
+      replaceStatementLines(accountId, [clp], { replaceStatementKeys: statementKeysOf([clp]) });
+      const a = annulledPurchase("2026-06-05", "TIENDA ONLINE", 84_800);
+      const usd = statement([line("2026-06-04", "STREAMING CO", 9.99, { currency: "usd", id: "kra-e2e-stream3" })], "usd");
+      expect(replaceStatementLines(accountId, [clp, usd], { replaceStatementKeys: statementKeysOf([clp, usd]) }).keep_rows.annulments_billed).toEqual([a.id]);
+    });
   });
 
   it("a statement parsed again under another card group is the statement on file, not a second one", () => {

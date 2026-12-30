@@ -209,10 +209,13 @@ export function planBucketSettlement<L extends SettledLine>(input: BucketSettlem
   /** The statement line of each bucket line's own day: the closed month's bucket first, then what was filed later. */
   const sameDay = new Map<number, StatementLineForMatching<L>>();
   const mayMatch = input.buckets.filter((b) => b.billingMonth.localeCompare(billingMonth) >= 0 && statementCurrencies.has(b.currency));
+  /** Routed past this close, but of its days: the statement may have billed it here after all. */
+  const nearClose = (iso: string | null): boolean => closedPeriod != null && iso != null && iso >= closedPeriod.from && iso <= closedPeriod.to;
+  const later = new Set(mayMatch.filter((b) => b.billingMonth !== billingMonth).flatMap((b) => b.lines));
   for (const line of [...mayMatch.filter((b) => b.billingMonth === billingMonth), ...mayMatch.filter((b) => b.billingMonth !== billingMonth)].flatMap((b) => b.lines)) {
     if (twins.pairs.has(line.id) || input.planted.has(line.id) || input.prepaymentRoles.has(line.id)) continue;
     const iso = linePurchaseIso(line);
-    if (iso == null) continue;
+    if (iso == null || input.unbilledPayments.has(line.id) || (later.has(line) && !nearClose(iso))) continue;
     const hit = statementLines.find((s) => !reserved.has(s.line.id) && linePurchaseIso(s.line) === iso && webPasteLineMatchesStatementLine(line, s));
     if (!hit) continue;
     reserved.add(hit.line.id);
@@ -264,13 +267,8 @@ export function planBucketSettlement<L extends SettledLine>(input: BucketSettlem
         if (input.unbilledPayments.has(line.id)) continue;
         // Routed past this close by the feed or the per-line router: only the statement itself
         // can say the bank billed it here after all; one of the close day only on its own day: an equal one of the day before is another.
-        const nearClose =
-          closedPeriod != null &&
-          purchaseIso != null &&
-          purchaseIso >= closedPeriod.from &&
-          purchaseIso <= closedPeriod.to;
         const ofItsDay = sameDay.has(line.id) || input.planted.has(line.id) || input.prepaymentRoles.has(line.id);
-        if (nearClose && (ofItsDay || purchaseIso < closedPeriod.to) && takeMatch(line)) remove(line, purchaseIso);
+        if (nearClose(purchaseIso) && (ofItsDay || purchaseIso !== closedPeriod?.to) && takeMatch(line)) remove(line, purchaseIso);
         continue;
       }
       if (input.unbilledPayments.has(line.id)) {

@@ -6,7 +6,7 @@
 import { db } from "../db.js";
 import { chileDayOf } from "../ccAnnulmentWriters.js";
 import { billingMonthContainingPurchase, closeEvidenceForBillingMonth } from "./facturacion.js";
-import { noteCardLineWritten } from "./lineWriteSession.js";
+import { noteCardLineEvidence } from "./lineWriteSession.js";
 
 const upsertRead = db.prepare(
   `INSERT INTO card_listing_reads (account_id, currency, read_on, last_read_at, last_complete_at) VALUES (@accountId, @currency, @day, @at, @complete)
@@ -85,6 +85,6 @@ export function redateListedAnnulments(accountId: number): void {
     if (drop == null || (drop.day > a.annulled_on && chileDayOf(a.listed_at) < a.annulled_on)) continue;
     if (drop.day === a.annulled_on && drop.basis === a.basis) continue;
     updDrop.run(drop.day, drop.basis, a.id);
-    noteCardLineWritten(accountId);
+    noteCardLineEvidence(accountId, drop.day < a.annulled_on ? drop.day : a.annulled_on);
   }
 }
