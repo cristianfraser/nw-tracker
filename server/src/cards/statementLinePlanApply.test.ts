@@ -11,6 +11,7 @@ import { statementKeysOf } from "../ccInstallmentLedgerMerge.js";
 import { loadCardStatementLinePlanInput } from "./statementLinePlanLoad.js";
 import { assertPlanNamesRowsOnFile, planCardStatementLines, type CardStatementLinePlan } from "./statementLinePlan.js";
 import { replaceStatementLines, importStatementDocuments, resolveStatementPlanAmbiguity } from "./statementLinePlanApply.js";
+import { upsertCcStatementHeader } from "../ccStatementsImport.js";
 import { applyLinePlan } from "./lineWrites.js";
 import { annulOpenBucketLines } from "../ccAnnulledPurchases.js";
 import { flowArrival } from "../flows/flowFirstSeen.js";
@@ -560,6 +561,20 @@ describe("statement-line plan applied", () => {
     replaceStatementLines(accountId, [again], { replaceStatementKeys: statementKeysOf([again]) });
     expect(db.prepare(`SELECT id FROM cc_statement_lines WHERE statement_id IN (SELECT id FROM cc_statements WHERE account_id = ? AND source_kind = 'statement_pdf')`).all(accountId)).toEqual([{ id }]);
     expect(db.prepare(`SELECT card_group FROM cc_statements WHERE account_id = ? AND source_kind = 'statement_pdf'`).all(accountId)).toHaveLength(1);
+  });
+
+  it("a listing's bucket dated the day a statement closed is its own row, never that statement's", () => {
+    // BCI names one group for its listings and its statements.
+    const bci = createTempCardMaster({ issuer: "bci", last4: "4950", key: "vitest-keep-rows-apply-bci" });
+    try {
+      const st = { ...statement([line("2026-06-18", "LIBRERIA", 7_000, { id: "kra-bucket-close" })]), card_group: "BCI" as const, card_last4: "4950" };
+      const { statementId } = upsertCcStatementHeader(bci, st, st.lines);
+      const bucket = { ...st, document: openWebPasteSourcePdf("2026-06", "clp"), lines: [line("2026-06-19", "CINE", 6_000)] };
+      expect(upsertCcStatementHeader(bci, bucket, bucket.lines)).toMatchObject({ existed: false });
+      expect(db.prepare(`SELECT source_pdf FROM cc_statements WHERE id = ?`).get(statementId)).toEqual({ source_pdf: PDF_CLP });
+    } finally {
+      deleteTempCardMaster(bci);
+    }
   });
 
   it("a source takeover pairs only lines of the same close", () => {

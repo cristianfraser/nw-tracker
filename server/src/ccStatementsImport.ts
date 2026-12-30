@@ -285,7 +285,8 @@ export function resolveCcStatementHeader(
   };
   let existing = findStmtId.get(accountId, cardGroup, sourcePdf, statementDate) as { id: number } | undefined;
   if (existing && opts?.notStatementIds?.has(existing.id)) existing = undefined;
-  if (!existing) {
+  // A listing's bucket is found by its own name only: its day is a stand-in, and a statement may close on it.
+  if (!existing && !isListingSourceKind(ccStatementSourceKindOf(sourcePdf))) {
     existing = (findStmtByClose.all(accountId, statementDate, stored.card_last4, currency, cardGroup) as { id: number }[]).find(
       (r) => !opts?.notStatementIds?.has(r.id)
     );
