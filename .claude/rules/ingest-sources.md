@@ -1137,6 +1137,9 @@ paths:
     Each call is tried twice in a run. The year is asked again at the next run, and fails the step only while it is
     due (until July): after that it is one `deposit-certificate-missing` notice per year, as is one the view does not
     offer.
+  - From July a year is not asked for when the SII's DJ 1890 proves no deposit was paid in it (`deposit_certificate_years`).
+    The ledger alone never proves it, nor do the cartolas: a deposit older than the first one on file and renewed since
+    leaves no line.
   - The file is read from its call's answer, not as a download: a download that never came keeps `downloadTo` listening,
     and it took the next year's file.
 - **Context frames are passed explicitly, never through AsyncLocalStorage** (`trace.ts`), which the keep-alive timer would

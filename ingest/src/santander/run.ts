@@ -464,7 +464,9 @@ async function runSantanderSession(opts: RunOptions): Promise<number> {
       await step("checking USD cartolas", "checking-usd-cartolas", (page) => fetchUsdCartolas(page, recorder, siteOpts));
       await step("term deposits", "term-deposits", (page) => fetchTermDeposits(page, stamp));
       // The very last: its click also leaves the file in the page's download stash, for the next `downloadTo` to take.
-      await step("tax certificates", "tax-certificates", (page) => fetchTaxCertificates(page, recorder, siteOpts));
+      await step("tax certificates", "tax-certificates", (page) =>
+        fetchTaxCertificates(page, recorder, { ...siteOpts, paidDeposits: (years) => ingestClient().depositCertificateYears({ bank: "santander", years }) })
+      );
     }
   } finally {
     totals = await loop.finish();

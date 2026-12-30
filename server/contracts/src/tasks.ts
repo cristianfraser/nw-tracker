@@ -213,6 +213,37 @@ export const mortgageHistoryOnFileResultSchema = z.object({ paid_through: z.iso.
 export type MortgageHistoryOnFileResult = z.infer<typeof mortgageHistoryOnFileResultSchema>;
 
 /**
+ * Whether a bank has a deposit certificate (DJ 1890) to give for each year, as far as the app knows
+ * (`POST /api/ingest/tasks/deposit_certificate_years`, server `f22/bankInterestCheck.ts`): a feeder signed in
+ * to the bank asks for every year but the ones answered `no`.
+ */
+export const DEPOSIT_CERTIFICATE_YEARS_TASK = "deposit_certificate_years";
+
+const incomeYearSchema = z.number().int().min(1990).max(2200);
+
+export const depositCertificateYearsRequestSchema = z
+  .object({ bank: z.string().regex(/^[a-z][a-z0-9_]*$/), years: z.array(incomeYearSchema).min(1) })
+  .strict();
+
+export type DepositCertificateYearsRequest = z.infer<typeof depositCertificateYearsRequestSchema>;
+
+export const depositCertificateYearsResultSchema = z
+  .object({
+    years: z.array(
+      z
+        .object({
+          year: incomeYearSchema,
+          /** `yes`: one of its deposits was paid out or renewed that year. `no`: it is proved that none was. */
+          paid: z.enum(["yes", "no", "unknown"]),
+        })
+        .strict()
+    ),
+  })
+  .strict();
+
+export type DepositCertificateYearsResult = z.infer<typeof depositCertificateYearsResultSchema>;
+
+/**
  * Whether the accounts and cards a document can name changed (`POST /api/ingest/tasks/accounts_on_file`,
  * server `accountsOnFile.ts`): a feeder that holds documents of an account not on file sends them again
  * only when this differs from what it was when the server refused them.

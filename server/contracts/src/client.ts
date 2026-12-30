@@ -23,6 +23,11 @@ import {
   MORTGAGE_HISTORY_ON_FILE_TASK,
   mortgageHistoryOnFileRequestSchema,
   mortgageHistoryOnFileResultSchema,
+  DEPOSIT_CERTIFICATE_YEARS_TASK,
+  depositCertificateYearsRequestSchema,
+  depositCertificateYearsResultSchema,
+  type DepositCertificateYearsRequest,
+  type DepositCertificateYearsResult,
   type BankStatementGapsRequest,
   type BankStatementGapsResult,
   type MortgageHistoryOnFileRequest,
@@ -159,6 +164,8 @@ export interface IngestClient {
   bankStatementGaps(request: BankStatementGapsRequest): Promise<BankStatementGapsResult>;
   /** Up to when a mortgage lender's cuotas are on file (`tasks.ts`, `mortgage_history_on_file`). */
   mortgageHistoryOnFile(request: MortgageHistoryOnFileRequest): Promise<MortgageHistoryOnFileResult>;
+  /** Whether a bank has a deposit certificate to give for each year (`tasks.ts`, `deposit_certificate_years`). */
+  depositCertificateYears(request: DepositCertificateYearsRequest): Promise<DepositCertificateYearsResult>;
   accountsOnFile(): Promise<AccountsOnFileResult>;
   /** Report one of the ingest service's own process errors (`requests/ingestErrors.ts`). */
   reportServiceError(error: IngestServiceError): Promise<void>;
@@ -257,6 +264,10 @@ export function createIngestClient(options: IngestClientOptions): IngestClient {
     async bankStatementGaps(request) {
       const json = await post(`${INGEST_TASKS_API_PATH}/${BANK_STATEMENT_GAPS_TASK}`, bankStatementGapsRequestSchema.parse(request));
       return bankStatementGapsResultSchema.parse(json);
+    },
+    async depositCertificateYears(request) {
+      const json = await post(`${INGEST_TASKS_API_PATH}/${DEPOSIT_CERTIFICATE_YEARS_TASK}`, depositCertificateYearsRequestSchema.parse(request));
+      return depositCertificateYearsResultSchema.parse(json);
     },
     async accountsOnFile() {
       return accountsOnFileResultSchema.parse(await post(`${INGEST_TASKS_API_PATH}/${ACCOUNTS_ON_FILE_TASK}`, {}));

@@ -15,6 +15,7 @@
  * closed yearly documents, not a source that may be running ahead (`differenceStreak.ts`). Closed by hand,
  * it stays closed until a compared figure changes, the SII's or the app's (`facts`).
  */
+import type { DepositCertificateYearsRequest, DepositCertificateYearsResult } from "nw-tracker-contracts";
 import { openAppMessageKeys, raiseConditionOnce, resolveAppMessages } from "../appMessages.js";
 import { acknowledgedConditionKeys } from "../conditionFacts.js";
 import { wholeYearWindow } from "../dateWindow.js";
@@ -163,6 +164,22 @@ export function judgeBankInterest(taxYear: number, today: string): BankInterestV
     unknown: expected.unknown,
     body: `AT${String(taxYear)} — the bank interest of ${String(incomeYear)} (real, updated to December, positive / negative) does not agree. The return uses the SII's figure:\n${lines.join("\n")}`,
   };
+}
+
+/**
+ * Whether the bank paid out or renewed a deposit in each income year, so whether it has a certificate of it to give
+ * (task `deposit_certificate_years`). The certificate is what the bank reports to the SII in DJ 1890, so only the SII
+ * proves «no»: its pesos and payers are the app's, with no deposit among them. The bank's own cartolas do not: a
+ * deposit opened before the first of them and renewed since leaves no line in any.
+ */
+export function depositCertificateYears({ bank, years }: DepositCertificateYearsRequest, today: string): DepositCertificateYearsResult {
+  const paid = (year: number): DepositCertificateYearsResult["years"][number]["paid"] => {
+    // The account's own rows may name no bank: they may be this one's.
+    if (expectedBankInterest(year, today).deposits.some((d) => d.bank == null || d.bank === bank)) return "yes";
+    const v = judgeBankInterest(year + 1, today);
+    return v?.status === "agrees" && v.unknown.length === 0 && v.informants <= v.payers ? "no" : "unknown";
+  };
+  return { years: years.map((year) => ({ year, paid: paid(year) })) };
 }
 
 /** The tax years with a DJ 1890 on file, and those whose condition is open or closed by hand. */
