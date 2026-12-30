@@ -46,6 +46,7 @@ import { addDaysIso, LATE_DOCUMENT_RECENT_DAYS, monthEndUtcYmd } from "nw-tracke
 import { accountKindSlugForAccountId } from "./accountBucket.js";
 import { hasOpenAppMessage, openAppMessageKeys, raiseConditionOnce, resolveAppMessages } from "./appMessages.js";
 import { reportCheckCompleted, reportCheckFailed } from "./checkFailures.js";
+import { acknowledgedConditionKeys, conditionFactsAcknowledged } from "./conditionFacts.js";
 import { accountProfileOptional, TERM_DEPOSIT_KIND } from "./accountProfile.js";
 import { BROKERAGE_SHARE_UNITS_FLOW_KINDS } from "./shareUnitsFlowKinds.js";
 import { FLOW_KIND_OPENING_UNITS } from "./movementFlowType.js";
@@ -82,7 +83,8 @@ import {
 import { SAVINGS_ROW_KINDS_KEY_PREFIX, savingsRowKindFindings } from "./savingsRows.js";
 import { unitsText } from "./unitsText.js";
 
-export type IntegrityFinding = { key: string; title: string; body: string };
+/** `facts`: closed by hand, the finding is raised again only when one is added (`conditionFacts.ts`); without them, every night. */
+export type IntegrityFinding = { key: string; title: string; body: string; facts?: readonly string[] };
 
 export type IntegritySection = {
   section: "units" | "anchor" | "links" | "card_cuotas" | "card_parts" | "contributions" | "unexplained" | "dj1929" | "bank_interest" | "savings_kinds" | "broker_lines" | "own_transfers";
@@ -407,7 +409,7 @@ export function checkBankInterest(todayYmd = chileCalendarTodayYmd()): Integrity
   return {
     section: "bank_interest",
     checked: verdicts.filter((v) => v.status !== "not_compared").length,
-    findings: verdicts.filter((v) => v.status === "differs").map((v) => ({ key: v.key, title: v.title, body: v.body })),
+    findings: verdicts.filter((v) => v.status === "differs").map((v) => ({ key: v.key, title: v.title, body: v.body, facts: v.facts })),
     held: verdicts.filter((v) => v.status === "not_compared").map((v) => v.key),
   };
 }
@@ -628,8 +630,8 @@ export function runLedgerIntegrityCheck(
   const raised: string[] = [];
   const resolved: string[] = [];
   for (const f of found.values()) {
-    if (!hasOpenAppMessage(f.key)) raised.push(f.key);
-    raiseConditionOnce(f.key, f.title, f.body, { dryRun: opts.dryRun });
+    const wouldRaise = opts.dryRun && !hasOpenAppMessage(f.key) && !(f.facts && conditionFactsAcknowledged(f.key, f.facts, true));
+    if (raiseConditionOnce(f.key, f.title, f.body, { dryRun: opts.dryRun, facts: f.facts }) || wouldRaise) raised.push(f.key);
   }
   for (const prefix of settledPrefixes) {
     for (const key of openAppMessageKeys(prefix)) {
@@ -637,6 +639,8 @@ export function runLedgerIntegrityCheck(
       resolved.push(key);
       resolveAppMessages(key, opts.dryRun);
     }
+    // One closed by hand that is over: its facts are forgotten, so the next occurrence is news.
+    for (const key of acknowledgedConditionKeys(prefix)) if (!found.has(key) && !held.has(key)) resolveAppMessages(key, opts.dryRun);
   }
   return { sections: ran, failed, raised, resolved };
 }

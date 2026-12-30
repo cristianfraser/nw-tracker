@@ -856,12 +856,14 @@ export type CardUnverifiedStatementDto = {
   kind: StatementUnverifiedKind;
   /** Whether a person may accept it: only one nothing contradicts, not one whose figures disagree. */
   can_accept: boolean;
+  /** The reading left out a figure or lines, by its own figures: not acceptable until a person completes the lines. */
+  reading_incomplete: boolean;
   /** The check's own words, printed figure against parsed one where it has them. */
   reason: string;
-  /** What the statement prints, in its currency; null for a figure it does not print. */
+  /** What the reading found printed, in the statement's currency; null for a figure it did not find. */
   printed_opening: number | null;
   printed_billed: number | null;
-  /** The net of its parsed lines, payments and credits subtracted (not the billed total), and how many are on file. */
+  /** The net of its lines on file, payments and credits subtracted (not the billed total), and how many are on file. */
   parsed_net: number;
   parsed_lines: number;
   /** Names what is shown here: an acceptance sends it back, and is refused when the statement changed since. */

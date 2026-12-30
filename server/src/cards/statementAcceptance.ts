@@ -18,6 +18,7 @@ import type { CardUnverifiedStatementDto, CardUnverifiedStatementsResponse, Stat
 import type { AppMessagesAttentionResponse } from "nw-tracker-contracts/dto";
 import { ingestNoticeConditionKey, ingestNoticeFamilyOfKey, unverifiedStatementNoticeSubject } from "nw-tracker-contracts";
 import { resolveAppMessages } from "../appMessages.js";
+import { billedByLinesOnFileMinor } from "../ccStatementImportReconcile.js";
 import { db } from "../db.js";
 import { fromMinorIn } from "../displayUnits.js";
 import { InputError } from "../inputError.js";
@@ -25,7 +26,8 @@ import { billingMonthForCcStatement } from "./statementMonth.js";
 
 /**
  * What may be accepted: a statement nothing on file could check. One whose lines disagree with a figure (its own, or the
- * next statement's opening) is wrong somewhere, and is repaired, not accepted.
+ * next statement's opening) is wrong somewhere, and is repaired, not accepted. So is one whose reading is known to have
+ * left something out ({@link readingIsIncomplete}).
  */
 const ACCEPTABLE_KINDS: ReadonlySet<StatementUnverifiedKind> = new Set(["scan_misses_figure", "no_printed_total"]);
 
@@ -33,6 +35,7 @@ type UnverifiedRow = {
   statement_id: number;
   account_id: number;
   source_pdf: string;
+  source_kind: string;
   card_last4: string | null;
   currency: string;
   layout: string;
@@ -51,18 +54,23 @@ type UnverifiedRow = {
   unverified_reason: string;
   opening_minor: number | null;
   lines_minor: number;
+  reading_incomplete: number;
   successor_opening_minor: number | null;
   accepted_basis: string | null;
   accepted_at: string | null;
 };
 
+/** Whether the reading left something out and its lines on file still miss the printed zero. */
+const readingIsIncomplete = (row: UnverifiedRow, onFileMinor: number): boolean =>
+  row.unverified_kind === "no_printed_total" && row.reading_incomplete === 1 && (row.opening_minor ?? 0) + onFileMinor !== 0;
+
 function unverifiedRows(accountId: number | null): UnverifiedRow[] {
   return db
     .prepare(
-      `SELECT v.statement_id, s.account_id, s.source_pdf, s.card_last4, s.currency, s.layout, s.statement_date, s.period_from, s.period_to, s.pay_by,
+      `SELECT v.statement_id, s.account_id, s.source_pdf, s.source_kind, s.card_last4, s.currency, s.layout, s.statement_date, s.period_from, s.period_to, s.pay_by,
               s.saldo_anterior_minor, s.abono_minor, s.compras_cargos_minor, s.deuda_total_minor, s.monto_facturado_minor,
               s.monto_pagado_anterior_minor, s.monto_pagado_anterior_date,
-              v.unverified_kind, v.unverified_reason, v.opening_minor, v.lines_minor, t.opening_minor AS successor_opening_minor,
+              v.unverified_kind, v.unverified_reason, v.opening_minor, v.lines_minor, v.reading_incomplete, t.opening_minor AS successor_opening_minor,
               a.basis AS accepted_basis, a.accepted_at
        FROM cc_statement_verifications v JOIN cc_statements s ON s.id = v.statement_id
        LEFT JOIN cc_statement_verifications t ON t.statement_id = v.successor_statement_id
@@ -121,6 +129,8 @@ function unverifiedStatementDtos(accountId: number | null): CardUnverifiedStatem
     .map((row) => {
       const lines = linesOf.all(row.statement_id) as BasisLine[];
       const basis = acceptanceBasis(row, lines);
+      const onFileMinor = billedByLinesOnFileMinor({ ...row, id: row.statement_id });
+      const incomplete = readingIsIncomplete(row, onFileMinor);
       return {
         statement_id: row.statement_id,
         account_id: row.account_id,
@@ -129,11 +139,12 @@ function unverifiedStatementDtos(accountId: number | null): CardUnverifiedStatem
         currency: row.currency,
         billing_month: billingMonthForCcStatement({ statement_date: row.statement_date, period_to: row.period_to }) ?? row.statement_date,
         kind: row.unverified_kind,
-        can_accept: ACCEPTABLE_KINDS.has(row.unverified_kind),
+        can_accept: ACCEPTABLE_KINDS.has(row.unverified_kind) && !incomplete,
+        reading_incomplete: incomplete,
         reason: row.unverified_reason,
         printed_opening: row.opening_minor == null ? null : fromMinorIn(row.opening_minor, row.currency),
         printed_billed: row.monto_facturado_minor == null ? null : fromMinorIn(row.monto_facturado_minor, row.currency),
-        parsed_net: fromMinorIn(row.lines_minor, row.currency),
+        parsed_net: fromMinorIn(onFileMinor, row.currency),
         parsed_lines: lines.length,
         basis,
         acceptance: row.accepted_at == null ? null : { accepted_at: row.accepted_at, stands: row.accepted_basis === basis },
@@ -148,6 +159,12 @@ export function unverifiedStatementsOf(accountId: number): CardUnverifiedStateme
 }
 
 export const isAccepted = (s: Pick<CardUnverifiedStatementDto, "acceptance">): boolean => s.acceptance?.stands === true;
+
+/** Whether a person's acceptance of this statement stands. */
+export function hasStandingAcceptance(statementId: number): boolean {
+  const accepted = db.prepare(`SELECT s.account_id FROM cc_statement_acceptances a JOIN cc_statements s ON s.id = a.statement_id WHERE a.statement_id = ?`).get(statementId) as { account_id: number } | undefined;
+  return accepted != null && unverifiedStatementsOf(accepted.account_id).some((s) => s.statement_id === statementId && isAccepted(s));
+}
 
 const noticeKeyOf = (s: CardUnverifiedStatementDto): string =>
   ingestNoticeConditionKey("card-statement-unverified", unverifiedStatementNoticeSubject(s.account_id, s));
@@ -180,6 +197,7 @@ export function acceptUnverifiedStatement(accountId: number, statementId: number
     requireStatementOf(accountId, statementId);
     const statement = unverifiedStatementsOf(accountId).find((s) => s.statement_id === statementId);
     if (statement == null) throw new InputError(`card statement ${statementId} does not stand unverified: there is nothing to accept`, 409, { code: "statement_not_unverified" });
+    if (statement.reading_incomplete) throw new InputError(`the reading of card statement ${statementId} is incomplete: it cannot be accepted before its missing lines are on file`, 409, { code: "statement_not_acceptable" });
     if (!statement.can_accept) throw new InputError(`card statement ${statementId} disagrees with a printed figure (${statement.kind}): it cannot be accepted as it stands`, 409, { code: "statement_not_acceptable" });
     if (statement.basis !== basis) throw new InputError(`card statement ${statementId} changed since it was shown: look at it again`, 409, { code: "statement_changed" });
     if (!isAccepted(statement)) {

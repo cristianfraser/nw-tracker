@@ -1,13 +1,14 @@
 /** Rules on made-up figures; then the estimate and the check on the synthetic person's own database, in a transaction undone after each. */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { clearAggregationCache } from "../cacheRegistry.js";
-import { hasOpenAppMessage } from "../appMessages.js";
+import { hasOpenAppMessage, resolveAppMessagesByHand } from "../appMessages.js";
 import { db } from "../db.js";
+import { checkBankInterest, runLedgerIntegrityCheck } from "../ledgerIntegrity.js";
 import { insertSavingsRow } from "../savingsRows.js";
 import { createMovementForAccount } from "../movementCreate.js";
 import { ipcReajuste, type OfficialIpcLookup } from "../siiOfficialIpc.js";
 import { bankInterestNotEstimated, depositRealInterest, estimatedBankInterest, updatedToDecember } from "./bankInterest.js";
-import { bankInterestConditionKey, judgeBankInterest, settleBankInterest } from "./bankInterestCheck.js";
+import { bankInterestConditionKey, depositCertificateYears, judgeBankInterest, settleBankInterest } from "./bankInterestCheck.js";
 import { buildF22Draft } from "./draft.js";
 
 describe("the rules", () => {
@@ -114,6 +115,82 @@ describe("a year of a savings account", () => {
     db.prepare(`UPDATE sii_informed_dj SET value = '5000' WHERE tax_year = ? AND field LIKE 'B:%'`).run(TAX_YEAR);
     expect(settleBankInterest(TAX_YEAR, TODAY)?.status).toBe("agrees");
     expect(hasOpenAppMessage(key)).toBe(false);
+  });
+
+  it("closed by hand, stays closed until a compared figure changes, on either side", () => {
+    const key = bankInterestConditionKey(TAX_YEAR);
+    const nightly = (today = TODAY) => {
+      clearAggregationCache();
+      return runLedgerIntegrityCheck({ dryRun: false }, [{ section: "bank_interest", prefixes: ["bank-interest:"], run: () => checkBankInterest(today) }]);
+    };
+    const sii = (value: number) => db.prepare(`UPDATE sii_informed_dj SET value = ? WHERE tax_year = ? AND field LIKE 'B:%'`).run(String(value), TAX_YEAR);
+    credit(5_000, "interest");
+    statedBySii(5_070);
+    expect(nightly().raised).toContain(key);
+    resolveAppMessagesByHand(key);
+    expect(nightly().raised).not.toContain(key);
+    expect(nightly("2026-07-15").raised).not.toContain(key);
+    settleBankInterest(TAX_YEAR, TODAY);
+    expect(hasOpenAppMessage(key)).toBe(false);
+
+    sii(5_080);
+    expect(nightly().raised).toContain(key);
+    resolveAppMessagesByHand(key);
+    credit(10, "interest");
+    expect(nightly().raised).toContain(key);
+    resolveAppMessagesByHand(key);
+
+    // Agreeing ends it, so the figures of before are news again.
+    sii(5_010);
+    expect(nightly().resolved).not.toContain(key);
+    sii(5_080);
+    expect(nightly().raised).toContain(key);
+  });
+
+  describe("whether a bank has a deposit certificate to give", () => {
+    const paid = (today = TODAY) => {
+      clearAggregationCache();
+      return depositCertificateYears({ bank: "vitestbank", years: [2025] }, today).years[0]?.paid;
+    };
+    const certified = (bank: string, start: string, end: string) => {
+      const dap = db.prepare(`SELECT id FROM asset_groups WHERE slug = 'cash_eqs__dap'`).get() as { id: number };
+      if (!db.prepare(`SELECT 1 FROM accounts WHERE asset_group_id = ?`).get(dap.id)) db.prepare(`INSERT INTO accounts (name, asset_group_id) VALUES ('vitest dap', ?)`).run(dap.id);
+      db
+        .prepare(
+          `INSERT INTO term_deposit_periods (bank, deposit_number, start_on, end_on, currency, principal_minor, payout_minor) VALUES (?, '099900000019', ?, ?, 'clp', 1000000, 1000900)`
+        )
+        .run(bank, start, end);
+    };
+
+    it("it has none where the SII counts only payers and pesos the app has without a deposit", () => {
+      credit(5_000, "interest");
+      statedBySii(5_000);
+      expect(paid()).toBe("no");
+    });
+
+    it("is unknown without the SII's word, and where the SII states more pesos or more payers than the app has", () => {
+      credit(5_000, "interest");
+      expect(paid()).toBe("unknown");
+      statedBySii(5_000, 0, 2);
+      expect(paid()).toBe("unknown");
+      db.prepare(`UPDATE sii_informed_dj SET value = '5001' WHERE tax_year = ? AND field LIKE 'B:%'`).run(TAX_YEAR);
+      db.prepare(`UPDATE sii_informed_dj SET value = '1' WHERE tax_year = ? AND field LIKE 'A:%'`).run(TAX_YEAR);
+      expect(paid()).toBe("unknown");
+    });
+
+    it("has one for a year in which a deposit of it was paid, whatever the SII says", () => {
+      credit(5_000, "interest");
+      statedBySii(5_000);
+      certified("vitestbank", "2025-11-03", "2025-12-03");
+      expect(paid()).toBe("yes");
+    });
+
+    it("is unknown while a deposit runs through the year and nothing states its renewals", () => {
+      credit(5_000, "interest");
+      statedBySii(5_000);
+      certified("vitestbank", "2024-11-04", "2024-12-04");
+      expect(paid()).toBe("unknown");
+    });
   });
 
   it("holds a certificate to the ledger and to the formula", () => {

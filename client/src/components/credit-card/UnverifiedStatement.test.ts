@@ -16,6 +16,7 @@ const statement: CardUnverifiedStatementDto = {
   billing_month: "2037-03",
   kind: "scan_misses_figure",
   can_accept: true,
+  reading_incomplete: false,
   reason: "printed 100 vs parsed 90",
   printed_opening: null,
   printed_billed: 100,
@@ -50,5 +51,9 @@ describe("UnverifiedStatementQuestion", () => {
     expect(refused).not.toContain("<button");
     expect(refused).toContain(i18n.t("unverifiedStatements.cannotAccept"));
     expect(render(null)).not.toContain(i18n.t("unverifiedStatements.cannotAccept"));
+    const partial = render(null, true, { kind: "no_printed_total", can_accept: false, reading_incomplete: true });
+    expect(partial).not.toContain("<button");
+    expect(partial).toContain(i18n.t("unverifiedStatements.readingIncomplete"));
+    expect(partial).toContain(i18n.t("unverifiedStatements.closeAnyway"));
   });
 });

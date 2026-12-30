@@ -1,3 +1,4 @@
+import type { DepositCertificateYearsResult } from "nw-tracker-contracts";
 import type { Page } from "playwright-core";
 import type { ApiCall, Recorder } from "../capture.js";
 import { hasDocument, recordDocument, recordedKeys } from "../documentLedger.js";
@@ -31,6 +32,10 @@ import { browserGoneError, errorMessage } from "./stepSupport.js";
  * no answer: the year is asked again at the next run. The step fails for it, once the other years are
  * done, only while the year is due: an older one would fail every night. An older one is a keyed notice
  * instead, as is one the view does not offer: one condition per year, open until the year is answered for.
+ *
+ * A past year in which no deposit was paid out or renewed has no certificate, and the site may answer an error for
+ * it every night. It is not asked for while the app proves there was none (`deposit_certificate_years`); that is
+ * asked again at every run and never written in the ledger, since a deposit may still turn up.
  *
  * Any other failure of a year fails the step too, whatever the year's age, after the other years: a view
  * that never asks for it is one. One from a certificate's click on, with no refusal from the bank, ends
@@ -160,17 +165,28 @@ function outcomeLine(outcome: YearOutcome): string {
  * The past years still missing, as this run found them. A year the budget left unasked keeps the notice
  * it has: the judgment is of the others.
  */
-function reportMissing(missing: ReadonlyMap<number, YearOutcome>, left: readonly number[]): void {
-  const notices = [...missing].map(([year, outcome]) => ({ subject: String(year), text: `deposit certificate of ${year} still not obtained: ${outcomeLine(outcome)}. If the bank's site gives you its PDF, upload it with «Import» on the term deposit account's page.` }));
+function reportMissing(missing: ReadonlyMap<number, YearOutcome>, left: readonly number[], paid: ReadonlyMap<number, PaidDeposits>): void {
+  // The fact is why the year is wanted, not how the site failed this time: closed by hand, it returns only when that changes.
+  const why = (year: number) => (paid.get(year) === "yes" ? "a deposit was paid out or renewed that year" : "the app cannot tell whether a deposit was paid out or renewed that year");
+  const notices = [...missing].map(([year, outcome]) => ({ subject: String(year), facts: [why(year)], text: `deposit certificate of ${year} still not obtained: ${outcomeLine(outcome)}. If the bank's site gives you its PDF, upload it with «Import» on the term deposit account's page.` }));
   const judged = recordedKeys("santander", ASKED_KIND).filter((y) => !left.includes(Number(y)));
   reportKeyedNotices("deposit-certificate-missing", notices, process.env, left.length > 0 ? { subjectPrefixes: judged } : {});
 }
 
-export async function fetchTaxCertificates(page: Page, recorder: Recorder, opts: { destDir: string; today: string; remember: boolean }): Promise<string> {
+type PaidDeposits = DepositCertificateYearsResult["years"][number]["paid"];
+type CertificateOptions = {
+  destDir: string;
+  today: string;
+  remember: boolean;
+  /** What the app knows of the years' deposits. */
+  paidDeposits: (years: number[]) => Promise<DepositCertificateYearsResult>;
+};
+
+export async function fetchTaxCertificates(page: Page, recorder: Recorder, opts: CertificateOptions): Promise<string> {
   logStep("certificados tributarios — depósitos a plazo");
-  const years = certificateYearsWanted(opts.today);
-  if (years.length === 0) {
-    if (opts.remember) reportMissing(new Map(), []);
+  const wanted = certificateYearsWanted(opts.today);
+  if (wanted.length === 0) {
+    if (opts.remember) reportMissing(new Map(), [], new Map());
     return "no certificate missing";
   }
   const deadline = Date.now() + STEP_BUDGET_MS;
@@ -178,10 +194,19 @@ export async function fetchTaxCertificates(page: Page, recorder: Recorder, opts:
     if (opts.remember) recordDocument("santander", kind, String(year), order);
   };
   // Before the view is opened: a step that fails on its way there must not lose the oldest year on 1 January.
-  for (const year of years) remember(ASKED_KIND, year);
+  for (const year of wanted) remember(ASKED_KIND, year);
+  // A year still due is asked for whatever the app knows: the tax office may not have every bank's report yet.
+  const past = wanted.filter((y) => yearIsSettled(y, opts.today));
+  const paid = new Map(past.length > 0 ? (await opts.paidDeposits(past)).years.map((y) => [y.year, y.paid]) : []);
+  const years = wanted.filter((y) => paid.get(y) !== "no");
+  const lines = wanted.filter((y) => !years.includes(y)).map((y) => `${y}: no deposit paid`);
+  for (const line of lines) log(`  ${line}`);
+  if (years.length === 0) {
+    if (opts.remember) reportMissing(new Map(), [], paid);
+    return lines.join("; ");
+  }
   await openRoute(page, ROUTE.taxCertificates);
   await page.locator(SELECTOR.taxYearSelect).first().waitFor({ state: "visible", timeout: ANSWER_WAIT_MS });
-  const lines: string[] = [];
   const failures: Failure[] = [];
   const missing = new Map<number, YearOutcome>();
   let left: number[] = [];
@@ -218,7 +243,7 @@ export async function fetchTaxCertificates(page: Page, recorder: Recorder, opts:
     else if (outcome.kind === "offline") failed(year, outcomeLine(outcome), { class: "transient", kind: "timeout" });
   }
   if (left.length > 0) lines.push(`${left.join(", ")}: left for the next run`);
-  if (opts.remember) reportMissing(missing, left);
+  if (opts.remember) reportMissing(missing, left, paid);
   if (failures.length > 0) throw stepError(failures, lines.join("; "));
   return lines.join("; ");
 }

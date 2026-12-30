@@ -8,6 +8,7 @@ import { parsedStatements, type ParsedRecord } from "../test/parsedStatementReco
 import { createTempCardMaster, deleteTempCardMaster } from "../test/tempCardMaster.js";
 import { verifyStatementsOnFile } from "../ccParsedStatementsApply.js";
 import { importStatementDocuments } from "./statementLinePlanApply.js";
+import { acceptUnverifiedStatement, unverifiedStatementsOf } from "./statementAcceptance.js";
 import { settleStatementChains, standingUnverifiedStatements } from "./statementVerification.js";
 
 /**
@@ -78,7 +79,7 @@ describe("a statement with no printed total is verified by its successor's print
     importStatementDocuments(id, parsedStatements(march("later")));
     expect(verification(id, doc("later", "2037-03"))).toEqual({ verified_by: null, unverified_kind: "no_printed_total", successor: null });
     expect(standingUnverifiedStatements(id)).toEqual([
-      { statement: doc("later", "2037-03"), card_last4: null, currency: "usd", billing_month: "2037-03", reason: "the statement prints no total" },
+      { statement: doc("later", "2037-03"), card_last4: null, currency: "usd", billing_month: "2037-03", reason: "the reading found no printed total" },
     ]);
 
     importStatementDocuments(id, parsedStatements(april("later", "9,99")));
@@ -134,10 +135,85 @@ describe("a statement with no printed total is verified by its successor's print
     const paidOff = parsedStatements(statement("zero", "2037-03", "20,00", [["PAGO DEMO", "-20,00"]]).map((r) => ({ ...r, statement_deuda_total: "0,00" })));
     importStatementDocuments(id, paidOff);
     expect(verification(id, doc("zero", "2037-03"))?.verified_by).toBe("printed_total");
-    db.prepare(`UPDATE cc_statement_verifications SET verified_by = NULL, unverified_kind = 'no_printed_total', unverified_reason = 'the statement prints no total'
+    db.prepare(`UPDATE cc_statement_verifications SET verified_by = NULL, unverified_kind = 'no_printed_total', unverified_reason = 'the reading found no printed total'
                 WHERE statement_id IN (SELECT id FROM cc_statements WHERE account_id = ?)`).run(id);
     verifyStatementsOnFile(id, paidOff);
     expect(standingUnverifiedStatements(id)).toEqual([]);
+  });
+
+  describe("is judged by its lines on file, not by what the reading found", () => {
+    /** A scan of March that prints `billed` and TOTAL OPERACIONES of it; the reading found one purchase of 7.000. */
+    const scan = (tag: string, billed = "10000"): ParsedRecord[] =>
+      statement(tag, "2037-03", null, [["TIENDA UNO", "0"]]).map(({ amount_usd: _usd, ...r }) => ({
+        ...r, card_group: "santander", amount_clp: "7000", currency: "clp", parser_layout: "ocr_compact", statement_monto_facturado: billed, pdf_total_operaciones: billed,
+      }));
+    /** A line a person adds to the statement of March. */
+    const addLine = (id: number, tag: string, merchant: string, minor: number, currency = "clp") =>
+      db
+        .prepare(
+          `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, currency, parser_row_id, dedupe_key)
+           SELECT id, '09/03/2037', ?, ?, ?, ?, ? FROM cc_statements WHERE account_id = ? AND source_pdf = ?`
+        )
+        .run(merchant, minor, currency, `vitest-hand-${tag}-${merchant}`, `vitest-hand-${tag}-${merchant}`, id, doc(tag, "2037-03"));
+    const standing = (id: number) => standingUnverifiedStatements(id).map((u) => u.billing_month);
+
+    it("a scan a person completed ends once its lines reproduce the printed figures, and not before", () => {
+      const id = card("scan");
+      const read = parsedStatements(scan("scan"));
+      importStatementDocuments(id, read);
+      verifyStatementsOnFile(id, read);
+      expect(verification(id, doc("scan", "2037-03"))?.unverified_kind).toBe("scan_misses_figure");
+
+      addLine(id, "scan", "TIENDA DOS", 2000);
+      verifyStatementsOnFile(id, read);
+      expect(standing(id)).toEqual(["2037-03"]);
+      expect(standingUnverifiedStatements(id)[0]?.reason).toMatch(/operaciones_lines printed 10000 vs parsed 9000/);
+
+      addLine(id, "scan", "TIENDA TRES", 1000);
+      verifyStatementsOnFile(id, read);
+      expect(verification(id, doc("scan", "2037-03"))?.verified_by).toBe("printed_total");
+      expect(standing(id)).toEqual([]);
+    });
+
+    it("an acceptance outlives the check of a scan whose lines still miss a figure", () => {
+      const id = card("scan-accepted");
+      const read = parsedStatements(scan("scan-accepted"));
+      importStatementDocuments(id, read);
+      addLine(id, "scan-accepted", "TIENDA DOS", 2000);
+      const shown = unverifiedStatementsOf(id)[0]!;
+      expect(shown).toMatchObject({ parsed_net: 9000, parsed_lines: 2, can_accept: true });
+      acceptUnverifiedStatement(id, shown.statement_id, shown.basis);
+      verifyStatementsOnFile(id, read);
+      expect(standing(id)).toEqual([]);
+      expect(verification(id, doc("scan-accepted", "2037-03"))?.verified_by).toBeNull();
+    });
+
+    it("a dollar statement a line was missing from is verified by its successor, whose import it does not refuse", () => {
+      const id = card("chain-hand");
+      const read = parsedStatements(statement("chain-hand", "2037-03", "20,00", [["PAGO DEMO", "-20,00"]]));
+      importStatementDocuments(id, read);
+      addLine(id, "chain-hand", "APP STORE DEMO", 999, "usd");
+      importStatementDocuments(id, parsedStatements(april("chain-hand", "9,99")));
+      expect(verification(id, doc("chain-hand", "2037-03"))).toEqual({ verified_by: "successor_opening", unverified_kind: null, successor: doc("chain-hand", "2037-04") });
+    });
+
+    it("is not offered for acceptance while its own figures show the reading left lines out", () => {
+      const id = card("partial");
+      const read = parsedStatements(march("partial").map((r) => ({ ...r, statement_deuda_total: "0,00" })));
+      importStatementDocuments(id, read);
+      verifyStatementsOnFile(id, read);
+      const shown = () => unverifiedStatementsOf(id)[0]!;
+      expect(shown()).toMatchObject({ kind: "no_printed_total", can_accept: false, reading_incomplete: true });
+      expect(() => acceptUnverifiedStatement(id, shown().statement_id, shown().basis)).toThrow(/reading/);
+
+      // Its lines on file changed, by a person or because another statement holds one, and still miss the printed zero.
+      addLine(id, "partial", "NOTA DEMO", -500, "usd");
+      verifyStatementsOnFile(id, read);
+      expect(shown()).toMatchObject({ can_accept: false, reading_incomplete: true });
+      addLine(id, "partial", "OTRA NOTA DEMO", -499, "usd");
+      verifyStatementsOnFile(id, read);
+      expect(verification(id, doc("partial", "2037-03"))?.verified_by).toBe("printed_total");
+    });
   });
 
   it("leaves a statement unverified when its successor prints no opening balance", () => {

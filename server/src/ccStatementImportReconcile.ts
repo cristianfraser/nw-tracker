@@ -9,7 +9,7 @@ import {
   merchantStemForInstallmentDedupe,
 } from "./ccInstallmentLineDedupe.js";
 import { classifyCcStatementLine, isGarbledUsdStatementMerchant } from "./ccStatementSection3.js";
-import { listCcStatementLinesForStatement, listCcStatementsForAccount } from "./ccStatementsDb.js";
+import { listCcStatementLinesForStatement, listCcStatementsForAccount, type CcStatementRow } from "./ccStatementsDb.js";
 import {
   cardStatementKey,
   parseDdMmYyToIso,
@@ -22,7 +22,7 @@ import {
   type CardStatementLayoutFamily,
   type CardStatementUnverifiedLines,
 } from "nw-tracker-contracts";
-import { currenciesPayload, roundToCurrency } from "./displayUnits.js";
+import { currenciesPayload, roundToCurrency, toMinorIn } from "./displayUnits.js";
 import { sameCoin } from "./matching/money.js";
 import { IngestRefusal } from "./ingestReceiver.js";
 
@@ -51,6 +51,9 @@ export type CcReconcileRow = {
   /** Statement PDF (scopes movement dedupe to one billing statement). */
   source_pdf?: string | null;
 };
+
+/** Said of the reading, not of the statement: a page or a figure the parser missed looks the same as one not printed. */
+export const NO_PRINTED_TOTAL_REASON = "the reading found no printed total";
 
 export type CcParsedSectionSums = {
   parsed_operaciones: number;
@@ -510,7 +513,7 @@ export function reconcileBillingMonthMovements(
     lines_billed: linesBilled,
   };
   if (checks.length === 0) {
-    return { ...base, ok: true, skipped: true, skip_reason: "no_header_totals", checks: [], unverified_reason: "the statement prints no total", verified_by: null };
+    return { ...base, ok: true, skipped: true, skip_reason: "no_header_totals", checks: [], unverified_reason: NO_PRINTED_TOTAL_REASON, verified_by: null };
   }
   const unenforcedMisses = checks.filter((c) => !c.enforced && !c.ok);
   const unverified_reason = !checks.some((c) => c.reads_lines)
@@ -653,6 +656,26 @@ export function dbLineToReconcileRow(
     from_web_paste: isListingSourceKind(stmt.source_kind),
     source_pdf: stmt.source_pdf,
   };
+}
+
+/** What the lines on file of a statement bill, signed, in coins of its currency: the reading's own, and any a person added or changed. */
+export function billedByLinesOnFileMinor(stmt: { id: number; currency: string; layout: string; source_pdf: string; source_kind: string }): number {
+  const rows = listCcStatementLinesForStatement(stmt.id).map((line) => dbLineToReconcileRow(line, stmt));
+  return toMinorIn(statementChainLinesSum(rows, stmt.currency, statementLayoutFamily(stmt.layout)), stmt.currency);
+}
+
+/**
+ * The lines on file of the statement `read` is a reading of, as the gate's rows. The section a line was printed in is
+ * known only to the reading, so a line it holds takes its layout; one a person added takes the layout whose merchant
+ * rules place it, a scan's in a scan (whose misses are reported, never enforced).
+ */
+function onFileReconcileRows(read: CardCanonicalStatement, stmt: CcStatementRow): CcReconcileRow[] {
+  const sections = new Map(read.lines.map((l) => [l.document.line_id, l.document.section]));
+  const added = read.lines.every((l) => l.document.section.startsWith("ocr_")) ? "ocr_compact" : stmt.layout;
+  return listCcStatementLinesForStatement(stmt.id).map((line) => ({
+    ...dbLineToReconcileRow(line, stmt),
+    parser_layout: sections.get(line.parser_row_id ?? "") ?? added,
+  }));
 }
 
 function findPdfAnchorForBillingMonth(
@@ -953,11 +976,12 @@ export type CcImportReconcileEntry = { result: CcImportReconcileResult; rows: Cc
  * The gate's reading of each statement document of `incoming` (listings and statements without lines
  * apart), one entry per document and currency, in the order the gate judges them. Lazy: the caller
  * that refuses the first failure never reads the statements after it. It throws nothing of its own.
+ * `onFile`: hold each statement's lines on file to its figures, not the lines of the reading.
  */
 export function* reconcileImportStatements(
   accountId: number,
   incoming: readonly CardCanonicalStatement[],
-  opts?: { replaceStatementKeys?: ReadonlySet<string> }
+  opts?: { replaceStatementKeys?: ReadonlySet<string>; onFile?: ReadonlyMap<CardCanonicalStatement, number> }
 ): Generator<CcImportReconcileEntry> {
   const replaceKeys = opts?.replaceStatementKeys ?? new Set<string>();
 
@@ -1004,9 +1028,11 @@ export function* reconcileImportStatements(
           currency: headerCurrency,
           monto_facturado: header?.monto_facturado ?? null,
         });
-        const rows = projectedRows.filter(
-          (r) => r.currency === headerCurrency && String(r.source_pdf ?? "").trim() === sourcePdf
-        );
+        const onFileId = opts?.onFile?.get(statement);
+        const stored = onFileId == null ? undefined : listCcStatementsForAccount(accountId).find((s) => s.id === onFileId);
+        const rows = stored
+          ? onFileReconcileRows(statement, stored)
+          : projectedRows.filter((r) => r.currency === headerCurrency && String(r.source_pdf ?? "").trim() === sourcePdf);
         if (!header || statementPrintsNoTotals(header, reconcileStatement.family)) {
           yield {
             statement,
@@ -1021,7 +1047,7 @@ export function* reconcileImportStatements(
               checks: [],
               parsed_sums: { parsed_operaciones: 0, parsed_operaciones_credits: 0, parsed_cargos_abonos: 0, parsed_cuotas: 0, parsed_mid_period_payments: 0, parsed_traspaso_nacional: 0 },
               row_count: 0,
-              unverified_reason: heldToFeedClose ? null : "the statement prints no total",
+              unverified_reason: heldToFeedClose ? null : NO_PRINTED_TOTAL_REASON,
               verified_by: heldToFeedClose ? "feed_close" : null,
               lines_billed: statementChainLinesSum(rows, headerCurrency, reconcileStatement.family),
             },

@@ -15,6 +15,8 @@ import {
   INGEST_TASK_NAMES,
   BANK_STATEMENT_GAPS_TASK,
   bankStatementGapsRequestSchema,
+  DEPOSIT_CERTIFICATE_YEARS_TASK,
+  depositCertificateYearsRequestSchema,
   ACCOUNTS_ON_FILE_TASK,
   MORTGAGE_HISTORY_ON_FILE_TASK,
   mortgageHistoryOnFileRequestSchema,
@@ -37,6 +39,8 @@ import { storeReportedSourceSwitches } from "../sourceSwitches.js";
 import { recordManualCardPayment } from "../ccManualPayments.js";
 import { shipmentsToTrack } from "../shipments.js";
 import { bankStatementGaps } from "../bankStatementGaps.js";
+import { chileCalendarTodayYmd } from "../chileDate.js";
+import { depositCertificateYears } from "../f22/bankInterestCheck.js";
 import { accountsOnFile } from "../accountsOnFile.js";
 import { mortgageHistoryOnFile } from "../mortgageLenderReadings.js";
 import { withAppMessageJob } from "../appMessages.js";
@@ -265,6 +269,19 @@ export function registerIngestRoutes(app: express.Express, options: IngestRoutes
     }
     const result = mortgageHistoryOnFile(request.data);
     console.log(`ingest-tasks: ${MORTGAGE_HISTORY_ON_FILE_TASK} — ${result.paid_through ?? "nothing yet"}`);
+    res.json(result);
+  });
+
+  // Whether a bank has a deposit certificate to give for each year (f22/bankInterestCheck.ts): a list, not a report.
+  router.post(`/tasks/${DEPOSIT_CERTIFICATE_YEARS_TASK}`, (req, res) => {
+    if (requestJobId(req, res) === undefined) return;
+    const request = depositCertificateYearsRequestSchema.safeParse(req.body ?? {});
+    if (!request.success) {
+      res.status(400).json({ error: "invalid_task_request", message: "Not a deposit-certificate-years request.", issues: request.error.issues } satisfies IngestErrorBody);
+      return;
+    }
+    const result = depositCertificateYears(request.data, chileCalendarTodayYmd());
+    console.log(`ingest-tasks: ${DEPOSIT_CERTIFICATE_YEARS_TASK} — ${result.years.map((y) => `${y.year} ${y.paid}`).join(", ")}`);
     res.json(result);
   });
 

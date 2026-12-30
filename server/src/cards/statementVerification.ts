@@ -10,6 +10,10 @@
  * successor that arrives later verifies the statement waiting for it, and a successor that is
  * replaced or removed sends it back to be judged again.
  *
+ * What a person completed counts: a statement its reading left unverified is judged again by its lines on file
+ * ({@link recordLinesOnFile}, and the chain). That only ever verifies. What an import refuses or keeps verified is the
+ * reading's, whose sum (`lines_minor`) leaves nothing out: the file lacks a line another statement holds already.
+ *
  * A close the card feed states after the statement was imported verifies it then
  * ({@link verifyStatementsByFeedClose}), as the gate would have with the close on file.
  *
@@ -23,15 +27,13 @@ import type { StatementUnverifiedKind } from "nw-tracker-contracts/dto/creditCar
 import { db } from "../db.js";
 import { fromMinorIn, toMinorIn } from "../displayUnits.js";
 import { minorAmountSql } from "../moneySql.js";
-import { CcStatementImportReconcileError, type CcImportReconcileEntry, type CcImportReconcileResult } from "../ccStatementImportReconcile.js";
+import { billedByLinesOnFileMinor, CcStatementImportReconcileError, NO_PRINTED_TOTAL_REASON, type CcImportReconcileEntry, type CcImportReconcileResult } from "../ccStatementImportReconcile.js";
 import { feedCrossCheckComparesStatement } from "../ccBillingCloses.js";
-import { endUnverifiedNoticesOf, isAccepted, unverifiedStatementsOf } from "./statementAcceptance.js";
+import { endUnverifiedNoticesOf, hasStandingAcceptance, isAccepted, unverifiedStatementsOf } from "./statementAcceptance.js";
 import { chainVerdict } from "./statementChain.js";
 import { billingMonthForCcStatement } from "./statementMonth.js";
 
 export type StatementVerifiedBy = "printed_total" | "feed_close" | "successor_opening";
-
-const NO_TOTAL_REASON = "the statement prints no total";
 
 /**
  * Stores what the gate read of each statement: the check that verified it or why none did, and the
@@ -57,13 +59,50 @@ export function recordStatementVerifications(entries: readonly CcImportReconcile
       statement_id: statementId,
       verified_by: result.verified_by,
       unverified_kind: kind,
-      unverified_reason: kind == null ? null : failed ? "its lines do not add up to the figures it prints" : (result.unverified_reason ?? NO_TOTAL_REASON),
+      unverified_reason: kind == null ? null : failed ? "its lines do not add up to the figures it prints" : (result.unverified_reason ?? NO_PRINTED_TOTAL_REASON),
       opening_minor: opening == null ? null : toMinorIn(opening, statement.currency),
       lines_minor: toMinorIn(result.lines_billed, statement.currency),
     });
     ids.push(statementId);
   }
   return ids;
+}
+
+/**
+ * Whether a reading contradicts itself: an international document that states its debt, read as zero, beside an opening
+ * balance its lines do not bring to zero. The reader missed that figure or some lines. A debt it did not find at all says nothing.
+ */
+const readingContradictsItself = ({ header, layout }: CardCanonicalStatement, linesBilled: number, currency: string): boolean =>
+  statementLayoutFamily(layout) === "international" &&
+  header.deuda_total === 0 &&
+  header.saldo_anterior != null &&
+  header.saldo_anterior !== 0 &&
+  toMinorIn(header.saldo_anterior, currency) + toMinorIn(linesBilled, currency) !== 0;
+
+/** Marks the readings that found no printed total and are known to have left something out (`reading_incomplete`). */
+export function noteIncompleteReading(statementId: number, { statement, result }: CcImportReconcileEntry): void {
+  const incomplete = result.verified_by == null && result.skipped && readingContradictsItself(statement, result.lines_billed, statement.currency) ? 1 : 0;
+  db.prepare(`UPDATE cc_statement_verifications SET reading_incomplete = @incomplete WHERE statement_id = @id AND reading_incomplete <> @incomplete`).run({ id: statementId, incomplete });
+}
+
+/**
+ * Records what the check of a statement's lines on file found, for one its reading left unverified: the figure they
+ * reproduce now, or, on a scan whose lines were changed, how far they still are. The reading's own operands stay, and an
+ * accepted statement keeps its reason, which its acceptance is bound to.
+ */
+export function recordLinesOnFile(statementId: number, result: CcImportReconcileResult): void {
+  if (result.verified_by != null) {
+    db.prepare(
+      `UPDATE cc_statement_verifications SET verified_by = ?, unverified_kind = NULL, unverified_reason = NULL, successor_statement_id = NULL,
+         updated_at = datetime('now') WHERE statement_id = ? AND verified_by IS NULL`
+    ).run(result.verified_by, statementId);
+    return;
+  }
+  if (result.unverified_reason == null || hasStandingAcceptance(statementId)) return;
+  db.prepare(
+    `UPDATE cc_statement_verifications SET unverified_reason = @reason, updated_at = datetime('now')
+     WHERE statement_id = @id AND unverified_kind = 'scan_misses_figure' AND unverified_reason <> @reason`
+  ).run({ id: statementId, reason: result.unverified_reason });
 }
 
 type ChainRow = {
@@ -76,6 +115,7 @@ type ChainRow = {
   successor_statement_id: number | null;
   card_group: string;
   source_pdf: string;
+  source_kind: string;
   layout: string;
   currency: string;
   statement_date: string;
@@ -88,7 +128,7 @@ function chainRows(accountId: number): ChainRow[] {
   return db
     .prepare(
       `SELECT v.statement_id, v.verified_by, v.unverified_kind, v.unverified_reason, v.opening_minor, v.lines_minor, v.successor_statement_id,
-              s.card_group, s.source_pdf, s.layout, s.currency, s.statement_date, s.period_from, s.period_to, s.next_period_from
+              s.card_group, s.source_pdf, s.source_kind, s.layout, s.currency, s.statement_date, s.period_from, s.period_to, s.next_period_from
        FROM cc_statement_verifications v JOIN cc_statements s ON s.id = v.statement_id
        WHERE s.account_id = ?
        ORDER BY v.statement_id`
@@ -135,24 +175,29 @@ export function settleStatementChains(accountId: number, writtenStatementIds: Re
       close: requiredIso(s.statement_date, `statement ${s.statement_id}'s close`),
       next_period_from: optionalIso(s.next_period_from),
       opening_minor: s.opening_minor,
-      lines_minor: s.lines_minor,
     };
+    // The lines of a statement being written are not on file yet.
+    let onFile: number | null = null;
+    const billed = () => (writtenStatementIds.has(s.statement_id) ? s.lines_minor : (onFile ??= billedByLinesOnFileMinor({ ...s, id: s.statement_id })));
     let closes: ChainRow | null = null;
     let breaks: ChainRow | null = null;
     for (const t of rows) {
       if (t.statement_id === s.statement_id || t.currency !== s.currency || t.card_group !== s.card_group || t.source_pdf === s.source_pdf) continue;
-      const verdict = chainVerdict(statement, { period_from: optionalIso(t.period_from), opening_minor: t.opening_minor });
+      const successor = { period_from: optionalIso(t.period_from), opening_minor: t.opening_minor };
+      let verdict = chainVerdict({ ...statement, lines_minor: s.lines_minor }, successor);
+      if (verdict === "breaks") verdict = chainVerdict({ ...statement, lines_minor: billed() }, successor);
       if (verdict === "closes") closes ??= t;
       else if (verdict === "breaks") breaks ??= t;
     }
     if (breaks != null && s.opening_minor != null && breaks.opening_minor != null) {
-      const expected = s.opening_minor + s.lines_minor;
+      const lines = billed();
+      const expected = s.opening_minor + lines;
       const reason =
-        `its opening balance ${money(s.opening_minor, s.currency)} plus its lines ${money(s.lines_minor, s.currency)} is ${money(expected, s.currency)}, ` +
+        `its opening balance ${money(s.opening_minor, s.currency)} plus its lines ${money(lines, s.currency)} is ${money(expected, s.currency)}, ` +
         `and the next statement (${breaks.source_pdf}) opens with ${money(breaks.opening_minor, s.currency)}`;
       if (writtenStatementIds.has(s.statement_id) || writtenStatementIds.has(breaks.statement_id)) {
         const message =
-          `CC import reconcile failed for ${billingMonthOf(s)} (${s.source_pdf}, ${s.currency.toUpperCase()}): the statement prints no total, and ${reason}; ` +
+          `CC import reconcile failed for ${billingMonthOf(s)} (${s.source_pdf}, ${s.currency.toUpperCase()}): ${NO_PRINTED_TOTAL_REASON}, and ${reason}; ` +
           "nothing was written for this card.";
         console.error(`[cc-import-reconcile] ${message}`);
         const detail: CcImportReconcileResult = {
@@ -178,7 +223,7 @@ export function settleStatementChains(accountId: number, writtenStatementIds: Re
           row_count: 0,
           unverified_reason: null,
           verified_by: null,
-          lines_billed: fromMinorIn(s.lines_minor, s.currency),
+          lines_billed: fromMinorIn(lines, s.currency),
         };
         throw new CcStatementImportReconcileError(message, detail);
       }
@@ -189,7 +234,7 @@ export function settleStatementChains(accountId: number, writtenStatementIds: Re
       update.run({ statement_id: s.statement_id, verified_by: "successor_opening", unverified_kind: null, unverified_reason: null, successor_statement_id: closes.statement_id });
       continue;
     }
-    update.run({ statement_id: s.statement_id, verified_by: null, unverified_kind: "no_printed_total", unverified_reason: NO_TOTAL_REASON, successor_statement_id: null });
+    update.run({ statement_id: s.statement_id, verified_by: null, unverified_kind: "no_printed_total", unverified_reason: NO_PRINTED_TOTAL_REASON, successor_statement_id: null });
   }
 }
 
@@ -246,5 +291,13 @@ export function statementsWithoutVerification(statementIds: readonly number[]): 
 /** The ids, among `statementIds`, of the statements recorded as printing no total to be held to. */
 export function statementsWithNoPrintedTotal(statementIds: readonly number[]): Set<number> {
   const has = db.prepare(`SELECT 1 FROM cc_statement_verifications WHERE statement_id = ? AND verified_by IS NULL AND unverified_kind = 'no_printed_total'`);
+  return new Set(statementIds.filter((id) => has.get(id) != null));
+}
+
+/** The ids, among `statementIds`, of the statements no figure of their own verified: what their lines on file may do since. */
+export function unverifiedByItsFigures(statementIds: readonly number[]): Set<number> {
+  const has = db.prepare(
+    `SELECT 1 FROM cc_statement_verifications WHERE statement_id = ? AND verified_by IS NULL AND unverified_kind <> 'successor_differs'`
+  );
   return new Set(statementIds.filter((id) => has.get(id) != null));
 }

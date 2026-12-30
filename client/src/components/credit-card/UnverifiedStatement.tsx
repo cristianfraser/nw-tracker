@@ -20,7 +20,7 @@ const KIND_KEY: Record<StatementUnverifiedKind, string> = {
 
 /**
  * One card statement no check verified (server `cards/statementAcceptance.ts`): why, what it prints
- * against what was read of it, and the owner's «its lines stand as they are» with its undo. One
+ * against its lines on file, and the owner's «its lines stand as they are» with its undo. One
  * rendering at every width, shared by its notice in «Needs attention» and the card's own list.
  */
 export function UnverifiedStatementDetail({ statement: s, canWrite }: { statement: CardUnverifiedStatementDto; canWrite: boolean }) {
@@ -48,7 +48,8 @@ export function UnverifiedStatementDetail({ statement: s, canWrite }: { statemen
           {t(accepted ? "unverifiedStatements.acceptedAt" : "unverifiedStatements.changedSince", { when: formatWhen(s.acceptance.accepted_at) })}
         </p>
       ) : null}
-      {!accepted && !s.can_accept ? <p className={styles.hint}>{t("unverifiedStatements.cannotAccept")}</p> : null}
+      {!accepted && !s.can_accept ? <p className={styles.hint}>{t(s.reading_incomplete ? "unverifiedStatements.readingIncomplete" : "unverifiedStatements.cannotAccept")}</p> : null}
+      {canWrite && !accepted && !s.can_accept ? <p className={styles.hint}>{t("unverifiedStatements.closeAnyway")}</p> : null}
       {canWrite && (accepted || s.can_accept) ? (
         <>
           <div className={styles.buttons}>

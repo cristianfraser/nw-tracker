@@ -83,12 +83,20 @@ export function splitCardNotices(details: CardStatementsApplyDetails): { subject
   });
 }
 
-/** One keyed notice per statement on file that no check verified and nobody accepted (`card-statement-unverified`). */
-export function unverifiedStatementNotices(details: CardStatementsApplyDetails): { subject: string; text: string }[] {
-  return details.accounts.flatMap((account) =>
-    (account.unverified_standing ?? []).map((u) => ({
-      subject: unverifiedStatementNoticeSubject(account.account_id, u),
-      text: `${account.label}: ${u.statement} (${u.currency.toUpperCase()} ${u.billing_month}) is not verified — ${u.reason}`,
-    }))
-  );
+/**
+ * The keyed notices of the statements on file that no check verified and nobody accepted (`card-statement-unverified`): one
+ * per card, currency and month, which two statements may share. Its facts are what the check found of each, so that one
+ * closed by hand stays closed: some can be neither accepted nor completed in the app.
+ */
+export function unverifiedStatementNotices(details: CardStatementsApplyDetails): { subject: string; text: string; facts: string[] }[] {
+  const bySubject = new Map<string, { subject: string; text: string; facts: string[] }>();
+  for (const account of details.accounts) {
+    for (const u of account.unverified_standing ?? []) {
+      const subject = unverifiedStatementNoticeSubject(account.account_id, u);
+      const text = `${account.label}: ${u.statement} (${u.currency.toUpperCase()} ${u.billing_month}) is not verified — ${u.reason}`;
+      const said = bySubject.get(subject);
+      bySubject.set(subject, { subject, text: said ? `${said.text}\n${text}` : text, facts: [...(said?.facts ?? []), `${u.statement}: ${u.reason}`] });
+    }
+  }
+  return [...bySubject.values()];
 }

@@ -1045,9 +1045,13 @@ paths:
     unverified and stands as a `card-statement-unverified` notice until a later import or the card feed's close of that day verifies it, or the owner accepts it. The successor is proved by printed periods, never by being next on file.
   - **How a statement was verified is `cc_statement_verifications`**, written by the gate and settled after every
     statement import of the card. A new check records there, and never changes what an earlier check recorded.
+    One its reading left unverified is judged again by its lines on file, against the figures the reading found: a person
+    may complete it. That only verifies. «Found no printed total» is said of the reading, never of the statement.
   - **The owner's acceptance of an unverified statement is no verification** (`cards/statementAcceptance.ts`). Only the
     standing list that raises the notice reads it: no check, gate or successor rule may, or a chain that breaks would pass.
-    Only a statement nothing contradicts can be accepted; one whose figures disagree is repaired.
+    Only a statement nothing contradicts can be accepted; one whose figures disagree, or whose reading is known to
+    have left something out (`reading_incomplete`), is repaired. The app cannot add a line, so the notice states its
+    `facts`: closed by hand, it stays closed.
 
 **Payments known before the bank lists them**
 
@@ -1141,6 +1145,9 @@ paths:
     Each call is tried twice in a run. The year is asked again at the next run, and fails the step only while it is
     due (until July): after that it is one `deposit-certificate-missing` notice per year, as is one the view does not
     offer.
+  - From July a year is not asked for when the SII's DJ 1890 proves no deposit was paid in it (`deposit_certificate_years`).
+    The ledger alone never proves it, nor do the cartolas: a deposit older than the first one on file and renewed since
+    leaves no line.
   - The file is read from its call's answer, not as a download: a download that never came keeps `downloadTo` listening,
     and it took the next year's file.
 - **Context frames are passed explicitly, never through AsyncLocalStorage** (`trace.ts`), which the keep-alive timer would

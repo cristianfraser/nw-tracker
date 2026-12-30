@@ -96,7 +96,12 @@ function fakeSite(answers: Record<number, Year[]>, fileStatuses: (number | "dead
 
 describe("tax-certificates", () => {
   let dir = "";
-  const opts = (today = "2027-03-05") => ({ destDir: path.join(dir, "inbox"), today, remember: true });
+  type Paid = "yes" | "no" | "unknown";
+  /** `app`: what the app knows of each year's deposits. */
+  const opts = (today = "2027-03-05", app: Record<number, Paid> = {}) => ({
+    destDir: path.join(dir, "inbox"), today, remember: true,
+    paidDeposits: async (years: number[]) => ({ years: years.map((year) => ({ year, paid: app[year] ?? "unknown" as const })) }),
+  });
   beforeEach(() => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), "nw-site-certificates-test-"));
     vi.stubEnv("CFRASER_CSV_DIR", dir);
@@ -114,9 +119,10 @@ describe("tax-certificates", () => {
     expect(rest).toEqual({});
     return keyed;
   };
-  const missingNotice = (year: number, why: string) => ({
+  const missingNotice = (year: number, why: string, fact = "the app cannot tell whether a deposit was paid out or renewed that year") => ({
     key: `ingest-notice:deposit-certificate-missing:${year}`,
     text: `deposit certificate of ${year} still not obtained: ${why}. If the bank's site gives you its PDF, upload it with «Import» on the term deposit account's page.`,
+    facts: [fact],
   });
   const inbox = () => (fs.existsSync(path.join(dir, "inbox")) ? fs.readdirSync(path.join(dir, "inbox")).toSorted() : []);
 
@@ -299,11 +305,46 @@ describe("tax-certificates", () => {
       expect(reported()).toEqual({ families: ["deposit-certificate-missing"], notices: [] });
     });
 
+    it("is not asked for while the app knows no deposit was paid that year, and its notice ends", async () => {
+      await lastDaysOf2026();
+      reported();
+      const site = fakeSite({ 2026: [["1890"]], 2023: [null] });
+      expect(await fetchTaxCertificates(site.page, site.recorder, opts("2027-01-01", { 2023: "no" }))).toBe("2023: no deposit paid; 2026: 1 saved");
+      expect(site.asked).toEqual([2026]);
+      expect(reported()).toEqual({ families: ["deposit-certificate-missing"], notices: [] });
+
+      const none = fakeSite({});
+      expect(await fetchTaxCertificates(none.page, none.recorder, opts("2027-01-02", { 2023: "no" }))).toBe("2023: no deposit paid");
+      expect(none.route()).toBe("/private/home");
+      expect(reported()).toEqual({ families: ["deposit-certificate-missing"], notices: [] });
+
+      // What the app knows is asked every time: a deposit that turns up brings the year back.
+      const again = fakeSite({ 2023: [null] });
+      await fetchTaxCertificates(again.page, again.recorder, opts("2027-01-03", { 2023: "yes" }));
+      expect(reported()?.notices).toEqual([missingNotice(2023, "the bank did not answer (redirected)", "a deposit was paid out or renewed that year")]);
+    });
+
+    it("states the same fact whatever the site answers, so one closed by hand stays closed", async () => {
+      await lastDaysOf2026();
+      const facts = [reported()?.notices[0]?.facts];
+      const site = fakeSite({ 2026: [["1890"]] });
+      await fetchTaxCertificates(site.page, site.recorder, opts("2027-01-01"));
+      facts.push(reported()?.notices[0]?.facts);
+      expect(facts[0]).toHaveLength(1);
+      expect(facts[1]).toEqual(facts[0]);
+    });
+
     it("is not remembered by a capture run", async () => {
       const site = fakeSite({ 2025: [["1890"]], 2024: [[]], 2023: [null] });
       await fetchTaxCertificates(site.page, site.recorder, { ...opts("2026-12-31"), remember: false });
       expect(certificateYearsWanted("2027-01-01")).toEqual([2026, 2025, 2024]);
     });
+  });
+
+  it("asks for last year's until July, whatever the app knows: the tax office may not have it all yet", async () => {
+    const site = fakeSite({ 2026: [[]], 2025: [[]], 2024: [[]] });
+    await fetchTaxCertificates(site.page, site.recorder, opts("2027-03-05", { 2026: "no", 2025: "no" }));
+    expect(site.asked).toEqual([2026, 2024]);
   });
 
   it("asks for the other years after one the bank refuses, and names it", async () => {
