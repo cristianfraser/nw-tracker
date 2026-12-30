@@ -12,9 +12,11 @@
  * Judged after a certificate is stored (inside the receiver's transaction, so a dry run raises
  * nothing), after an SII year is imported (`scripts/import-sii-tax-year.ts`), and nightly
  * (`ledgerIntegrity.ts`), since a ledger change can open or end it. One reading is enough: these are
- * closed yearly documents, not a source that may be running ahead (`differenceStreak.ts`).
+ * closed yearly documents, not a source that may be running ahead (`differenceStreak.ts`). Closed by hand,
+ * it stays closed until a compared figure changes, the SII's or the app's (`facts`).
  */
 import { openAppMessageKeys, raiseConditionOnce, resolveAppMessages } from "../appMessages.js";
+import { acknowledgedConditionKeys } from "../conditionFacts.js";
 import { wholeYearWindow } from "../dateWindow.js";
 import { db } from "../db.js";
 import { minorAmountSql } from "../moneySql.js";
@@ -71,6 +73,8 @@ export type BankInterestVerdict = {
   computed: BySign;
   stated: BySign | null;
   differences: string[];
+  /** What a person who closes the condition has seen: both sides' figures, and each difference with a certificate. */
+  facts: string[];
   unknown: BankInterestUnknown[];
   title: string;
   body: string;
@@ -101,7 +105,7 @@ export function judgeBankInterest(taxYear: number, today: string): BankInterestV
   const informants = informedDjAmount(dj, "Cantidad de Informantes");
   const base = { taxYear, key: bankInterestConditionKey(taxYear), informants, sii, title: "DJ 1890 differs from the app's bank interest" };
   if (ipcReajuste({ round: true }).december(incomeYear).provisional) {
-    return { ...base, status: "not_compared", payers: 0, computed: NOTHING, stated: null, differences: [], unknown: [], body: "" };
+    return { ...base, status: "not_compared", payers: 0, computed: NOTHING, stated: null, differences: [], facts: [], unknown: [], body: "" };
   }
 
   const expected = expectedBankInterest(incomeYear, today, wholeYearWindow(incomeYear));
@@ -135,6 +139,11 @@ export function judgeBankInterest(taxYear: number, today: string): BankInterestV
   const certified = new Set(certificates.map((c) => c.bank));
   stated = add(stated, total(expected.deposits.filter((d) => d.bank == null || !certified.has(d.bank)), incomeYear));
 
+  const facts = [
+    `the SII states ${both(sii)} from ${String(informants)} informant(s), the app gives ${both(computed)} from ${String(payers.size)}`,
+    ...(certificates.length > 0 ? [`the certificates and savings accounts on file give ${both(stated)}`] : []),
+    ...differences,
+  ];
   // Where a certificate holds rows the ledger does not have, only its own totals can be compared.
   if (certificates.every((c) => c.other_rows === 0) && !same(computed, sii)) differences.push(`the SII states ${both(sii)}, the app's deposits and savings accounts give ${both(computed)}`);
   if (certificates.length > 0 && !same(stated, sii)) differences.push(`the SII states ${both(sii)}, the certificates and savings accounts on file give ${both(stated)}`);
@@ -150,22 +159,23 @@ export function judgeBankInterest(taxYear: number, today: string): BankInterestV
     computed,
     stated: certificates.length > 0 ? stated : null,
     differences,
+    facts,
     unknown: expected.unknown,
     body: `AT${String(taxYear)} — the bank interest of ${String(incomeYear)} (real, updated to December, positive / negative) does not agree. The return uses the SII's figure:\n${lines.join("\n")}`,
   };
 }
 
-/** The tax years with a DJ 1890 on file, and those whose condition is still open. */
+/** The tax years with a DJ 1890 on file, and those whose condition is open or closed by hand. */
 export function bankInterestYears(): number[] {
   const informed = (db.prepare(`SELECT DISTINCT tax_year AS y FROM sii_informed_dj WHERE dj_code = 1890`).all() as { y: number }[]).map((r) => r.y);
-  const open = openAppMessageKeys(KEY_PREFIX).map((k) => Number(k.slice(KEY_PREFIX.length)));
-  return [...new Set([...informed, ...open])].sort((a, b) => a - b);
+  const told = [...openAppMessageKeys(KEY_PREFIX), ...acknowledgedConditionKeys(KEY_PREFIX)].map((k) => Number(k.slice(KEY_PREFIX.length)));
+  return [...new Set([...informed, ...told])].sort((a, b) => a - b);
 }
 
 /** Judges the year and raises or resolves its condition; a DJ no longer on file ends it too. */
 export function settleBankInterest(taxYear: number, today: string): BankInterestVerdict | null {
   const v = judgeBankInterest(taxYear, today);
   if (v == null || v.status === "agrees") resolveAppMessages(bankInterestConditionKey(taxYear));
-  else if (v.status === "differs") raiseConditionOnce(v.key, v.title, v.body);
+  else if (v.status === "differs") raiseConditionOnce(v.key, v.title, v.body, { facts: v.facts });
   return v;
 }

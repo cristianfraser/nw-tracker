@@ -1,8 +1,9 @@
 /** Rules on made-up figures; then the estimate and the check on the synthetic person's own database, in a transaction undone after each. */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { clearAggregationCache } from "../cacheRegistry.js";
-import { hasOpenAppMessage } from "../appMessages.js";
+import { hasOpenAppMessage, resolveAppMessagesByHand } from "../appMessages.js";
 import { db } from "../db.js";
+import { checkBankInterest, runLedgerIntegrityCheck } from "../ledgerIntegrity.js";
 import { insertSavingsRow } from "../savingsRows.js";
 import { createMovementForAccount } from "../movementCreate.js";
 import { ipcReajuste, type OfficialIpcLookup } from "../siiOfficialIpc.js";
@@ -114,6 +115,36 @@ describe("a year of a savings account", () => {
     db.prepare(`UPDATE sii_informed_dj SET value = '5000' WHERE tax_year = ? AND field LIKE 'B:%'`).run(TAX_YEAR);
     expect(settleBankInterest(TAX_YEAR, TODAY)?.status).toBe("agrees");
     expect(hasOpenAppMessage(key)).toBe(false);
+  });
+
+  it("closed by hand, stays closed until a compared figure changes, on either side", () => {
+    const key = bankInterestConditionKey(TAX_YEAR);
+    const nightly = (today = TODAY) => {
+      clearAggregationCache();
+      return runLedgerIntegrityCheck({ dryRun: false }, [{ section: "bank_interest", prefixes: ["bank-interest:"], run: () => checkBankInterest(today) }]);
+    };
+    const sii = (value: number) => db.prepare(`UPDATE sii_informed_dj SET value = ? WHERE tax_year = ? AND field LIKE 'B:%'`).run(String(value), TAX_YEAR);
+    credit(5_000, "interest");
+    statedBySii(5_070);
+    expect(nightly().raised).toContain(key);
+    resolveAppMessagesByHand(key);
+    expect(nightly().raised).not.toContain(key);
+    expect(nightly("2026-07-15").raised).not.toContain(key);
+    settleBankInterest(TAX_YEAR, TODAY);
+    expect(hasOpenAppMessage(key)).toBe(false);
+
+    sii(5_080);
+    expect(nightly().raised).toContain(key);
+    resolveAppMessagesByHand(key);
+    credit(10, "interest");
+    expect(nightly().raised).toContain(key);
+    resolveAppMessagesByHand(key);
+
+    // Agreeing ends it, so the figures of before are news again.
+    sii(5_010);
+    expect(nightly().resolved).not.toContain(key);
+    sii(5_080);
+    expect(nightly().raised).toContain(key);
   });
 
   it("holds a certificate to the ledger and to the formula", () => {
