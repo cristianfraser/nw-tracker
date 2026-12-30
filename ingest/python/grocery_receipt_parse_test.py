@@ -252,6 +252,54 @@ class JumboTemplateTest(unittest.TestCase):
         self.assertEqual(parse_receipt_text(text).payments, [{"method": "cencopay", "amount_clp": 4080}])
 
 
+    def test_a_store_at_the_head_office_address(self) -> None:
+        p = parse_receipt_text(JUMBO_TEXT.replace("CALLE FICTICIA 100", "AV. KENNEDY 9001  LOCAL 100"))
+        self.assertEqual(p.sucursal, "AV. KENNEDY 9001 LOCAL 100")
+
+    def test_a_vuelto_whose_zero_the_ocr_lost(self) -> None:
+        paid_exactly = JUMBO_TEXT.replace("EFECTIVO  5.000", "T. CREDITO $  4.080").replace("VUELTO $  920", "VUELTO $")
+        self.assertEqual(parse_receipt_text(paid_exactly).payments, [{"method": "t_credito", "amount_clp": 4080}])
+        # Change that was given and lost is no zero: the cash leg no longer nets to the total.
+        with self.assertRaisesRegex(ReceiptParseError, "payments net 5000"):
+            parse_receipt_text(JUMBO_TEXT.replace("VUELTO $  920", "VUELTO $"))
+
+    def test_a_banner_among_the_totals_is_skipped_and_reported(self) -> None:
+        p = parse_receipt_text(JUMBO_TEXT.replace("VUELTO $  920\n", "VUELTO $  920\nOFERTAS NO ACUMULABLES\n"))
+        self.assertEqual(p.ignored_lines, ["OFERTAS NO ACUMULABLES"])
+        with self.assertRaisesRegex(ReceiptParseError, "unrecognised line in the totals"):
+            parse_receipt_text(JUMBO_TEXT.replace("DESCUENTOS $  600", "DESCUENTOS $"))
+
+
+EASY_TEXT = """\
+RUT 76568660-1
+BOLETA ELECTRONICA Nº 123456789
+SII SANTIAGO ORIENTE
+EASY RETAIL S.A.
+Av. Kennedy 9001. Local 100
+Comuna Ficticia - Santiago
+7800000000016 MARTILLO FICTICIO  9.990
+SUB TOTAL $  9.990
+TOTAL $  9.990
+NETO $  8.395
+TOTAL IVA 19,00% $  1.595
+T. CREDITO $  9.990
+VUELTO $  0
+**********PUNTOS CENCOSUD*********
+FECHA HORA LOCAL CA TRX ID
+04/01/37 17:04 1000 01 0001 001
+"""
+
+
+class EasyTemplateTest(unittest.TestCase):
+    def test_the_same_template_under_its_own_issuer(self) -> None:
+        p = parse_receipt_text(EASY_TEXT)
+        self.assertEqual((p.chain, p.template, p.boleta_number), ("easy", "easy", "123456789"))
+        self.assertEqual((p.sucursal, p.city), ("Av. Kennedy 9001. Local 100", "Comuna Ficticia - Santiago"))
+        self.assertEqual(p.purchased_at, "2037-01-04 17:04:00")
+        self.assertEqual([(i.description, i.total_clp) for i in p.items], [("MARTILLO FICTICIO", 9990)])
+        self.assertEqual(p.payments, [{"method": "t_credito", "amount_clp": 9990}])
+
+
 class DirectivesTest(unittest.TestCase):
     CROPPED = JUMBO_TEXT.replace("04/01/37 17:04", "")
 

@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { loadMetlifeCaptureDir, metlifeReadingEnvelope } from "./read.js";
-import { isWholeMetlifeReading, keepMetlifeAnswer, keptMetlifeReadings, metlifeReadingDir } from "./readings.js";
+import { isWholeMetlifeReading, keepMetlifeAnswer, keptMetlifeReadings, metlifeReadingDir, newMetlifeReadingDir } from "./readings.js";
 import { metlifeStatementPayload, type MetlifeApiCall } from "./statement.js";
 
 const API = "https://latam.apis.metlife.com/external/pip/channel/v1/tenants/api";
@@ -62,6 +62,17 @@ it("states from the kept answers what the live ones state, and keeps of a reques
   expect(source.ref).toBe("metlife-read-2031-04-01T12-00-00");
   expect(loadMetlifeCaptureDir(dir).history[0]?.requestBody).toEqual({ products: [CREDIT], dateRange: range });
   for (const file of fs.readdirSync(dir)) expect(fs.readFileSync(path.join(dir, file), "utf8")).not.toContain("not-to-be-kept");
+});
+
+it("gives a second reading of one instant a folder of its own, listed after the first", () => {
+  const stamp = "2031-04-01T12-00-00-000Z";
+  const dirs = [1, 2].map(() => {
+    const dir = newMetlifeReadingDir(stamp);
+    keepMetlifeAnswer(dir, "credits", calls.credits);
+    return dir;
+  });
+  expect(dirs.map((d) => path.basename(d))).toEqual([`read-${stamp}`, `read-${stamp}_002`]);
+  expect(keptMetlifeReadings()).toEqual(dirs);
 });
 
 it("lists the readings of both folders by when they were read, and no supervised capture", () => {

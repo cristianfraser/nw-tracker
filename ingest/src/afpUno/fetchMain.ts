@@ -64,6 +64,7 @@ import {
   balancesOf,
   CERTIFICATE_PERIODS,
   certificateFile,
+  freeCertificateNth,
   certificatesEnvelope,
   homeOf,
   homeSoFar,
@@ -344,10 +345,11 @@ async function readWholeHistory(): Promise<number> {
 async function readAndSend(run: SiteRun, rut: string, clave: string, readAt: Date): Promise<number> {
   const context = await launchBrowser({ bank: BANK, headless: false, background });
   run.attachContext(context);
+  const certificateNth = freeCertificateNth(certsDir(), "read", readAt);
   /** Asks for a certificate and keeps it before anything reads it. */
   const certificateText = async (headers: SessionHeaders, endpoint: string, body: object, name: "cotizaciones" | "movimientos"): Promise<string> => {
     const pdf = await certificatePdf(context.request, headers, endpoint, body);
-    createAnswerFile(path.join(certsDir(), certificateFile("read", readAt, name)), pdf);
+    createAnswerFile(path.join(certsDir(), certificateFile("read", readAt, name, certificateNth)), pdf);
     return pdfLayoutText(pdf);
   };
   let home: Home;

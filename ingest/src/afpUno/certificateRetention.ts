@@ -59,7 +59,7 @@ export function pruneCertificates(dir: string, readings: readonly RawReading[], 
   for (const name of fs.readdirSync(dir).sort()) {
     const read = certificateRead(name);
     if (read === null) continue;
-    const key = `${read.scope} ${read.at.toISOString()}`;
+    const key = `${read.scope} ${read.at.toISOString()} ${read.nth}`;
     const known = byRead.get(key) ?? { ...read, files: [] };
     known.files.push(path.join(dir, name));
     byRead.set(key, known);

@@ -6,7 +6,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { createAnswerFile, resolveCaptureDir, resolveReadingsDir } from "../paths.js";
+import { createAnswerFile, firstFreeNth, nthInName, resolveCaptureDir, resolveReadingsDir } from "../paths.js";
 import { withoutSecrets } from "../rawReadings.js";
 import type { MetlifeApiCall } from "./statement.js";
 
@@ -26,6 +26,11 @@ function kept({ url, status, requestBody, responseBody, receivedAt }: MetlifeApi
 
 export function metlifeReadingDir(stamp: string): string {
   return path.join(resolveReadingsDir("metlife"), `read-${stamp}`);
+}
+
+/** The folder of a new reading, not yet made: a second one of the same millisecond has its own. */
+export function newMetlifeReadingDir(stamp: string): string {
+  return metlifeReadingDir(`${stamp}${nthInName(firstFreeNth((n) => fs.existsSync(metlifeReadingDir(`${stamp}${nthInName(n)}`))))}`);
 }
 
 export function keepMetlifeAnswer(dir: string, name: string, call: MetlifeApiCall): void {

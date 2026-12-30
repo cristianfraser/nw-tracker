@@ -1,6 +1,6 @@
 /**
  * The raw answers of a source read over an API, kept as received: `cfraser/<source>-readings/
- * <kind>-<instant>.jsonl`, one file per reading. The first line says what it is and when it was fetched,
+ * <kind>-<instant>.jsonl`, one file per reading (`_002` after the instant: a second one of the same millisecond). The first line says what it is and when it was fetched,
  * and each other line is one answer: the request's name, its variables and the response's body.
  *
  * An answer is appended before anything reads it, and what the parser gets is the line read back. So a
@@ -17,7 +17,7 @@ import { parseJsonWith } from "nw-tracker-contracts/formats/json";
 import { planSnapshotRetention } from "nw-tracker-contracts/formats/snapshotRetention";
 import { z } from "zod";
 import { log } from "./log.js";
-import { AnswerNotKeptError, createAnswerFile, resolveReadingsDir } from "./paths.js";
+import { AnswerNotKeptError, createFirstFreeAnswerFile, nthInName, resolveReadingsDir } from "./paths.js";
 import { redactUrlsIn } from "./redactUrl.js";
 import { maskTokens } from "./trace.js";
 
@@ -52,7 +52,7 @@ export class NotStoredError extends Error {}
 export type Ask = (request: string, variables: Variables, fetchBody: () => Promise<unknown>) => Promise<unknown>;
 
 const instantInName = (at: Date) => at.toISOString().replace(/[:.]/g, "-");
-const NAME_RE = /^(.+)-(\d{4})-(\d{2})-(\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z\.jsonl$/;
+const NAME_RE = /^(.+)-(\d{4})-(\d{2})-(\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z(?:_(\d{3}))?\.jsonl$/;
 
 /** When a reading was fetched, as its file's name says; null for a name that is no reading's. */
 export function readingInstant(name: string): Date | null {
@@ -80,7 +80,8 @@ export class RawReading {
   private notKept: AnswerNotKeptError | null = null;
 
   private constructor(
-    readonly file: string,
+    /** A live reading's is settled when its first answer creates the file. */
+    public file: string,
     readonly at: Date,
     answers: readonly Answer[],
     /** A live reading's header, until the first answer creates the file. */
@@ -115,7 +116,8 @@ export class RawReading {
     const line = JSON.stringify({ request, variables, body: withoutSecrets(body) });
     try {
       if (this.header !== null) {
-        createAnswerFile(this.file, `${this.header}\n${line}\n`);
+        const stem = this.file.slice(0, -".jsonl".length);
+        this.file = createFirstFreeAnswerFile((n) => `${stem}${nthInName(n)}.jsonl`, `${this.header}\n${line}\n`);
         this.header = null;
       } else fs.appendFileSync(this.file, `${line}\n`);
     } catch (err) {
@@ -157,7 +159,7 @@ export function pruneReadings(kind: ReadingKind, now: Date, inUse: ReadonlySet<s
   let gone: string[];
   if (kind.keep === "daily") {
     // Its retention is the snapshots', which reads the instant from the name.
-    const asSnapshot = (name: string) => name.replace(NAME_RE, "$2$3$4-$5$6$7-$8");
+    const asSnapshot = (name: string) => name.replace(NAME_RE, "$2$3$4-$5$6$7-$8_$9");
     const pruned = new Set(planSnapshotRetention(names.map(asSnapshot), now.toISOString().slice(0, 10), DAILY_DAYS).prune);
     gone = names.filter((name) => pruned.has(asSnapshot(name)));
   } else gone = names.slice(0, -kind.keep.newest);

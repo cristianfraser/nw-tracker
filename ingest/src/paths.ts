@@ -102,6 +102,36 @@ export class AnswerNotKeptError extends Error {
   }
 }
 
+/**
+ * What tells apart the names of one instant: nothing for the first, then `_002`, `_003`. By name, `_002` sorts after the
+ * first and before anything of a later instant.
+ */
+export const nthInName = (n: number): string => (n === 1 ? "" : `_${String(n).padStart(3, "0")}`);
+
+/** The first n, from 1, whose name is not taken. */
+export function firstFreeNth(taken: (n: number) => boolean): number {
+  let n = 1;
+  while (taken(n)) n++;
+  return n;
+}
+
+/**
+ * {@link createAnswerFile} of a name made from the time, which two writes of one millisecond share: the file is the first
+ * of `nameOf(1)`, `nameOf(2)`, … that is free. Returns it.
+ */
+export function createFirstFreeAnswerFile(nameOf: (n: number) => string, data: string | Buffer): string {
+  for (let n = 1; ; n++) {
+    const file = nameOf(n);
+    try {
+      createAnswerFile(file, data);
+      return file;
+    } catch (err) {
+      // Not there: the write failed for another reason than the name.
+      if (!fs.existsSync(file)) throw err;
+    }
+  }
+}
+
 /** Creates a file of personal content (a site's answer, a document handed in), whole or not at all, in a folder and with a mode that are the owner's alone. One that is there already throws. */
 export function createAnswerFile(file: string, data: string | Buffer): void {
   const tmp = tempBeside(file);

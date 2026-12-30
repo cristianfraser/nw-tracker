@@ -92,8 +92,14 @@ it("keeps both certificates beside the account of their read, asking for every p
   expect(fs.readdirSync(certs).sort()).toEqual([`whole-${stamp}-cotizaciones.pdf`, `whole-${stamp}-movimientos.pdf`]);
   expect(fs.existsSync(path.join(root, "afp-uno-readings", `account-${stamp}.jsonl`))).toBe(true);
   expect(keptWholeHistory(certs)).toMatchObject({ at: AT, home, certificates: { whole: true } });
-  // Never replaced: not even by a read of the same instant.
-  await expect(storeWholeHistory(certs, AT, home, ask)).rejects.toThrow(/could not be written/);
+  // A second pair of the same instant takes the next name: nothing is replaced, and each keeps its two halves.
+  await storeWholeHistory(certs, AT, home, ask);
+  const second = [`whole-${stamp}_002-cotizaciones.pdf`, `whole-${stamp}_002-movimientos.pdf`];
+  expect(fs.readdirSync(certs).sort()).toEqual([`whole-${stamp}-cotizaciones.pdf`, `whole-${stamp}-movimientos.pdf`, ...second]);
+  expect(keptReads(certs, "whole").pairs.map((p) => [p.at, path.basename(p.contributions), path.basename(p.movements)])).toEqual([
+    [AT, `whole-${stamp}-cotizaciones.pdf`, `whole-${stamp}-movimientos.pdf`],
+    [AT, ...second],
+  ]);
 });
 
 it("sends every período uncut whatever the ledger holds, as a dry run unless applied, and keeps the files either way", async () => {
