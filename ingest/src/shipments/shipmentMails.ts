@@ -30,7 +30,7 @@
  *   own delivered mail, but the order mail names none of them, so the first delivered mail closes it.
  * - **Amazon** (store `amazon`, two senders): `auto-confirm@amazon.com`'s «Ordered: "<item>"» /
  *   «Ordered 3 items: <categories>» is the order (its «Arriving <Month> <d>» is Amazon's estimate);
- *   `shipment-tracking@amazon.com`'s «Shipped: …» is one shipment of it, with its own «Arriving» day.
+ *   `shipment-tracking@amazon.com`'s «Shipped: …» / «Shipped 3 items: <titles>» is one shipment of it, with its own «Arriving» day.
  *   Neither prints a tracking number or carrier: the number is read from Amazon's tracking page, a
  *   later step. One order mail makes one shipment; a shipped mail finds it by its only shipment, so
  *   an order split into several packages stops at the server (no single shipment is named).
@@ -475,7 +475,7 @@ export function decodeMercadoLibreShipment(mail: ArchivedMail): PurchaseShipment
 // ─── Amazon ──────────────────────────────────────────────────────────────────
 
 const AMAZON_ORDER_SUBJECT = /^Ordered(?::| \d+ items?:) /;
-const AMAZON_SHIPPED_SUBJECT = /^Shipped: /;
+const AMAZON_SHIPPED_SUBJECT = /^Shipped(?::| \d+ items?:) /;
 const ENGLISH_MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
 
 function englishMonth(mail: ArchivedMail, name: string): number {
@@ -495,7 +495,7 @@ function amazonArrival(mail: ArchivedMail, t: string): DeliveryDate {
 
 /** What the subject says is in it: the quoted item (cut by Amazon, «…»), or «3 items: <categories>». */
 function amazonLabel(mail: ArchivedMail, subject: string): string {
-  const printed = subject.replace(/^(?:Ordered|Shipped): ?|^Ordered (?=\d+ items?:)/, "").replace(/^"(.*)"$/, "$1").trim();
+  const printed = subject.replace(/^(?:Ordered|Shipped): ?|^(?:Ordered|Shipped) (?=\d+ items?:)/, "").replace(/^"(.*)"$/, "$1").trim();
   if (!printed) fail(mail, "no item named in the subject");
   return printed.slice(0, 200);
 }

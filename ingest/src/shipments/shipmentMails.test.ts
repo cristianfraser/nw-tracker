@@ -325,6 +325,12 @@ describe("Amazon's order and shipping mails", () => {
     expect(valid(decodeAmazonShipment(mail("Shipped: Thing", body("x", "Arriving June 10 - 12"), "2096-06-03 09:00"))).shipments[0]!.date).toMatchObject({ from: "2096-06-10", to: "2096-06-12" });
   });
 
+  it("the shipped mail of the new layout: «Shipped 3 items: …», a day and the order number", () => {
+    const p = valid(decodeAmazonShipment(mail("Shipped 3 items: Cake Pans, Square Pans, and more", body("Persona, your package was shipped!", "Arriving January 8"), "2096-12-30 18:20")));
+    expect(p).toMatchObject({ order_ref: ORDER, ordered_on: null, status: "shipped" });
+    expect(p.shipments[0]).toMatchObject({ shipment_ref: null, label: "3 items: Cake Pans, Square Pans, and more", date: { from: "2097-01-08", to: "2097-01-08" } });
+  });
+
   it("reads the order number through the entity-encoded archive text; other subjects are null; an unreadable mail throws", () => {
     expect(decodeAmazonShipment(mail("Shipping address updated: Cake Pans", body("x", "Arriving January 8")))).toBeNull();
     expect(valid(decodeAmazonShipment(mail("Ordered: Thing", body("&#xA0;&#xA0; Thanks", "Arriving January 8"), "2096-12-27 12:28"))).order_ref).toBe(ORDER);
