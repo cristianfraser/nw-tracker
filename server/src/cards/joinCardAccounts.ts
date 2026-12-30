@@ -110,7 +110,7 @@ function assertCanBeOneCard(kept: number, gone: number): void {
 function dropDerived(accountId: number): void {
   db.prepare(`DELETE FROM bank_difference_notices WHERE account_id = ?`).run(accountId);
   const ofAccount = [
-    ...["bank-cupo", "card-history", "late-document"].map((family) => `${family}:${accountId}:`),
+    ...["bank-cupo", "card-history", "card-parts", "late-document"].map((family) => `${family}:${accountId}:`),
     // A statement that prints no plastic is named by its account (`unverifiedStatementNoticeSubject`).
     `${ingestNoticeConditionKey("card-statement-unverified", `account${accountId}`)}-`,
   ];

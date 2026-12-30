@@ -186,7 +186,7 @@ describe("joinCardAccounts", () => {
     const closed = [`bank-cupo:${newer}:usd`, unverified(newer), KEY];
     // Longer ids that begin alike are other accounts'.
     const others = [unverified(Number(`${newer}0`)), byPlastic];
-    const open = [unverified(older), `card-history:${newer}:2025-05`];
+    const open = [unverified(older), `card-history:${newer}:2025-05`, `card-parts:${newer}:clp`];
     for (const key of [...closed, ...others, ...open]) raiseConditionOnce(key, "vitest join", "vitest", { facts: ["vitest"] });
     for (const key of closed) expect(resolveAppMessagesByHand(key)).toBe(1);
     joinCardAccounts(older, newer);
