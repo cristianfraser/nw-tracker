@@ -15212,12 +15212,12 @@
     },
     "kind": {
       "no_printed_total": {
-        "en": "It prints no total its lines can be compared with, and no later statement on file proves it.",
-        "es": "No imprime un total con el que comparar sus líneas, y ningún estado posterior guardado lo comprueba."
+        "en": "The reading found no printed total to compare its lines with, and no later statement on file proves it.",
+        "es": "La lectura no encontró un total impreso con el que comparar sus líneas, y ningún estado posterior guardado lo comprueba."
       },
       "scan_misses_figure": {
-        "en": "The lines read from it miss a figure it prints, as a scan does, or it prints none they can be held to.",
-        "es": "Las líneas leídas no llegan a una cifra que imprime, como pasa con un documento escaneado, o no imprime ninguna con la que compararlas."
+        "en": "Its lines miss a figure it prints, as a scan's may, or the reading found none they can be held to.",
+        "es": "Sus líneas no llegan a una cifra que imprime, como puede pasar con un documento escaneado, o la lectura no encontró ninguna con la que compararlas."
       },
       "figures_not_reproduced": {
         "en": "Its lines do not add up to the figures it prints.",
@@ -15241,12 +15241,12 @@
       "es": "Total facturado impreso"
     },
     "notPrinted": {
-      "en": "not printed",
-      "es": "no lo imprime"
+      "en": "not found in the reading",
+      "es": "la lectura no lo encontró"
     },
     "parsedLines": {
-      "en": "Lines read",
-      "es": "Líneas leídas"
+      "en": "Lines on file",
+      "es": "Líneas guardadas"
     },
     "parsedLinesValue": {
       "en": "{{count}}, net {{amount}} (charges less payments and credits)",
@@ -15275,6 +15275,10 @@
     "cannotAccept": {
       "en": "It cannot be accepted as it stands: a figure disagrees with its lines, so one of the two is wrong.",
       "es": "No se puede aceptar como está: una cifra no coincide con sus líneas, así que una de las dos está mal."
+    },
+    "readingIncomplete": {
+      "en": "It cannot be accepted as it stands: by its own figures, the reading left something out. It stays listed until its missing lines are on file.",
+      "es": "No se puede aceptar como está: según sus propias cifras, la lectura dejó algo fuera. Sigue en la lista hasta que estén guardadas las líneas que faltan."
     },
     "acceptHint": {
       "en": "It stays marked as not verified. Its notice ends, and returns if the statement changes.",

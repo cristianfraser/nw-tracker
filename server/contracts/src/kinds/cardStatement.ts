@@ -165,7 +165,7 @@ export type CardLineRemovedWithoutPair = {
 };
 
 /**
- * A statement imported with lines no printed figure verified: it prints no total the parsed lines
+ * A statement imported with lines no printed figure verified: the reading found no total the parsed lines
  * can be checked against (a dateless international JSON, a header-less cycle), or it is an OCR'd
  * scan whose lines miss a printed figure (reported, never refused).
  */

@@ -92,7 +92,7 @@ describe("a period that only pays the balance off prints a debt of zero", () => 
       [-55.06, "national", zeros],
     ];
     for (const [amount, family, header] of cases) {
-      expect(read([row("usd", amount, family)], header)).toMatchObject({ ok: true, unverified_reason: "the statement prints no total", verified_by: null });
+      expect(read([row("usd", amount, family)], header)).toMatchObject({ ok: true, unverified_reason: "the reading found no printed total", verified_by: null });
     }
   });
 });

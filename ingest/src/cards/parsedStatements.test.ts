@@ -72,12 +72,12 @@ describe("unverifiedStatementNotices", () => {
       unverified_lines: [],
     };
     const standing = [
-      { statement: "a.pdf", card_last4: "0001", currency: "usd", billing_month: "2036-03", reason: "the statement prints no total" },
-      { statement: "b.pdf", card_last4: null, currency: "clp", billing_month: "2036-04", reason: "the statement prints no total" },
+      { statement: "a.pdf", card_last4: "0001", currency: "usd", billing_month: "2036-03", reason: "the reading found no printed total" },
+      { statement: "b.pdf", card_last4: null, currency: "clp", billing_month: "2036-04", reason: "the reading found no printed total" },
     ];
     const notices = unverifiedStatementNotices({ applied: true, report: [], problems: [], accounts: [{ ...account, unverified_standing: standing }, account] });
     expect(notices.map((n) => n.subject)).toEqual(["0001-usd-203603", "account7-clp-203604"]);
-    expect(notices[0]!.text).toBe("Vitest card: a.pdf (USD 2036-03) is not verified — the statement prints no total");
+    expect(notices[0]!.text).toBe("Vitest card: a.pdf (USD 2036-03) is not verified — the reading found no printed total");
   });
 });
 

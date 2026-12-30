@@ -145,7 +145,7 @@ describe("reconcile gate: the parsed lines reproduce the printed figures", () =>
         statement: "vitest-lines 2036-07-22 estado de cuenta tarjeta usd 4242.pdf",
         currency: "usd",
         billing_month: "2036-07",
-        reason: "the statement prints no total",
+        reason: "the reading found no printed total",
       },
     ]);
   });
@@ -202,7 +202,7 @@ describe("reconcile gate: the parsed lines reproduce the printed figures", () =>
     const result = importStatementDocuments(accountId, parsedStatements(records));
     expect(result.keep_rows.wrote).toBe(true);
     expect(result.keep_rows.unverified_lines).toEqual([
-      { statement: doc, currency: "clp", billing_month: "2036-10", reason: "the statement prints no total" },
+      { statement: doc, currency: "clp", billing_month: "2036-10", reason: "the reading found no printed total" },
     ]);
   });
 
