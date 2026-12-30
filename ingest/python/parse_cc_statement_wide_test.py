@@ -30,7 +30,7 @@ class RepeatedStatementRowTest(unittest.TestCase):
     def _row(close: str, source_pdf: str, row_id: str, card: str = "1111") -> dict:
         return {
             "card_group": "A", "source_pdf": source_pdf, "statement_date": close, "card_last4": card, "row_id": row_id,
-            "merchant": "CAFE DEMO", "amount_clp": "1500", "transaction_date": "24/07/2025", "installment_flag": "false",
+            "merchant": "CAFE DEMO", "amount_clp": "1500", "transaction_date": "20/03/2031", "installment_flag": "false",
         }
 
     def _repeated(self, *rows: dict) -> list:
@@ -38,20 +38,20 @@ class RepeatedStatementRowTest(unittest.TestCase):
         return [r["is_duplicate_across_statements"] for r in rows]
 
     def test_the_same_charge_on_two_closes_is_two_charges(self) -> None:
-        july = self._row("24/07/2025", "july.pdf", "a")
-        august = self._row("22/08/2025", "august.pdf", "b")
-        self.assertEqual(self._repeated(july, august), ["false", "false"])
-        self.assertEqual(august["canonical_row_id"], "b")
+        march = self._row("20/03/2031", "march.pdf", "a")
+        april = self._row("20/04/2031", "april.pdf", "b")
+        self.assertEqual(self._repeated(march, april), ["false", "false"])
+        self.assertEqual(april["canonical_row_id"], "b")
 
     def test_another_copy_of_the_same_close_repeats_its_rows(self) -> None:
-        first = self._row("24/07/2025", "july.pdf", "a")
-        copy = self._row("24/07/2025", "july copy.pdf", "b")
+        first = self._row("20/03/2031", "march.pdf", "a")
+        copy = self._row("20/03/2031", "march copy.pdf", "b")
         self.assertEqual(self._repeated(first, copy), ["false", "true"])
         self.assertEqual(copy["canonical_row_id"], "a")
 
     def test_another_card_of_the_same_close_repeats_nothing(self) -> None:
         self.assertEqual(
-            self._repeated(self._row("24/07/2025", "one.pdf", "a"), self._row("24/07/2025", "two.pdf", "b", card="2222")),
+            self._repeated(self._row("20/03/2031", "one.pdf", "a"), self._row("20/03/2031", "two.pdf", "b", card="2222")),
             ["false", "false"],
         )
 
