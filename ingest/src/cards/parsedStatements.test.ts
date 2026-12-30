@@ -78,6 +78,16 @@ describe("unverifiedStatementNotices", () => {
     const notices = unverifiedStatementNotices({ applied: true, report: [], problems: [], accounts: [{ ...account, unverified_standing: standing }, account] });
     expect(notices.map((n) => n.subject)).toEqual(["0001-usd-203603", "account7-clp-203604"]);
     expect(notices[0]!.text).toBe("Vitest card: a.pdf (USD 2036-03) is not verified — the reading found no printed total");
+    // Closed by hand, it stays closed until what the check found changes, or another statement of its month joins it.
+    expect(notices[0]!.facts).toEqual(["a.pdf: the reading found no printed total"]);
+    const twice = [standing[0]!, { ...standing[0]!, statement: "c.pdf", reason: "it differs" }];
+    expect(unverifiedStatementNotices({ applied: true, report: [], problems: [], accounts: [{ ...account, unverified_standing: twice }] })).toEqual([
+      {
+        subject: "0001-usd-203603",
+        text: "Vitest card: a.pdf (USD 2036-03) is not verified — the reading found no printed total\nVitest card: c.pdf (USD 2036-03) is not verified — it differs",
+        facts: ["a.pdf: the reading found no printed total", "c.pdf: it differs"],
+      },
+    ]);
   });
 });
 

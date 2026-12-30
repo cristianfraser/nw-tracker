@@ -15280,6 +15280,10 @@
       "en": "It cannot be accepted as it stands: by its own figures, the reading left something out. It stays listed until its missing lines are on file.",
       "es": "No se puede aceptar como está: según sus propias cifras, la lectura dejó algo fuera. Sigue en la lista hasta que estén guardadas las líneas que faltan."
     },
+    "closeAnyway": {
+      "en": "You can still close its notice with «Resolve» under «Needs attention»: the statement stays listed on the card's page as not verified, and the notice returns only if what the check found changes.",
+      "es": "Igual puedes cerrar su aviso con «Resolver» en «Requiere atención»: el estado sigue en la lista de la página de la tarjeta como no verificado, y el aviso vuelve solo si cambia lo que encontró la revisión."
+    },
     "acceptHint": {
       "en": "It stays marked as not verified. Its notice ends, and returns if the statement changes.",
       "es": "Sigue marcado como no verificado. Su aviso termina, y vuelve si el estado cambia."

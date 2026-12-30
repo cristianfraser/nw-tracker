@@ -54,5 +54,6 @@ describe("UnverifiedStatementQuestion", () => {
     const partial = render(null, true, { kind: "no_printed_total", can_accept: false, reading_incomplete: true });
     expect(partial).not.toContain("<button");
     expect(partial).toContain(i18n.t("unverifiedStatements.readingIncomplete"));
+    expect(partial).toContain(i18n.t("unverifiedStatements.closeAnyway"));
   });
 });

@@ -60,9 +60,9 @@ type UnverifiedRow = {
   accepted_at: string | null;
 };
 
-/** Whether the reading left something out and its lines stand as read: once a person completed them, they are judged as they stand. */
+/** Whether the reading left something out and its lines on file still miss the printed zero. */
 const readingIsIncomplete = (row: UnverifiedRow, onFileMinor: number): boolean =>
-  row.unverified_kind === "no_printed_total" && row.reading_incomplete === 1 && onFileMinor === row.lines_minor;
+  row.unverified_kind === "no_printed_total" && row.reading_incomplete === 1 && (row.opening_minor ?? 0) + onFileMinor !== 0;
 
 function unverifiedRows(accountId: number | null): UnverifiedRow[] {
   return db

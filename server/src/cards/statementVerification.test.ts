@@ -206,9 +206,10 @@ describe("a statement with no printed total is verified by its successor's print
       expect(shown()).toMatchObject({ kind: "no_printed_total", can_accept: false, reading_incomplete: true });
       expect(() => acceptUnverifiedStatement(id, shown().statement_id, shown().basis)).toThrow(/reading/);
 
-      // A person added what was missing as far as they could tell: theirs to accept, or proved by the printed zero.
+      // Its lines on file changed, by a person or because another statement holds one, and still miss the printed zero.
       addLine(id, "partial", "NOTA DEMO", -500, "usd");
-      expect(shown()).toMatchObject({ can_accept: true, reading_incomplete: false });
+      verifyStatementsOnFile(id, read);
+      expect(shown()).toMatchObject({ can_accept: false, reading_incomplete: true });
       addLine(id, "partial", "OTRA NOTA DEMO", -499, "usd");
       verifyStatementsOnFile(id, read);
       expect(verification(id, doc("partial", "2037-03"))?.verified_by).toBe("printed_total");

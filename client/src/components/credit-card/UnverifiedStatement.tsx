@@ -49,6 +49,7 @@ export function UnverifiedStatementDetail({ statement: s, canWrite }: { statemen
         </p>
       ) : null}
       {!accepted && !s.can_accept ? <p className={styles.hint}>{t(s.reading_incomplete ? "unverifiedStatements.readingIncomplete" : "unverifiedStatements.cannotAccept")}</p> : null}
+      {canWrite && !accepted && !s.can_accept ? <p className={styles.hint}>{t("unverifiedStatements.closeAnyway")}</p> : null}
       {canWrite && (accepted || s.can_accept) ? (
         <>
           <div className={styles.buttons}>

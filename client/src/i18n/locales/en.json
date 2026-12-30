@@ -5103,6 +5103,7 @@
     "acceptPending": "Accepting…",
     "cannotAccept": "It cannot be accepted as it stands: a figure disagrees with its lines, so one of the two is wrong.",
     "readingIncomplete": "It cannot be accepted as it stands: by its own figures, the reading left something out. It stays listed until its missing lines are on file.",
+    "closeAnyway": "You can still close its notice with «Resolve» under «Needs attention»: the statement stays listed on the card's page as not verified, and the notice returns only if what the check found changes.",
     "acceptHint": "It stays marked as not verified. Its notice ends, and returns if the statement changes.",
     "undo": "Take the acceptance back",
     "undoPending": "Undoing…",

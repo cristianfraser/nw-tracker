@@ -1046,7 +1046,8 @@ paths:
   - **The owner's acceptance of an unverified statement is no verification** (`cards/statementAcceptance.ts`). Only the
     standing list that raises the notice reads it: no check, gate or successor rule may, or a chain that breaks would pass.
     Only a statement nothing contradicts can be accepted; one whose figures disagree, or whose reading is known to
-    have left something out (`reading_incomplete`), is repaired.
+    have left something out (`reading_incomplete`), is repaired. The app cannot add a line, so the notice states its
+    `facts`: closed by hand, it stays closed.
 
 **Payments known before the bank lists them**
 
