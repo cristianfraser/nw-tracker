@@ -246,8 +246,9 @@ function applyInSession(
     return header.statementId;
   });
   const docOf = (d: DocLineRef) => docOfIn(docs, d);
-  // Which plastic a bucket line was listed under, read before its document line restates or takes it.
-  const plastics: AdditionalPlasticEvidence[] = [...plan.keep, ...plan.fold].flatMap((k) => {
+  // Which plastic a bucket line was listed under, read before its document line restates or takes it. One billed under another
+  // name or amount may be another purchase, of the holder's own new plastic: it proves none.
+  const plastics: AdditionalPlasticEvidence[] = [...plan.keep, ...plan.fold].filter((k) => k.why !== "another_shape").flatMap((k) => {
     const listed = k.row.kind === "line" ? plasticOfCardLine(k.row.id) : null;
     if (!listed) return [];
     const d = k.doc ? docOf(k.doc) : null;

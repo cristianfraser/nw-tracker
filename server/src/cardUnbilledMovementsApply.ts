@@ -567,7 +567,7 @@ function listedPlasticsBilled(
   const additional = new Set(keys.filter((_, i) => lines[i]!.holder === "additional"));
   const billedLines = [
     ...(report?.skipped ?? []).flatMap((k) => (k.reason === "statement_line" && k.line_id != null && additional.has(k.row_key) ? [k.line_id] : [])),
-    ...[...(older?.onFile ?? [])].flatMap(([row, lineId]) => (row.holder === "additional" ? [lineId] : [])),
+    ...[...(older?.onFile ?? [])].flatMap(([row, lineId]) => (row.holder === "additional" && !older!.anotherShape.has(row) ? [lineId] : [])),
   ];
   return billedLines.flatMap((id) => {
     const billed = plasticOfCardLine(id);

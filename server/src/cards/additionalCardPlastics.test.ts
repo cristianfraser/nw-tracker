@@ -91,6 +91,24 @@ describe("additional cards the documents show", () => {
     expect(ledgers[2]).toEqual(ledgers[0]);
   });
 
+  it("a purchase billed for another amount teaches nothing: it may be the holder's, on a new plastic", () => {
+    const documents = () => [
+      may(),
+      juneListing(),
+      statementDocument(card, { from: "2026-05-20", close: "2026-06-19" }, [
+        billedLine("2026-06-05", "FERRETERIA DEMO", 9_000, { plastic: ADDITIONAL }),
+        billedLine("2026-06-04", "LIBRERIA DEMO", 5_000),
+      ]),
+    ];
+    for (const order of [[0, 1, 2], [0, 2, 1]]) {
+      const all = documents();
+      for (const i of order) all[i]!();
+      expect(additionalCardLast4s(), `order ${order.join(",")}`).not.toContain(ADDITIONAL);
+      dropCard();
+      card = newCard();
+    }
+  });
+
   it("a plastic a statement only prints is not taken for an additional card's", () => {
     june()();
     expect(additionalCardLast4s()).not.toContain(ADDITIONAL);
