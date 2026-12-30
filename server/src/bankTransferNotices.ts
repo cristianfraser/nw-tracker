@@ -19,8 +19,10 @@
  * before and after `automaticMirrorSettle.ts` made the two rows one transfer. While a row of the window is
  * known to be a transfer, a line the bank does not print as one (a bill of the same amount) is left aside; with
  * none known, every row stays, since the print may be one no rule knows. Of rows left
- * tied, the one whose line prints whom the mail names is taken, then the first of the statement; rows that are
- * transfers to different accounts are left unpaired and reported.
+ * tied, the one written from the mail is taken, then the one whose line prints whom the mail names, then, of lines that
+ * state the same, the first of the statement. The pairing also dates the row and may choose a bill's payment, so rows
+ * that differ with nothing to say which is the mail's (transfers to different accounts, lines with
+ * different texts) are left unpaired and reported; a mail already on one of such lines stays there.
  *
  * A paired row the bank filed after the mail's day, inside its posting window, is dated the mail's
  * day with the bank's day kept as its posting (`redatePairedRowsToMailDay`); the pairing reads the
@@ -124,6 +126,17 @@ function printsParty(printed: BankCounterpart | null, party: TransferNotice["to"
   return shared === 0 ? -1 : shared >= Math.min(2, ofLine.length, ofMail.size) ? 1 : 0;
 }
 
+/** What is on file of a row that the mails it may be compare. */
+export type LegOnFile = {
+  /** The bank's text for its line; null when no bank document lists it. */
+  text: string | null;
+  /** The mail it was written from, while no bank document lists it. */
+  written_from: string | null;
+  /** The mail it is paired with. */
+  paired_with: string | null;
+};
+const NOTHING_ON_FILE: LegOnFile = { text: null, written_from: null, paired_with: null };
+
 type NoticeSide = { account: number; amount: number; /** The tracked account at the other end. */ other: number | null };
 
 /** The tracked accounts a notice says money left or reached, the amount signed for each. */
@@ -182,8 +195,7 @@ export function matchTransferNotices(
   statedAs: (l: TransferCandidateLeg) => StatedAsTransfer = () => null,
   /** The day the broker's mail states of the transfer the leg is; null when none does. */
   brokerMailDay: (l: TransferCandidateLeg) => string | null = () => null,
-  /** The counterpart the bank's line prints; null when it prints none. */
-  printedOn: (l: TransferCandidateLeg) => BankCounterpart | null = () => null
+  onFile: (l: TransferCandidateLeg) => LegOnFile = () => NOTHING_ON_FILE
 ): TransferNoticeMatch {
   const tracked = new Set(trackedAccounts.values());
   const claimed = new Set<string>();
@@ -228,11 +240,11 @@ export function matchTransferNotices(
     const sameDay = candidates.filter((l) => l.day === candidates[0]!.day);
     const best = Math.max(...sameDay.map(rank));
     let tied = sameDay.filter((l) => rank(l) === best);
-    const twins = tied.every((l) => l.other_account_id === tied[0]!.other_account_id);
-    if (!twins) {
-      ambiguous.push(`${n.sent_at_chile} ${n.kind} ${amount} on account ${account}: movements ${tied.map((l) => l.movement_id).join(", ")}`);
+    const unknownWhich = (rows: readonly TransferCandidateLeg[]): "ambiguous" => {
+      ambiguous.push(`${n.sent_at_chile} ${n.kind} ${amount} on account ${account}: movements ${rows.map((l) => l.movement_id).join(", ")}`);
       return "ambiguous";
-    }
+    };
+    if (!tied.every((l) => l.other_account_id === tied[0]!.other_account_id)) return unknownWhich(tied);
     // Of two equal wires, the line its broker's mail took is that mail's, so the bank's mail of the same day goes with it.
     const byMailDay = (l: TransferCandidateLeg): number => {
       const mailed = brokerMailDay(l);
@@ -240,10 +252,21 @@ export function matchTransferNotices(
     };
     const nearest = Math.min(...tied.map(byMailDay));
     tied = tied.filter((l) => byMailDay(l) === nearest);
-    // Then the line that prints whom the mail names, before the statement's order: the id says which document was imported first, and decides only between lines no statement places.
-    const named = new Map(tied.map((l) => [l, printsParty(printedOn(l), amount < 0 ? n.to : n.from)]));
-    const closest = Math.max(...named.values());
-    return tied.filter((l) => named.get(l) === closest).sort(inListedOrder)[0]!;
+    const [only, ...more] = tied;
+    if (more.length === 0) return only!;
+    const party = amount < 0 ? n.to : n.from;
+    const facts = new Map(tied.map((l) => [l, onFile(l)]));
+    const proof = (l: TransferCandidateLeg): number => {
+      const { text, written_from } = facts.get(l)!;
+      if (written_from != null) return written_from === n.message_id ? 2 : -1;
+      return text == null ? 0 : printsParty(printedCounterpart(text), party);
+    };
+    const proven = Math.max(...tied.map(proof));
+    tied = tied.filter((l) => proof(l) === proven);
+    const alike = tied[0]!.other_account_id != null || new Set(tied.map((l) => facts.get(l)!.text)).size === 1;
+    // The id says which document was imported first: it decides only between lines no statement places.
+    if (proven > 0 || alike) return tied.sort(inListedOrder)[0]!;
+    return tied.find((l) => facts.get(l)!.paired_with === n.message_id) ?? unknownWhich(tied);
   }
 
   const accountsOf = (p: TransferNotice["to"]) => counterpartyAccountsOf(counterparties, p);
@@ -837,16 +860,19 @@ export function settleBankTransferNotices(todayYmd: string = chileCalendarTodayY
     // A transfer to a broker's account ranks as one to the RUT it names, whoever made it a transfer: a mail
     // must stay on the line that `automaticMirrorSettle.ts` paired by it.
     const matchedBy = withBrokerAccounts(counterparties);
+    const writtenFrom = db.prepare(`SELECT message_id FROM transfer_notice_movements WHERE movement_id = ? AND confirmed_on IS NULL`).pluck();
+    const pairedWith = db.prepare(`SELECT message_id FROM movement_transfer_notices WHERE movement_id = ? AND account_id = ?`).pluck();
     let legs: TransferCandidateLeg[] = [];
     const matchAll = () => {
       legs = loadTransferCandidateLegs([...new Set(tracked.values())]);
       return matchTransferNotices(notices, tracked, legs, matchedBy, (l) => bankPrintsOwnTraspaso(l.movement_id, l.amount), statedAsTransfer, (l) => {
         const line = l.other_account_id == null ? null : depositLine(l.movement_id);
         return line?.account_id === l.account_id ? line.mail_day : null;
-      }, (l) => {
-        const text = listedText(l);
-        return text == null ? null : printedCounterpart(text.description);
-      });
+      }, (l) => ({
+        text: listedText(l)?.description.trim() ?? null,
+        written_from: (writtenFrom.get(l.movement_id) as string | undefined) ?? null,
+        paired_with: (pairedWith.get(l.movement_id, l.account_id) as string | undefined) ?? null,
+      }));
     };
     let match = matchAll();
     const synthesized = writeMovementsFromMails(stored, match, tracked, counterparties, todayYmd);
