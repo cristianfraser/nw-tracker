@@ -14,6 +14,7 @@ import { storedReadings } from "../rawReadings.js";
 import {
   ACCOUNT_READING,
   certificateFile,
+  freeCertificateNth,
   homeOf,
   keptReads,
   recentPeriods,
@@ -64,6 +65,7 @@ export async function storeWholeHistory(dir: string, at: Date, home: Home, ask: 
     { name: "cotizaciones", endpoint: "cotizaciones", body: { numPeriodos: "T" }, span: "every período" },
     { name: "movimientos", endpoint: "movimientos-pdf", body: { TipoFondo: fund, strPerDesde: FIRST_PERIOD, strPerHasta: to }, span: `${yyyymmToPeriod(FIRST_PERIOD)} to ${yyyymmToPeriod(to)}` },
   ] as const;
+  const nth = freeCertificateNth(dir, "whole", at);
   const refused: string[] = [];
   for (const { name, endpoint, body, span } of wanted) {
     let pdf: Buffer;
@@ -73,7 +75,7 @@ export async function storeWholeHistory(dir: string, at: Date, home: Home, ask: 
       refused.push(`${name}, ${span}: ${err instanceof Error ? err.message : String(err)}`);
       continue;
     }
-    const file = path.join(dir, certificateFile("whole", at, name));
+    const file = path.join(dir, certificateFile("whole", at, name, nth));
     createAnswerFile(file, pdf);
     console.log(`  kept ${path.basename(file)} (${Math.ceil(pdf.length / 1024)} KB)`);
   }

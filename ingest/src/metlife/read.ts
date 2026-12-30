@@ -33,7 +33,7 @@ import { codeFromTerminal } from "./capture.js";
 import { waitForMetlifeCode } from "./codeMail.js";
 import { takeHistorySince } from "./history.js";
 import { metlifeLoginLatch, signInWithMetlife } from "./login.js";
-import { isWholeMetlifeReading, keepMetlifeAnswer, keptMetlifeReadings, metlifeReadingDir, metlifeReadingRef } from "./readings.js";
+import { isWholeMetlifeReading, keepMetlifeAnswer, keptMetlifeReadings, metlifeReadingRef, newMetlifeReadingDir } from "./readings.js";
 import {
   METLIFE_API_HOST,
   metlifeApiName,
@@ -246,7 +246,7 @@ async function readLive(opts: MetlifeReadOptions, stamp: string): Promise<{ dir:
   // The always-on trace of this read (docs/ingest-diagnostics-plan.md §5.4); a failure names its folder.
   const run = new SiteRun(BANK, stamp, [clave]);
   try {
-    const dir = metlifeReadingDir(stamp);
+    const dir = newMetlifeReadingDir(stamp);
     await readAnswers(opts, run, config.rut, clave, paidThrough, dir);
     log(`MetLife: answers saved under ${dir}`);
     return { dir, run };

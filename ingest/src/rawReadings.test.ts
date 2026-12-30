@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AnswerNotKeptError } from "./paths.js";
-import { pruneReadings, RawReading, readThroughFile, storedReadings, type Ask, type ReadingKind } from "./rawReadings.js";
+import { pruneReadings, RawReading, readingInstant, readThroughFile, storedReadings, type Ask, type ReadingKind } from "./rawReadings.js";
 
 const KIND: ReadingKind = { source: "vitest-site", kind: "balance", keep: "all" };
 
@@ -28,6 +28,22 @@ const bothPages = async (ask: Ask) => [
 ];
 
 describe("readThroughFile", () => {
+  it("keeps every reading of one millisecond, the later ones later by name", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2031-05-01T10:00:00.000Z") });
+    try {
+      for (let n = 1; n <= 11; n++) await readThroughFile(KIND, false, (ask) => ask("list", {}, () => Promise.resolve({ n })));
+      const later = new Date("2031-05-01T10:00:00.001Z");
+      vi.setSystemTime(later);
+      await readThroughFile(KIND, false, (ask) => ask("list", {}, () => Promise.resolve({ n: 12 })));
+    } finally {
+      vi.useRealTimers();
+    }
+    expect([...storedReadings(KIND)].map((r) => r.all("list")[0])).toEqual([12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((n) => ({ n })));
+    expect(names().map((name) => readingInstant(name)?.getTime())).not.toContain(undefined);
+    pruneReadings({ ...KIND, keep: "daily" }, new Date("2031-05-02T00:00:00.000Z"));
+    expect([...storedReadings(KIND)].map((r) => r.all("list")[0])).toEqual([{ n: 12 }]);
+  });
+
   it("reads the same from the site and from the file it left", async () => {
     const live = await readThroughFile(KIND, false, bothPages);
     expect(live?.value).toEqual([{ rows: [1.5, "é"] }, { rows: [] }]);
@@ -81,12 +97,6 @@ describe("a reading's file", () => {
     expect(fs.readFileSync(file(), "utf8")).not.toContain("secret-");
     expect([fs.statSync(file()).mode & 0o777, fs.statSync(path.dirname(file())).mode & 0o777]).toEqual([0o600, 0o700]);
     expect(names()).toHaveLength(1);
-  });
-
-  it("is never written over by a run of the same instant", () => {
-    keep(KIND, "2031-05-01T10:00:00.000Z", "first");
-    expect(() => keep(KIND, "2031-05-01T10:00:00.000Z", "second")).toThrow(AnswerNotKeptError);
-    expect([...storedReadings(KIND)].map((r) => r.all("ask"))).toEqual([["first"]]);
   });
 
   it("fails the read when it cannot be written, and takes no answer after that", async () => {

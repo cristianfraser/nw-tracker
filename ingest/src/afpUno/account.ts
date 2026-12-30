@@ -13,6 +13,7 @@ import {
   type PensionAccountBalancePayload,
 } from "nw-tracker-contracts";
 import { chileDayOf } from "nw-tracker-contracts/formats/dates";
+import { firstFreeNth, nthInName } from "../paths.js";
 import type { RawReading, ReadingKind } from "../rawReadings.js";
 import type { RecognisedPair } from "../pensionCertificates/certificatePairs.js";
 import { movementsByFund, parseContributionsCertificate, parseMovementsCertificate } from "../pensionCertificates/certificates.js";
@@ -195,18 +196,23 @@ export function keptCertificates(dir: string): KeptCertificates[] {
 export type CertificateScope = "whole" | "read";
 export type KeptRead = { at: Date; contributions: string; movements: string };
 
-const READ_NAME = /^(whole|read)-(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z-(?:cotizaciones|movimientos)\.pdf$/;
+const READ_NAME = /^(whole|read)-(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z(?:_(\d{3}))?-(?:cotizaciones|movimientos)\.pdf$/;
 
 /**
  * A certificate is named by the instant of its read, as its account's file is: two reads of one day never share a
- * name or an account. (Those kept before 2026-12-29 are named by the day alone: `keptCertificates`.)
+ * name or an account. `nth` tells apart two pairs of one millisecond ({@link freeCertificateNth}). (Those kept before 2026-12-29 are named by the day alone: `keptCertificates`.)
  */
-export const certificateFile = (scope: CertificateScope, at: Date, name: "cotizaciones" | "movimientos"): string => `${scope}-${stampOf(at)}-${name}.pdf`;
+export const certificateFile = (scope: CertificateScope, at: Date, name: "cotizaciones" | "movimientos", nth = 1): string =>
+  `${scope}-${stampOf(at)}${nthInName(nth)}-${name}.pdf`;
+
+/** The `nth` of a pair about to be kept in `dir`: one for both certificates, so they stay a pair. */
+export const freeCertificateNth = (dir: string, scope: CertificateScope, at: Date): number =>
+  firstFreeNth((n) => (["cotizaciones", "movimientos"] as const).some((name) => fs.existsSync(path.join(dir, certificateFile(scope, at, name, n)))));
 
 /** What a certificate's name says of its read; null for any other file. */
-export function certificateRead(name: string): { scope: CertificateScope; at: Date } | null {
+export function certificateRead(name: string): { scope: CertificateScope; at: Date; nth: number } | null {
   const m = READ_NAME.exec(name);
-  return m && { scope: m[1] as CertificateScope, at: new Date(`${m[2]}T${m[3]}:${m[4]}:${m[5]}.${m[6]}Z`) };
+  return m && { scope: m[1] as CertificateScope, at: new Date(`${m[2]}T${m[3]}:${m[4]}:${m[5]}.${m[6]}Z`), nth: Number(m[7] ?? "1") };
 }
 
 /** The pairs of one scope kept in `dir`, oldest first; `halves`: the files whose other certificate the site did not serve. */
@@ -216,8 +222,8 @@ export function keptReads(dir: string, scope: CertificateScope): { pairs: KeptRe
   const pairs: KeptRead[] = [];
   const halves: string[] = [];
   for (const name of names) {
-    const { at } = certificateRead(name)!;
-    const [contributions, movements] = [certificateFile(scope, at, "cotizaciones"), certificateFile(scope, at, "movimientos")];
+    const { at, nth } = certificateRead(name)!;
+    const [contributions, movements] = [certificateFile(scope, at, "cotizaciones", nth), certificateFile(scope, at, "movimientos", nth)];
     if (!has.has(contributions) || !has.has(movements)) halves.push(name);
     else if (name === contributions) pairs.push({ at, contributions: path.join(dir, contributions), movements: path.join(dir, movements) });
   }
