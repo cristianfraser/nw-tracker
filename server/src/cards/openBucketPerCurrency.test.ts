@@ -136,22 +136,22 @@ describe("one open bucket per card currency", () => {
   });
 
   it("the repair moves a post-close line into the open month's bucket of its own currency", () => {
-    // May's buckets, holding lines dated after May's close.
-    insertLines(
-      accountId,
-      { lines: [listing("2026-05-12", "OLD S1", 1_000), listing("2026-05-12", "OLD USD S1", 2, "usd")], errors: [] },
-      "cc_web_paste",
-      { targetBillingMonth: "2026-05" }
-    );
-    const late = (merchant: string, currency: string, month: string) =>
+    // May's buckets, left on file with lines dated after May's close.
+    for (const currency of ["clp", "usd"]) {
+      db.prepare(
+        `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, card_last4, layout, currency) VALUES (?, 'santander', ?, '20/05/2026', ?, 'compact', ?)`
+      ).run(accountId, openWebPasteSourcePdf("2026-05", currency), LAST4, currency);
+    }
+    const bucketLine = (merchant: string, currency: string, month: string, day: string) =>
       db
         .prepare(
           `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, currency, installment_flag, dedupe_key, parser_row_id, raw_line)
-           SELECT id, '25/05/2026', ?, ?, ?, 0, ?, ?, 'vitest' FROM cc_statements WHERE account_id = ? AND source_pdf = ?`
+           SELECT id, ?, ?, ?, ?, 0, ?, ?, 'vitest' FROM cc_statements WHERE account_id = ? AND source_pdf = ?`
         )
-        .run(merchant, toMinorIn(3, currency), currency, `vitest-s1-${merchant}`, `vitest-s1-${merchant}`, accountId, openWebPasteSourcePdf(month, currency));
-    late("LATE S1", "clp", "2026-05");
-    late("LATE USD S1", "usd", "2026-05");
+        .run(day, merchant, toMinorIn(3, currency), currency, `vitest-s1-${merchant}`, `vitest-s1-${merchant}`, accountId, openWebPasteSourcePdf(month, currency));
+    bucketLine("OLD USD S1", "usd", "2026-05", "12/05/2026");
+    bucketLine("LATE S1", "clp", "2026-05", "25/05/2026");
+    bucketLine("LATE USD S1", "usd", "2026-05", "25/05/2026");
     expect(repairMisplacedOpenWebPasteBuckets(accountId).lines_moved).toBe(2);
     expect(lineOn("LATE S1").source_pdf).toBe(openWebPasteSourcePdf("2026-06", "clp"));
     expect(lineOn("LATE USD S1").source_pdf).toBe(openWebPasteSourcePdf("2026-06", "usd"));
