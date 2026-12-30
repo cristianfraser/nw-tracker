@@ -175,16 +175,19 @@ export function racionalRenderedAmount(shown: string): string {
   return racionalPrintedAmount(shown.trim().replace(/^[+\-\u2212]\s*/, ""));
 }
 
-/** The Chile calendar day of an ISO instant — the day the app prints. */
-export function chileDayOfInstant(iso: string): string {
+/**
+ * The day of a listed row: Chile's day of its instant. A commission has no time, only its date as UTC midnight, and is
+ * of that date, the one the old app printed: Chile's day of that instant is the day before.
+ */
+function listedDay(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) throw new Error(`racional: unreadable instant "${iso}"`);
-  return chileDayOf(d);
+  return d.getTime() % 86_400_000 === 0 ? d.toISOString().slice(0, 10) : chileDayOf(d);
 }
 
 /** A list row as the crawl stages it (details are added by the parsers below). */
 export function stagedRowFromListRow(row: RacionalApiListRow): RacionalScrapedRow {
-  const day = chileDayOfInstant(row.created_at);
+  const day = listedDay(row.created_at);
   return {
     title: row.label,
     amount: racionalPrintedAmount(row.amount),

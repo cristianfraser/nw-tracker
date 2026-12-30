@@ -407,9 +407,9 @@ const findCommissionsNear = db.prepare(
 );
 
 /**
- * The ledger row each portfolio commission of the list is, one row per commission. The app has shown the
- * same charge a day apart (its instant is UTC midnight, the list prints Chile's day), so one entered by hand
- * may stand beside its listed day. Safe because the charge is monthly: two never fall within the window.
+ * The ledger row each portfolio commission of the list is, one row per commission. One entered by
+ * hand may stand beside its listed day, and one booked while the importer read the charge's date as an instant is a day
+ * early. Safe because the charge is monthly: two never fall within the window.
  */
 function commissionsOnFile(planned: readonly RacionalPlannedMovement[]): (number | null)[] {
   return claimLedgerRows(

@@ -225,8 +225,9 @@ paths:
     written, the read stays staged and the daily poll sends it again without a crawl, and
     `ingest-notice:racional-held:racional` stands until it books.
   - **A commission creates no caja**: its row names no portfolio. The purchase mail or the liquidation does.
-  - **A commission on file within three days of its listed day is that one** (`commissionsOnFile`): the app has shown the
-    same charge a day apart, so a whole list read again would book the ones entered by hand twice.
+  - **A commission on file within three days of its listed day is that one** (`commissionsOnFile`): one entered
+    by hand, or booked while its date was read as an instant, may be a day off, and a whole list read again would book it
+    twice.
   - **A portfolio's purchase mail states pesos, never shares** (`racionalPortfolioPurchase.ts`). A fund's pesos book only with
     the shares its whole liquidation sold, when the caja ending at exactly zero proves nothing else was traded and the
     list read clean a commission month later shows nothing followed (no document says a sale was of everything). Never
