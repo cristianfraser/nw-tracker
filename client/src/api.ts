@@ -118,9 +118,11 @@ function codedErrorMessage(body: Record<string, unknown>): string | null {
   return missing && i18n.t(missing.key, missing.params);
 }
 
+const NO_DATA_REASONS = ["ledger", "dollar_rate", "net_worth"] as const;
+
 /** What the install does not have yet, as the copy that says so: a page shows it as its empty state (`NoDataYet`). */
 export type MissingData = {
-  key: `common.noDataYet.${"ledger" | "dollar_rate"}` | `common.seriesNotSynced.${(typeof UNSYNCED_SERIES)[number]}` | "common.unitWithoutRates";
+  key: `common.noDataYet.${(typeof NO_DATA_REASONS)[number]}` | `common.seriesNotSynced.${(typeof UNSYNCED_SERIES)[number]}` | "common.unitWithoutRates";
   params?: { unit: string };
 };
 
@@ -130,9 +132,8 @@ function missingDataOf(body: Record<string, unknown>): MissingData | null {
     return { key: `common.seriesNotSynced.${body.series}` };
   }
   // A page with nothing to work from yet (server: `noDataYet.ts`).
-  if (body.code === "no_data_yet" && (body.reason === "ledger" || body.reason === "dollar_rate")) {
-    return { key: `common.noDataYet.${body.reason}` };
-  }
+  const reason = NO_DATA_REASONS.find((r) => r === body.reason);
+  if (body.code === "no_data_yet" && reason !== undefined) return { key: `common.noDataYet.${reason}` };
   // A display currency the install holds no rates of (server: `displayUnits.ts`).
   if (body.code === "unit_without_rates" && typeof body.unit === "string") {
     return { key: "common.unitWithoutRates", params: { unit: body.unit.toUpperCase() } };

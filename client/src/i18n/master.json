@@ -7592,6 +7592,10 @@
       "dollar_rate": {
         "en": "No dollar rate on file yet. The market sync loads it.",
         "es": "Aún no hay un valor del dólar registrado. La sincronización de mercado lo carga."
+      },
+      "net_worth": {
+        "en": "No net worth yet: no account with money has movements. Connect or add a bank account, a fund or a broker, and this page is worked out from it.",
+        "es": "Aún no hay patrimonio: ninguna cuenta con dinero tiene movimientos. Conecta o agrega una cuenta bancaria, un fondo o una corredora y esta página se calculará con eso."
       }
     },
     "unitWithoutRates": {
