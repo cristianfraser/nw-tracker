@@ -240,7 +240,7 @@ export function matchTransferNotices(
     };
     const nearest = Math.min(...tied.map(byMailDay));
     tied = tied.filter((l) => byMailDay(l) === nearest);
-    // Then the line that prints whom the mail names. Never the lowest id: that is which document was imported first.
+    // Then the line that prints whom the mail names, before the statement's order: the id says which document was imported first, and decides only between lines no statement places.
     const named = new Map(tied.map((l) => [l, printsParty(printedOn(l), amount < 0 ? n.to : n.from)]));
     const closest = Math.max(...named.values());
     return tied.filter((l) => named.get(l) === closest).sort(inListedOrder)[0]!;
