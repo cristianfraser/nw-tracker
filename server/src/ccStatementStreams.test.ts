@@ -407,6 +407,33 @@ describe("headerPaymentEvents: one reader per stream", () => {
     ]);
   });
 
+  it("the header's total says whether its legs are the lines printed: whatever their days and parts, or none of them", () => {
+    const leg = db.prepare(
+      `INSERT INTO cc_header_payment_legs (account_id, statement_close_iso, currency, paid_on, amount_minor, source) VALUES (?, ?, 'clp', ?, ?, ?)`
+    );
+    const close = (month: number, pagado: number, lines: [string, number][]) => {
+      const mm = (m: number) => String(m).padStart(2, "0");
+      const st = insertStatement(accountId, { source: `vitest hdr total ${month}.pdf`, from: `25/${mm(month - 1)}/2026`, to: `24/${mm(month)}/2026`, date: `24/${mm(month)}/2026`, currency: "clp", monto: 1, pagado });
+      for (const [day, amount] of lines) {
+        const id = insertLine(st, { date: `${day}/${mm(month)}/2026`, merchant: `MONTO CANCELADO ${day}`, amount: -amount, currency: "clp" });
+        db.prepare(`UPDATE cc_statement_lines SET kind = 'card_payment' WHERE id = ?`).run(id);
+      }
+    };
+    // Two equal payments two days apart, one printed as a line: the leg is the other.
+    leg.run(accountId, "2026-07-24", "2026-07-07", 5_000, "bank_debit");
+    close(7, 10_000, [["05", 5_000]]);
+    // Paid in two parts, both printed: a leg of the whole on the day it was due is neither a third payment.
+    leg.run(accountId, "2026-08-24", "2026-08-10", 9_000, "pay_by");
+    close(8, 9_000, [["02", 4_000], ["04", 5_000]]);
+    // Paid weeks before the day the leg supposes.
+    leg.run(accountId, "2026-09-24", "2026-09-22", 7_000, "pay_by");
+    close(9, 7_000, [["01", 7_000]]);
+    clearAggregationCache();
+    expect(headerPaymentEvents(accountId, "clp", { dated: true }).legs.map((g) => g.paid_on)).toEqual(["2026-07-07"]);
+    expect(normalizedPostCloseLines(accountId).reduce((sum, l) => sum + (l.amount ?? 0), 0)).toBe(-26_000);
+    expect(listStreamPaymentEventsForAccount(accountId, "clp").reduce((sum, e) => sum + e.amount, 0)).toBe(26_000);
+  });
+
   it("two payments of one day whose lines share a key (the parser's, blind to a dollar amount) both count", () => {
     const period = { from: "25/08/2026", to: "24/09/2026", date: "24/09/2026" };
     const st = insertStatement(accountId, { source: "vitest key usd.pdf", ...period, currency: "usd", monto: 1 });

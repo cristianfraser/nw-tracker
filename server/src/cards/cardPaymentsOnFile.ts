@@ -96,8 +96,8 @@ export type CardHeaderPayment = Omit<CardPaymentEvidence, "kind" | "line_id">;
  * a payment of the statement's own period (from a posting window before it, the bank's day being later).
  */
 export function cardHeaderPayments(accountId: number): CardHeaderPayment[] {
-  const { headers, legs, legs_on_lines } = headerPaymentEvents(accountId, null, { dated: false });
-  const legged = new Set([...legs, ...legs_on_lines.values()].map((g) => `${g.statement_date}|${g.currency}`));
+  const { headers, legs, legs_stated } = headerPaymentEvents(accountId, null, { dated: false });
+  const legged = new Set([...legs, ...legs_stated].map((g) => `${g.statement_date}|${g.currency}`));
   return [
     ...headers.flatMap((h): CardHeaderPayment[] => {
       const { statement_id, currency, amount } = h;

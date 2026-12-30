@@ -9,7 +9,9 @@
  * 218: a bank debit's day, else the previous pay-by). A leg stands in for a line the document did not
  * give: once a payment line of the same statement states that payment (the statement read again by a
  * parser that prints it), the line is the payment and the leg only its day: the bank's, on which the
- * converted transfer left the account, up to a few days (and a month end) from the printed one. Each stream reads its own: the headers of its
+ * converted transfer left the account, up to a few days (and a month end) from the printed one. The header's own total settles
+ * what days cannot: lines that add up to it state every leg, however dated or split, and lines that need the legs to reach it
+ * state none (two equal payments, one of them printed). Each stream reads its own: the headers of its
  * statements and the legs in its currency, by the same rule whatever the currency.
  */
 import { minorAmountSql } from "../moneySql.js";
@@ -76,9 +78,17 @@ const stmtLegPaymentLines = db.prepare(
    ORDER BY l.id`
 );
 
-/** The payment line of its own statement that states each leg's payment, by line id: one line to one leg, the same money, near the bank's day. */
-function legsOnLines(legs: readonly HeaderPaymentLeg[], params: { account_id: number | null; currency: string | null }): Map<number, HeaderPaymentLeg> {
-  if (legs.length === 0) return new Map();
+/**
+ * The legs the payment lines of their own statement state. `on_lines`: the line of each, by line id: one line to one leg, the
+ * same money, near the bank's day. `stated`: those, and every leg of a statement whose lines add up to its header (one
+ * dated far from its line, or in other parts, says nothing about the line's day).
+ */
+function legsOnLines(
+  legs: readonly HeaderPaymentLeg[],
+  headers: readonly HeaderPayment[],
+  params: { account_id: number | null; currency: string | null }
+): { on_lines: Map<number, HeaderPaymentLeg>; stated: Set<HeaderPaymentLeg> } {
+  if (legs.length === 0) return { on_lines: new Map(), stated: new Set() };
   const lines = (stmtLegPaymentLines.all(params) as {
     id: number;
     account_id: number;
@@ -90,14 +100,35 @@ function legsOnLines(legs: readonly HeaderPaymentLeg[], params: { account_id: nu
     const iso = normalizeTransactionDateIso(l.transaction_date);
     return iso ? [{ ...l, iso }] : [];
   });
+  type OfStatement = { account_id: number; currency: string; statement_date: string; amount: number };
+  const statementOf = (r: OfStatement): string => `${r.account_id}|${r.currency}|${r.statement_date}`;
+  const totals = (rows: readonly OfStatement[]): Map<string, number> => {
+    const out = new Map<string, number>();
+    for (const r of rows) out.set(statementOf(r), roundToMinorIn((out.get(statementOf(r)) ?? 0) + r.amount, r.currency));
+    return out;
+  };
+  const printed = totals(lines);
+  const inLegs = totals(legs);
+  const paid = new Map(headers.map((h) => [statementOf(h), h.amount]));
+  /** What the statement's header says of its lines: they are all it was paid, all but the legs, or neither. */
+  const linesAre = (g: OfStatement): "all" | "rest" | null => {
+    const total = paid.get(statementOf(g));
+    const listed = printed.get(statementOf(g));
+    if (total == null || listed == null) return null;
+    if (sameCoin(listed, total, g.currency)) return "all";
+    return sameCoin(listed + inLegs.get(statementOf(g))!, total, g.currency) ? "rest" : null;
+  };
   const { pairs } = pairOneToOne(legs, lines, {
     strategy: "nearest_global",
     accepts: (g, l) =>
       g.account_id === l.account_id && g.currency === l.currency && g.statement_date === l.statement_date &&
-      sameCoin(g.amount, l.amount, g.currency) && dayWithinWindow(g.paid_on, l.iso, MATCH_WINDOWS.payment_mirror),
+      sameCoin(g.amount, l.amount, g.currency) && linesAre(g) !== "rest" && dayWithinWindow(g.paid_on, l.iso, MATCH_WINDOWS.payment_mirror),
     distance: (g, l) => Math.abs(daysBetweenIso(g.paid_on, l.iso)),
   });
-  return new Map(pairs.map((p) => [p.right.id, p.left]));
+  return {
+    on_lines: new Map(pairs.map((p) => [p.right.id, p.left])),
+    stated: new Set([...pairs.map((p) => p.left), ...legs.filter((g) => linesAre(g) === "all")]),
+  };
 }
 
 /**
@@ -105,13 +136,13 @@ function legsOnLines(legs: readonly HeaderPaymentLeg[], params: { account_id: nu
  * null): each statement's printed payment — a header of 0 paid nothing and is left out; a printed
  * date that is not ISO throws (`requireHeaderPagoIso`) — and the dated legs of the undated ones.
  * `dated` keeps only what a reader of dated payments sees: headers with their date, and every leg.
- * `legs` leaves out the ones a payment line states; `legs_on_lines` has those, by that line's id.
+ * `legs` leaves out the ones the payment lines state (`legs_stated`); `legs_on_lines` has each that one line states, by its id.
  */
 export function headerPaymentEvents(
   accountId: number | null,
   currency: string | null,
   opts: { dated: boolean }
-): { headers: HeaderPayment[]; legs: HeaderPaymentLeg[]; legs_on_lines: Map<number, HeaderPaymentLeg> } {
+): { headers: HeaderPayment[]; legs: HeaderPaymentLeg[]; legs_stated: HeaderPaymentLeg[]; legs_on_lines: Map<number, HeaderPaymentLeg> } {
   const params = { account_id: accountId, currency };
   const headers: HeaderPayment[] = [];
   for (const r of stmtHeaders.all(params) as {
@@ -123,7 +154,6 @@ export function headerPaymentEvents(
     amt: number;
     pago_iso: string | null;
   }[]) {
-    if (opts.dated && r.pago_iso == null) continue;
     const amount = Math.abs(r.amt);
     if (!Number.isFinite(amount) || amount === 0) continue;
     headers.push({
@@ -140,9 +170,13 @@ export function headerPaymentEvents(
     ...g,
     statement_date: ddMmYyyyFromIso(g.statement_close_iso),
   }));
-  const legs_on_lines = legsOnLines(all, params);
-  const stated = new Set(legs_on_lines.values());
-  return { headers, legs: all.filter((g) => !stated.has(g)), legs_on_lines };
+  const { on_lines, stated } = legsOnLines(all, headers, params);
+  return {
+    headers: opts.dated ? headers.filter((h) => h.paid_on != null) : headers,
+    legs: all.filter((g) => !stated.has(g)),
+    legs_stated: [...stated],
+    legs_on_lines: on_lines,
+  };
 }
 
 /**
