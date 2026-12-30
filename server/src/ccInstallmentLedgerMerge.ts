@@ -47,6 +47,7 @@ import {
   type CardCanonicalStatement,
 } from "nw-tracker-contracts";
 import { noteCardLineEvidence, noteCardLineFinancingLinks, withCardLineSession } from "./cards/lineWriteSession.js";
+import { redateListedAnnulments } from "./cards/listingReads.js";
 import { settleBucketsOfStatementsNotComing, type CcBucketsNotComingResult } from "./cards/bucketsNotComing.js";
 import type { RecurringPendingResult } from "./ccRecurringPendingLines.js";
 import {
@@ -613,7 +614,10 @@ export type CcBucketPassesResult = {
  * written, and a statement settles its bucket by matching (`cards/statementLinePlan.ts`).
  */
 export function runBucketPasses(accountId: number): CcBucketPassesResult {
-  return { statements_not_coming: settleBucketsOfStatementsNotComing(accountId), refused_plan_merges: [] };
+  const statements_not_coming = settleBucketsOfStatementsNotComing(accountId);
+  // A close this import brought may be the day an annulled purchase was dropped.
+  redateListedAnnulments(accountId);
+  return { statements_not_coming, refused_plan_merges: [] };
 }
 
 /** Merge statements + installment ledger + billing (HTTP imports). */

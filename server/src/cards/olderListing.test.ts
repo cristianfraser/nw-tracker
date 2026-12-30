@@ -225,6 +225,82 @@ describe("a card listing that arrives late", () => {
     expect(ledger.annulled).toEqual(["2026-06-07 | 2026-06-10 | HOTEL DEMO | clp | 90000 | feed_drop | 0"]);
   });
 
+  it("the same purchase the day before the close and on the close day is two: one billed, one waiting in the next cycle", () => {
+    const ledger = sameInEveryOrder("santander", (c) => ({
+      first: [may(c)],
+      any: [
+        listingDocument(c, "2026-06-18T20:00:00.000Z", [listingLine("2026-06-18", "CAFE DEMO", 3_000)], { close: { date: "2026-05-19", clp: 2_000 } }),
+        statementDocument(c, JUNE, [billedLine("2026-06-18", "CAFE DEMO", 3_000)]),
+        listingDocument(c, "2026-06-24T20:00:00.000Z", [listingLine("2026-06-19", "CAFE DEMO", 3_000)], { close: { date: "2026-06-19", clp: 3_000 } }),
+      ],
+    }));
+    expect(ledger.lines.filter((l) => l.includes("CAFE DEMO"))).toEqual([
+      "listing_open | 20/07/2026 | 19/06/2026 | CAFE DEMO | clp | 3000 | 4971 | card_purchase",
+      "statement_pdf | 19/06/2026 | 18/06/2026 | CAFE DEMO | clp | 3000 | 4971 | card_purchase",
+    ]);
+    expect(ledger.annulled).toEqual([]);
+  });
+
+  it("of the same purchase on two days in a row, the one the statement does not bill is the one annulled", () => {
+    const ledger = sameInEveryOrder("bci", (c) => ({
+      first: [may(c)],
+      any: [
+        listingDocument(c, "2026-06-18T20:00:00.000Z", [listingLine("2026-06-16", "CAFE DEMO", 3_000), listingLine("2026-06-17", "CAFE DEMO", 3_000)]),
+        statementDocument(c, JUNE, [billedLine("2026-06-17", "CAFE DEMO", 3_000)]),
+      ],
+    }));
+    expect(ledger.lines).toHaveLength(2);
+    expect(ledger.annulled).toEqual(["2026-06-16 | 2026-06-19 | CAFE DEMO | clp | 3000 | statement_close | 0"]);
+  });
+
+  it("a dollar purchase of a cycle whose only statement on file is the peso one waits as an annulled one, once, until the dollar one bills it", () => {
+    for (const issuer of ["santander", "bci"] as const) {
+      const stated = issuer === "santander" ? { close: { date: "2026-05-19", clp: 2_000, usd: 0 } } : {};
+      const ledger = sameInEveryOrder(issuer, (c) => ({
+        first: [may(c)],
+        any: [
+          listingDocument(c, "2026-06-14T15:00:00.000Z", [listingLine("2026-06-13", "ALFA STORE", 12.5, { currency: "usd" })], stated),
+          listingDocument(c, "2026-06-17T15:00:00.000Z", [listingLine("2026-06-13", "ALFA STORE", 12.5, { currency: "usd" })], stated),
+          statementDocument(c, JUNE, [billedLine("2026-06-04", "LIBRERIA DEMO", 5_000)]),
+          statementDocument(c, JUNE, [billedLine("2026-06-13", "ALFA STORE", 12.5, { currency: "usd" })], "usd"),
+        ],
+      }));
+      expect(ledger.lines).toHaveLength(3);
+      expect(ledger.annulled).toEqual([]);
+    }
+  });
+
+  it("a statement sent again takes back no annulled purchase equal to one it bills", () => {
+    const c = open("santander");
+    may(c)();
+    listingDocument(c, "2026-06-17T20:00:00.000Z", [listingLine("2026-06-12", "CAFE DEMO", 3_000), listingLine("2026-06-15", "CAFE DEMO", 3_000)], { close: { date: "2026-05-19", clp: 2_000 } })();
+    const june = statementDocument(c, JUNE, [billedLine("2026-06-12", "CAFE DEMO", 3_000)]);
+    june();
+    const once = cardLedger(c.accountId);
+    expect(once.annulled).toEqual(["2026-06-15 | 2026-06-19 | CAFE DEMO | clp | 3000 | statement_close | 0"]);
+    june();
+    expect(cardLedger(c.accountId)).toEqual(once);
+  });
+
+  it("a purchase two listings name two ways, voided before the close, is one annulled purchase in any order", () => {
+    const stated = { close: { date: "2026-05-19", clp: 2_000 } };
+    const library = listingLine("2026-06-04", "LIBRERIA DEMO", 5_000);
+    for (const order of orders([0, 1, 2])) {
+      const c = open("santander");
+      may(c)();
+      const documents = [
+        listingDocument(c, "2026-06-12T15:00:00.000Z", [listingLine("2026-06-11", "COMERCIAL INDUSTRIAL ALFA LIMITADA", 7_000), library], stated),
+        listingDocument(c, "2026-06-13T15:00:00.000Z", [listingLine("2026-06-11", "TIENDA ALFA CENTRO", 7_000), library], stated),
+        listingDocument(c, "2026-06-16T15:00:00.000Z", [library], stated),
+      ];
+      for (const i of order) documents[i]!();
+      const ledger = cardLedger(c.accountId);
+      expect(ledger.annulled, `order ${order.join(",")}`).toHaveLength(1);
+      expect(ledger.lines).toHaveLength(2);
+      drop();
+    }
+  });
+
   it("equal purchases dropped together are each kept, and the one the bank bills in cuotas is its plan's", () => {
     const close = { close: { date: "2026-05-19", clp: 2_000 } };
     const c = open("santander");

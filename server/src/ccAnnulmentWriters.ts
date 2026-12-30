@@ -285,13 +285,15 @@ export type AnnulmentSettlementDecision<A extends AnnulmentForSettlement> =
  *    a real line, so the annulment is kept as the PURCHASE and its synthetic refund is dropped
  *    (`bank_credit`, `annulled_on` = the credit's day): purchase + one refund, never two refunds.
  * Each statement line settles at most one annulment and vice versa; `usedLineIds` (statement lines
- * a bucket line already matched) are never taken. `annulments` in the order the card lists them
- * (purchase day, then id); bank-credited ones are skipped.
+ * a bucket line already matched) are never taken, and one of `onFileBefore` (a statement sent again, the line as it was)
+ * bills none: what it billed was settled when it came, and an equal purchase voided near it is another. `annulments` in
+ * the order the card lists them (purchase day, then id); bank-credited ones are skipped.
  */
 export function planAnnulmentSettlements<A extends AnnulmentForSettlement>(
   annulments: readonly A[],
   statementLines: readonly StatementChargeLike[],
-  usedLineIds: ReadonlySet<number>
+  usedLineIds: ReadonlySet<number>,
+  onFileBefore: ReadonlySet<number> = new Set()
 ): AnnulmentSettlementDecision<A>[] {
   const open = annulments.filter((a) => !a.bank_credit);
   if (open.length === 0) return [];
@@ -305,7 +307,7 @@ export function planAnnulmentSettlements<A extends AnnulmentForSettlement>(
     return v != null && sign * v > 0 && sameCoin(Math.abs(v), a.amount, s.currency);
   };
   const billsNear = (a: A, s: StatementChargeLike): boolean =>
-    !taken.has(s.id) && sameMoney(a, s, 1) && Math.abs(daysBetweenIso(a.purchase_date, s.iso!)) <= window;
+    !taken.has(s.id) && !onFileBefore.has(s.id) && sameMoney(a, s, 1) && Math.abs(daysBetweenIso(a.purchase_date, s.iso!)) <= window;
   const settled = new Set<A>();
   for (const a of open) {
     const billed = free.find((s) => billsNear(a, s) && merchantsMatchForCrossDedupe(a.merchant, s.merchant));

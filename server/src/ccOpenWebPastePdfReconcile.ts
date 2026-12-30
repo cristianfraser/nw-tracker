@@ -143,6 +143,8 @@ export type BucketSettlementPlan = {
  *    {@link webPasteLineMatchesStatementLine}) → the statement line's row (`settledBy`).
  *    Twins — the bucket and the statement carry the same number of charges of one day, amount and
  *    currency, not all under one name — pair inside their group first ({@link pairTwinCharges}).
+ *    Then each line takes the one of its own day, before any takes one a day off: the same purchase made on two days in a
+ *    row is two, and one of them may be voided or billed at the next close.
  *    A line left over whose shop's name has the same letters and digits is that purchase too.
  *  - **Inside the billed cycle but not on the statement** → web-paste amounts are
  *    pre-authorization snapshots that don't line up one-to-one with settled lines (several
@@ -204,8 +206,20 @@ export function planBucketSettlement<L extends SettledLine>(input: BucketSettlem
     input.filedSignature
   );
   const reserved = new Set([...twins.pairs.values()].map((s) => s.line.id));
+  /** The statement line of each bucket line's own day: the closed month's bucket first, then what was filed later. */
+  const sameDay = new Map<number, StatementLineForMatching<L>>();
+  const mayMatch = input.buckets.filter((b) => b.billingMonth.localeCompare(billingMonth) >= 0 && statementCurrencies.has(b.currency));
+  for (const line of [...mayMatch.filter((b) => b.billingMonth === billingMonth), ...mayMatch.filter((b) => b.billingMonth !== billingMonth)].flatMap((b) => b.lines)) {
+    if (twins.pairs.has(line.id) || input.planted.has(line.id) || input.prepaymentRoles.has(line.id)) continue;
+    const iso = linePurchaseIso(line);
+    if (iso == null) continue;
+    const hit = statementLines.find((s) => !reserved.has(s.line.id) && linePurchaseIso(s.line) === iso && webPasteLineMatchesStatementLine(line, s));
+    if (!hit) continue;
+    reserved.add(hit.line.id);
+    sameDay.set(line.id, hit);
+  }
   const takeMatch = (line: L): boolean => {
-    const twin = twins.pairs.get(line.id);
+    const twin = twins.pairs.get(line.id) ?? sameDay.get(line.id);
     if (twin) {
       used.add(twin.line.id);
       settledBy.push({ fromLineId: line.id, toLineId: twin.line.id, by: "same_purchase" });
@@ -249,13 +263,14 @@ export function planBucketSettlement<L extends SettledLine>(input: BucketSettlem
       if (laterBucket) {
         if (input.unbilledPayments.has(line.id)) continue;
         // Routed past this close by the feed or the per-line router: only the statement itself
-        // can say the bank billed it here after all.
+        // can say the bank billed it here after all; one of the close day only on its own day: an equal one of the day before is another.
         const nearClose =
           closedPeriod != null &&
           purchaseIso != null &&
           purchaseIso >= closedPeriod.from &&
           purchaseIso <= closedPeriod.to;
-        if (nearClose && takeMatch(line)) remove(line, purchaseIso);
+        const ofItsDay = sameDay.has(line.id) || input.planted.has(line.id) || input.prepaymentRoles.has(line.id);
+        if (nearClose && (ofItsDay || purchaseIso < closedPeriod.to) && takeMatch(line)) remove(line, purchaseIso);
         continue;
       }
       if (input.unbilledPayments.has(line.id)) {

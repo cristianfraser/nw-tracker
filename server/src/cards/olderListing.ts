@@ -35,7 +35,7 @@ import { db } from "../db.js";
 import { sameCoin } from "../matching/money.js";
 import { MATCH_WINDOWS } from "../matching/windows.js";
 import { minorAmountSql } from "../moneySql.js";
-import { billingMonthContainingPurchase, nextPeriodStartIsoForBillingMonth } from "./facturacion.js";
+import { billingMonthContainingPurchase, nextPeriodStartIsoForBillingMonth, pdfClosedBillingMonthsForAccount } from "./facturacion.js";
 import { requireStoredCardLineKind } from "./lineKinds.js";
 import { listingMerchantsMatch } from "./listingLinePlan.js";
 import { droppedOn, newerListingRead, noteAnnulmentListed } from "./listingReads.js";
@@ -46,6 +46,8 @@ export type OlderListingRows = {
   left: CcListingLine[];
   /** The rows a line on file stands for, and that line. */
   onFile: Map<CcListingLine, number>;
+  /** Those of `onFile` whose line has another name or amount: likely the row's purchase, no proof of whose plastic it is. */
+  anotherShape: Set<CcListingLine>;
   /** Purchases the bank listed and dropped. */
   dropped: { row: CcListingLine; day: string; basis: "feed_drop" | "statement_close" }[];
   /** Annulled purchases the listing shows. */
@@ -66,11 +68,16 @@ const isReference = (row: CcListingLine): boolean => isCcSaldoInicialMerchant(ro
 
 type CloseSince = { month: string; period: { from: string; to: string }; sure: boolean };
 
-/** The closes of `currency` after what the listing had seen: `sure` false when only the bank's delay in rolling its list says so. */
-function closesSince(statements: readonly CcStatementRow[], currency: string, statedCloseIso: string | null, readOn: string): CloseSince[] {
+/**
+ * The closes of `currency` after what the listing had seen: `sure` false when only the bank's delay in rolling its list says so.
+ * A month in `closed` with no statement of the currency closed by its others' (`bucketsNotComing.ts` settles its bucket at once).
+ */
+function closesSince(statements: readonly CcStatementRow[], currency: string, closed: ReadonlySet<string>, statedCloseIso: string | null, readOn: string): CloseSince[] {
   const months = new Map<string, CcStatementRow[]>();
   for (const st of statements) {
-    if (st.currency !== currency || !isStatementSourceKind(st.source_kind) || !st.billing_month) continue;
+    if (!isStatementSourceKind(st.source_kind) || !st.billing_month) continue;
+    const month = st.billing_month;
+    if (st.currency !== currency && (!closed.has(month) || statements.some((o) => o.billing_month === month && o.currency === currency && isStatementSourceKind(o.source_kind)))) continue;
     months.set(st.billing_month, [...(months.get(st.billing_month) ?? []), st]);
   }
   return [...months].sort(([a], [b]) => a.localeCompare(b)).flatMap(([month, sts]): CloseSince[] => {
@@ -94,10 +101,11 @@ export function olderListingRows(
   const statements = listCcStatementsForAccount(accountId);
   const near = MATCH_WINDOWS.feed_mirror.daysAfter;
   const newer = newerListingRead(accountId, opts.observedAt);
-  const closesOf = new Map([...new Set(rows.map((r) => r.currency))].map((c) => [c, closesSince(statements, c, opts.statedCloseIso, readOn)]));
+  const closedMonths = pdfClosedBillingMonthsForAccount(accountId);
+  const closesOf = new Map([...new Set(rows.map((r) => r.currency))].map((c) => [c, closesSince(statements, c, closedMonths, opts.statedCloseIso, readOn)]));
   if (!newer && [...closesOf.values()].every((c) => c.length === 0)) return null;
 
-  const out: OlderListingRows = { left: [], onFile: new Map(), dropped: [], annulments: [] };
+  const out: OlderListingRows = { left: [], onFile: new Map(), anotherShape: new Set(), dropped: [], annulments: [] };
   const left = new Set<CcListingLine>(rows.filter(isReference));
   const annulments = listAnnulledPurchases(accountId).filter((a) => !a.bank_credit);
   const annulmentsShown = new Set<number>();
@@ -181,6 +189,7 @@ export function olderListingRows(
           const line = billed.find((l) => l.id === s.toLineId)!;
           if (used.has(line.id) || !sameCoin(line.amount ?? 0, r.line.amount ?? 0, currency)) continue;
           out.onFile.set(r.row, line.id);
+          out.anotherShape.add(r.row);
           used.add(line.id);
           settled.add(r.line.id);
         }
@@ -210,6 +219,14 @@ export function olderListingRows(
       annulmentsShown.add(id);
       return true;
     };
+    // The same purchase, annulled under the name another listing gave it: the one annulment of its day and money, for the one row.
+    const takeRenamedAnnulment = (r: Row, rows: readonly Row[]): boolean => {
+      const samePurchase = (day: string, amount: number): boolean => day === r.iso && sameCoin(amount, r.line.amount ?? 0, currency);
+      const fits = annulments.filter((a) => !annulmentsShown.has(a.id) && a.currency === currency && samePurchase(a.purchase_date, a.amount));
+      if (fits.length !== 1 || rows.filter((o) => samePurchase(o.iso, o.line.amount ?? 0)).length !== 1) return false;
+      annulmentsShown.add(fits[0]!.id);
+      return true;
+    };
     const open = file.filter((l) => l.source_kind === "listing_open");
     /** The rows nothing stands for; `billed`: the statement of their cycle is on file, so its close settles them. */
     const unexplained: { r: Row; billed: boolean }[] = [];
@@ -223,9 +240,11 @@ export function olderListingRows(
       return twins.length === 1 ? out.onFile.get(twins[0]!.row) : undefined;
     };
     const dropOrLeave = ({ r, billed }: (typeof unexplained)[number]): void => {
+      if (takeRenamedAnnulment(r, [...byId.values()])) return;
       const twin = listedTwice(r);
       if (twin != null) {
         out.onFile.set(r.row, twin);
+        out.anotherShape.add(r.row);
         return;
       }
       const annullable = bucketLineAnnullableGiven(r.line, cuotaKind(r.line.id)) && !planCovers(r.row.merchant, r.iso, r.line.amount!, currency);
@@ -239,6 +258,7 @@ export function olderListingRows(
       if (takePlan(r) || takeAnnulment(r)) continue;
       if (line != null) {
         out.onFile.set(r.row, line);
+        out.anotherShape.add(r.row);
         continue;
       }
       // Authorized before the close, posted after it: the next cycle's line is the purchase.
@@ -272,8 +292,10 @@ export function olderListingRows(
       }
       if (takePlan(r) || takeAnnulment(r)) continue;
       const loosely = restatedBy.get(r.line.id);
-      if (loosely != null) out.onFile.set(r.row, loosely);
-      else unexplained.push({ r, billed: false });
+      if (loosely != null) {
+        out.onFile.set(r.row, loosely);
+        out.anotherShape.add(r.row);
+      } else unexplained.push({ r, billed: false });
     }
     for (const u of unexplained) dropOrLeave(u);
   }

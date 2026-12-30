@@ -626,6 +626,16 @@ export function planCardStatementLines(input: CardStatementLinePlanInput): CardS
     }
   }
 
+  /** The lines of a statement sent again that were on file as they are. */
+  const onFileBefore = new Set<number>();
+  const asPrinted = (l: PlanLineColumns & { close: string }): string => [l.close, l.currency, linePurchaseIso(l), l.amount, l.merchant].join("|");
+  const gaveUp = [...vanished].map((id) => fileById.get(id)!).filter((l) => !listingStatement(l.statement_id)).map((l) => asPrinted({ ...l, close: l.statement_close }));
+  for (const l of live.values()) {
+    const at = l.doc == null || l.listing ? -1 : gaveUp.indexOf(asPrinted(l));
+    if (at < 0) continue;
+    gaveUp.splice(at, 1);
+    onFileBefore.add(l.id);
+  }
   // 4. Each closed facturación settles its bucket.
   for (const month of input.closed_months) {
     const settlement = settleMonth(month, unbilled);
@@ -683,7 +693,7 @@ export function planCardStatementLines(input: CardStatementLinePlanInput): CardS
     for (const id of settlement.keptPrepaymentLines) keptPrepayment.add(id);
     // The annulments, the ones this close writes included, in the card's order (purchase day, id).
     const ordered = [...annulments].sort((a, b) => a.purchase_date.localeCompare(b.purchase_date) || a.id - b.id);
-    for (const d of planAnnulmentSettlements(ordered, settlement.matchable, new Set())) {
+    for (const d of planAnnulmentSettlements(ordered, settlement.matchable, new Set(), onFileBefore)) {
       const a = d.annulment as (typeof annulments)[number];
       if (d.outcome === "billed") {
         // The statement line's flow folds into the annulment's (`planAnnulmentSettlements`).
