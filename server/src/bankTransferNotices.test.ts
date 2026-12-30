@@ -109,6 +109,17 @@ describe("matchTransferNotices", () => {
       expect(match(texts)).toMatchObject({ pairs: [], ambiguous: [expect.stringContaining("70, 71")] });
       expect(match(texts, 71).pairs.map((p) => p.movement_id)).toEqual([71]);
     }
+    // Two relatives share the surnames, a joining word or a company's form is nobody's name, one shared name is not a person.
+    for (const texts of [
+      ["Transf a PRUEBA DEMO LUIS", "Transf a PRUEBA DEMO EVA"],
+      ["Transf a EJEMPLO SOTO LUIS", "Transf a ANA MODELO RUIZ"],
+    ]) {
+      expect(match(texts)).toMatchObject({ pairs: [], ambiguous: [expect.stringContaining("70, 71")] });
+      expect(match(texts, 71).pairs.map((p) => p.movement_id)).toEqual([71]);
+    }
+    mail.to = { ...mail.to, name: "Comercial de la Prueba SpA" };
+    expect(match(["Transf a MODELO SOTO LUIS", "Transf a EJEMPLO DE LA RUIZ SPA"])).toMatchObject({ pairs: [], ambiguous: [expect.stringContaining("70, 71")] });
+    mail.to = { ...mail.to, name: "Ana Prueba Demo" };
     // One text twice: either line says the same of the mail.
     expect(match(["Transf. Internet a otro Bancos", "Transf. Internet a otro Bancos"]).pairs.map((p) => p.movement_id)).toEqual([70]);
   });

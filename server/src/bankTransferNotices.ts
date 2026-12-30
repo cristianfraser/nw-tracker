@@ -115,11 +115,14 @@ function statedAsTransfer(l: TransferCandidateLeg): StatedAsTransfer {
   return bankPrintsTransfer(text) || bankPrintsTransfer(stripCheckingBranchPrefix(text)) ? "transfer" : "other";
 }
 
-/** Whether a line prints the party a mail names: 1 when it does, -1 when it prints someone else, 0 when nothing says. The bank cuts a name short and puts the surnames first. */
-function printsParty(printed: BankCounterpart | null, party: TransferNotice["to"]): -1 | 0 | 1 {
+/** Joining words and forms of company, which many names share. */
+const NOT_A_NAME = new Set(["DEL", "LAS", "LOS", "SPA", "LTDA", "LIMITADA", "EIRL", "CHILE"]);
+
+/** Whether a line prints the party a mail names: 2 by its RUT, 1 by its name, -1 when it prints someone else, 0 when nothing says. The bank cuts a name short and puts the surnames first. */
+function printsParty(printed: BankCounterpart | null, party: TransferNotice["to"]): -1 | 0 | 1 | 2 {
   const rut = normalizeRut(party.rut);
-  if (printed?.rut != null && rut !== "") return printed.rut === rut ? 1 : -1;
-  const words = (name: string | null | undefined) => foldUpper(name ?? "").split(/[^A-Z0-9]+/).filter((w) => w.length > 1);
+  if (printed?.rut != null && rut !== "") return printed.rut === rut ? 2 : -1;
+  const words = (name: string | null | undefined) => foldUpper(name ?? "").split(/[^A-Z0-9]+/).filter((w) => w.length > 2 && !NOT_A_NAME.has(w));
   const [ofLine, ofMail] = [words(printed?.name), new Set(words(party.name))];
   if (ofLine.length === 0 || ofMail.size === 0) return 0;
   const shared = ofLine.filter((w) => ofMail.has(w)).length;
@@ -258,15 +261,24 @@ export function matchTransferNotices(
     const facts = new Map(tied.map((l) => [l, onFile(l)]));
     const proof = (l: TransferCandidateLeg): number => {
       const { text, written_from } = facts.get(l)!;
-      if (written_from != null) return written_from === n.message_id ? 2 : -1;
+      if (written_from != null) return written_from === n.message_id ? 3 : -1;
       return text == null ? 0 : printsParty(printedCounterpart(text), party);
     };
     const proven = Math.max(...tied.map(proof));
-    tied = tied.filter((l) => proof(l) === proven);
-    const alike = tied[0]!.other_account_id != null || new Set(tied.map((l) => facts.get(l)!.text)).size === 1;
+    const all = tied;
+    tied = all.filter((l) => proof(l) === proven);
+    const textOf = (l: TransferCandidateLeg) => facts.get(l)!.text;
+    // Relatives share surnames, so a name decides only for one line. A line left because the others print someone else
+    // is the mail's only when it prints nobody.
+    const decided =
+      proven >= 2 ||
+      tied[0]!.other_account_id != null ||
+      (tied.length === 1
+        ? proven === 1 || printedCounterpart(textOf(tied[0]!) ?? "") == null
+        : new Set(tied.map(textOf)).size === 1);
     // The id says which document was imported first: it decides only between lines no statement places.
-    if (proven > 0 || alike) return tied.sort(inListedOrder)[0]!;
-    return tied.find((l) => facts.get(l)!.paired_with === n.message_id) ?? unknownWhich(tied);
+    if (decided) return tied.sort(inListedOrder)[0]!;
+    return all.find((l) => facts.get(l)!.paired_with === n.message_id) ?? unknownWhich(all);
   }
 
   const accountsOf = (p: TransferNotice["to"]) => counterpartyAccountsOf(counterparties, p);
