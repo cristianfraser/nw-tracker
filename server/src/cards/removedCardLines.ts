@@ -64,17 +64,26 @@ export function cardLineFiledAssignments(lineId: number): CardLineFiledAssignmen
   return filed;
 }
 
-/** The flows each described line answered to: what tells, once it is gone, whether another line holds what was filed. */
-const flowsOfRemoved = new WeakMap<CardLineRemovedWithoutPair, number[]>();
+/** What tells, once a described line is gone, whether another holds what was filed on it: the flows it answered to, and its own category. */
+const heldBy = new WeakMap<CardLineRemovedWithoutPair, { flows: number[]; lineCategory: number | null }>();
 const selLinesOfFlow = db.prepare(`SELECT id FROM cc_statement_lines WHERE flow_id = ?`);
+const selLineCategory = db.prepare(`SELECT category_id FROM cc_expense_line_categories WHERE statement_line_id = ?`);
+const selCategoryOf = db.prepare(
+  `SELECT COALESCE((SELECT category_id FROM cc_expense_line_categories WHERE statement_line_id = @line),
+                   (SELECT category_id FROM flow_categories WHERE flow_id = @flow)) AS category_id`
+);
 
 /** What was filed on a removed line that no line of its flows holds now. Read after the write. */
 function filedAndLost(r: CardLineRemovedWithoutPair): CardLineFiledAssignment[] {
   if (r.filed.length === 0) return r.filed;
-  const flows = flowsOfRemoved.get(r);
-  if (!flows) throw new Error(`removed card line ${r.line_id}: described elsewhere`);
-  const bearers = flows.flatMap((f) => (selLinesOfFlow.all(f) as { id: number }[]).map((l) => l.id));
+  const by = heldBy.get(r);
+  if (!by) throw new Error(`removed card line ${r.line_id}: described elsewhere`);
+  const bearers = by.flows.flatMap((f) => (selLinesOfFlow.all(f) as { id: number }[]).map((l) => l.id));
   const held = new Set(bearers.flatMap(cardLineFiledAssignments));
+  // Its own category is not the flow's: only a line in that same category holds it.
+  const categoryHeld = (id: number): boolean =>
+    (selCategoryOf.get({ line: id, flow: cardLineFlowIds(id).keyed }) as { category_id: number | null }).category_id === by.lineCategory;
+  if (by.lineCategory != null && !bearers.some(categoryHeld)) held.delete("category");
   return r.filed.filter((f) => !held.has(f));
 }
 
@@ -99,7 +108,10 @@ export function describeRemovedCardLine(
     filed: cardLineFiledAssignments(lineId),
   };
   const { keyed, own } = cardLineFlowIds(lineId);
-  flowsOfRemoved.set(removed, [...new Set([keyed, own].filter((f) => f != null))]);
+  heldBy.set(removed, {
+    flows: [...new Set([keyed, own].filter((f) => f != null))],
+    lineCategory: (selLineCategory.get(lineId) as { category_id: number } | undefined)?.category_id ?? null,
+  });
   return removed;
 }
 

@@ -666,6 +666,19 @@ describe("statement-line plan applied", () => {
       expect(notifications()).toHaveLength(1);
     });
 
+    it("a removed line's own category, another than its flow's, is lost although another line carries the flow", () => {
+      const [gone, stays] = [bucketLine("2026-06-03", "MUEBLES SUR", 90_000), bucketLine("2026-06-04", "MUEBLES SUR", 90_000)];
+      db.prepare(`UPDATE cc_statement_lines SET flow_id = ? WHERE id = ?`).run(flowOf(gone), stays);
+      const [flowCategory, own] = db.prepare(`SELECT id FROM cc_expense_categories ORDER BY id LIMIT 2`).pluck().all() as [number, number];
+      db.prepare(`INSERT INTO flow_categories (flow_id, account_id, category_id, set_by) VALUES (?, ?, ?, 'person')`).run(flowOf(gone), accountId, flowCategory);
+      db.prepare(`INSERT INTO cc_expense_line_categories (statement_line_id, category_id) VALUES (?, ?)`).run(gone, own);
+      const described = [describeRemovedCardLine(gone, "replaced_statement_line_gone", null)];
+      db.prepare(`DELETE FROM cc_statement_lines WHERE id = ?`).run(gone);
+      notifyRemovedCardLinesWithFiled(accountId, described);
+      expect(described[0]!.filed).toEqual(["category"]);
+      expect(notifications()).toHaveLength(1);
+    });
+
     it("a re-import whose line changed amount (new parser rows) restates that line in place: id, flow, arrival, note", () => {
       reimport([first()]);
       const cine = lineIdOfParser("kra-id-b");
