@@ -18,8 +18,9 @@
  * between the two, or the row the bank prints as the client's own traspaso, so it pairs the same
  * before and after `automaticMirrorSettle.ts` made the two rows one transfer. While a row of the window is
  * known to be a transfer, a line the bank does not print as one (a bill of the same amount) is left aside; with
- * none known, every row stays, since the print may be one no rule knows. Rows left tied that
- * differ only by id are twins and pair in order; any other tie is left unpaired and reported.
+ * none known, every row stays, since the print may be one no rule knows. Of rows left
+ * tied, the one whose line prints whom the mail names is taken, then the first of the statement; rows that are
+ * transfers to different accounts are left unpaired and reported.
  *
  * A paired row the bank filed after the mail's day, inside its posting window, is dated the mail's
  * day with the bank's day kept as its posting (`redatePairedRowsToMailDay`); the pairing reads the
@@ -29,7 +30,7 @@ import { minorAmountSql } from "./moneySql.js";
 import { movementNotAnchorSql } from "./flows/flowEvidence.js";
 import type { MovementEvidence } from "./flows/movementEvidence.js";
 import { movementNotHistoryGapSql, resettleOpenBankHistoryGaps } from "./bankHistoryGaps.js";
-import { addDaysIso, normalizeAccountNumber, normalizeRut } from "nw-tracker-contracts";
+import { addDaysIso, foldUpper, normalizeAccountNumber, normalizeRut } from "nw-tracker-contracts";
 import { repairMojibake } from "./textRepair.js";
 import type { BankAccountTransferNoticesApplyDetails, BankAccountTransferNoticesPayload, TransferNotice } from "nw-tracker-contracts";
 
@@ -38,7 +39,7 @@ import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
 import { db } from "./db.js";
 import { dbStateMemo } from "./dbStateMemo.js";
 import { holdsAnswer } from "./interchangeableRows.js";
-import { printedCounterpart } from "./bankCounterpart.js";
+import { printedCounterpart, type BankCounterpart } from "./bankCounterpart.js";
 import { pairOnlyWay } from "./matching/onlyWay.js";
 import { brokerByAccount } from "./brokerBankLines.js";
 import { bankRowText, isBankListedRow } from "./bankRowFacts.js";
@@ -112,6 +113,17 @@ function statedAsTransfer(l: TransferCandidateLeg): StatedAsTransfer {
   return bankPrintsTransfer(text) || bankPrintsTransfer(stripCheckingBranchPrefix(text)) ? "transfer" : "other";
 }
 
+/** Whether a line prints the party a mail names: 1 when it does, -1 when it prints someone else, 0 when nothing says. The bank cuts a name short and puts the surnames first. */
+function printsParty(printed: BankCounterpart | null, party: TransferNotice["to"]): -1 | 0 | 1 {
+  const rut = normalizeRut(party.rut);
+  if (printed?.rut != null && rut !== "") return printed.rut === rut ? 1 : -1;
+  const words = (name: string | null | undefined) => foldUpper(name ?? "").split(/[^A-Z0-9]+/).filter((w) => w.length > 1);
+  const [ofLine, ofMail] = [words(printed?.name), new Set(words(party.name))];
+  if (ofLine.length === 0 || ofMail.size === 0) return 0;
+  const shared = ofLine.filter((w) => ofMail.has(w)).length;
+  return shared === 0 ? -1 : shared >= Math.min(2, ofLine.length, ofMail.size) ? 1 : 0;
+}
+
 type NoticeSide = { account: number; amount: number; /** The tracked account at the other end. */ other: number | null };
 
 /** The tracked accounts a notice says money left or reached, the amount signed for each. */
@@ -168,10 +180,10 @@ export function matchTransferNotices(
   /** Whether the bank prints a single-leg row as the client's own traspaso (`bankPrintsOwnTraspaso`). */
   printsOwnTraspaso: (l: TransferCandidateLeg) => boolean = () => false,
   statedAs: (l: TransferCandidateLeg) => StatedAsTransfer = () => null,
-  /** Whether one day lists the two rows with nothing to tell them apart ({@link rowsListedAlike}). */
-  listedAlike: (a: TransferCandidateLeg, b: TransferCandidateLeg) => boolean = () => false,
   /** The day the broker's mail states of the transfer the leg is; null when none does. */
-  brokerMailDay: (l: TransferCandidateLeg) => string | null = () => null
+  brokerMailDay: (l: TransferCandidateLeg) => string | null = () => null,
+  /** The counterpart the bank's line prints; null when it prints none. */
+  printedOn: (l: TransferCandidateLeg) => BankCounterpart | null = () => null
 ): TransferNoticeMatch {
   const tracked = new Set(trackedAccounts.values());
   const claimed = new Set<string>();
@@ -228,7 +240,10 @@ export function matchTransferNotices(
     };
     const nearest = Math.min(...tied.map(byMailDay));
     tied = tied.filter((l) => byMailDay(l) === nearest);
-    return tied.filter((l) => l === tied[0] || listedAlike(l, tied[0]!)).sort(inListedOrder)[0]!;
+    // Then the line that prints whom the mail names. Never the lowest id: that is which document was imported first.
+    const named = new Map(tied.map((l) => [l, printsParty(printedOn(l), amount < 0 ? n.to : n.from)]));
+    const closest = Math.max(...named.values());
+    return tied.filter((l) => named.get(l) === closest).sort(inListedOrder)[0]!;
   }
 
   const accountsOf = (p: TransferNotice["to"]) => counterpartyAccountsOf(counterparties, p);
@@ -825,9 +840,12 @@ export function settleBankTransferNotices(todayYmd: string = chileCalendarTodayY
     let legs: TransferCandidateLeg[] = [];
     const matchAll = () => {
       legs = loadTransferCandidateLegs([...new Set(tracked.values())]);
-      return matchTransferNotices(notices, tracked, legs, matchedBy, (l) => bankPrintsOwnTraspaso(l.movement_id, l.amount), statedAsTransfer, rowsListedAlike, (l) => {
+      return matchTransferNotices(notices, tracked, legs, matchedBy, (l) => bankPrintsOwnTraspaso(l.movement_id, l.amount), statedAsTransfer, (l) => {
         const line = l.other_account_id == null ? null : depositLine(l.movement_id);
         return line?.account_id === l.account_id ? line.mail_day : null;
+      }, (l) => {
+        const text = listedText(l);
+        return text == null ? null : printedCounterpart(text.description);
       });
     };
     let match = matchAll();

@@ -70,6 +70,34 @@ describe("matchTransferNotices", () => {
     expect(pairedWith("transfer", "transfer")).toEqual([40]);
   });
 
+  it("of a day's lines of the same pesos takes the one that prints the mail's counterpart, whichever was imported first", () => {
+    const mail = notice("incoming", "2036-08-03 10:00", 90000, null, "11111");
+    mail.from = { ...mail.from, name: "Ana María Prueba Demo" };
+    const prints = { hers: { rut: null, name: "PRUEBA DEMO ANA" }, his: { rut: null, name: "EJEMPLO SOTO LUIS" }, nobody: null };
+    const pairedWith = (first: keyof typeof prints, second: keyof typeof prints) => {
+      const lines = [first, second];
+      const legs = lines.map((_, i) => leg(50 + i, CORRIENTE, "2036-08-03", 90000));
+      const r = matchTransferNotices([mail], tracked, legs, undefined, undefined, undefined, undefined, (l) => prints[lines[l.movement_id - 50]!]);
+      return r.pairs.map((p) => lines[p.movement_id - 50]);
+    };
+    for (const other of ["his", "nobody"] as const) {
+      expect(pairedWith("hers", other)).toEqual(["hers"]);
+      expect(pairedWith(other, "hers")).toEqual(["hers"]);
+    }
+    expect(pairedWith("his", "nobody")).toEqual(["nobody"]);
+
+    // A RUT both state decides before the name: a namesake's line is not hers.
+    mail.from.rut = "11.111.111-1";
+    Object.assign(prints, { hers: { rut: "111111111", name: null }, his: { rut: "222222222", name: "PRUEBA DEMO ANA" } });
+    expect(pairedWith("his", "hers")).toEqual(["hers"]);
+  });
+
+  it("takes a day's lines with nothing to tell them apart in the statement's order, whichever was imported first", () => {
+    const mail = notice("incoming", "2036-08-03 10:00", 90000, null, "11111");
+    const legs = [{ ...leg(60, CORRIENTE, "2036-08-03", 90000), position: 7 }, { ...leg(61, CORRIENTE, "2036-08-03", 90000), position: 3 }];
+    expect(matchTransferNotices([mail], tracked, legs).pairs.map((p) => p.movement_id)).toEqual([61]);
+  });
+
   it("leaves a mail from before the account's first bank row unpaired as history, not as a missing row", () => {
     const r = matchTransferNotices([notice("incoming", "2030-01-01 10:00", 5000, null, "11111")], tracked, [leg(1, CORRIENTE, "2036-01-01", 1)]);
     expect(r.unpaired).toEqual({ "before the account's bank history": 1 });
