@@ -140,7 +140,7 @@ paths:
 **Card lines** (`storeReceiptApply.ts`, `groceryBranchLearning.ts`)
 
 - **Card money is per chain.** Lider writes a line only when paid with its card and inside the open facturación; closed
-  months belong to the statement. Jumbo is linked to the feed's line and never writes one.
+  months belong to the statement. Jumbo and Easy are linked to the feed's line and never write one.
 - **A written line carries the bank's exact merchant for the branch**, so the feed and statement dedupe against it. Each
   printed rendering of a branch is its own key.
 - **An unknown branch is never guessed**: the receipt waits as `pending_branch` until the bank's

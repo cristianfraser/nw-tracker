@@ -32,7 +32,7 @@
  *     `grocery_branch_merchants`), so dedupe collides head-on with the feed/statement rendering; one the
  *     bank already lists, whatever it calls the shop, is not written again. A branch neither map names is
  *     never guessed: the receipt is FLAGGED (`card_line_status = 'pending_branch'`, no line written) until the
- *     bank's own line of any receipt of that branch names it (`groceryBranchLearning.ts`). A chain with a match rule (`CHAIN_MATCH_RULES`: Jumbo, paid on a card whose feed
+ *     bank's own line of any receipt of that branch names it (`groceryBranchLearning.ts`). A chain with a match rule (`CHAIN_MATCH_RULES`: Jumbo and Easy, paid on a card whose feed
  *     already carries the purchase) is LINKED to its existing card line; any other chain is
  *     items-only.
  *
@@ -195,6 +195,8 @@ const CHAIN_MATCH_RULES: Readonly<Record<string, ChainMatchRule>> = {
   // CENCOPAY is Cencosud's wallet: charged to a card as «CENCOPAY-SUPERMERCADOS» («CENCOPAY EASY» is
   // another chain's).
   jumbo: { payment_methods: ["t_credito", "cencopay"], merchant: /\b(JUMBO|CENCOSUD|CENCOPAY-SUPERMERCADOS)\b/i },
+  // «EASY <branch>», the wallet's «CENCOPAY EASY» and the site's «EASYCL», never «EASYJET» or «MERPAGO*EASY …».
+  easy: { payment_methods: ["t_credito", "cencopay"], merchant: /^\s*(CENCOPAY\s+)?EASY(CL)?\b/i },
 };
 
 /**

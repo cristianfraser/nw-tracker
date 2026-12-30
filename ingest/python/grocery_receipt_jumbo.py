@@ -1,4 +1,4 @@
-"""Jumbo (Cencosud Retail S.A.) receipt text → `Parsed`.
+"""Cencosud receipt text → `Parsed`: Jumbo (Cencosud Retail S.A.) and Easy (Easy Retail S.A.).
 
 One template across the corpus (2018 → 2026), reached as photos of the paper boleta (OCR text):
 
@@ -18,6 +18,10 @@ One template across the corpus (2018 → 2026), reached as photos of the paper b
     T. CREDITO $ 56.180 · VUELTO $ 0           ← or CENCOPAY (Cencosud's wallet, charged to a card)
     … PUNTOS CENCOSUD block, and on newer boletas the card slip with `03/02/30 12:00`.
 
+Easy prints the same template under its own issuer name, with the address and city in mixed case
+and no head-office line. A Jumbo store can stand at the head office's own address («AV. KENNEDY 9001
+LOCAL 100»): only the line that goes on to its comuna is the head office.
+
 Older photos are often cropped: no RUT line (the chain comes from the printed issuer name), no
 receipt number (the import keys the receipt on the photo), no date (the import resolves it).
 
@@ -32,9 +36,10 @@ line's amount the item imports without a barcode (the item digits cannot be veri
 raises like any other code. `.` and `,` are both thousands separators, but spaces never join digits — «BOLSA 1  990»
 is a description ending in 1 and an amount of 990 — so a thousands separator the OCR lost is
 fixed in `ocr.corrected.txt`, never guessed. A correction writes `?` for an item code the photo
-lost (a thumb over the column): the item imports without a barcode rather than a guessed one. Digit-less lines in the item section (a promo
-banner the OCR picked up) are skipped and reported; any other line that is not an item, a
-quantity, a discount or a known label raises.
+lost (a thumb over the column): the item imports without a barcode rather than a guessed one. Digit-less lines (a promo
+banner) are skipped and reported, in the totals only without a `$`; any other line that is not an item, a
+quantity, a discount or a known label raises. A `VUELTO $` alone is the exception: the OCR drops its
+lone 0, and change that was really given fails the payments against the TOTAL.
 """
 from __future__ import annotations
 
@@ -46,9 +51,10 @@ from grocery_receipt_model import Item, Parsed, ReceiptParseError, clp, real_pur
 # An amount at the end of a line: `990`, `6.900`, `1,890`, `45.250`, OCR `4  .499`.
 AMT = r"\d{1,3}(?:\s*[.,]\s*\d{3})+|\d{1,3}"
 RE_BOLETA = re.compile(r"ELECTRONICA\s*N\S*\s*(\d{8,})")
-RE_ISSUER = re.compile(r"^\s*CENCOSUD\s+RETAIL\s+S\.?\s*A\.?", re.I)
-RE_HEAD_OFFICE = re.compile(r"KENNEDY\s+9001")
-RE_CITY = re.compile(r"^\s*([A-ZÑÁÉÍÓÚ][A-ZÑÁÉÍÓÚ .]*?)\s+-\s+([A-ZÑÁÉÍÓÚ][A-ZÑÁÉÍÓÚ .]*?)\s*$")
+RE_JUMBO_ISSUER = re.compile(r"^\s*CENCOSUD\s+RETAIL\s+S\.?\s*A\.?", re.I)
+RE_EASY_ISSUER = re.compile(r"^\s*EASY\s+RETAIL\s+S\.?\s*A\.?", re.I)
+RE_HEAD_OFFICE = re.compile(r"KENNEDY\s+9001\b.*LAS\s+CONDES")
+RE_CITY = re.compile(r"^\s*([A-ZÑÁÉÍÓÚ][A-ZÑÁÉÍÓÚ .]*?)\s+-\s+([A-ZÑÁÉÍÓÚ][A-ZÑÁÉÍÓÚ .]*?)\s*$", re.I)
 RE_HEADER_NOISE = re.compile(r"^\s*(RUT\b|SII\b|BOLETA\b|\*)")
 # Quantity lines, possibly followed on the same OCR row by the neighbouring row's text.
 RE_QTY_UNITS = re.compile(rf"^\s*(\d+)\s*[Xx]\s*\$\s*({AMT})(?=\s|$)\s*(.*)$")
@@ -61,6 +67,7 @@ RE_DESCUENTOS = re.compile(rf"^\s*DESCUENTOS\s*\$?\s*({AMT})\s*$")
 RE_TOTAL = re.compile(rf"^\s*TOTAL\s*\$?\s*({AMT})\s*$")
 RE_PAYMENT = re.compile(rf"^\s*(T\.\s*CREDITO|T\.\s*DEBITO|EFECTIVO|GIFT\s*CARD|CENCOPAY)\s*\$?\s*({AMT})\s*$")
 RE_VUELTO = re.compile(rf"^\s*VUELTO\s*\$?\s*({AMT})\s*$")
+RE_VUELTO_WITHOUT_AMOUNT = re.compile(r"^\s*VUELTO\s*\$?\s*$")
 RE_IGNORED_TOTAL_LINE = re.compile(r"^\s*(NETO|TOTAL\s+IVA)\b")
 # The PUNTOS CENCOSUD banner (always opened by asterisks, however the OCR reads its words) or the
 # lines that follow it.
@@ -111,32 +118,40 @@ class _Pending:
         return abs(self.total() - amount) <= (1 if self.unit == "kg" else 0)
 
 
-def _header(lines: list[str]) -> tuple[str, str | None, int]:
+def _header(lines: list[str], chain: str, issuer_line: re.Pattern[str]) -> tuple[str, str | None, int]:
     """(store address, comuna - city line, index of the first line after the header)."""
-    issuer = next((i for i, l in enumerate(lines) if RE_ISSUER.match(l)), None)
+    issuer = next((i for i, l in enumerate(lines) if issuer_line.match(l)), None)
     if issuer is None:
-        raise ReceiptParseError("jumbo: missing the CENCOSUD RETAIL S.A. line", "unknown_layout")
+        raise ReceiptParseError(f"{chain}: missing the issuer's name line", "unknown_layout")
     city_idx = None
     for i in range(issuer + 1, min(issuer + 6, len(lines))):
         if RE_CITY.match(lines[i]):
             city_idx = i
             break
     if city_idx is None:
-        raise ReceiptParseError("jumbo: no «comuna - city» line under the issuer", "unknown_layout")
+        raise ReceiptParseError(f"{chain}: no «comuna - city» line under the issuer", "unknown_layout")
     store = [
         l.strip()
         for l in lines[issuer + 1 : city_idx]
         if l.strip() and not RE_HEAD_OFFICE.search(l) and not RE_HEADER_NOISE.match(l)
     ]
     if len(store) != 1:
-        raise ReceiptParseError(f"jumbo: expected one store address line above the city, got {store!r}", "unknown_layout")
+        raise ReceiptParseError(f"{chain}: expected one store address line above the city, got {store!r}", "unknown_layout")
     return re.sub(r"\s+", " ", store[0]), re.sub(r"\s+", " ", lines[city_idx].strip()), city_idx + 1
 
 
 def parse_jumbo_text(text: str) -> Parsed:
+    return _parse_cencosud_text(text, "jumbo", RE_JUMBO_ISSUER)
+
+
+def parse_easy_text(text: str) -> Parsed:
+    return _parse_cencosud_text(text, "easy", RE_EASY_ISSUER)
+
+
+def _parse_cencosud_text(text: str, chain: str, issuer_line: re.Pattern[str]) -> Parsed:
     lines = text.split("\n")
     boleta = RE_BOLETA.search(text)
-    sucursal, city, start = _header(lines)
+    sucursal, city, start = _header(lines, chain, issuer_line)
 
     items: list[Item] = []
     receipt_discounts: list[dict] = []
@@ -154,7 +169,7 @@ def parse_jumbo_text(text: str) -> Parsed:
             p.items_passed += 1
             if p.alone or p.items_passed > 1:
                 raise ReceiptParseError(
-                    f"jumbo: quantity line {p.raw!r} ({p.total()}) fits no item where it prints "
+                    f"{chain}: quantity line {p.raw!r} ({p.total()}) fits no item where it prints "
                     f"(next item: {desc!r} {amount})"
                 )
         items.append(Item(len(items), barcode, desc, qty, unit, price, amount))
@@ -185,7 +200,7 @@ def parse_jumbo_text(text: str) -> Parsed:
             if code is not None and not ean13_ok(code):
                 if not weighed_code_prints_amount(code, amount):
                     # A digit the OCR misread or lost: the product identity is wrong, never import it.
-                    raise ReceiptParseError(f"jumbo: item code {m.group(1)} fails the EAN-13 check digit: {rest!r}")
+                    raise ReceiptParseError(f"{chain}: item code {m.group(1)} fails the EAN-13 check digit: {rest!r}")
                 # Printed so by the store: its amount checks out, its item digits cannot be checked.
                 code = None
             take_item(code, re.sub(r"\s+", " ", m.group(2).strip()), amount)
@@ -202,14 +217,14 @@ def parse_jumbo_text(text: str) -> Parsed:
         if not RE_HAS_DIGIT.search(rest):
             ignored.append(rest)
             continue
-        raise ReceiptParseError(f"jumbo: unrecognised line in item section: {rest!r}", "unknown_layout")
+        raise ReceiptParseError(f"{chain}: unrecognised line in item section: {rest!r}", "unknown_layout")
 
     if end is None:
-        raise ReceiptParseError("jumbo: no SUB TOTAL line", "no_total")
+        raise ReceiptParseError(f"{chain}: no SUB TOTAL line", "no_total")
     if pending:
-        raise ReceiptParseError(f"jumbo: quantity line {pending[0].raw!r} binds to no item")
+        raise ReceiptParseError(f"{chain}: quantity line {pending[0].raw!r} binds to no item")
     if not items:
-        raise ReceiptParseError("jumbo: no items parsed", "no_items")
+        raise ReceiptParseError(f"{chain}: no items parsed", "no_items")
 
     subtotal = _amt(RE_SUBTOTAL.match(lines[end].strip()).group(1))
     descuentos: int | None = None
@@ -231,34 +246,38 @@ def parse_jumbo_text(text: str) -> Parsed:
             payments.append({"method": method, "amount_clp": _amt(m.group(2))})
         elif (m := RE_VUELTO.match(s)) is not None:
             vuelto = _amt(m.group(1))
+        elif RE_VUELTO_WITHOUT_AMOUNT.match(s):
+            continue
+        elif not RE_HAS_DIGIT.search(s) and "$" not in s:
+            ignored.append(s)
         else:
-            raise ReceiptParseError(f"jumbo: unrecognised line in the totals: {s!r}", "unknown_layout")
+            raise ReceiptParseError(f"{chain}: unrecognised line in the totals: {s!r}", "unknown_layout")
 
     items_sum = sum(it.total_clp for it in items)
     if items_sum != subtotal:
-        raise ReceiptParseError(f"jumbo: items sum to {items_sum}, SUB TOTAL prints {subtotal}")
+        raise ReceiptParseError(f"{chain}: items sum to {items_sum}, SUB TOTAL prints {subtotal}")
     discount_sum = sum(it.discount_clp for it in items) + sum(d["amount_clp"] for d in receipt_discounts)
     if discount_sum != (descuentos or 0):
-        raise ReceiptParseError(f"jumbo: discounts sum to {discount_sum}, DESCUENTOS prints {descuentos or 0}")
+        raise ReceiptParseError(f"{chain}: discounts sum to {discount_sum}, DESCUENTOS prints {descuentos or 0}")
     if total is None:
-        raise ReceiptParseError("jumbo: no TOTAL line", "no_total")
+        raise ReceiptParseError(f"{chain}: no TOTAL line", "no_total")
     if subtotal - discount_sum != total:
-        raise ReceiptParseError(f"jumbo: SUB TOTAL {subtotal} − DESCUENTOS {discount_sum} ≠ TOTAL {total}")
+        raise ReceiptParseError(f"{chain}: SUB TOTAL {subtotal} − DESCUENTOS {discount_sum} ≠ TOTAL {total}")
     if not payments:
-        raise ReceiptParseError("jumbo: no payment line")
+        raise ReceiptParseError(f"{chain}: no payment line")
     if vuelto:
         cash = next((p for p in payments if p["method"] == "efectivo"), None)
         if cash is None:
-            raise ReceiptParseError(f"jumbo: VUELTO {vuelto} without a cash payment")
+            raise ReceiptParseError(f"{chain}: VUELTO {vuelto} without a cash payment")
         cash["amount_clp"] -= vuelto
     paid = sum(p["amount_clp"] for p in payments)
     if paid != total:
-        raise ReceiptParseError(f"jumbo: payments net {paid} ≠ TOTAL {total}")
+        raise ReceiptParseError(f"{chain}: payments net {paid} ≠ TOTAL {total}")
 
     dt = RE_DATETIME.search("\n".join(lines[end:]))
     purchased_at = (
         real_purchased_at(
-            f"20{dt.group(3)}-{dt.group(2)}-{dt.group(1)} {dt.group(4)}:{dt.group(5)}:{dt.group(6) or '00'}", "jumbo"
+            f"20{dt.group(3)}-{dt.group(2)}-{dt.group(1)} {dt.group(4)}:{dt.group(5)}:{dt.group(6) or '00'}", chain
         )
         if dt
         else None
@@ -269,7 +288,7 @@ def parse_jumbo_text(text: str) -> Parsed:
         sucursal=sucursal,
         city=city,
         purchased_at=purchased_at,
-        template="jumbo",
+        template=chain,
         items=items,
         receipt_discounts=receipt_discounts,
         payments=payments,

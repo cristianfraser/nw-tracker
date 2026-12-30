@@ -295,6 +295,7 @@ export function clearDisplacedStamps(all: readonly StagedReceipt[], winner: Stag
 const PAYMENT_METHODS_BY_CHAIN: Readonly<Record<string, { card: readonly string[]; other_card: readonly string[] }>> = {
   lider: { card: ["tarjeta_lider_bci"], other_card: [] },
   jumbo: { card: ["t_credito", "cencopay"], other_card: ["t_debito"] },
+  easy: { card: ["t_credito", "cencopay"], other_card: ["t_debito"] },
 };
 
 /** The payment leg a parsed receipt names and the pesos it carries (see the contract's `paid_amount`). */

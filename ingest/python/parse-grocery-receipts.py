@@ -56,7 +56,9 @@ GENERIC_ROOT = cfraser_dir() / "grocery-receipts" / "staged"
 # such as «04/71/37» was read as month 71).
 # 6 (2026-12-18): a failed receipt's parse-error.json carries `failure_code` (a closed list, see
 # `FAILURE_CODES` in grocery_receipt_model.py), so a stuck one is re-read once to get its code.
-PARSER_VERSION = 6
+# 7 (2026-12-29): Easy; a Jumbo at the head office's address; a `VUELTO $` whose 0 the OCR lost and a
+# promo banner among the totals.
+PARSER_VERSION = 7
 
 # A receipt that could not be read: why, and what was read (see the module docstring).
 ERROR_FILE = "parse-error.json"
@@ -211,7 +213,7 @@ def main() -> int:
             new_failures.append({"root": doc.root, "dir": doc.dir.name, "error": error, "failure_code": e.code})
             continue
         if parsed.ignored_lines:
-            print(f"  note {doc.dir.name}: ignored {len(parsed.ignored_lines)} digit-less line(s) in the item section: "
+            print(f"  note {doc.dir.name}: ignored {len(parsed.ignored_lines)} digit-less line(s): "
                   + " | ".join(repr(l) for l in parsed.ignored_lines[:4]))
         if not args.check:
             payload = asdict(parsed)
