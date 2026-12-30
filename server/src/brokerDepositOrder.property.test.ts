@@ -5,7 +5,7 @@
  */
 import fc from "fast-check";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { BrokerNotification, TransferNotice } from "nw-tracker-contracts";
+import type { BrokerNotification, FundTransaction, TransferNotice } from "nw-tracker-contracts";
 import { settleAutomaticMirrorPairs } from "./automaticMirrorSettle.js";
 import { applyBankTransferNotices, settleBankTransferNotices } from "./bankTransferNotices.js";
 import { transferDayOfLine } from "./bankLineDay.js";
@@ -17,6 +17,7 @@ import { importCheckingPartialMovements } from "./checkingPartialMovementsImport
 import { db } from "./db.js";
 import { undoConfirmedMirrorPair } from "./confirmedMirrorPairs.js";
 import { confirmDepositLine, openDepositLineTies } from "./depositLineTies.js";
+import { importFintualCertificado } from "./fintualCertImport.js";
 import { declareFintualGoal } from "./fintualGoalDeclare.js";
 import { rolledBack } from "./ingestReceiver.js";
 import { bankPostedOn } from "./movementBankPostings.js";
@@ -60,23 +61,55 @@ type Wire = { what: "wire"; day: number };
 type TermDeposit = { what: "term_deposit"; day: number };
 /** One of the two receipts of a term deposit renewed with `AMOUNT` added or taken out: the line of it is the `term_deposit` one. */
 type Renewal = { what: "renewal"; receipt: "ended" | "began"; money: "added" | "taken out"; day: number };
-type Doc = Announcement | Deposit | Retiro | Line | Cartola | Notices | Wire | TermDeposit | Renewal;
+/** The investment of a deposit that arrived in the peso balance (`balance`), from there. */
+type Investment = { what: "investment"; day: number; double: boolean };
+/** Fintual's certificado: every deposit to a goal, investment and retiro of the example, a retiro `early` days before its payment. */
+type Certificado = { what: "certificado"; early: number };
+type Doc = Certificado | Investment | Announcement | Deposit | Retiro | Line | Cartola | Notices | Wire | TermDeposit | Renewal;
 
 const ymd = (day: number) => `2097-03-${String(10 + day).padStart(2, "0")}`;
 const pesos = (d: { double: boolean }) => (d.double ? 2 : 1) * AMOUNT;
 
-function mailOf(d: Deposit | Retiro | Announcement, n: number): BrokerNotification {
+type Mailed = Deposit | Retiro | Announcement | Investment;
+function mailOf(d: Mailed, n: number): BrokerNotification {
   if (d.what === "retiro") {
     return fintualRetiroPaid({ goal: GOALS[d.goal]!, amount_clp: pesos(d), units: `${20 * (n + 1)}.3457`, at: `${ymd(d.day)}T16:0${n}:00.000Z`, destination_account: NUMBER, message_id: `<vitest-order-${n}@test>` });
   }
   const base = { occurred_at: `${ymd(d.day)}T16:0${n}:00.000Z`, message_id: `<vitest-order-${n}@test>`, amount: pesos(d), currency: "clp" as const };
   if (d.what === "announcement") return brokerNotification({ kind: "deposit_announced", subject: "Tu depósito se asignó", ...base, goal_name: null });
+  if (d.what === "investment") {
+    const allocations = [{ goal_name: GOALS[0], fund_name: "Vitest Fund", serie: "A", apv_regime: null, amount: pesos(d), units: `${10 * (n + 1)}.3457` }];
+    return brokerNotification({ kind: "goal_investment", subject: "Invertimos tu plata", ...base, funded_from: "broker_balance", executed_on: ymd(d.day), allocations });
+  }
   if (d.shape === "balance" || d.shape === "racional") return brokerNotification({ kind: "deposit", subject: "Tu depósito está listo para invertir", ...base });
   const parts = d.shape === "goal" ? [pesos(d)] : [pesos(d) / 5, (pesos(d) * 4) / 5];
   return brokerNotification({
     kind: "goal_investment", subject: "Invertimos tu depósito", ...base, funded_from: "deposit", executed_on: ymd(d.day),
     allocations: parts.map((amount, i) => ({ goal_name: GOALS[i]!, fund_name: "Vitest Fund", serie: "A", apv_regime: null, amount, units: `${10 * (n + 1) + i}.3457` })),
   });
+}
+
+/** How often a poll ended with a row of the certificado paired to a bank line: a case that never sees one proves nothing of it. */
+let certificadoPairsSeen = 0;
+
+/** The rows of the goals the examples' mails also state, and of the purchase long ago. */
+function sendCertificado(d: Certificado, docs: readonly { doc: Doc; n: number }[]): void {
+  const goals = GOALS.map((name, i) => ({ id: `99008810${i}`, name }));
+  const transactions: FundTransaction[] = goals.map((investment) => ({ date: "2090-01-02", investment, medio: null, clp_in: 1_000_000, clp_out: 0, units_in: 1_000_000, units_out: 0, unit_value: 1 }));
+  const add = (goal: string, day: number, amount: number, units: number) => {
+    const investment = goals.find((g) => g.name === goal)!;
+    const [i, o] = amount > 0 ? [1, 0] : [0, 1];
+    transactions.push({ date: ymd(day), investment, medio: "Transferencia electronica", clp_in: i * amount, clp_out: -o * amount, units_in: i * units, units_out: o * units, unit_value: 1 });
+  };
+  for (const { doc, n } of docs) {
+    if (doc.what !== "deposit" && doc.what !== "investment" && doc.what !== "retiro") continue;
+    const mail = mailOf(doc, n);
+    if (doc.what === "retiro") add(GOALS[doc.goal]!, doc.day - d.early, -pesos(doc), Number(mail.units));
+    for (const a of mail.allocations ?? []) if (a.goal_name != null) add(a.goal_name, doc.day, a.amount, Number(a.units));
+  }
+  const closing = new Map(goals.map((g) => [g.id, { lastDay: "2097-03-31", units: transactions.filter((t) => t.investment.id === g.id).reduce((s, t) => s + t.units_in - t.units_out, 0) }]));
+  const { waiting } = importFintualCertificado(transactions, { maxMonth: "2097-12", automatic: { closing, otherSerie: new Map() } });
+  expect(waiting).toEqual([]);
 }
 
 const TERM_DEPOSIT_NUMBER = "099900000001";
@@ -182,9 +215,10 @@ const waiting = () =>
 
 /**
  * The ledger and what waits for a person after the documents arrive one by one, each followed by the poll that
- * sends every mail read so far. `then`: what a person does after, followed by one more poll.
+ * sends every mail read so far. `then`: what a person does after, followed by one more poll. `settled`: the money the
+ * certificado states, when not every mail of it is among the documents.
  */
-function after(docs: readonly { doc: Doc; n: number }[], then?: (poll: () => void, arrives: (doc: Doc, n: number) => void) => void) {
+function after(docs: readonly { doc: Doc; n: number }[], then?: (poll: () => void, arrives: (doc: Doc, n: number) => void) => void, settled = docs) {
   return rolledBack(() => {
     GOALS.forEach((name, i) =>
       goalBoughtLongAgo(declareFintualGoal({ goalId: `99008810${i}`, name, fundName: "Vitest Fund", publicSerie: 990188 + i, apvRegime: null, categorySlug: "fintual_risky_norris", rnProxy: false }).accountId)
@@ -197,6 +231,7 @@ function after(docs: readonly { doc: Doc; n: number }[], then?: (poll: () => voi
     clearAggregationCache();
     const mails: Record<"fintual" | "racional", BrokerNotification[]> = { fintual: [], racional: [] };
     const lines: Line[] = [];
+    let certificado: Certificado | null = null;
     const poll = () => {
       if (lines.length > 0) sendLines(lines);
       // The app reads the expenses between any two documents: that files categories and links of its own.
@@ -204,12 +239,16 @@ function after(docs: readonly { doc: Doc; n: number }[], then?: (poll: () => voi
       settleBankTransferNotices();
       settleAutomaticMirrorPairs();
       for (const broker of ["fintual", "racional"] as const) if (mails[broker].length > 0) applyBrokerNotifications({ broker, notifications: mails[broker] });
+      // The installed certificado is sent whole by every poll, after the mails.
+      if (certificado != null) sendCertificado(certificado, settled);
       settleAutomaticMirrorPairs();
+      certificadoPairsSeen += db.prepare(`SELECT COUNT(*) FROM movement_mirror_merges WHERE automatic = 1 AND 'fintual-certificado' IN (substr(out_document_key, 1, 19), substr(in_document_key, 1, 19))`).pluck().get() as number;
     };
     const arrives = (doc: Doc, n: number) => {
-      if (doc.what === "deposit" || doc.what === "retiro" || doc.what === "announcement") mails[doc.what === "deposit" && doc.shape === "racional" ? "racional" : "fintual"].push(mailOf(doc, n));
+      if (doc.what === "deposit" || doc.what === "retiro" || doc.what === "announcement" || doc.what === "investment") mails[doc.what === "deposit" && doc.shape === "racional" ? "racional" : "fintual"].push(mailOf(doc, n));
       else if (doc.what === "line") lines.push(doc);
       else if (doc.what === "notices" || doc.what === "wire") sendNotices(doc);
+      else if (doc.what === "certificado") certificado = doc;
       else if (doc.what === "term_deposit") sendTermDeposit(doc);
       else if (doc.what === "renewal") sendRenewal(doc);
       else sendCartola(doc.lines ?? docs.flatMap(({ doc: d }) => (d.what === "line" && !d.other ? [d] : [])));
@@ -487,6 +526,77 @@ describe("deposits to a broker and the bank's lines", () => {
       { numRuns: 6 }
     );
   }, 240_000);
+});
+
+describe("the certificado beside the mails of the same money and the bank's lines", () => {
+  const listed = (day: number, credit = false): Cartola => ({ what: "cartola", lines: [{ what: "line", day, double: false, named: true, credit }] });
+  const balance = (day: number): Doc[] => [{ what: "deposit", shape: "balance", day, double: false }, { what: "investment", day: day + 1, double: false }];
+  const goal = (day: number): Doc => ({ what: "deposit", shape: "goal", day, double: false });
+  const retiro = (day: number): Doc => ({ what: "retiro", goal: 0, day, double: false });
+  it.each<{ name: string; docs: Doc[] }>([
+    { name: "a deposit straight to a goal", docs: [goal(2), listed(1), { what: "certificado", early: 0 }] },
+    { name: "a deposit to the balance and its investment", docs: [...balance(1), listed(1), { what: "certificado", early: 0 }] },
+    { name: "a retiro paid days after it was sold", docs: [retiro(4), listed(4, true), { what: "certificado", early: 3 }] },
+  ])("leave one ledger in every order: $name", ({ docs }) => {
+    certificadoPairsSeen = 0;
+    expectOneLedger(docs);
+    expect(certificadoPairsSeen).toBeGreaterThan(0);
+  }, 240_000);
+
+  it("leave one ledger in every order", () => {
+    const day = fc.integer({ min: 0, max: 3 });
+    const money = fc.oneof(day.map(balance), day.map((d) => [goal(d)]), day.map((d) => [retiro(d + 1)]));
+    const twice = fc.tuple(fc.constantFrom("goal", "retiro"), day, day).map(([what, a, b]) => (what === "goal" ? [goal(a), goal(b)] : [retiro(a + 1), retiro(b + 1)]));
+    const lines = fc.array(line.map((l): Line => ({ ...l, double: false, other: false, prints: undefined })), { minLength: 1, maxLength: 2 });
+    certificadoPairsSeen = 0;
+    fc.assert(
+      fc.property(fc.oneof(money, twice), lines, fc.boolean(), fc.integer({ min: 0, max: 3 }), (docs, some, alone, early) => {
+        // A retiro its cartola does not list is never written, and one read before the cartola is: its credit is among them.
+        const paid = docs.flatMap((d): Line[] => (d.what === "retiro" ? [{ what: "line", day: d.day, double: false, named: true, credit: true }] : []));
+        const own = paid.length > 0 ? [...paid, ...some.slice(0, 2 - paid.length).map((l) => ({ ...l, credit: true }))] : some;
+        // The cartola lists the lines, which the daily listing had one by one before it or not.
+        const bank: Doc[] = alone || docs.length + own.length > 3 ? [{ what: "cartola", lines: own }] : [...own, { what: "cartola" }];
+        expectOneLedger([...docs, ...bank, { what: "certificado", early }]);
+      }),
+      { numRuns: 40 }
+    );
+    expect(certificadoPairsSeen).toBeGreaterThan(0);
+  }, 480_000);
+
+  it("a deposit link the app guessed holds no transfer: a second line that fits still takes it apart", () => {
+    const daily: Line = { what: "line", day: 0, double: false, named: true };
+    expectOneLedger([...balance(0), daily, daily, { what: "certificado", early: 0 }]);
+  }, 240_000);
+
+  /** The month's rows and transfers on file, ids included. */
+  const rowsOnFile = () => db.prepare(`SELECT id, occurred_on, account_id, from_account_id, to_account_id FROM movements WHERE occurred_on LIKE '2097-03-%' ORDER BY id`).all();
+  const pairOnFile = () => db.prepare(`SELECT transfer_movement_id FROM movement_mirror_merges WHERE automatic = 1`).pluck().all() as number[];
+
+  it("a pair a person filed something on stays as it is when its mail arrives", () => {
+    const docs = [listed(1), { what: "certificado", early: 0 } as const].map((doc, n) => ({ doc, n: n + 1 }));
+    // The certificado is written from the deposit's own mail, which has not arrived.
+    const mail = goal(2);
+    after(docs, (poll, arrives) => {
+      const [transfer] = pairOnFile();
+      expect(pairOnFile()).toHaveLength(1);
+      db.prepare(`INSERT INTO flow_notes (flow_id, account_id, notes) SELECT flow_id, from_account_id, 'Vitest nota' FROM movements WHERE id = ?`).run(transfer);
+      const before = rowsOnFile();
+      arrives(mail, 0);
+      poll();
+      expect(rowsOnFile()).toEqual(before);
+    }, [{ doc: mail, n: 0 }]);
+  });
+
+  it.each([0, 1])("of two pairs of the same pesos, the mail of one (%i) takes the one whose cuotas it states", (n) => {
+    const settled = [{ doc: goal(0), n: 0 }, { doc: goal(9), n: 1 }];
+    const bank: Doc = { what: "cartola", lines: [0, 9].map((day) => ({ what: "line", day, double: false, named: true })) };
+    const units = db.prepare(`SELECT units_delta FROM movements WHERE id IN (SELECT transfer_movement_id FROM movement_mirror_merges WHERE automatic = 1) ORDER BY 1`).pluck();
+    after([{ doc: { what: "certificado", early: 0 }, n: 2 }, { doc: bank, n: 3 }], (_poll, arrives) => {
+      expect(units.all()).toEqual([10.3457, 20.3457]);
+      arrives(settled[n]!.doc, n);
+      expect(units.all()).toEqual([n === 0 ? 20.3457 : 10.3457]);
+    }, settled);
+  });
 });
 
 describe("what a person answered stays, whatever arrives later", () => {

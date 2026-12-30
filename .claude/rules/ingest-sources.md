@@ -60,8 +60,9 @@ paths:
 **Bank listings and receipts**
 
 - **`bank_account.movements`: recent movements, a partial listing.** A row the bank dated after the fetch day is stored on
-  the fetch day, the latest day the money can have moved. The bank's date stays as its posting day, and everything that
-  identifies or matches the row reads that one. A peso listing without its fetch time is refused. A row that cannot be read
+  the fetch day, the latest day the money can have moved, and so is a row another document wrote first, unless a mail, a
+  receipt or a person dated it. The bank's date stays as its posting day, and everything that identifies or matches the
+  row reads that one. A peso listing without its fetch time is refused. A row that cannot be read
   fails the step, after the file is archived.
 - **The daily listing restates its own row only with a longer text**; a shorter or equal one writes nothing. N identical rows
   of one listing are N movements.
@@ -1263,6 +1264,8 @@ paths:
     sale beyond what the ledger holds waits for a person (`refuseOverdrawnGoals`).
   - **A row only a run's certificado wrote gives way to its mail's** (`fintualCertificadoRows.ts`), whatever the order they
     come in: a new writer of a goal's mail must replace it (`replaces_certificado_row`), or the order decides the ledger.
+    Paired with its bank line before that mail was read, it is taken out of the transfer first
+    (`fintualCertificadoPairs.ts`), and a transfer a person filed something on stays.
   - The certificado prints no kind of goal: the reserve waits among the ordinary goals until a read of the goals states
     it, which corrects a goal the certificado declared once and never again.
 - **Several certificados are one** (`certificadoFile.ts`): the newest, with the days only an older one states. Install one

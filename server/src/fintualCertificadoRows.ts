@@ -17,9 +17,14 @@ import { movementRecordsNaming } from "./movementWrites.js";
 
 const KEY_PREFIX = "fintual-certificado|";
 
+/** SQL: a document kind and key are those of a row an automatic certificado import wrote. */
+export function certificadoRowDocumentSql(kind: string, key: string): string {
+  return `(${kind} = 'broker_document' AND COALESCE(${key}, '') LIKE '${KEY_PREFIX}%')`;
+}
+
 /** SQL: the movement `alias` is a row an automatic certificado import wrote. */
 export function certificadoRowSql(alias: string): string {
-  return `EXISTS (SELECT 1 FROM flow_evidence ce WHERE ce.source_table = 'movements' AND ce.source_row_id = ${alias}.id AND ce.source_kind = 'broker_document' AND ce.document_key LIKE '${KEY_PREFIX}%')`;
+  return `EXISTS (SELECT 1 FROM flow_evidence ce WHERE ce.source_table = 'movements' AND ce.source_row_id = ${alias}.id AND ${certificadoRowDocumentSql("ce.source_kind", "ce.document_key")})`;
 }
 
 export function certificadoRowEvidence(goalId: string, ymd: string): MovementEvidence {
@@ -30,6 +35,15 @@ export function certificadoRowEvidence(goalId: string, ymd: string): MovementEvi
 export function replaceableCertificadoRow(movementId: number): boolean {
   const written = db.prepare(`SELECT 1 FROM movements m WHERE m.id = ? AND m.account_id IS NOT NULL AND ${certificadoRowSql("m")}`).get(movementId) !== undefined;
   return written && !heldByAPerson(movementId, db) && movementRecordsNaming(movementId).length === 0;
+}
+
+/**
+ * A certificado's row given back by a transfer it was paired into: the mail that found its money there kept its time
+ * on the transfer, and with it the row would no longer give way to its mail ({@link replaceableCertificadoRow}).
+ */
+export function forgetMailOfCertificadoRow(movementId: number): void {
+  if (db.prepare(`SELECT 1 FROM movements m WHERE m.id = ? AND ${certificadoRowSql("m")}`).get(movementId) === undefined) return;
+  for (const table of ["movement_event_times", "broker_deposit_mail_claims"]) db.prepare(`DELETE FROM ${table} WHERE movement_id = ?`).run(movementId);
 }
 
 /** The last day the certificado wrote a row of the account on; null when it wrote none. */

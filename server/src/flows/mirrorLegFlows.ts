@@ -50,6 +50,8 @@ const KEYED_VALUE_TABLES: readonly { table: string; value: (alias: string) => st
   { table: "flow_big_groups", value: (a) => `${a}.group_slug`, code: "conflicting_big_group" },
 ];
 
+/** A deposit link the app matched by itself: it is decided again from the rows each time, so nobody's answer goes with it. */
+export const APP_DEPOSIT_LINK_SQL = `(kind = 'funded_deposit' AND link_source = 'auto')`;
 const HAND_DEPOSIT_LINK_SQL = `kind = 'funded_deposit' AND link_source = 'manual'`;
 
 /** Why legs cannot become one transfer: the code the panel words, and a line for errors and logs. */
@@ -156,13 +158,13 @@ export function cardPaymentDebitConflict(debitFlowId: number, dbHandle: Database
 }
 
 /**
- * Whether anything hangs off a flow: the assignments the flow-retirement triggers keep a flow for (categories of
- * `ignoredCategoriesSql` aside), and a link a person made to it (the credit they said is a withdrawal's), which goes with
+ * Whether anything hangs off a flow: the assignments the flow-retirement triggers keep a flow for (the rows of a table
+ * that `ignored` says aside), and a link a person made to it (the credit they said is a withdrawal's), which goes with
  * the flow's last movement.
  */
-export function flowHoldsAssignments(flowId: number, dbHandle: Database, ignoredCategoriesSql = "0"): boolean {
-  const tables = [...FLOW_HOLDING_TABLES, "flow_links"];
-  if (tables.some((t) => dbHandle.prepare(`SELECT 1 FROM ${t} WHERE flow_id = ?${t === "flow_categories" ? ` AND NOT ${ignoredCategoriesSql}` : ""}`).get(flowId) != null)) return true;
+export function flowHoldsAssignments(flowId: number, dbHandle: Database, ignored: { flow_categories?: string; flow_links?: string } = {}): boolean {
+  const aside: Record<string, string | undefined> = ignored;
+  if ([...FLOW_HOLDING_TABLES, "flow_links"].some((t) => dbHandle.prepare(`SELECT 1 FROM ${t} WHERE flow_id = ? AND NOT ${aside[t] ?? "0"}`).get(flowId) != null)) return true;
   if (dbHandle.prepare(`SELECT 1 FROM flow_links WHERE counterpart_flow_id = ? AND link_source = 'manual'`).get(flowId) != null) return true;
   return dbHandle.prepare(`SELECT 1 FROM card_refund_links WHERE flow_id = ? OR purchase_flow_id = ?`).get(flowId, flowId) != null;
 }

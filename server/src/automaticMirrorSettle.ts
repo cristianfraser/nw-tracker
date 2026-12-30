@@ -22,6 +22,7 @@
 import { bankDocumentsSettleDay } from "./bankDataCoverage.js";
 import { db } from "./db.js";
 import { InputError } from "./inputError.js";
+import { forgetMailOfCertificadoRow } from "./fintualCertificadoRows.js";
 import { holdsAnswer, recordsLost } from "./interchangeableRows.js";
 import { bankPostedOn, redateMovementKeepingBankDay } from "./movementBankPostings.js";
 import {
@@ -69,19 +70,28 @@ function convert(pairs: MirrorPairRef[], rule: AutomaticMirrorRule): ConvertedMi
   return converted;
 }
 
+export type AutomaticTransfer = NamedCounterpartVerdict["withdrawn"][number];
+
 /**
- * Gives back the rows of a transfer the rule would not make now. One a record names, or one whose undo would lose what a
- * person filed, keeps standing.
+ * Gives back the two rows of an automatic transfer, or null when it keeps standing: a record names it, or its undo
+ * would lose what a person filed.
  * A row keeps the day a mail gave the transfer: on its earlier day the pair would fit again, and every run would make and withdraw it.
  */
-function withdraw({ transfer: transferId, out_day, in_day }: NamedCounterpartVerdict["withdrawn"][number]): boolean {
-  if (recordsLost(transferId).length > 0 || differenceHoldsDepositAnswer(transferId)) return false;
+export function giveBackAutomaticPair({ transfer: transferId, out_day, in_day }: AutomaticTransfer): { restored_out_id: number; restored_in_id: number } | null {
+  if (recordsLost(transferId).length > 0 || differenceHoldsDepositAnswer(transferId)) return null;
   const legs = undoMirrorConversion(transferId);
   for (const [id, day] of [[legs.restored_out_id, out_day], [legs.restored_in_id, in_day]] as const) {
+    forgetMailOfCertificadoRow(id);
     const row = db.prepare(`SELECT account_id, occurred_on FROM movements WHERE id = ?`).get(id) as { account_id: number; occurred_on: string };
     if (row.occurred_on !== day) redateMovementKeepingBankDay({ movementId: id, accountId: row.account_id, occurredOn: day, bankPostedOn: bankPostedOn(id, row.account_id) });
   }
-  console.log(`transfer ${transferId}, paired by itself, withdrawn: another row that fits it is on file, its line names someone else, or a side does not prove it is a transfer's`);
+  return legs;
+}
+
+/** Gives back the rows of a transfer the rule would not make now. */
+function withdraw(t: AutomaticTransfer): boolean {
+  if (giveBackAutomaticPair(t) == null) return false;
+  console.log(`transfer ${t.transfer}, paired by itself, withdrawn: another row that fits it is on file, its line names someone else, or a side does not prove it is a transfer's`);
   return true;
 }
 

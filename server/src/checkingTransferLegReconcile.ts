@@ -37,7 +37,7 @@ import { brokerByAccount, lineMayBeOf, linesLeftFor } from "./brokerBankLines.js
 import { isMovementBalanceCashCategory, listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts.js";
 
 
-import { BANK_POSTED_ON_SQL, BANK_POSTING_JOIN_SQL, recordBankPosting } from "./movementBankPostings.js";
+import { BANK_POSTED_ON_SQL, BANK_POSTING_JOIN_SQL, bankPostedOn, occurredOnBasis, recordBankPosting } from "./movementBankPostings.js";
 import { inStatedOrder } from "./sameDayOrder.js";
 import { signedNativeDeltaForAccountMovement, type MovementTransferRow } from "./movementTransfer.js";
 
@@ -209,7 +209,9 @@ export function claimTransferLegForBankRow(
   line: BankLine | null,
   dbHandle: Database = db
 ): void {
-  recordBankPosting(transferMovementId, accountId, bankDateYmd, dbHandle);
+  // Listed again on the same bank day, its own day rests on what it did: a listing's fetch day stays one an earlier day replaces.
+  const listedAgain = bankPostedOn(transferMovementId, accountId, dbHandle) === bankDateYmd;
+  recordBankPosting(transferMovementId, accountId, bankDateYmd, dbHandle, listedAgain ? occurredOnBasis(transferMovementId, accountId, dbHandle) : "evidence");
   if (line != null) stateBankLineOnTransfer(transferMovementId, accountId, line, dbHandle);
 }
 
