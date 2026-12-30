@@ -6,11 +6,22 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { resolveRepoRoot } from "../paths.js";
+import { readStepResult, STEP_RESULT_ENV } from "../stepResult.js";
 
 const NAMES = ["card-movements-2097-01-01.json", "card-movements-2097-01-02.json", "card-movements-2097-01-03.json"];
 
-/** The import as a process over three staged feeds and a server that takes the first card feed and answers `refusal` to the second. */
-async function importFeeds(refusal: { status: number; body: object }, args: string[] = []): Promise<{ code: number | null; sent: string[]; output: string }> {
+/** What a receiver answers a document it holds under the same name with other content: no details. */
+const conflict = (kind: string) => ({
+  status: 200,
+  body: { kind, schema_version: 1, status: "conflict", retry: false, dry_run: false, message: "applied before with another payload", conflicts: [{ at: "vitest", fields: [], message: "stored a, received b" }] },
+});
+
+/** The import as a process over three staged feeds and a server that takes the first card feed and answers `refusal` to the second (`of`: to its balances). */
+async function importFeeds(
+  refusal: { status: number; body: object },
+  args: string[] = [],
+  of = "card.unbilled_movements"
+): Promise<{ code: number | null; sent: string[]; output: string; staged: string[]; problems: string[] }> {
   const cfraser = fs.mkdtempSync(path.join(os.tmpdir(), "nw-feed-balances-"));
   const dir = path.join(cfraser, "santander-movements");
   fs.mkdirSync(dir);
@@ -28,7 +39,7 @@ async function importFeeds(refusal: { status: number; body: object }, args: stri
       const { source } = JSON.parse(body) as { source: { ref: string } }; // json-ok: the client's own request
       sent.push(`${kind} ${source.ref.slice(-7, -5)}`);
       res.setHeader("content-type", "application/json");
-      if (kind === "card.unbilled_movements" && source.ref === NAMES[1]) {
+      if (kind === of && source.ref === NAMES[1]) {
         res.statusCode = refusal.status;
         return void res.end(JSON.stringify(refusal.body));
       }
@@ -39,14 +50,15 @@ async function importFeeds(refusal: { status: number; body: object }, args: stri
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   try {
     const { NW_INGEST_JOB_ID: _job, NW_INGEST_STEP_RESULT: _result, ...env } = process.env;
+    const stepResult = path.join(cfraser, "step.json");
     const child = spawn(path.join(resolveRepoRoot(), "node_modules", ".bin", "tsx"), [path.join(resolveRepoRoot(), "ingest/src/santander/importCardMovementsMain.ts"), ...args], {
-      env: { ...env, CFRASER_CSV_DIR: cfraser, SERVER_URL: `http://127.0.0.1:${(server.address() as AddressInfo).port}` },
+      env: { ...env, CFRASER_CSV_DIR: cfraser, SERVER_URL: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, [STEP_RESULT_ENV]: stepResult },
     });
     let output = "";
     child.stdout.on("data", (d: Buffer) => (output += String(d)));
     child.stderr.on("data", (d: Buffer) => (output += String(d)));
     const code = await new Promise<number | null>((resolve, reject) => child.on("error", reject).on("close", resolve));
-    return { code, sent, output };
+    return { code, sent, output, staged: fs.readdirSync(dir).filter((n) => n.endsWith(".json")), problems: readStepResult(stepResult).problems ?? [] };
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
     fs.rmSync(cfraser, { recursive: true, force: true });
@@ -72,5 +84,19 @@ describe("the balances of card feeds whose cards are held back", () => {
     const { code, sent, output } = await importFeeds({ status: 422, body: { error: "undeclared_account", message: "vitest: no such card yet" } }, ["--wait-for-account"]);
     expect(sent, output).toEqual(ALL_BALANCES_IN_ORDER);
     expect(code).toBe(0);
+  }, 30_000);
+});
+
+describe("a feed the server holds under the same name with other content", () => {
+  const IN_ORDER = ["01", "02", "03"].flatMap((n) => [`card.unbilled_movements ${n}`, `bank_account.balances ${n}`]);
+
+  it.each(["card.unbilled_movements", "bank_account.balances"])("%s: holds back none of the later ones, and the step says which it was", async (kind) => {
+    const { code, sent, output, staged, problems } = await importFeeds(conflict(kind), [], kind);
+    expect(sent, output).toEqual(IN_ORDER);
+    expect(problems).toEqual([expect.stringContaining(NAMES[1]!)]);
+    expect(problems[0]).toContain("applied before with another payload");
+    // The cards' refusal keeps the file for a person; its balances' alone does not.
+    expect(staged).toEqual(kind === "card.unbilled_movements" ? [NAMES[1]] : []);
+    expect(code).toBe(1);
   }, 30_000);
 });

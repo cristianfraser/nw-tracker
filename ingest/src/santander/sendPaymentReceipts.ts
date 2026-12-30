@@ -17,7 +17,7 @@ import path from "node:path";
 import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { lateIsRecent, type CardPaymentReceiptApplyDetails, type CardPaymentReceiptPayload, type IngestResult } from "nw-tracker-contracts";
 import { describeIngestFailure } from "../serverApi.js";
-import { sendStaged } from "../stagedFiles.js";
+import { conflictProblem, sendStaged } from "../stagedFiles.js";
 import { reportKeyedNotices } from "../stepResult.js";
 import { gapNotice, type KeyedNotice } from "../gapNotice.js";
 
@@ -46,7 +46,7 @@ export async function sendPaymentReceipts<D extends { file: string }>(
     report(d, result) {
       answered++;
       if (result.status === "conflict") {
-        problems.push(`${path.basename(d.file)}: conflict — ${result.message ?? "the server gave no reason"}`);
+        problems.push(conflictProblem(path.basename(d.file), result));
         return;
       }
       const details = result.details as CardPaymentReceiptApplyDetails;

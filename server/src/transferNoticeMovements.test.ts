@@ -194,6 +194,19 @@ describe("movements written from transfer mails", () => {
     });
   });
 
+  it("keeps each of two mails of one day and amount on the movement written from it, whichever was stored first", () => {
+    const [a, b] = [outgoing(today, 21_111, { name: "PRUEBA DEMO ANA", rut: null }), outgoing(today, 21_111, { name: "EJEMPLO SOTO LUIS", rut: null })];
+    a.sent_at_chile = `${today} 10:00`;
+    b.sent_at_chile = `${today} 10:05`;
+    for (const notices of [[a, b], [b, a]]) {
+      const written = applyBankTransferNotices({ issuer: "santander", notices }).synthesized;
+      expect(written).toHaveLength(2);
+      for (const w of written) expect(db.prepare(`SELECT movement_id FROM movement_transfer_notices WHERE message_id = ?`).get(w.message_id)).toEqual({ movement_id: w.movement_id });
+      for (const t of ["movement_transfer_notices", "transfer_notice_movements", "bank_transfer_notices"]) db.prepare(`DELETE FROM ${t} WHERE message_id IN (?, ?)`).run(a.message_id, b.message_id);
+      for (const w of written) db.prepare(`DELETE FROM movements WHERE id = ?`).run(w.movement_id);
+    }
+  });
+
   it("never writes a credit for an old mail, and never again for one whose credit was deleted", () => {
     const old = incoming(chileCalendarAddDays(today, -(TRANSFER_NOTICE_MOVEMENT_MAX_AGE_DAYS + 1)), 33_333);
     expect(applyBankTransferNotices({ issuer: "bancochile", notices: [old] }).synthesized).toEqual([]);

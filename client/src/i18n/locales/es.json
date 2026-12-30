@@ -2636,7 +2636,8 @@
     },
     "noDataYet": {
       "ledger": "Aún no hay datos. Ejecuta la importación y esta página se calculará con lo que traiga.",
-      "dollar_rate": "Aún no hay un valor del dólar registrado. La sincronización de mercado lo carga."
+      "dollar_rate": "Aún no hay un valor del dólar registrado. La sincronización de mercado lo carga.",
+      "net_worth": "Aún no hay patrimonio: ninguna cuenta con dinero tiene movimientos. Conecta o agrega una cuenta bancaria, un fondo o una corredora y esta página se calculará con eso."
     },
     "unitWithoutRates": "Aún no hay tasas de {{unit}} registradas, así que no se puede mostrar nada en esa moneda. Elige otra. La sincronización de mercado carga las tasas; las del euro requieren una cuenta gratuita del Banco Central.",
     "apiBadResponse": "El servidor envió una respuesta inesperada. Inténtalo de nuevo en un momento.",

@@ -158,6 +158,8 @@ const OTHER_PARAMS: Record<string, string> = {
 
 type Answer = { route: string; path: string; status: number; body: string };
 
+const refusedUnexpectedly = async (install: Install, account: number | null) => (await walk(install, account)).filter((a) => unexpected(a, account));
+
 async function walk(install: Install, accountId: number | null): Promise<Answer[]> {
   const account = accountId ?? NO_ID;
   const get = async (route: string, p: string): Promise<Answer> => {
@@ -271,8 +273,6 @@ describe("every GET route on a new install", () => {
   }, 180_000);
   afterAll(() => install?.stop());
 
-  const refusedUnexpectedly = async (account: number | null) =>
-    (await walk(install, account)).filter((a) => unexpected(a, account));
   const taxReturn = async (taxYear: number) => {
     const res = await fetch(`${install.base}/api/tax-return?tax_year=${taxYear}`);
     return { status: res.status, body: (await res.json()) as { code?: string; error?: string; rows?: { code: number }[] } };
@@ -282,15 +282,15 @@ describe("every GET route on a new install", () => {
 
   // The order an install goes through; each test takes the server on from the one before it.
   it("with nothing stored", async () => {
-    expect(await refusedUnexpectedly(null)).toEqual([]);
+    expect(await refusedUnexpectedly(install, null)).toEqual([]);
   }, WALK_TIMEOUT_MS);
 
   it("with only last year's rates", async () => {
-    expect(await refusedUnexpectedly(await install.to("recent_rates"))).toEqual([]);
+    expect(await refusedUnexpectedly(install, await install.to("recent_rates"))).toEqual([]);
   }, WALK_TIMEOUT_MS);
 
   it("with rates only", async () => {
-    expect(await refusedUnexpectedly(await install.to("rates"))).toEqual([]);
+    expect(await refusedUnexpectedly(install, await install.to("rates"))).toEqual([]);
   }, WALK_TIMEOUT_MS);
 
   it("a year with a boleta has its return without a ledger, and another year still has nothing", async () => {
@@ -302,11 +302,11 @@ describe("every GET route on a new install", () => {
   });
 
   it("with one empty account", async () => {
-    expect(await refusedUnexpectedly(await install.to("account"))).toEqual([]);
+    expect(await refusedUnexpectedly(install, await install.to("account"))).toEqual([]);
   }, WALK_TIMEOUT_MS);
 
   it("with its first movement", async () => {
-    expect(await refusedUnexpectedly(await install.to("movement"))).toEqual([]);
+    expect(await refusedUnexpectedly(install, await install.to("movement"))).toEqual([]);
   }, WALK_TIMEOUT_MS);
 
   it("a ledger whose year has no closing rate is an error, not an empty install", async () => {
@@ -319,10 +319,31 @@ describe("every GET route on a new install", () => {
 
   it("with movements and only the dollar's rates, as the first import may find it", async () => {
     await install.to("dollar_account");
-    expect(await refusedUnexpectedly(await install.to("only_dollar_rates"))).toEqual([]);
+    expect(await refusedUnexpectedly(install, await install.to("only_dollar_rates"))).toEqual([]);
   }, WALK_TIMEOUT_MS);
 
   it("with movements before any rate", async () => {
-    expect(await refusedUnexpectedly(await install.to("no_rates"))).toEqual([]);
+    expect(await refusedUnexpectedly(install, await install.to("no_rates"))).toEqual([]);
   }, WALK_TIMEOUT_MS);
+});
+
+/** What each install's own account may answer besides: a card and a goal are no cash account, and the card's statement has no PDF on disk. */
+const noCashLedger = (a: Answer) => a.status === 400 && a.route === "/api/accounts/:id/checking-statement";
+const NOT_OF = {
+  only_a_card: (a: Answer) => noCashLedger(a) || (a.route === "/api/import-sync/document-coverage" && a.body.includes("missing PDF for source_pdf")),
+  only_a_bank_account: () => false,
+  only_fintual: noCashLedger,
+};
+
+describe("every GET route on an install with one thing only", () => {
+  it.each(["only_a_card", "only_a_bank_account", "only_fintual"] as const)("%s", async (step) => {
+    const install = await bootEmptyInstall();
+    try {
+      await install.to("rates");
+      const refused = await refusedUnexpectedly(install, await install.to(step));
+      expect(refused.filter((a) => !NOT_OF[step](a))).toEqual([]);
+    } finally {
+      await install.stop();
+    }
+  }, WALK_TIMEOUT_MS + 180_000);
 });

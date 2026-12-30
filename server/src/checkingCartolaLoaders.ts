@@ -20,7 +20,7 @@ import { dashboardBucketForAssetGroupSlug } from "./assetGroupTree.js";
 
 import { loadBudaBufferAccountId, loadCryptoCoinAccountIdsFundedByBuda } from "./budaAccounts.js";
 import { dbStateMemo } from "./dbStateMemo.js";
-import { partialMovementSupersededByCartola } from "./checkingCartolaPartialReconcile.js";
+import { cartolaRowsOf } from "./checkingCartolaPartialReconcile.js";
 import { CHECKING_GASTOS_CASH_GROUP, isCheckingOwnTraspasoInflow } from "./checkingDescriptionPredicates.js";
 import { bankRowText, movementDescription, type BankRowText } from "./bankRowFacts.js";
 import { db } from "./db.js";
@@ -169,12 +169,12 @@ export function listCheckingMovements(accountId: number, direction: "in" | "out"
     .filter((row) => {
       if (row.kind !== "daily_listing") return true;
       const listed = listedFactsOfEvidence(row.id, row.kind, row)!;
-      return !partialMovementSupersededByCartola(accountId, {
+      return cartolaRowsOf(accountId, {
         occurred_on: listed.bank_day,
         amount_clp: listed.amount_clp,
         description: listed.description,
         document_no: listed.document_no,
-      });
+      }).length === 0;
     })
     .map(({ id, occurred_on, amount_clp }) => ({ id, occurred_on, amount_clp, ...bankRowText(id) }));
 }

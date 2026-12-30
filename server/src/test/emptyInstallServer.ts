@@ -13,7 +13,13 @@ import { initServerConfig } from "../config.js";
 import { createPanelAccount } from "../createPanelAccount.js";
 import { db } from "../db.js";
 import { APP_EVIDENCE } from "../flows/movementEvidence.js";
+import { applyBrokerNotifications } from "../brokerNotificationsApply.js";
+import { importCheckingCartola } from "../checkingCartolaImport.js";
+import { declareFintualGoal } from "../fintualGoalDeclare.js";
 import { insertMovement } from "../movementWrites.js";
+import { brokerNotification } from "./brokerNotificationFixtures.js";
+import { billedLine, statementDocument } from "./cardDocuments.js";
+import { createTempCardMaster } from "./tempCardMaster.js";
 import { SECURITY_ITEM_NOT_FOUND, useSecurityRun } from "../serverKeychain.js";
 import { seedNavTree } from "../seedNavTree.js";
 import { assertAccountsPlaced } from "../accountPlacement.js";
@@ -104,6 +110,53 @@ const STEPS = {
       account: { account_type: "usd_cash", name: "Dollar account", bucket_slug: "checking_accounts", exclude_from_group_totals: false },
     }).account_id;
     insertMovement({ accountId: dollars, amount: 900, currency: "usd", flowKind: "deposit", occurredOn: `${closedYear}-04-15`, evidence: APP_EVIDENCE });
+  },
+  /** Installs whose person has one thing only, each on a server of its own with its rates. A card, by its statement: no movement. */
+  only_a_card: () => {
+    const accountId = createTempCardMaster({ issuer: "santander", last4: "4973", key: "empty-install" });
+    const card = { accountId, issuer: "santander" as const, number: "000049730000", last4: "4973" };
+    const month = chileCalendarAddDays(`${today.slice(0, 7)}-01`, -20).slice(0, 7);
+    statementDocument(card, { from: `${month}-01`, close: `${month}-20` }, [billedLine(`${month}-05`, "CAFE DEMO", 12_000)])();
+    // The name the coverage page reads the card and the currency from.
+    db.prepare(`UPDATE cc_statements SET source_pdf = ? WHERE account_id = ?`).run(`${month}-20 tarjeta 4973.pdf`, accountId);
+    account = accountId;
+  },
+  /** A checking account, by its cartola. */
+  only_a_bank_account: () => {
+    account = createPanelAccount({
+      account: { account_type: "clp_cash", name: "Checking account", bucket_slug: "checking_accounts", exclude_from_group_totals: false },
+    }).account_id;
+    const month = `${closedYear}-03`;
+    importCheckingCartola(account, {
+      source_file: "empty-install.xlsx",
+      period_month: month,
+      period_from: `${month}-01`,
+      period_to: `${month}-31`,
+      saldo_inicial_clp: 100_000,
+      saldo_final_clp: 70_000,
+      movements: [{ occurred_on: `${month}-12`, amount_clp: -30_000, branch: "Principal", description: "Compra demo", document_no: "" }],
+      skipped: [],
+      notes: [],
+    });
+  },
+  /** A goal of Fintual, by its mail. */
+  only_fintual: () => {
+    account = declareFintualGoal({ goalId: "990088100", name: "Demo goal", fundName: "Demo Fund", publicSerie: 990188, apvRegime: null, categorySlug: "fintual_risky_norris", rnProxy: false }).accountId;
+    applyBrokerNotifications({
+      broker: "fintual",
+      notifications: [
+        brokerNotification({
+          kind: "goal_investment",
+          subject: "Invertimos tu plata",
+          occurred_at: `${closedYear}-03-15T16:00:00.000Z`,
+          message_id: "<empty-install@test>",
+          amount: 200_000,
+          currency: "clp",
+          executed_on: `${closedYear}-03-15`,
+          allocations: [{ goal_name: "Demo goal", fund_name: "Demo Fund", serie: "A", apv_regime: null, amount: 200_000, units: "150.5" }],
+        }),
+      ],
+    });
   },
   /** The first import waits for the dollar's history only: the other series may still be loading. */
   only_dollar_rates: () => forget(RATE_TABLES.filter((t) => t !== "fx_daily")),

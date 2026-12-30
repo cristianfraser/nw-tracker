@@ -278,9 +278,13 @@ button.axisMonth:hover,
   flex-direction: column;
 }
 
+/* A category pill's clear «×» hangs past the rows' right edge: the box runs half a rem into the
+   gutter, as the home rail's does (page-grid.css), so the «×» never makes the rows scroll sideways. */
 .listScroll {
   flex: 1;
   min-height: 0;
+  margin-right: -0.5rem;
+  padding-right: 0.5rem;
   overflow-y: var(--scroll-list-y, auto);
 }
 

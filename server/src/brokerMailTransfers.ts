@@ -29,7 +29,7 @@ import { settleCashOpeningsOfBroker } from "./cashOpeningBalances.js";
 import { chileCalendarAddDays } from "./chileDate.js";
 import { db } from "./db.js";
 import { movementArrival, movementArrivesAs, type FlowArrival } from "./flows/flowFirstSeen.js";
-import { flowHoldsAssignments } from "./flows/mirrorLegFlows.js";
+import { flowHoldsAssignments, APP_DEPOSIT_LINK_SQL } from "./flows/mirrorLegFlows.js";
 import { MATCH_WINDOWS } from "./matching/windows.js";
 import { appFiledCategorySql } from "./ccExpenseCategories.js";
 import { checkingMovementFlowKind } from "./checkingBankCharges.js";
@@ -262,7 +262,7 @@ export function openMailTransfers(accountId: number, dbHandle: Database = db): O
 /** What a person filed on the transfer would go with it, or a tax settlement names it. */
 export function heldByAPerson(movementId: number, dbHandle: Database): boolean {
   const { flow_id } = dbHandle.prepare(`SELECT flow_id FROM movements WHERE id = ?`).get(movementId) as { flow_id: number | null };
-  if (flow_id != null && flowHoldsAssignments(flow_id, dbHandle, appFiledCategorySql())) return true;
+  if (flow_id != null && flowHoldsAssignments(flow_id, dbHandle, { flow_categories: appFiledCategorySql(), flow_links: APP_DEPOSIT_LINK_SQL })) return true;
   return ["f22_settlements", "us_f1040_settlements"].some((t) => dbHandle.prepare(`SELECT 1 FROM ${t} WHERE movement_id = ?`).get(movementId) !== undefined);
 }
 
@@ -274,8 +274,8 @@ export function heldByAPerson(movementId: number, dbHandle: Database): boolean {
  */
 export function applyMailTransferVerdicts(accountId: number, assigned: MailTransferVerdicts, dbHandle: Database = db): Map<number, FlowArrival> {
   const known = new Map<number, FlowArrival>();
-  const restate = dbHandle.prepare(`UPDATE broker_transfer_lines SET bank_day = ?, stored_day = ?, description = ?, document_no = ? WHERE movement_id = ? AND account_id = ?`);
-  for (const [id, l] of assigned.relisted) restate.run(l.bank_day, l.stored_day, l.description, l.document_no, id, accountId);
+  const restate = dbHandle.prepare(`UPDATE broker_transfer_lines SET bank_day = @bank_day, stored_day = IIF(bank_day = @bank_day, MIN(stored_day, @stored_day), @stored_day), description = @description, document_no = @document_no WHERE movement_id = @id AND account_id = @account_id`);
+  for (const [id, l] of assigned.relisted) restate.run({ bank_day: l.bank_day, stored_day: l.stored_day, description: l.description, document_no: l.document_no, id, account_id: accountId });
   if (assigned.listed_mail_transfers.size === 0 && assigned.withdrawn.length === 0) return known;
   const settledBrokers = new Set<BrokerSlug>();
   const closeClaim = dbHandle.prepare(`UPDATE broker_deposit_mail_claims SET unlisted_mail_day = NULL, unlisted_window_end = NULL WHERE movement_id = ?`);

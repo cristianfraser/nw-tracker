@@ -16,7 +16,7 @@ import { accountIdsInPortfolioGroupForTotals } from "./portfolioGroupTree.js";
 import { chileCalendarAddDays, chileCalendarTodayYmd } from "./chileDate.js";
 import { coreCurrencyCodes, roundToCurrency } from "./displayUnits.js";
 import { convertCurrency } from "./rates.js";
-import { requireDollarRates, requireLedgerData } from "./noDataYet.js";
+import { requireDollarRates, requireLedgerData, requireMovements } from "./noDataYet.js";
 import {
   PROJECTION_INFLATION_BOUNDS,
   PROJECTION_MONEY_BOUNDS,
@@ -477,7 +477,10 @@ export function buildProjectionsPayload(unit: TsUnit, params: ProjectionParams) 
     (p) => typeof p.total_nw === "number" && Number.isFinite(p.total_nw)
   );
   const last = historical[historical.length - 1];
-  if (!last) throw new Error("no historical net-worth points to project from");
+  if (!last) {
+    requireMovements();
+    throw new Error("no historical net-worth points to project from");
+  }
   const baseTotal = Number(last.total_nw);
   const baseInvested = typeof last.invested === "number" ? last.invested : 0;
 

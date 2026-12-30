@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { TransferNotice } from "nw-tracker-contracts";
 import { db } from "./db.js";
-import { applyBankTransferNotices } from "./bankTransferNotices.js";
+import { applyBankTransferNotices, settleBankTransferNotices } from "./bankTransferNotices.js";
 import { nonAnchorClpFlowTotals } from "./checkingCartolaBalances.js";
 import { checkingAccountId } from "./checkingCartolaImport.js";
 import { importCheckingPartialMovements } from "./checkingPartialMovementsImport.js";
@@ -120,6 +120,32 @@ describe("transfer notices re-date bank rows the bank listed after the mail", ()
     expect(occurredOn(id)).toBe("2026-10-08");
     expect(bankPostedOn(id, account)).toBe("2026-10-09");
     expect(occurredOnBasis(id, account)).toBe("evidence");
+  });
+
+  it("leaves a mail on the line that prints its payee, and both lines on their days, whichever of the three came first", () => {
+    const day = "2026-10-09";
+    const lines = { hers: "Transf a PRUEBA DEMO ANA", his: "Transf a EJEMPLO SOTO LUIS" };
+    const after = (order: readonly ("hers" | "his" | "mail")[]) =>
+      rolledBack(() => {
+        const notice = outgoing("2026-10-08 15:02", 41_251, { name: "Ana Prueba Demo", rut: null });
+        const ids = new Map<string, number>();
+        for (const step of order) {
+          if (step === "mail") applyBankTransferNotices({ issuer: "santander", notices: [notice] });
+          else {
+            const description = `${lines[step]} ${NOTE_TAG}`;
+            importCheckingPartialMovements(account, [{ occurred_on: day, description, amount_clp: -41_251, document_no: "" }], READ_AFTER_ROWS);
+            ids.set(step, (db.prepare(`SELECT id FROM movements WHERE account_id = ? AND note LIKE ?`).get(account, `%|${description}%`) as { id: number }).id);
+          }
+        }
+        settleBankTransferNotices("2026-12-01");
+        return {
+          paired: (pairedWith(notice.message_id) as { movement_id: number }[]).map((p) => [...ids].find(([, id]) => id === p.movement_id)?.[0]),
+          days: Object.fromEntries((["hers", "his"] as const).map((k) => [k, [occurredOn(ids.get(k)!), bankPostedOn(ids.get(k)!, account)]])),
+        };
+      });
+    const right = { paired: ["hers"], days: { hers: ["2026-10-08", day], his: [day, day] } };
+    for (const order of [["hers", "his", "mail"], ["his", "hers", "mail"], ["his", "mail", "hers"], ["hers", "mail", "his"], ["mail", "his", "hers"], ["mail", "hers", "his"]] as const)
+      expect(after(order), order.join(" ")).toEqual(right);
   });
 
   it("shows the re-date in a dry run without writing it", () => {

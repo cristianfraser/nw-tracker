@@ -12,8 +12,11 @@ import {
   partialMovementNote,
   type PartialBankMovement,
 } from "./checkingPartialMovementsImport.js";
-import { IngestRefusal } from "./ingestReceiver.js";
-import { bankPostedOn, occurredOnBasis } from "./movementBankPostings.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
+import { IngestRefusal, rolledBack } from "./ingestReceiver.js";
+import { bankPostedOn, occurredOnBasis, redateMovementKeepingBankDay } from "./movementBankPostings.js";
+import { convertMirrorPairs, undoMirrorConversion } from "./movementMirrorConvert.js";
+import { insertMovement } from "./movementWrites.js";
 
 // Santander's bank day ends at 14:00: a movement after the cutoff is listed under the next
 // workday. The listing is stored on the day it was read, the bank's day kept as posting day.
@@ -193,5 +196,75 @@ describe("a listing's new rows are stamped in the listing's time order", () => {
     const newer = row("1801-04-11", -2_000, "order newer");
     importCheckingPartialMovements(account, [older, newer], readOnChileDay("1801-04-11"), "oldest_first");
     expect(seqOf(account, older)).toBeLessThan(seqOf(account, newer));
+  });
+});
+
+describe("a row's day, whichever document of the bank is read first", () => {
+  const late = row("1801-05-01", -7_000, "after cutoff on the 30th");
+  const account = checkingId();
+  const documents = {
+    "listing of the 29th": () => importCheckingPartialMovements(account, [late], readOnChileDay("1801-04-29")),
+    "listing of the 30th": () => importCheckingPartialMovements(account, [late], readOnChileDay("1801-04-30")),
+    "listing of the 2nd": () => importCheckingPartialMovements(account, [late], readOnChileDay("1801-05-02")),
+    cartola: () =>
+      importCheckingCartola(
+        account,
+        withAgreeingBalances(account, {
+          source_file: `${PREFIX}-order.xlsx`,
+          period_month: "1801-05",
+          period_from: "1801-05-01",
+          period_to: "1801-05-31",
+          saldo_inicial_clp: 50_000,
+          saldo_final_clp: 43_000,
+          movements: [{ occurred_on: late.occurred_on, amount_clp: late.amount_clp, branch: "Principal", description: late.description, document_no: "" }],
+          skipped: [],
+          notes: [],
+        })
+      ),
+  };
+  type Name = keyof typeof documents;
+  const orders = (names: readonly Name[]): Name[][] => (names.length === 0 ? [[]] : names.flatMap((n) => orders(names.filter((o) => o !== n)).map((rest) => [n, ...rest])));
+  const rows = () =>
+    db
+      .prepare(
+        `SELECT m.occurred_on, m.from_account_id IS NOT NULL AS paired, b.posted_on, b.occurred_on_basis AS basis, f.occurred_on AS flow_day
+         FROM movements m JOIN flows f ON f.id = m.flow_id LEFT JOIN movement_bank_postings b ON b.movement_id = m.id AND b.account_id = ?
+         WHERE m.amount_minor IN (-7000, 7000) AND m.occurred_on LIKE '1801-%' AND COALESCE(m.account_id, m.from_account_id) = ?`
+      )
+      .all(account, account);
+
+  it.each(orders(["listing of the 29th", "listing of the 30th", "listing of the 2nd", "cartola"]))("is the earliest read's: %s, %s, %s, %s", (...order) => {
+    const left = rolledBack(() => {
+      for (const name of order) documents[name]();
+      return rows();
+    });
+    expect(left).toEqual([{ occurred_on: "1801-04-29", paired: 0, posted_on: "1801-05-01", basis: "fetch", flow_day: "1801-04-29" }]);
+  });
+
+  it("a day another document states stays", () => {
+    const left = rolledBack(() => {
+      documents.cartola();
+      const { id } = db.prepare(`SELECT id FROM movements WHERE account_id = ? AND amount_minor = -7000 AND occurred_on = '1801-05-01'`).get(account) as { id: number };
+      redateMovementKeepingBankDay({ movementId: id, accountId: account, occurredOn: "1801-04-30", bankPostedOn: "1801-05-01" });
+      documents["listing of the 29th"]();
+      return rows();
+    });
+    expect(left).toEqual([{ occurred_on: "1801-04-30", paired: 0, posted_on: "1801-05-01", basis: "evidence", flow_day: "1801-04-30" }]);
+  });
+
+  it("holds for the half of a transfer the app paired by itself, and for the row its undo gives back", () => {
+    const other = db.prepare(`SELECT a.id FROM accounts a JOIN asset_groups g ON g.id = a.asset_group_id WHERE g.slug LIKE '%cuenta_vista%' ORDER BY a.id LIMIT 1`).pluck().get() as number;
+    const left = rolledBack(() => {
+      documents.cartola();
+      const out = db.prepare(`SELECT id FROM movements WHERE account_id = ? AND amount_minor = -7000 AND occurred_on = '1801-05-01'`).pluck().get(account) as number;
+      const inn = insertMovement({ accountId: other, amount: 7_000, currency: "clp", occurredOn: "1801-05-01", unitsDelta: null, note: `${PREFIX} arrival`, evidence: APP_EVIDENCE });
+      const [made] = convertMirrorPairs([{ out_movement_id: out, in_movement_id: inn }], { automatic: "named_counterpart" }).converted;
+      documents["listing of the 29th"]();
+      const paired = rows();
+      const { restored_out_id } = undoMirrorConversion(made!.transfer_movement_id);
+      return { paired, undone: db.prepare(`SELECT occurred_on FROM movements WHERE id = ?`).pluck().get(restored_out_id) };
+    });
+    expect(left.paired).toEqual([{ occurred_on: "1801-04-29", paired: 1, posted_on: "1801-05-01", basis: "fetch", flow_day: "1801-04-29" }]);
+    expect(left.undone).toBe("1801-04-29");
   });
 });
