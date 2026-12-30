@@ -5,6 +5,8 @@ import { cardStreams } from "./cards/cardCurrencies.js";
 import { createTempCardMaster, deleteTempCardMaster } from "./test/tempCardMaster.js";
 import {
   debtFrameFxDateIso,
+  normalizedPostCloseLines,
+  postCloseNativeAdjustment,
   openCycleChargesByStream,
   openFacturacionCredits,
   streamStatementFacturado,
@@ -17,6 +19,9 @@ import { ccOwedByCurrency, owedStreamIn } from "./ccOwedByCurrency.js";
 import { openWebPasteSourcePdf } from "./cards/openWebPasteSource.js";
 import { insertLines } from "./cards/lineWrites.js";
 import type { CcListingLine } from "./ccWebPasteParse.js";
+import { clearAggregationCache } from "./cacheRegistry.js";
+import { listStreamPaymentEventsForAccount } from "./ccCuotaRetirement.js";
+import { listCcPaymentEvidenceRows } from "./ccPaymentMirrorEvidence.js";
 import { headerPaymentEvents } from "./cards/headerPayments.js";
 import { roundToCurrency } from "./displayUnits.js";
 
@@ -358,6 +363,88 @@ describe("headerPaymentEvents: one reader per stream", () => {
 
     const usdAll = headerPaymentEvents(accountId, "usd", { dated: false });
     expect(usdAll.headers.map((h) => [h.statement_id, h.amount, h.paid_on])).toEqual([[usd, 12.5, null]]);
+  });
+
+  it("a payment a statement line states is not its header leg's too: one leg to one line, by amount, near its day", () => {
+    const st = insertStatement(accountId, { source: "vitest hdr legs.pdf", from: "25/08/2026", to: "24/09/2026", date: "24/09/2026", currency: "clp", monto: 1, pagado: 23_000 });
+    const leg = db.prepare(
+      `INSERT INTO cc_header_payment_legs (account_id, statement_close_iso, currency, paid_on, amount_minor, source) VALUES (?, '2026-09-24', 'clp', ?, ?, 'bank_debit')`
+    );
+    leg.run(accountId, "2026-09-07", 5_000);
+    leg.run(accountId, "2026-09-08", 5_000);
+    leg.run(accountId, "2026-09-04", 6_000);
+    leg.run(accountId, "2026-09-03", 7_000);
+    const before = normalizedPostCloseLines(accountId).reduce((sum, l) => sum + (l.amount ?? 0), 0);
+    expect(before).toBe(-23_000);
+
+    // The statement read again prints two of them as lines, the day before the bank debited each; a line of the same money
+    // weeks away is another payment.
+    const line = (date: string, merchant: string, amount: number) => {
+      const id = insertLine(st, { date, merchant, amount, currency: "clp" });
+      db.prepare(`UPDATE cc_statement_lines SET kind = 'card_payment' WHERE id = ?`).run(id);
+      return id;
+    };
+    const first = line("06/09/2026", "MONTO CANCELADO", -5_000);
+    line("03/09/2026", "MONTO CANCELADO B", -6_000);
+    line("22/09/2026", "MONTO CANCELADO C", -7_000);
+    clearAggregationCache();
+
+    const { legs, legs_on_lines } = headerPaymentEvents(accountId, "clp", { dated: true });
+    expect(legs.map((g) => [g.paid_on, g.amount])).toEqual([["2026-09-08", 5_000], ["2026-09-03", 7_000]]);
+    expect(legs_on_lines.get(first)?.paid_on).toBe("2026-09-07");
+    // The owed walk: the three lines and the two legs no line states.
+    expect(normalizedPostCloseLines(accountId).map((l) => l.amount).sort()).toEqual([-5_000, -5_000, -6_000, -7_000, -7_000]);
+    expect(listStreamPaymentEventsForAccount(accountId, "clp").reduce((sum, e) => sum + e.amount, 0)).toBe(30_000);
+    // A payment both state counts on the bank's day, where it already counted.
+    expect(normalizedPostCloseLines(accountId).map((l) => l.iso).sort()).toEqual(["2026-09-03", "2026-09-04", "2026-09-07", "2026-09-08", "2026-09-22"]);
+    // A pairing made with a leg is still found: the line that now states the payment answers on the leg's day.
+    expect(listCcPaymentEvidenceRows(accountId).map((r) => [r.kind, r.pago_iso, r.amount]).sort()).toEqual([
+      ["header", "2026-09-03", 7_000],
+      ["header", "2026-09-08", 5_000],
+      ["line", "2026-09-04", 6_000],
+      ["line", "2026-09-07", 5_000],
+      ["line", "2026-09-22", 7_000],
+    ]);
+  });
+
+  it("the header's total says whether its legs are the lines printed: whatever their days and parts, or none of them", () => {
+    const leg = db.prepare(
+      `INSERT INTO cc_header_payment_legs (account_id, statement_close_iso, currency, paid_on, amount_minor, source) VALUES (?, ?, 'clp', ?, ?, ?)`
+    );
+    const close = (month: number, pagado: number, lines: [string, number][]) => {
+      const mm = (m: number) => String(m).padStart(2, "0");
+      const st = insertStatement(accountId, { source: `vitest hdr total ${month}.pdf`, from: `25/${mm(month - 1)}/2026`, to: `24/${mm(month)}/2026`, date: `24/${mm(month)}/2026`, currency: "clp", monto: 1, pagado });
+      for (const [day, amount] of lines) {
+        const id = insertLine(st, { date: `${day}/${mm(month)}/2026`, merchant: `MONTO CANCELADO ${day}`, amount: -amount, currency: "clp" });
+        db.prepare(`UPDATE cc_statement_lines SET kind = 'card_payment' WHERE id = ?`).run(id);
+      }
+    };
+    // Two equal payments two days apart, one printed as a line: the leg is the other.
+    leg.run(accountId, "2026-07-24", "2026-07-07", 5_000, "bank_debit");
+    close(7, 10_000, [["05", 5_000]]);
+    // Paid in two parts, both printed: a leg of the whole on the day it was due is neither a third payment.
+    leg.run(accountId, "2026-08-24", "2026-08-10", 9_000, "pay_by");
+    close(8, 9_000, [["02", 4_000], ["04", 5_000]]);
+    // Paid weeks before the day the leg supposes.
+    leg.run(accountId, "2026-09-24", "2026-09-22", 7_000, "pay_by");
+    close(9, 7_000, [["01", 7_000]]);
+    clearAggregationCache();
+    expect(headerPaymentEvents(accountId, "clp", { dated: true }).legs.map((g) => g.paid_on)).toEqual(["2026-07-07"]);
+    expect(normalizedPostCloseLines(accountId).reduce((sum, l) => sum + (l.amount ?? 0), 0)).toBe(-26_000);
+    expect(listStreamPaymentEventsForAccount(accountId, "clp").reduce((sum, e) => sum + e.amount, 0)).toBe(26_000);
+  });
+
+  it("two payments of one day whose lines share a key (the parser's, blind to a dollar amount) both count", () => {
+    const period = { from: "25/08/2026", to: "24/09/2026", date: "24/09/2026" };
+    const st = insertStatement(accountId, { source: "vitest key usd.pdf", ...period, currency: "usd", monto: 1 });
+    const next = insertStatement(accountId, { source: "vitest key usd next.pdf", from: "25/09/2026", to: "23/10/2026", date: "23/10/2026", currency: "usd", monto: 1 });
+    for (const [on, amount] of [[st, -40], [next, -24.86], [next, -24.86]] as const) {
+      const id = insertLine(on, { date: "20/09/2026", merchant: `ABONO DE DIVISAS ${on} ${Math.random()}`, amount, currency: "usd" });
+      db.prepare(`UPDATE cc_statement_lines SET kind = 'card_payment', dedupe_key = 'vitest-one-key' WHERE id = ?`).run(id);
+    }
+    clearAggregationCache();
+    // The same line printed twice counts once, as before.
+    expect(postCloseNativeAdjustment(accountId, "2026-09-01", "2026-09-30").usd).toBe(-64.86);
   });
 
   it("throws on a printed date that is not ISO", () => {

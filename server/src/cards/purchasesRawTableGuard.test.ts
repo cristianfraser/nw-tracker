@@ -49,6 +49,7 @@ const RAW_TABLE_READERS: Record<string, string> = {
   "demoData/invariants.ts": "demo build check",
   "test/vitestDbSeed.ts": "test seed",
   "test/flowFixtures.ts": "test fixture lines",
+  "test/cardDocuments.ts": "test: what a card holds, compared between import orders",
   "test/tempCardMaster.ts": "test fixture card cleanup",
   "test/statementOnFile.ts": "test: a fixture statement read back as its document",
   "vitest.setup.ts": "per-file check that the person's card lines are unchanged",

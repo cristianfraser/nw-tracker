@@ -111,7 +111,8 @@ const stmtHeaderLegs = db.prepare(
  * `listStreamPaymentEventsForAccount` — and the other streams' ABONO DE DIVISAS lines. Every line
  * comes before every header, so a reader keeping the first row per key prefers the line; a header a
  * payment line of its own statement and currency carries is not listed at all (one payment, one
- * row, whatever date each prints).
+ * row, whatever date each prints). A line that states a leg's payment answers on the leg's day, the
+ * identity a pairing made before the statement printed it as a line was given.
  */
 export function listCcPaymentEvidenceRows(accountId?: number): CcPaymentEvidenceRow[] {
   const params = { account_id: accountId ?? null };
@@ -124,10 +125,12 @@ export function listCcPaymentEvidenceRows(accountId?: number): CcPaymentEvidence
     }
     return frame;
   };
+  const { headers, legs, legs_on_lines } = headerPaymentEvents(accountId ?? null, null, { dated: true });
+  const legsLeft = new Set(legs.map((g) => g.leg_id));
   const out: CcPaymentEvidenceRow[] = [];
   const push = (row: Omit<CcPaymentEvidenceRow, "key">) => out.push({ ...row, key: ccPaymentEvidenceKey(row) });
   for (const r of framePaymentLines(accountId)) {
-    const iso = normalizeTransactionDateIso(r.transaction_date);
+    const iso = legs_on_lines.get(r.line_id)?.paid_on ?? normalizeTransactionDateIso(r.transaction_date);
     if (!iso) continue;
     const frame = frameOf(r.account_id);
     const amount = Math.abs(r.amount);
@@ -146,7 +149,7 @@ export function listCcPaymentEvidenceRows(accountId?: number): CcPaymentEvidence
     });
   }
   for (const r of otherStreamDebtAbonoLines(accountId)) {
-    const iso = normalizeTransactionDateIso(r.transaction_date);
+    const iso = legs_on_lines.get(r.line_id)?.paid_on ?? normalizeTransactionDateIso(r.transaction_date);
     if (!iso) continue;
     const abono = Math.abs(r.amount);
     if (abono === 0) continue;
@@ -178,7 +181,7 @@ export function listCcPaymentEvidenceRows(accountId?: number): CcPaymentEvidence
     }
     return name;
   };
-  for (const h of headerPaymentEvents(accountId ?? null, null, { dated: true }).headers) {
+  for (const h of headers) {
     if (headerCarriedByBodyLine(h, bodyPayments)) continue;
     push({
       kind: "header",
@@ -208,6 +211,7 @@ export function listCcPaymentEvidenceRows(accountId?: number): CcPaymentEvidence
         `header payment leg ${r.leg_id} (card ${r.account_id}, ${r.paid_on} ${r.amount} ${r.currency}): no ${r.currency.toUpperCase()} statement closes on ${r.statement_close_iso}`
       );
     }
+    if (!legsLeft.has(r.leg_id)) continue;
     push({
       kind: "header",
       id: r.statement_id,

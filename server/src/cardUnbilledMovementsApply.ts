@@ -15,8 +15,10 @@ import type { ListingLinePlanReport } from "./cards/listingLinePlanApply.js";
 import { listAnnulledPurchases } from "./ccAnnulledPurchases.js";
 
 import { ymCompare } from "./calendarMonth.js";
-import { billingMonthContainingPurchase } from "./cards/facturacion.js";
+import { billingMonthContainingPurchase, targetBillingMonthForManualImports } from "./cards/facturacion.js";
+import { chileCalendarTodayYmd } from "./chileDate.js";
 import { listCcStatementsForAccount } from "./ccStatementsDb.js";
+import { isStatementSourceKind } from "./ccStatementSourceKind.js";
 import { db } from "./db.js";
 import { billingDetailCacheForAccount } from "./ccBillingDetailCache.js";
 import {
@@ -43,6 +45,10 @@ import { feedDropAgreesWithBankCupo, planCupoGap, type CcCupoGapReport, type CcL
 import { matchPlanPrepayments, recordPlanPrepayments, type CcPlanPrepaymentPaired } from "./ccPlanPrepayments.js";
 import type { PlantedPaymentMatchResult } from "./ccPlantedPayments.js";
 import type { PlantedSamePurchase } from "./ccPlantedCharges.js";
+import { learnAdditionalPlastics, plasticOfCardLine, type AdditionalPlasticEvidence } from "./cards/additionalCardPlastics.js";
+import { UNNAMED_ADDITIONAL_CARD } from "./ccAdditionalCardLine.js";
+import { olderListingRows, writeDroppedPurchases, type OlderListingRows } from "./cards/olderListing.js";
+import { noteAnnulmentListed, recordListingRead, redateListedAnnulments } from "./cards/listingReads.js";
 import { recordLinesListed } from "./cards/lineLastListed.js";
 import { settleRenamedRelistings } from "./cards/renamedRelistings.js";
 import { maxFirstSeenSeq } from "./flows/flowFirstSeen.js";
@@ -52,7 +58,7 @@ import {
   recordBankCupoCapture,
   type BankCupoCaptureResult,
 } from "./santanderBankCupo.js";
-import { addCalendarMonths } from "nw-tracker-contracts";
+import { addCalendarMonths, addDaysIso } from "nw-tracker-contracts";
 import {
   ccIssuerBySlug,
   requireCcIssuerSlug,
@@ -187,6 +193,19 @@ export function feedLineBillingMonths(
 }
 
 /**
+ * The facturación each row of a listing that states no close is filed under when the listing arrives after its cycle: the
+ * cycle it was read in, or a later one the row is dated in. In today's open facturación the statement of that cycle, once it
+ * comes, would not settle them. The day after a close whose statement is not in yet counts as the closed cycle's: the site may
+ * not have rolled its list. Undefined for a listing of today's open cycle, whose rows `listingStatements` files.
+ */
+function lateBillingMonths(accountId: number, lines: readonly CcListingLine[], readOn: string): string[] | undefined {
+  const dayBefore = billingMonthContainingPurchase(accountId, addDaysIso(readOn, -1));
+  const billed = listCcStatementsForAccount(accountId).some((st) => st.billing_month === dayBefore && isStatementSourceKind(st.source_kind));
+  const readIn = billed ? billingMonthContainingPurchase(accountId, readOn) : dayBefore;
+  return readOn < chileCalendarTodayYmd() && ymCompare(readIn, targetBillingMonthForManualImports(accountId)) < 0 ? feedLineBillingMonths(accountId, lines, readIn) : undefined;
+}
+
+/**
  * Record the feed's close and say which month each row is filed under (`feedLineBillingMonths`);
  * the listing line planner then moves each line the feed still lists into its row's bucket. One
  * transaction: a cross-check failure (the SALDO INICIAL disagrees with an imported statement of the
@@ -283,7 +302,7 @@ export function applyCardUnbilledMovements(
       // One card-line write per card: the close, the plans, the lines, the tags and the mirror
       // land together and the card re-syncs once.
       const listed = cardLineWrite(accountId, "card feed", () =>
-        applyCardListing(accountId, card, closes, bankCupo, sourceRef, listingFeedOf(card.account.issuer).batch_kind, payload.observed_at)
+        applyCardListing(accountId, card, closes, bankCupo, sourceRef, listingFeedOf(card.account.issuer).batch_kind, new Date(payload.observed_at).toISOString())
       );
       // After the write's re-sync: the check reads the facturación the write left.
       accounts.push({
@@ -341,7 +360,10 @@ function applyCardListing(
   batchKind: CcListingFeedBatchKind,
   observedAt: string
 ): Omit<CardListingAccountImportResult, "feed_close"> & { feed_close: Omit<CardListingCloseImport, "provisional_check"> | null } {
-  const lines = card.lines.map((line) => listingLineFromCardListingLine(line));
+  const listed = card.lines.map((line) => listingLineFromCardListingLine(line));
+  // A listing read before a close or a listing already on file adds only what it alone knows.
+  const older = olderListingRows(accountId, listed, { observedAt, statedCloseIso: closes.get(card.account.number)?.close_iso ?? null });
+  const lines = older ? older.left : listed;
   const droppedAfterSeq = maxFirstSeenSeq();
   // Before any write: a prepayment no plan (or several) explains throws, the document stays staged.
   const prepaymentMatches = matchPlanPrepayments(accountId, lines);
@@ -359,8 +381,8 @@ function applyCardListing(
   // close, per currency the full cupo identity (facturado + cuotas por facturar + listed rows).
   const recordedClose = applied ? null : latestFeedBillingClose(accountId);
   const closeOnRecord = applied?.close ?? recordedClose;
-  let windowStartIso: string | null;
-  let proof: FeedMirrorProof;
+  let windowStartIso: string | null = null;
+  let proof: FeedMirrorProof = {};
   let identities: ListingCupoIdentity[] = [];
   let prove: ((counted: readonly ListingCountedRow[]) => ReadonlySet<string>) | undefined;
   const identityDay = bankCupo.status === "present" ? chileDayOf(bankCupo.observed_at) : fetchedOnIso;
@@ -368,8 +390,8 @@ function applyCardListing(
     const stated = new Set<string>();
     for (const [currency, amount] of Object.entries(close?.saldo_inicial ?? {})) if (amount != null) stated.add(currency);
     windowStartIso = applied?.close.close_iso ?? recordedClose?.close_date ?? null;
-    proof = windowStartIso ? feedMirrorCurrencies({ stated, closeOnRecord, lines, bankUsed }) : {};
-  } else {
+    proof = windowStartIso ? feedMirrorCurrencies({ stated, closeOnRecord, lines: listed, bankUsed }) : {};
+  } else if (!older) {
     // The identity counts the rows as the app will once they are written, so it is read from the
     // listing line plan (`insertLines`' `prove`).
     const terms = listingCupoIdentityTerms(accountId, { observedYmd: identityDay, bankUsed });
@@ -390,9 +412,9 @@ function applyCardListing(
     { lines, errors: [] },
     batchKind,
     {
-      ...(applied ? { targetBillingMonth: applied.close.rows_billing_month, lineBillingMonths: applied.lineBillingMonths } : {}),
+      ...(applied ? { targetBillingMonth: applied.close.rows_billing_month, lineBillingMonths: applied.lineBillingMonths } : { lineBillingMonths: lateBillingMonths(accountId, lines, fetchedOnIso) }),
       ...(card.listing_order ? { listingOrder: card.listing_order } : {}),
-      listing: { windowStartIso, provedCurrencies: new Set(Object.keys(proof)), ...(prove ? { prove } : {}) },
+      listing: { windowStartIso, provedCurrencies: new Set(older ? [] : Object.keys(proof)), ...(prove ? { prove } : {}) },
     }
   );
   // The row → the line it stands on (restated, inserted, or the planted charge it was skipped for):
@@ -415,7 +437,7 @@ function applyCardListing(
   const listingShort: CcListingShortReport[] = [];
   const refusedPlanMerges: RefusedPlanMerge[] = [...result.refused_plan_merges];
   let mirror: CcFeedMirrorResult | null = null;
-  if (windowStartIso && Object.keys(proof).length > 0) {
+  if (!older && windowStartIso && Object.keys(proof).length > 0) {
     const mirrorPlan = planOpenBucketMirror(accountId, { windowStartIso, proof, feedLines: lines, listedOnIso: fetchedOnIso, rowLines });
     // First what the mirror restates (deleted or folded into the row's line): the app's owed the
     // annulment check reads must be the ledger without those second copies.
@@ -446,7 +468,7 @@ function applyCardListing(
   // the change in the gap between the bank and the app (`ccAnnulmentCupoGap.planCupoGap`), after
   // everything above is written, so the app's side is the ledger this listing leaves behind.
   const cupoGap: CcCupoGapReport[] = [];
-  if (bankCupo.status === "present") {
+  if (!older && bankCupo.status === "present") {
     // Every currency the bank reported a cupo in, in a fixed order.
     for (const currency of Object.keys(bankUsed).sort()) {
       const used = bankUsed[currency]!;
@@ -471,15 +493,23 @@ function applyCardListing(
     }
   }
   relistedAnnulments.push(...settleRenamedRelistings(accountId));
-  recordLinesListed(rowLines.values(), fetchedOnIso);
+  if (older) {
+    writeDroppedPurchases(accountId, older.dropped, { observedAt, evidence: sourceRef });
+    for (const id of older.annulments) noteAnnulmentListed(id, observedAt);
+  }
+  learnAdditionalPlastics(accountId, listedPlasticsBilled(accountId, lines, result.listing_plan, older));
+  recordLinesListed([...rowLines.values(), ...(older?.onFile.values() ?? [])], fetchedOnIso, observedAt);
+  const short = new Set(listingShort.map((r) => r.currency));
+  recordListingRead(accountId, observedAt, [...listed.map((l) => l.currency), ...Object.keys(proof), ...Object.keys(bankUsed)], new Set(Object.keys(proof).filter((c) => !short.has(c))));
+  if (older) redateListedAnnulments(accountId);
   // A listing proved by its cupo identity: the same identity against the app the write left.
   const cupoIdentity = checkListingCupoIdentityAfterWrite(accountId, identityDay, identities);
   return {
     account: card.account.number,
     account_id: accountId,
-    lines_parsed: result.lines_parsed,
+    lines_parsed: listed.length,
     inserted: result.inserted,
-    skipped_duplicate: result.skipped_duplicate,
+    skipped_duplicate: result.skipped_duplicate + (older ? listed.length - older.left.length - older.dropped.length : 0),
     skipped_cuota_billing: result.skipped_cuota_billing,
     skipped_planted_same_purchase: result.skipped_planted_same_purchase,
     batch_id: result.batch_id,
@@ -524,6 +554,25 @@ function listingRowLines(
     if (id != null) out.set(line, id);
   });
   return out;
+}
+
+/** The rows the listing marks «additional» that a statement already bills, each with the plastic the statement prints. */
+function listedPlasticsBilled(
+  accountId: number,
+  lines: readonly CcListingLine[],
+  report: ListingLinePlanReport | null,
+  older: OlderListingRows | null
+): AdditionalPlasticEvidence[] {
+  const keys = webPasteListingDedupeKeys(creditCardMasterMetaForAccount(accountId).cardGroup, lines);
+  const additional = new Set(keys.filter((_, i) => lines[i]!.holder === "additional"));
+  const billedLines = [
+    ...(report?.skipped ?? []).flatMap((k) => (k.reason === "statement_line" && k.line_id != null && additional.has(k.row_key) ? [k.line_id] : [])),
+    ...[...(older?.onFile ?? [])].flatMap(([row, lineId]) => (row.holder === "additional" && !older!.anotherShape.has(row) ? [lineId] : [])),
+  ];
+  return billedLines.flatMap((id) => {
+    const billed = plasticOfCardLine(id);
+    return billed ? [{ listed: UNNAMED_ADDITIONAL_CARD, ...billed }] : [];
+  });
 }
 
 /**

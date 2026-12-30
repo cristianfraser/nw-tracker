@@ -46,7 +46,9 @@ import {
 import {
   billingMonthForManualLedgerPurchase,
   nextPeriodStartIsoForBillingMonth,
+  latestFeedBillingClose,
   targetBillingMonthForManualImports,
+  pdfClosedBillingMonthsForAccount,
 } from "./facturacion.js";
 import { misplacedBucketLineTarget, openWebPasteSourcePdf, parseOpenWebPasteBillingMonth } from "../ccOpenWebPasteRepair.js";
 import { creditCardMasterMetaForAccount } from "../ccWebPasteParse.js";
@@ -123,6 +125,7 @@ export function loadCardStatementLinePlanInput(
     )
     .all(accountId) as FileLineRow[];
   const planAmount = new Map(listOneShotLinesForAccount(accountId).map((l) => [l.statement_line_id, l.amount]));
+  const monthsClosedBefore = [...pdfClosedBillingMonthsForAccount(accountId)];
   const afterHeaders = readFactsAfterHeaders(accountId, statements, byStmt, json.supersededJsonStatementIds, replaceKeys, headersOnFile);
   const replacedStatementIds = afterHeaders.replacedStatementIds;
   const refRows = new Map(
@@ -245,6 +248,13 @@ export function loadCardStatementLinePlanInput(
     };
   });
 
+  /** The closes the bank's statements on file print, by currency. */
+  const closesOnFile = new Set(
+    listCcStatementsForAccount(accountId).flatMap((st) => {
+      const close = isStatementSourceKind(st.source_kind) ? closedPeriodIsoRange([st])?.to : null;
+      return close ? [`${st.currency}|${close}`] : [];
+    })
+  );
   return {
     account_id: accountId,
     headers_on_file: headersOnFile,
@@ -259,13 +269,19 @@ export function loadCardStatementLinePlanInput(
     plans_after: dedupeInstallmentPurchaseLedgerRows([...rawPlans, ...documentPlans]),
     plan_source_lines: [...sourceLinesOfPlans(accountId)],
     closed_months: afterHeaders.closedMonths,
+    months_closed_before: monthsClosedBefore,
     open_billing_month: afterHeaders.openBillingMonth,
-    annulments: listAnnulledPurchases(accountId).map((a) => ({ ...a, arrival: arrivalOf(a.flow_id) })),
+    annulments: listAnnulledPurchases(accountId).map((a) => ({
+      ...a,
+      no_statement_yet: a.basis === "statement_close" && !closesOnFile.has(`${a.currency}|${a.annulled_on}`),
+      arrival: arrivalOf(a.flow_id),
+    })),
     planted_payments: planted,
     card_payments: cardPaymentsOnFile(accountId, planted),
     header_payments: afterHeaders.headerPayments,
     prepayment_roles,
     pending_prepayment_credits,
+    renames_unproved: latestFeedBillingClose(accountId) == null,
   };
 }
 

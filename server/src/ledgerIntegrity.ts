@@ -21,6 +21,9 @@
  *   (migration 279 onwards), so the foreign-key check covers them; no stored `purchase_key` is a
  *   link any more (`flow_orphan_assignments` is an archive of the ones that resolved nothing).
  * - **I3's cuotas half** (`card-history:…`, `checkCardCuotas`).
+ * - **A card's parts add up to what it owes** (`card-parts:<account>:<currency>`, `checkCardParts`): the previous
+ *   facturación's unpaid part, the open cycle's purchases and the cuotas to come. A side that does not is drawn whole on
+ *   the card's page, so this is where the difference is said.
  * - **S10 a deducted contribution was credited** (`contribution-credit:<afp|afc>:<month>`,
  *   `contributionCredits.ts`): a salary payslip's AFP or AFC deduction has its month credited at the
  *   fund, once the credit is due and from the fund's first credited month on file.
@@ -50,6 +53,7 @@ import { openingEntryCashAccountId } from "./positionOpeningHoldings.js";
 import { getCartolaDerivedAnchor, ledgerAnchorHolds, storedCheckingLedgerAnchor } from "./checkingCartolaBalances.js";
 import { listBrokerNamedLines, type BrokerNamedLine } from "./brokerNamedLines.js";
 import { ccBilledCuotasIdentity, type CcBilledCuotasMonth } from "./ccBilledCuotasIdentity.js";
+import { ccGlancePartsProblems } from "./ccGlance.js";
 import { missingContributionCredits } from "./contributionCredits.js";
 import { UNEXPLAINED_FLOWS_START_MONTH, UNEXPLAINED_FLOWS_TOLERANCE_CLP, unexplainedFlowsOff } from "./flowsUnexplained.js";
 import { oneSidedOwnTransfers, type OneSidedOwnTransfer } from "./oneSidedOwnTransfers.js";
@@ -81,7 +85,7 @@ import { unitsText } from "./unitsText.js";
 export type IntegrityFinding = { key: string; title: string; body: string };
 
 export type IntegritySection = {
-  section: "units" | "anchor" | "links" | "card_cuotas" | "contributions" | "unexplained" | "dj1929" | "bank_interest" | "savings_kinds" | "broker_lines" | "own_transfers";
+  section: "units" | "anchor" | "links" | "card_cuotas" | "card_parts" | "contributions" | "unexplained" | "dj1929" | "bank_interest" | "savings_kinds" | "broker_lines" | "own_transfers";
   checked: number;
   findings: IntegrityFinding[];
   /** Open keys of the section's prefixes it did not judge this run: neither raised nor resolved. */
@@ -318,6 +322,23 @@ export function cardCuotaFindings(accountId: number, name: string, months: reado
         `the statement bills ${m.billed} in cuotas, the plans ${m.cuota_a_pagar}` +
         `${m.cancelled !== 0 ? ` (nota-cancelled ${m.cancelled})` : ""}; ${m.unexplained} unexplained.`,
     }));
+}
+
+export function checkCardParts(): IntegritySection {
+  const cards = db.prepare(`SELECT DISTINCT account_id AS id FROM cc_statements ORDER BY account_id`).all() as { id: number }[];
+  return {
+    section: "card_parts",
+    checked: cards.length,
+    findings: cards.flatMap(({ id }) =>
+      ccGlancePartsProblems(id).map((p) => ({
+        key: `card-parts:${id}:${p.currency}`,
+        title: "A card's parts do not add up to what it owes",
+        body:
+          `${accountName(id)}: ${p.detail}. A purchase or a payment counted twice, or a statement missing, is the usual cause: ` +
+          `compare the card's open lines with the bank's own list. A refund larger than what is left to pay also reads this way until the next close.`,
+      }))
+    ),
+  };
 }
 
 /** S10: every salary payslip month that deducted an AFP or AFC contribution the fund never credited. */
@@ -564,6 +585,7 @@ const SECTIONS: readonly LedgerIntegritySectionSpec[] = [
   { section: "anchor", prefixes: ["checking-anchor:"], run: checkCheckingAnchors },
   { section: "links", prefixes: ["foreign-keys", "flow-evidence"], run: checkLinks },
   { section: "card_cuotas", prefixes: ["card-history:"], run: checkCardCuotas },
+  { section: "card_parts", prefixes: ["card-parts:"], run: checkCardParts },
   { section: "contributions", prefixes: ["contribution-credit:"], run: () => checkContributionCredits() },
   { section: "unexplained", prefixes: ["unexplained-flows:"], run: () => checkUnexplainedFlows() },
   { section: "dj1929", prefixes: ["dj1929-broker:"], run: () => checkDj1929Brokers() },

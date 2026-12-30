@@ -253,10 +253,11 @@ describe("ccGlanceFromInputs", () => {
     expect(g.total_owed).toBeNull();
   });
 
-  it("throws with the figures when the segments do not add up to the used cupo", () => {
-    expect(() => ccGlanceFromInputs(inputs({ owed: owedFrame(600_000 - 2_000_000 + 1, 50 - 300) }))).toThrow(
-      /segments add up to 1200000 .* uses 1200001/
-    );
+  it("a side whose segments do not add up to the used cupo has none; the rest of the block stands", () => {
+    const g = ccGlanceFromInputs(inputs({ owed: owedFrame(600_000 - 2_000_000 + 1, 50 - 300) }))!;
+    expect(g.sides[0]).toMatchObject({ currency: "clp", used: 1_200_001, segments: null, bracket: null });
+    expect(g.sides[1]!.currency).toBe("usd");
+    expect(g.open.billing_month).toBe("2026-11");
   });
 
   it("a dollar side with cuota plans counts its next-cycle purchases and its cuota purchases of unknown count", () => {

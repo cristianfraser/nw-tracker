@@ -21,6 +21,7 @@ export function useExpenseOriginLabel(): (origin: ExpenseLineOrigin) => string {
       case "card": {
         const name = origin.account_name ?? t("expenses.creditCard.sourceCreditCard");
         const last4 = origin.card_last4 ?? "—";
+        if (origin.additional && origin.card_last4 == null) return t("expenses.creditCard.lineRow.originCardAdditionalUnnamed", { name });
         return origin.additional
           ? t("expenses.creditCard.lineRow.originCardAdditional", { name, last4 })
           : t("expenses.creditCard.lineRow.originCard", { name, last4 });

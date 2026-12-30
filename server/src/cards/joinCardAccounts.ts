@@ -110,7 +110,7 @@ function assertCanBeOneCard(kept: number, gone: number): void {
 function dropDerived(accountId: number): void {
   db.prepare(`DELETE FROM bank_difference_notices WHERE account_id = ?`).run(accountId);
   const ofAccount = [
-    ...["bank-cupo", "card-history", "late-document"].map((family) => `${family}:${accountId}:`),
+    ...["bank-cupo", "card-history", "card-parts", "late-document"].map((family) => `${family}:${accountId}:`),
     // A statement that prints no plastic is named by its account (`unverifiedStatementNoticeSubject`).
     `${ingestNoticeConditionKey("card-statement-unverified", `account${accountId}`)}-`,
   ];
@@ -273,6 +273,9 @@ function join(a: number, b: number): number {
     for (const column of ["older_account_id", "newer_account_id"]) {
       db.prepare(`UPDATE OR IGNORE card_replacements SET ${column} = ? WHERE ${column} = ?`).run(kept, gone);
     }
+    // One bank reading lists both plastics.
+    db.prepare(`UPDATE OR IGNORE card_listing_reads SET account_id = ? WHERE account_id = ?`).run(kept, gone);
+    db.prepare(`DELETE FROM card_listing_reads WHERE account_id = ?`).run(gone);
     db.prepare(`DELETE FROM card_replacements WHERE older_account_id = newer_account_id`).run();
     repointMovementAccount(gone, kept);
     for (const { table, column } of accountColumns()) {

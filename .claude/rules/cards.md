@@ -280,6 +280,10 @@ paths:
 
 **What a listing proves, and what it may remove**
 
+- **A listing that arrives late adds only what it alone knows** (`cards/olderListing.ts`): read before a close whose statement
+  is on file, or before a listing already applied. Never let one reach the mirror, the cupo gap or a restate: it would
+  book the statement's purchases again under the shop's legal name and delete newer lines. A new step of
+  `applyCardListing` that judges the present skips it (`older`), and gets a two-order test (`test/cardDocuments.ts`).
 - **A line missing from a listing counts as dropped only in a currency the listing proves complete.** Santander proves
   it by its SALDO INICIAL or the cupo identity (`feedMirrorCurrencies`), Lider BCI by the cupo identity alone
   (`ccListingCupoIdentity.ts`). A tab that failed to load proves nothing.
@@ -464,8 +468,10 @@ paths:
   wire came even when it is linked. A charge the user
   moves to another category is the user's own spending.
   - **A feed row that names no holder means «not stated»**: a restated line keeps the card it has, and only a new line
-    takes the main card. A row that says «additional» throws when the account has no additional card on record
-    (`activeAdditionalCardLast4ForAccount`).
+    takes the main card. A row that says «additional» names no plastic: it is stored under the additional card in use, or
+    under `UNNAMED_ADDITIONAL_CARD` while none is known, and never fails the listing. The statement line that bills it
+    teaches the plastic (`cards/additionalCardPlastics.ts`); one a statement merely prints teaches nothing, since it may
+    be the holder's older or newer one.
   - New wires are marked by hand, after each cartola:
     `npx tsx scripts/propose-card-reimbursements.ts --payer-note-token=<token>` from `server/`, then again with
     `--apply`.

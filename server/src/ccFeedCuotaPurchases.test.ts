@@ -1,3 +1,4 @@
+import { UNNAMED_ADDITIONAL_CARD } from "./ccAdditionalCardLine.js";
 import { minorAmountSql } from "./moneySql.js";
 import { FLOW_CATEGORY_ROWS_SQL } from "./test/flowFixtures.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
@@ -263,10 +264,9 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
     expect(storedLine("VITEST PENDIENTE")).toEqual({ origin: LAST4, slug: null });
   });
 
-  it("refuses an additional line on a card no statement shows an additional card for", () => {
-    expect(() => feed([{ ...listingLine("2026-09-10", "VITEST ADICIONAL", 20_400), holder: "additional" }])).toThrow(
-      /no statement of this account prints an additional card/
-    );
+  it("stores an additional line as an additional card's on a card no statement shows one for", () => {
+    feed([{ ...listingLine("2026-09-10", "VITEST ADICIONAL", 20_400), holder: "additional" }]);
+    expect(storedLine("VITEST ADICIONAL")).toEqual({ origin: UNNAMED_ADDITIONAL_CARD, slug: "additional_card" });
   });
 
   it("turns known-count cuota purchases into plans, tags the rest, and bills neither in full", () => {

@@ -66,6 +66,7 @@ import {
 import { relinkCcTraspasoDeudaLinksForAccount } from "../ccTraspasoDeudaLinks.js";
 import { patchCcLineOriginCardOnDedupeHit } from "../ccExpenseLineDedupe.js";
 import { applyAdditionalCardNoCuentaForLine } from "../ccAdditionalCardExpenseMatch.js";
+import { learnAdditionalPlastics, plasticOfCardLine, type AdditionalPlasticEvidence } from "./additionalCardPlastics.js";
 import {
   annulOpenBucketLines,
   deleteAnnulledPurchase,
@@ -245,6 +246,19 @@ function applyInSession(
     return header.statementId;
   });
   const docOf = (d: DocLineRef) => docOfIn(docs, d);
+  // Which plastic a bucket line was listed under, read before its document line restates or takes it. One billed under another
+  // name or amount may be another purchase, of the holder's own new plastic: it proves none.
+  const plastics: AdditionalPlasticEvidence[] = [...plan.keep, ...plan.fold].filter((k) => k.why !== "another_shape").flatMap((k) => {
+    const listed = k.row.kind === "line" ? plasticOfCardLine(k.row.id) : null;
+    if (!listed) return [];
+    const d = k.doc ? docOf(k.doc) : null;
+    const billed = d
+      ? { billed: d.line.origin_card_last4 ?? d.statement.card_last4, primary: d.statement.card_last4 }
+      : "into" in k && k.into.kind === "line"
+        ? plasticOfCardLine(k.into.id)
+        : null;
+    return billed ? [{ listed: listed.billed, ...billed }] : [];
+  });
 
   // How each statement was verified, and the successor check of the ones that print no total: a
   // chain that does not close on a statement of this import refuses it, before any line is written.
@@ -446,6 +460,7 @@ function applyInSession(
     additionalCard(accountId, insertedOf.get(refOf(i.doc))!, i.line.origin_card_last4 ?? i.statement.card_last4, i.statement.card_last4);
   }
   for (const r of restate) additionalCard(accountId, r.lineId, r.line.origin_card_last4 ?? r.statement.card_last4, r.statement.card_last4);
+  learnAdditionalPlastics(accountId, plastics);
   // A new line beside kept lines of its identity copies their category and big group — unless it
   // took back the flow its document left retired: that flow's own classification is the line's, and
   // a twin's big group must not join a category the user gave this purchase.

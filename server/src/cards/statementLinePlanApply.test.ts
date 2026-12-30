@@ -11,9 +11,11 @@ import { statementKeysOf } from "../ccInstallmentLedgerMerge.js";
 import { loadCardStatementLinePlanInput } from "./statementLinePlanLoad.js";
 import { assertPlanNamesRowsOnFile, planCardStatementLines, type CardStatementLinePlan } from "./statementLinePlan.js";
 import { replaceStatementLines, importStatementDocuments, resolveStatementPlanAmbiguity } from "./statementLinePlanApply.js";
+import { upsertCcStatementHeader } from "../ccStatementsImport.js";
 import { applyLinePlan } from "./lineWrites.js";
 import { annulOpenBucketLines } from "../ccAnnulledPurchases.js";
 import { flowArrival } from "../flows/flowFirstSeen.js";
+import { describeRemovedCardLine, notifyRemovedCardLinesWithFiled } from "./removedCardLines.js";
 import { copiesFoldedReport, FOLDED_APART_TITLE } from "./foldedCardLines.js";
 
 /**
@@ -290,6 +292,27 @@ describe("statement-line plan applied", () => {
     expect(r.history).toEqual([]);
   });
 
+  it("two charges alike of one day, one billed at each of two closes, both stay, whichever statement comes first", () => {
+    const june = () => statement([line("2026-06-19", "CAFE DEMO", 1_500, { id: "kra-close" }), line("2026-06-03", "LIBRERIA", 5_000)]);
+    const july = (): CardCanonicalStatement => ({
+      ...statement([line("2026-06-19", "CAFE DEMO", 1_500, { id: "kra-close" }), line("2026-07-01", "CINE", 6_000)]),
+      document: "vitest-keep-rows-apply 2026-07-20 clp.pdf",
+      close: "20/07/2026",
+      period_from: "19/06/2026",
+      period_to: "20/07/2026",
+    });
+    const billed = (order: (() => CardCanonicalStatement)[]) =>
+      rolledBack(() => {
+        for (const st of order) importPlan([st()]);
+        return lineFacts().map((l) => `${l.source_pdf} ${l.transaction_date} ${l.merchant} ${l.amount}`).sort();
+      });
+    const forward = billed([june, july]);
+    expect(forward.filter((l) => l.includes("CAFE DEMO"))).toHaveLength(2);
+    expect(billed([july, june])).toEqual(forward);
+    // A statement read again finds its own line.
+    expect(billed([june, july, june, july])).toEqual(forward);
+  });
+
   const changesNow = () => ({
     total: (db.prepare(`SELECT total_changes() AS n`).get() as { n: number }).n,
     logged: (db.prepare(`SELECT COALESCE(MAX(id), 0) AS n FROM mark_input_changes`).get() as { n: number }).n,
@@ -528,6 +551,39 @@ describe("statement-line plan applied", () => {
       expect(db.prepare(`SELECT category_id FROM flow_categories WHERE flow_id = ?`).all(lineByMerchant("TIENDA ONLINE").flow_id)).toEqual([{ category_id: a.category }]);
       expect(replaceStatementLines(accountId, [clp, usd], { replaceStatementKeys: statementKeysOf([clp, usd]) }).keep_rows.wrote).toBe(false);
     });
+
+    it("the same when the statement on file is sent again with the one that closes the month", () => {
+      usdOnFile();
+      const clp = statement([line("2026-06-05", "TIENDA ONLINE", 84_800, { id: "kra-e2e-tienda3" })]);
+      replaceStatementLines(accountId, [clp], { replaceStatementKeys: statementKeysOf([clp]) });
+      const a = annulledPurchase("2026-06-05", "TIENDA ONLINE", 84_800);
+      const usd = statement([line("2026-06-04", "STREAMING CO", 9.99, { currency: "usd", id: "kra-e2e-stream3" })], "usd");
+      expect(replaceStatementLines(accountId, [clp, usd], { replaceStatementKeys: statementKeysOf([clp, usd]) }).keep_rows.annulments_billed).toEqual([a.id]);
+    });
+  });
+
+  it("a statement parsed again under another card group is the statement on file, not a second one", () => {
+    const st = statement([line("2026-06-18", "MONTO CANCELADO", -14_000, { id: "kra-e2e-group-a" })]);
+    replaceStatementLines(accountId, [st], { replaceStatementKeys: statementKeysOf([st]) });
+    const id = lineIdOfParser("kra-e2e-group-a");
+    const again = { ...st, card_group: "B" };
+    replaceStatementLines(accountId, [again], { replaceStatementKeys: statementKeysOf([again]) });
+    expect(db.prepare(`SELECT id FROM cc_statement_lines WHERE statement_id IN (SELECT id FROM cc_statements WHERE account_id = ? AND source_kind = 'statement_pdf')`).all(accountId)).toEqual([{ id }]);
+    expect(db.prepare(`SELECT card_group FROM cc_statements WHERE account_id = ? AND source_kind = 'statement_pdf'`).all(accountId)).toHaveLength(1);
+  });
+
+  it("a listing's bucket dated the day a statement closed is its own row, never that statement's", () => {
+    // BCI names one group for its listings and its statements.
+    const bci = createTempCardMaster({ issuer: "bci", last4: "4950", key: "vitest-keep-rows-apply-bci" });
+    try {
+      const st = { ...statement([line("2026-06-18", "LIBRERIA", 7_000, { id: "kra-bucket-close" })]), card_group: "BCI" as const, card_last4: "4950" };
+      const { statementId } = upsertCcStatementHeader(bci, st, st.lines);
+      const bucket = { ...st, document: openWebPasteSourcePdf("2026-06", "clp"), lines: [line("2026-06-19", "CINE", 6_000)] };
+      expect(upsertCcStatementHeader(bci, bucket, bucket.lines)).toMatchObject({ existed: false });
+      expect(db.prepare(`SELECT source_pdf FROM cc_statements WHERE id = ?`).get(statementId)).toEqual({ source_pdf: PDF_CLP });
+    } finally {
+      deleteTempCardMaster(bci);
+    }
   });
 
   it("a source takeover pairs only lines of the same close", () => {
@@ -617,6 +673,35 @@ describe("statement-line plan applied", () => {
 
     const first = () =>
       statement([line("2026-06-01", "LIBRERIA", 5_000, { id: "kra-id-a" }), line("2026-06-02", "CINE", 6_000, { id: "kra-id-b" })]);
+
+    it("a removed line whose flow another line still carries (a plan's cuotas share one) lost nothing: no notification", () => {
+      const [gone, stays] = [bucketLine("2026-06-03", "MUEBLES SUR", 90_000), bucketLine("2026-06-04", "MUEBLES SUR", 90_000)];
+      noteOn(gone, "the new sofa");
+      db.prepare(`UPDATE cc_statement_lines SET flow_id = ? WHERE id = ?`).run(flowOf(gone), stays);
+      const remove = (id: number) => {
+        const described = [describeRemovedCardLine(id, "replaced_statement_line_gone", null)];
+        db.prepare(`DELETE FROM cc_statement_lines WHERE id = ?`).run(id);
+        notifyRemovedCardLinesWithFiled(accountId, described);
+        return described[0]!.filed;
+      };
+      expect(remove(gone)).toEqual([]);
+      expect(notifications()).toEqual([]);
+      expect(remove(stays)).toEqual(["note"]);
+      expect(notifications()).toHaveLength(1);
+    });
+
+    it("a removed line's own category, another than its flow's, is lost although another line carries the flow", () => {
+      const [gone, stays] = [bucketLine("2026-06-03", "MUEBLES SUR", 90_000), bucketLine("2026-06-04", "MUEBLES SUR", 90_000)];
+      db.prepare(`UPDATE cc_statement_lines SET flow_id = ? WHERE id = ?`).run(flowOf(gone), stays);
+      const [flowCategory, own] = db.prepare(`SELECT id FROM cc_expense_categories ORDER BY id LIMIT 2`).pluck().all() as [number, number];
+      db.prepare(`INSERT INTO flow_categories (flow_id, account_id, category_id, set_by) VALUES (?, ?, ?, 'person')`).run(flowOf(gone), accountId, flowCategory);
+      db.prepare(`INSERT INTO cc_expense_line_categories (statement_line_id, category_id) VALUES (?, ?)`).run(gone, own);
+      const described = [describeRemovedCardLine(gone, "replaced_statement_line_gone", null)];
+      db.prepare(`DELETE FROM cc_statement_lines WHERE id = ?`).run(gone);
+      notifyRemovedCardLinesWithFiled(accountId, described);
+      expect(described[0]!.filed).toEqual(["category"]);
+      expect(notifications()).toHaveLength(1);
+    });
 
     it("a re-import whose line changed amount (new parser rows) restates that line in place: id, flow, arrival, note", () => {
       reimport([first()]);

@@ -1,5 +1,6 @@
 import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import type { TFunction } from "i18next";
 import { CcGlanceCupoBar } from "../charts/lazyCharts";
 import type { CcGlanceCupoBarSegment } from "../charts/CcGlanceCupoBar";
 import { useTranslation } from "../../i18n";
@@ -164,8 +165,9 @@ function SegmentedBar({
   const serverShares = segments.map((s) => s.share);
   const [barPx, setBarPx] = useState(0);
   const shares = widenSmallSegments(serverShares, barPx, MIN_SEGMENT_PX);
-  // The chart's segments with their tooltips (month, what the segment is, its amount).
-  const barSegments: CcGlanceCupoBarSegment[] = segments.map((s, i) => ({
+  // The chart's segments with their tooltips (month, what the segment is, its amount); what the side uses in one piece when
+  // the server gives it none (its parts do not add up).
+  const barSegments: CcGlanceCupoBarSegment[] = side.segments == null ? [wholeUsedSegment(side, t)] : segments.map((s, i) => ({
     key: `${s.kind}-${s.billing_month}`,
     share: shares[i]!,
     fill: looks[i]!.background,
@@ -249,16 +251,25 @@ function SegmentedBar({
   );
 }
 
+/** What a side uses, in one piece. */
+function wholeUsedSegment(side: CcGlanceSideDto, t: TFunction): CcGlanceCupoBarSegment {
+  return {
+    key: side.currency,
+    share: side.used_share,
+    fill: "var(--progress-fill, var(--accent))",
+    title: t("accountDetail.creditCard.glance.cupoUsed"),
+    name: side.currency.toUpperCase(),
+    value: formatMoney({ value: side.used, currency: side.currency }),
+    subValue: side.total != null ? `${t("accountDetail.creditCard.glance.of")} ${formatMoney({ value: side.total, currency: side.currency })}` : undefined,
+  };
+}
+
 /**
  * Another currency's thin bar: its segments when the server gives the side some (the main bar's looks
  * and tooltips), else what it uses in one piece, with its tooltip.
  */
 function ThinBar({ side, openBillingMonth }: { side: CcGlanceSideDto; openBillingMonth: string }) {
   const { t } = useTranslation();
-  const used = formatMoney({ value: side.used, currency: side.currency });
-  const total = side.total != null ? formatMoney({ value: side.total, currency: side.currency }) : null;
-  const usedLabel = t("accountDetail.creditCard.glance.cupoUsed");
-  const ofLabel = t("accountDetail.creditCard.glance.of");
   // Built at render (formatted figures follow the language and separator); the bar is static.
   const segments = ((): CcGlanceCupoBarSegment[] => {
     if (side.segments != null) {
@@ -275,17 +286,7 @@ function ThinBar({ side, openBillingMonth }: { side: CcGlanceSideDto; openBillin
           };
         });
     }
-    return [
-      {
-        key: side.currency,
-        share: side.used_share,
-        fill: "var(--progress-fill, var(--accent))",
-        title: usedLabel,
-        name: side.currency.toUpperCase(),
-        value: used,
-        subValue: total != null ? `${ofLabel} ${total}` : undefined,
-      },
-    ];
+    return [wholeUsedSegment(side, t)];
   })();
   return <CcGlanceCupoBar segments={segments} gapPx={side.segments != null ? 2 : undefined} />;
 }

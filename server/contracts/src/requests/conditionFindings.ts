@@ -104,6 +104,7 @@ export const TRIAGE_FAMILY_SPECS = [
   { prefix: "foreign-keys", tier: "rules" },
   { prefix: "flow-evidence", tier: "rules" },
   { prefix: "card-history:", tier: "rules" },
+  { prefix: "card-parts:", tier: "none", reason: "a line counted twice, a missing statement or a large refund: only the bank's own list says which, and the message gives the parts" },
   { prefix: "contribution-credit:", tier: "rules" },
   { prefix: "unexplained-flows:", tier: "rules" },
   { prefix: "dj1929-broker:", tier: "rules" },

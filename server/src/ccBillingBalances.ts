@@ -215,10 +215,13 @@ export function normalizedPostCloseLines(accountId: number): PostCloseStreamEntr
     const bodyPayments = new Set<string>();
     // The lines come with their debt day (`debtEventLines`: superseded lines and contract summaries
     // out, a backdated posting at its statement's close). Each is read in its own currency.
+    // A payment line a header leg dates counts on the bank's day, as the leg did (`headerPaymentEvents`).
+    const { headers, legs, legs_on_lines } = headerPaymentEvents(accountId, null, { dated: true });
     for (const r of rows) {
-      const iso = r.iso;
+      const iso = legs_on_lines.get(r.id)?.paid_on ?? r.iso;
       const native = cardLineNativeAmount({ installment_flag: 0, amount: r.amount, currency: r.currency, cuota_amount: null });
-      const key = r.dedupe_key ?? `${iso}|${r.merchant}|${r.currency}|${r.amount}`;
+      // The money is part of it: old dollar lines are keyed without theirs (two payments of one day, one key).
+      const key = `${r.dedupe_key ?? `${iso}|${r.merchant}`}|${r.currency}|${r.amount}`;
       const financing = isFinancingChargeLine(r) ? { financing: true } : {};
       if (native != null && native.amount < 0 && isCardPaymentLine(r)) bodyPayments.add(statementPaymentKey(r.statement_id, r.currency, native.amount));
       if (r.currency === frame) {
@@ -260,7 +263,6 @@ export function normalizedPostCloseLines(accountId: number): PostCloseStreamEntr
     // versions collapse on the shared synthetic key. A header
     // in another currency than the frame is valued like a payment line of it: at the debt fx of the
     // facturación it paid.
-    const { headers, legs } = headerPaymentEvents(accountId, null, { dated: true });
     for (const h of headers) {
       const pagoIso = h.paid_on!;
       const amtAbs = h.amount;
@@ -294,7 +296,7 @@ export function normalizedPostCloseLines(accountId: number): PostCloseStreamEntr
 
     // The dated legs of header payments a statement printed without a date (migration 213):
     // payments like the dated ones above, which the walk and the month-end anchors otherwise
-    // never subtracted. A leg is the bank-debit remainder of its header, never a printed line.
+    // never subtracted. A leg is the bank-debit remainder of its header; one a printed line states is not listed.
     // A leg in another currency than the frame (migration 218: an old international statement's
     // header abono) is a payment in its currency like the lines above, valued at the debt fx of the
     // facturación it paid.
