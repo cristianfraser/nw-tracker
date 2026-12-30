@@ -17,6 +17,7 @@
  * e-mail-dated row and a certificado-dated one for the same event recognise each other.
  */
 import type { FintualPlannedMovement } from "./fintualPlannedMovement.js";
+import { forgetUnpaidFundSales, fundSaleRowMails, fundSaleRowOfMail, recordFundSale } from "./fintualFundSaleRows.js";
 import { FINTUAL_UNITS_TOLERANCE, GOAL_HISTORY_MISMATCH, goalOfMail, isFintualGoalMail, onGoalAlone, planFintualGoalMails, refuseOverdrawnGoals } from "./fintualGoalMails.js";
 import { ensureFintualNamedGoalAccount } from "./fintualNamedGoals.js";
 import { bankDocumentsCover } from "./bankDataCoverage.js";
@@ -214,12 +215,14 @@ function balanceSentOn(balanceAccountId: number, bankAccountId: number, amount: 
   return whole.some((r) => Math.round(r.amount) === Math.round(amount)) || findSplitBankCredits(bankAccountId, amount, day, balanceAccountId) != null;
 }
 
-/** `taken`: rows on file another retiro of the batch stands for. */
+/** `held`: rows on file another retiro of the batch stands for. */
 export function planFintualEmailMovement(
   event: BrokerNotification,
   batch: readonly BrokerNotification[],
-  taken: ReadonlySet<number> = new Set()
+  held: ReadonlySet<number> = new Set()
 ): FintualPlannedMovement {
+  // Another mail's recorded sale is never this one's, nor what is left of it a reason to wait.
+  const taken = new Set([...held, ...[...fundSaleRowMails()].flatMap(([id, mail]) => (mail === event.message_id ? [] : [id]))]);
   const occurred_on = eventChileYmd(event);
   const base = {
     source: event,
@@ -386,6 +389,8 @@ export function planFintualEmailMovement(
               "the e-mail body does not name a single cuota count — enter the retiro by hand with its cuotas",
           };
         }
+        const recorded = fundSaleRowOfMail(event.message_id);
+        if (recorded != null) return { ...base, duplicate_of: recorded };
         const { sale, replaces } = saleOrReplaced(goalAccountId == null ? null : retiroSaleOnFile(goalAccountId, base.amount, event.units, base.occurred_on, taken));
         const toBalance = { ...base, ...replaces, ...goalLeg, from_account_id: goalAccountId, to_account_id: fintualClpBalanceAccountId(), units_delta: event.units };
         if (sale == null) return mismatch(goalAccountId, replaces) ?? toBalance;
@@ -396,7 +401,7 @@ export function planFintualEmailMovement(
       // This exact mail already produced a synthesized transfer: the strongest possible
       // duplicate evidence, and checked first because `fintual_synthetic_retiro_transfers`
       // is UNIQUE on message_id — reaching the insert again would abort the whole batch.
-      const synthesized = syntheticRetiroMovementIdForMessageId(event.message_id);
+      const synthesized = syntheticRetiroMovementIdForMessageId(event.message_id) ?? fundSaleRowOfMail(event.message_id);
       if (synthesized != null) return { ...base, duplicate_of: synthesized };
       // The goal's pesos and cuotas left it on file already: into any account but the peso balance, that is this retiro.
       const { sale: sold, replaces } = saleOrReplaced(goalAccountId == null ? null : retiroSaleOnFile(goalAccountId, base.amount, event.units, base.occurred_on, taken));
@@ -594,7 +599,8 @@ export function markFintualDuplicates(
     const claimed = p.checking_line == null || !isOpen(p) ? null : claimedMovementId(p.source.message_id);
     return claimed == null ? p : { ...p, duplicate_of: claimed };
   });
-  const taken = new Set<number>();
+  // The rows of a dated sale are its own mail's, which knows them (`fundSaleRowOfMail`).
+  const taken = new Set<number>(fundSaleRowMails().keys());
   for (const p of planned) if (p.duplicate_of != null) taken.add(p.duplicate_of);
 
   const candidates = planned.map((p) => {
@@ -867,6 +873,7 @@ export function planFintualEmailMails(events: readonly BrokerNotification[]): Fi
 
 /** {@link planFintualEmailMails} for a send about to be written: the matches its mails would not make together are taken back first. */
 export function settleAndPlanFintualMails(events: readonly BrokerNotification[]): FintualEmailBatchPlan {
+  forgetUnpaidFundSales();
   const messageIds = new Set(events.map((e) => e.message_id));
   const unplaced = events.filter((e) => e.kind === "withdrawal_paid" && !e.destination_account).map((e) => ({ message_id: e.message_id, paid_on: eventChileYmd(e) }));
   return planWithCertificadoPairsApart(events, () =>
@@ -1044,6 +1051,13 @@ export function applyFintualEmailMovementsWithIds(planned: readonly FintualPlann
     for (const [index, p] of planned.entries()) {
       const id = movement_ids[index];
       if (id == null || p.duplicate_of != null) continue;
+      // The goal's own row, joined to the balance in place, is dated already.
+      if (p.source.kind === "withdrawal_paid" && p.units_delta != null && !p.promote_goal_row) {
+        recordFundSale(
+          { message_id: p.source.message_id, paid_to: p.source.paid_to === "broker_balance" ? "balance" : "bank", paid_on: p.retiro_paid_on ?? eventChileYmd(p.source) },
+          p.promote_split?.map((c) => c.id) ?? [id]
+        );
+      }
       movementArrivesAs(id, p.known_arrival);
       movementArrivesAs(id, replacedArrivals.get(index));
     }

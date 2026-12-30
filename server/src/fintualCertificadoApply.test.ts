@@ -18,6 +18,7 @@ import { movementArrival, movementArrivesAs } from "./flows/flowFirstSeen.js";
 import { FINTUAL_PUBLIC_SERIES_URL } from "./fintualGoalDiscovery.js";
 import { fintualGoalAccountsNamed } from "./fintualNamedGoals.js";
 import { receiveIngestPrepared } from "./ingestHandlers.js";
+import { answerStateBonus } from "./stateBonuses.js";
 import { brokerNotification, fintualRetiroPaid } from "./test/brokerNotificationFixtures.js";
 
 const TODAY = "2030-01-16";
@@ -230,6 +231,25 @@ describe("an install with no goal", () => {
       const prices = db.prepare(`SELECT day, unit_value FROM fund_unit_daily WHERE series_key = ? ORDER BY day`).all(`fintual_goal_${CASA.id}`) as { day: string; unit_value: number }[];
       expect(prices.map((p) => [p.day, p.unit_value])).toEqual([...CASA_PRICES].filter(([day]) => day >= addDaysIso(casa().flows[0]!.day, -10)));
       expect(conditions()).toEqual([]);
+    });
+  });
+
+  it("keeps a deposit the person called the State's bonus, sent again and when its mail takes its row's place", async () => {
+    await inTransaction(async () => {
+      const plain = flow(APV_PRICES, "2029-11-13", 61_234);
+      const inv = retiro({ flows: [...retiro().flows.slice(0, 2), plain, ...retiro().flows.slice(3)] });
+      await sendCertificado(certificado([inv]));
+      const goal = goalAccount(RETIRO.id);
+      const deposits = () => rowsOf(goal).filter((r) => r.amount_minor === plain.clp).map((r) => r.flow_kind);
+      expect(deposits()).toEqual([null]);
+      const { id } = db.prepare(`SELECT id FROM movements WHERE account_id = ? AND amount_minor = ?`).get(goal, plain.clp) as { id: number };
+      answerStateBonus(goal, id, true);
+      const d = await sendCertificado(certificado([inv]));
+      expect(d).toMatchObject({ matched: 4, missing: [], db_only: [] });
+      expect(deposits()).toEqual(["state_bonus"]);
+      sendMails(mail(plain, RETIRO.name));
+      await sendCertificado(certificado([inv]));
+      expect(deposits()).toEqual(["state_bonus"]);
     });
   });
 
@@ -448,7 +468,8 @@ describe("beside the goal's mails", () => {
     const mailFirst = await splitOut(["mail", "certificado"]);
     expect(mailFirst.open).toEqual([]);
     expect(mailFirst.goals).toHaveLength(1);
-    expect(mailFirst.movements[0]![1]).toHaveLength(4);
+    // The two payments left Fintual's balance: the goal sold once, on the day the certificado prints.
+    expect(mailFirst.movements[0]![1]).toHaveLength(3);
     expect(await splitOut(["certificado", "mail"])).toEqual(mailFirst);
     expect(await splitOut(["mail", "certificado", "mail", "certificado"])).toEqual(mailFirst);
   });

@@ -19,6 +19,7 @@ import {
   isDeptoMortgagePaymentCuota,
 } from "./deptoDividendosLedger.js";
 import { emptyMortgageLedgerDto, mortgageLedgerDto, type AccountMortgageLedgerResponse } from "./mortgageLedgerDto.js";
+import { isApvRegimeA } from "./stateBonuses.js";
 import { bookLedgerEditSchemaForAccount } from "./accountBookLedgerEdit.js";
 import { mortgagePaymentCreateSchemaForAccount } from "./mortgagePaymentCreate.js";
 import { accountRowForId } from "./accountRowForMovement.js";
@@ -167,6 +168,7 @@ export async function buildAccountDetailBundle(
     position: positionFull,
     movement_create: accountRow ? movementCreateSchemaForAccount(accountRow) : null,
     book_ledger_edit: bookLedgerEditSchemaForAccount(accountId),
+    ...(isApvRegimeA(accountId) ? { apv_regime_a: true as const } : {}),
     mortgage_payment_create: mortgagePaymentCreateSchemaForAccount(accountId),
     // What the account holds and is, from its profile: the client picks these (F12).
     ...accountSummaryProfileFields(accountProfile(accountId)),

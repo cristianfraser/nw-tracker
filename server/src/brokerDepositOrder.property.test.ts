@@ -18,6 +18,8 @@ import { db } from "./db.js";
 import { undoConfirmedMirrorPair } from "./confirmedMirrorPairs.js";
 import { confirmDepositLine, openDepositLineTies } from "./depositLineTies.js";
 import { importFintualCertificado } from "./fintualCertImport.js";
+import { fundSalesOnFile } from "./fintualFundSaleRows.js";
+import { recordCertificadoSales, settleFundSales } from "./fintualFundSales.js";
 import { declareFintualGoal } from "./fintualGoalDeclare.js";
 import { rolledBack } from "./ingestReceiver.js";
 import { bankPostedOn } from "./movementBankPostings.js";
@@ -112,6 +114,9 @@ function sendCertificado(d: Certificado, docs: readonly { doc: Doc; n: number }[
   const closing = new Map(goals.map((g) => [g.id, { lastDay: "2097-03-31", units: transactions.filter((t) => t.investment.id === g.id).reduce((s, t) => s + t.units_in - t.units_out, 0) }]));
   const { waiting } = importFintualCertificado(transactions, { maxMonth: "2097-12", automatic: { closing, otherSerie: new Map() } });
   expect(waiting).toEqual([]);
+  // As the document's own apply does: it proves the day of every retiro it prints.
+  recordCertificadoSales(transactions);
+  settleFundSales();
 }
 
 const TERM_DEPOSIT_NUMBER = "099900000001";
@@ -545,6 +550,18 @@ describe("the certificado beside the mails of the same money and the bank's line
     expectOneLedger(docs);
     expect(certificadoPairsSeen).toBeGreaterThan(0);
   }, 240_000);
+
+  it.each([[[0, 1, 2]], [[1, 2, 0]], [[2, 1, 0]], [[2, 0, 1]]])("a retiro sold on an earlier day is one sale and one payment, in order %j", (order) => {
+    const docs = [retiro(4), listed(4, true), { what: "certificado", early: 3 } as const].map((doc, n) => ({ doc, n }));
+    after(order.map((i) => docs[i]!), (poll) => {
+      const rows = () => db.prepare(`SELECT id, occurred_on, amount_minor, units_delta IS NOT NULL AS cuotas FROM movements WHERE from_account_id IS NOT NULL AND occurred_on LIKE '2097-03-%' ORDER BY occurred_on`).all() as { id: number; occurred_on: string; amount_minor: number; cuotas: number }[];
+      const first = rows();
+      expect(first.map(({ id: _id, ...r }) => r)).toEqual([{ occurred_on: ymd(1), amount_minor: AMOUNT, cuotas: 1 }, { occurred_on: ymd(4), amount_minor: AMOUNT, cuotas: 0 }]);
+      expect(fundSalesOnFile().map((x) => [x.sold_on, x.paid_on, x.basis])).toEqual([[ymd(1), ymd(4), "certificado"]]);
+      poll();
+      expect(rows()).toEqual(first);
+    });
+  }, 60_000);
 
   // The mail first makes an account of the name, which the certificado's own import joins to the goal (`fintualCertificadoApply.ts`).
   it("a mail read after the certificado that prints the goal's former name finds the goal by the row, paired or not", () => {

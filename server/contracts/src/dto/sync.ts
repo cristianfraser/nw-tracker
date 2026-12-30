@@ -2,6 +2,7 @@ import type { IngestRunStage } from "../runs.js";
 import type { CardAccountsJoin } from "../requests/creditCard.js";
 import type { BrokerFundNameQuestionDto } from "./brokerFundNames.js";
 import type { CardUnverifiedStatementDto } from "./creditCard.js";
+import type { StateBonusQuestionDto } from "./stateBonus.js";
 import type { ConditionFindingDto, ConditionTriageState } from "./conditionFindings.js";
 import type { CONDITION_TRIAGE_OUTCOMES, TriageVerdict } from "../requests/conditionFindings.js";
 
@@ -604,6 +605,8 @@ export interface AppMessageOpenCondition {
   fund_name_question?: BrokerFundNameQuestionDto;
   /** The two cards the condition asks about, when it asks whether their two accounts are one card (absent otherwise). */
   card_split_question?: CardAccountSplitQuestionDto;
+  /** The deposit the condition asks about, when it asks whether it is the State's bonus (absent otherwise). */
+  state_bonus_question?: StateBonusQuestionDto;
   /** The card statements an unverified-statement notice is about, accepted ones included (absent otherwise). */
   unverified_statements?: CardUnverifiedStatementDto[];
 }
@@ -617,6 +620,7 @@ export interface AppMessageAcknowledgedCondition {
   facts: string[];
   /** As in {@link AppMessageOpenCondition}: closed by hand, the question still waits for its answer. */
   card_split_question?: CardAccountSplitQuestionDto;
+  state_bonus_question?: StateBonusQuestionDto;
 }
 
 /** Is card `newer_last4` the one that replaced `older_last4`? (`POST /api/credit-cards/join` says yes.) */

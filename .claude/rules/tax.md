@@ -83,6 +83,9 @@ drafts nothing: a year whose return fails shows its error and no figures, and th
 - **Foreign share gains have two published SII frames.** The default is the lower result; both are reported.
 - **Art. 107 is decided by the `art107_instruments` table, never the `.SN` suffix.** The regime follows the sale
   date (`art107RegimeForSale`); move `ART107_INR_FROM` if the law's publication slips past year end.
+- **A fund sale's tax day is the day of the row that carries its cuotas,** never the payment's: two rows for one retiro
+  (`fintualFundSales.ts`). A sale with `fund_sales.basis = 'payment'` is dated by its payment, which proves neither its year
+  nor its price.
 - **An art. 107 cost option is irrevocable once filed,** so both are computed and reported. A non-resident may
   use only `cost_paid`. Art. 107 losses deduct only from art. 107 gains.
 - **An art. 107 fund's distributions are not art. 107 income:** they are dividends in línea 2, code 105.

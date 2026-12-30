@@ -10,6 +10,7 @@ import { applyFetchedBankAccountMovements } from "./bankAccountMovementsApply.js
 import { applyBrokerNotifications } from "./brokerNotificationsApply.js";
 import { checkingAccountId } from "./checkingCartolaImport.js";
 import { db } from "./db.js";
+import { fintualGoalById } from "./fintualGoals.js";
 import { retryPaidWithdrawals } from "./fintualPaidWithdrawals.js";
 import { declareFintualGoal } from "./fintualGoalDeclare.js";
 import { rolledBack } from "./ingestReceiver.js";
@@ -36,10 +37,17 @@ const paid = (d: Extract<Doc, { what: "mail" }>): BrokerNotification => ({
   destination_account: d.destination ?? null,
 });
 
+/** The published prices that make every withdrawal of {@link AMOUNT} here a sale of the 11th. */
+function publishPrices(goalId: string): void {
+  const add = db.prepare(`INSERT INTO fund_unit_daily (series_key, day, unit_value, note) VALUES (?, ?, ?, 'vitest')`);
+  for (let d = 4; d <= 14; d += 1) add.run(fintualGoalById(goalId)!.seriesKey, day(d), Math.round((AMOUNT / 92.3457 + (d - 11) * 9) * 1e4) / 1e4);
+}
+
 /** What the ledger says of March once the documents arrived in this order; `rows` leaves the ids out. */
-function after(docs: readonly Doc[]) {
+function after(docs: readonly Doc[], priced = false) {
   return rolledBack(() => {
     const goal = goalBoughtLongAgo(declareFintualGoal({ goalId: "990077001", name: GOAL, fundName: "Vitest Fund", publicSerie: 990077, apvRegime: null, categorySlug: "fintual_risky_norris", rnProxy: false }).accountId);
+    if (priced) publishPrices("990077001");
     const checking = checkingAccountId();
     db.prepare(`DELETE FROM bank_account_numbers WHERE account_id = ? AND currency = 'clp'`).run(checking);
     db.prepare(`INSERT INTO bank_account_numbers (account_id, issuer, number, currency) VALUES (?, 'santander', ?, 'clp')`).run(checking, NUMBER);
@@ -69,7 +77,7 @@ function after(docs: readonly Doc[]) {
                   (SELECT t.message_id FROM movement_event_times t WHERE t.movement_id = m.id) AS mail,
                   (SELECT p.posted_on FROM movement_bank_postings p WHERE p.movement_id = m.id) AS posted,
                   (SELECT group_concat(k, '|') FROM (SELECT e.source_kind || ' ' || e.stated_on || ' ' || e.stated_amount_minor AS k FROM flow_evidence e WHERE e.flow_id = m.flow_id AND e.source_table = 'movements' ORDER BY 1)) AS evidence
-           FROM movements m WHERE (m.account_id IN (?, ?) OR m.from_account_id = ?) AND m.occurred_on LIKE '2097-03-%' AND m.amount_minor = ? ORDER BY 1, 2, 3, 4, 7`
+           FROM movements m WHERE (COALESCE(m.account_id, m.to_account_id) IN (?, ?) OR m.from_account_id = ?) AND m.occurred_on LIKE '2097-03-%' AND m.amount_minor = ? ORDER BY 1, 2, 3, 4, 7`
         )
         .all(checking, checking, cuentaVistaAccountId(), goal, AMOUNT) as { day: string; paired: number; checking: number; units: number | null; mail: string | null }[];
     const end = rows();
@@ -106,22 +114,29 @@ describe("a paid withdrawal whose mail names no account", () => {
     expect(never.map((r) => r.paired)).toEqual([0, 0]);
   });
 
+  it("gives it back too when its sale has a row of its own, which goes with it", () => {
+    const dated = after([mail, credit], true);
+    expect(dated.map((r) => [r.day, r.paired, r.units == null ? null : Math.abs(r.units)])).toEqual([[day(11), 1, 92.3457], [day(12), 1, null]]);
+    expect(after([mail, credit, { what: "vista", day: 13 }], true)).toEqual(after([credit, { what: "vista", day: 13 }]));
+  });
+
   it("ends the same in every order of its mail, credits and other withdrawals", () => {
     const scene = fc.record({
       credits: fc.array(fc.record({ what: fc.constantFrom("listing" as const, "vista" as const), day: fc.integer({ min: 10, max: 19 }) }), { minLength: 1, maxLength: 2 }),
+      priced: fc.boolean(),
       rival: fc.option(fc.record({ day: fc.integer({ min: 11, max: 14 }), destination: fc.constantFrom(undefined, NUMBER, "9990001111") }), { nil: undefined }),
     });
     fc.assert(
       fc.property(
-        scene.chain(({ credits, rival }) => {
+        scene.chain(({ credits, rival, priced }) => {
           const docs: Doc[] = [mail, ...credits];
           if (rival != null) docs.push({ what: "mail", id: "two", day: rival.day, ...(rival.destination == null ? {} : { destination: rival.destination }) });
           // What a mail says was paid into this account the bank does list: a mail it contradicts is a person's to judge.
           if (rival?.destination === NUMBER) docs.push({ what: "listing", day: rival.day });
-          return fc.tuple(fc.shuffledSubarray(docs, { minLength: docs.length }), fc.shuffledSubarray(docs, { minLength: docs.length }));
+          return fc.tuple(fc.shuffledSubarray(docs, { minLength: docs.length }), fc.shuffledSubarray(docs, { minLength: docs.length }), fc.constant(priced));
         }),
-        ([a, b]) => {
-          expect(after(a)).toEqual(after(b));
+        ([a, b, priced]) => {
+          expect(after(a, priced)).toEqual(after(b, priced));
         }
       ),
       { numRuns: 60 }

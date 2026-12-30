@@ -5071,6 +5071,23 @@
     "linkedCards": "Tarjetas de crédito",
     "ariaLabel": "Mapa de valor. El tamaño es el valor actual y el color el retorno."
   },
+  "stateBonus": {
+    "question": "¿Este depósito es el aporte del Estado?",
+    "why": "El Estado agrega un 15% de lo que aportas a un APV régimen A, hasta 6 UTM al año. Ninguna cuenta bancaria que sigues muestra la salida de esta plata, y por su monto puede ser ese aporte. Si respondes que sí, cuenta como ganancia y no como plata que pusiste. Mientras no respondas, cuenta como tuya.",
+    "whyContradicted": "Dijiste que esta plata es tuya, y ahora un documento del fondo la nombra como aporte del Estado. Sigue como tuya a menos que lo cambies.",
+    "yes": "Sí, es el aporte del Estado",
+    "no": "No, es un depósito mío",
+    "listTitle": "Depósitos y aporte del Estado",
+    "listHint": "El aporte del Estado cuenta como ganancia, no como plata que pusiste. Marca un depósito que sea ese aporte, o quita la marca de uno tuyo.",
+    "listCount": "{{count}} depósitos",
+    "isBonus": "Aporte del Estado",
+    "isOwn": "Depósito tuyo",
+    "isAsked": "Puede ser el aporte del Estado",
+    "saidByYou": "lo dijiste tú",
+    "paidFromAccount": "pagado desde tu cuenta",
+    "mark": "Marcar como aporte del Estado",
+    "unmark": "Es un depósito mío"
+  },
   "cardSplit": {
     "question": "¿La tarjeta ·{{newer}} reemplazó a la ·{{older}}?",
     "why": "Cada una tiene su propia cuenta, y la nueva puede haber seguido con la deuda de la antigua. No se sabe cuánto se debe en la antigua después de su última facturación: no cuenta en ningún total hasta que respondas.",

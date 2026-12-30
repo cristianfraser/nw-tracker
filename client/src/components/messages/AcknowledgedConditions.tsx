@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import type { AppMessagesAttentionResponse } from "../../types";
 import { formatWhen } from "../../storedInstant";
 import { CardSplitQuestion } from "./CardSplitQuestion";
+import { StateBonusQuestion } from "./StateBonusQuestion";
 import { OpenRow, OpenRows } from "../ui/OpenRows";
 
 /**
@@ -18,8 +19,9 @@ export function AcknowledgedConditions({ conditions, canWrite }: { conditions: A
         {conditions.map((c) => {
           const when = formatWhen(c.acknowledged_at);
           const asked = c.card_split_question;
+          const bonus = c.state_bonus_question;
           const count = c.facts.length === 1 ? t("activity.attention.acknowledgedItemsOne") : t("activity.attention.acknowledgedItems", { count: c.facts.length });
-          const first = asked ? t("cardSplit.question", { older: asked.older_last4, newer: asked.newer_last4 }) : count;
+          const first = asked ? t("cardSplit.question", { older: asked.older_last4, newer: asked.newer_last4 }) : bonus ? t("stateBonus.question") : count;
           return (
             <OpenRow key={c.condition_key} lead={when} title={c.title} first={first} copy={[when, c.title, first]}>
               <ul>
@@ -28,6 +30,7 @@ export function AcknowledgedConditions({ conditions, canWrite }: { conditions: A
                 ))}
               </ul>
               {asked ? <CardSplitQuestion question={asked} canWrite={canWrite} /> : null}
+              {bonus ? <StateBonusQuestion question={bonus} canWrite={canWrite} /> : null}
             </OpenRow>
           );
         })}

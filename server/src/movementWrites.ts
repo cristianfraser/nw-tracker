@@ -366,6 +366,8 @@ const MOVEMENT_RECORD_REFERENCES: readonly { table: string; column: string }[] =
   { table: "movement_interest_parts", column: "movement_id" },
   { table: "incoming_wire_bookings", column: "transfer_movement_id" },
   { table: "incoming_wire_bookings", column: "fee_movement_id" },
+  { table: "fund_sales", column: "sale_movement_id" },
+  { table: "fund_sale_payments", column: "movement_id" },
   { table: "f22_settlements", column: "movement_id" },
   { table: "us_f1040_settlements", column: "movement_id" },
 ];
@@ -439,8 +441,8 @@ export function restateMovementUnits(
   restateFlow(movementId, dbHandle);
 }
 
-/** States what a row on file is; its amount keeps its sign. Its flow follows. */
-export function restateMovementKind(movementId: number, flowKind: string, dbHandle: Database = db): void {
+/** States what a row on file is (null: nothing beyond its sign); its amount keeps its sign. Its flow follows. */
+export function restateMovementKind(movementId: number, flowKind: string | null, dbHandle: Database = db): void {
   const changes = withSplitRowsSettled(
     touchedBy([movementId], dbHandle),
     dbHandle,
@@ -538,6 +540,18 @@ export function demoteTransferToSingleLeg(
       .run({ id: movementId, account: row.accountId, units: row.unitsDelta, day: row.occurredOn, home: HOME_CURRENCY }).changes
   );
   if (changes !== 1) throw new Error(`movement ${movementId} is no peso transfer of account ${row.accountId} — not turned back into its row`);
+  restateFlow(movementId, dbHandle);
+}
+
+/** Gives a transfer another first account and the cuotas that leave it, in place: its pesos, day, note and last account stay. */
+export function restateTransferSource(movementId: number, row: { fromAccountId: number; unitsDelta: number | null }, dbHandle: Database = db): void {
+  const before = touchedBy([movementId], dbHandle);
+  const changes = withSplitRowsSettled({ accounts: [...before.accounts, row.fromAccountId], days: before.days }, dbHandle, () =>
+    dbHandle
+      .prepare(`UPDATE movements SET from_account_id = ?, units_delta = ? WHERE id = ? AND from_account_id IS NOT NULL AND to_account_id IS NOT NULL`)
+      .run(row.fromAccountId, row.unitsDelta, movementId).changes
+  );
+  if (changes !== 1) throw new Error(`movement ${movementId} is no transfer: its first account cannot be restated`);
   restateFlow(movementId, dbHandle);
 }
 

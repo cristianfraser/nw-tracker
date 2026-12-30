@@ -51,7 +51,8 @@ paths:
 - **Every flow converts at its own date's rate** (`flowEventInUnit`, which throws on a missing rate), never a month's
   sum at the month-end rate. The deposits reconciliation instead reads a null amount and sets `fx_conversion_error`.
 - **«Depositado», the aportes lines and dashboard deposits are personal capital only**
-  (`movementCountsAsPersonalDeposit`): APV-A's state bonus is not a deposit.
+  (`movementCountsAsPersonalDeposit`): APV-A's state bonus is not a deposit. One no document names
+  counts as one until the person says so (`stateBonuses.ts`).
 - **Test fixtures that a USD reader converts must sit inside the test person's market window** (about two years back).
 - **Cash and checking flows are their deposit events, never balance − interest**, which would book the fx move on money
   held as a contribution. So the cuenta de ahorro's month rows require the events too.

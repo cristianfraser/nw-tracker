@@ -3,6 +3,7 @@ import { useTranslation } from "../../i18n";
 import { AccountFlowsSection } from "../../components/account/AccountFlowsSection";
 import { AccountActions } from "../../components/account/AccountActions";
 import { AccountHistoryNotice } from "../../components/account/AccountHistoryNotice";
+import { ApvDeposits } from "../../components/account/ApvDeposits";
 import { AccountBookLedgerSection } from "../../components/account/AccountBookLedgerSection";
 import {
   PositionGlanceRail,
@@ -193,6 +194,8 @@ export function PositionAccountDetailPage({
           </Table>
         </PageGridTile>
       ) : null}
+
+      {summary.apv_regime_a ? <ApvDeposits accountId={summary.account_id} /> : null}
 
       {bookLedgerEdit ? (
         <AccountBookLedgerSection accountId={summary.account_id} schema={bookLedgerEdit} />

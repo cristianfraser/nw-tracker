@@ -37,6 +37,7 @@ import type { BrokerNotification, PendingArrivalsApplyReport } from "nw-tracker-
 import type { Money, PendingArrivalDto, PendingArrivalSource } from "nw-tracker-contracts/dto";
 import { addDaysIso } from "nw-tracker-contracts";
 import { accountOrNull, fintualClpBalanceAccountId } from "./brokerAdapter.js";
+import { soldFromAccountSql } from "./fintualFundSaleRows.js";
 import { brokerNotificationIsBookable, isHomeCurrencyWithdrawalRequest } from "./brokerNotifications.js";
 import { chileWallClockAt } from "./chileDate.js";
 import { db } from "./db.js";
@@ -211,7 +212,7 @@ function landFintualRetiros(paidMovementIds: readonly number[], report: PendingA
   const elsewhere = new Set(
     (db.prepare(`SELECT landed_movement_id AS id FROM pending_arrivals WHERE landed_movement_id IS NOT NULL AND resolved_by <> 'movement'`).all() as { id: number }[]).map((r) => r.id)
   );
-  const movement = db.prepare(`SELECT id, from_account_id, to_account_id, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, occurred_on FROM movements WHERE id = ?`);
+  const movement = db.prepare(`SELECT id, ${soldFromAccountSql("m")} AS from_account_id, to_account_id, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, occurred_on FROM movements m WHERE id = ?`);
   const ids = new Set([...paidMovementIds, ...arrivals.flatMap((a) => a.landed_movement_id ?? [])]);
   const payments = inStatedOrder([...ids].filter((id) => !elsewhere.has(id)).flatMap((id) => (movement.get(id) as PaidRetiro | undefined) ?? []));
 

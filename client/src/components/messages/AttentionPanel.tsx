@@ -8,6 +8,7 @@ import { useMarkMessageReadMutation, useMarkMessagesReadMutation, useResolveMess
 import { formatWhen } from "../../storedInstant";
 import { activityJobHref } from "../activity/activityTarget";
 import { CardSplitQuestion } from "./CardSplitQuestion";
+import { StateBonusQuestion } from "./StateBonusQuestion";
 import { UnverifiedStatementQuestion } from "../credit-card/UnverifiedStatement";
 import { AcknowledgedConditions } from "./AcknowledgedConditions";
 import { FundNameQuestion } from "./FundNameQuestion";
@@ -78,6 +79,7 @@ export function AttentionPanel({
         {jobLink}
         {condition.fund_name_question ? <FundNameQuestion question={condition.fund_name_question} canWrite={canWrite} /> : null}
         {condition.card_split_question ? <CardSplitQuestion question={condition.card_split_question} canWrite={canWrite} /> : null}
+        {condition.state_bonus_question ? <StateBonusQuestion question={condition.state_bonus_question} canWrite={canWrite} /> : null}
         {condition.unverified_statements ? <UnverifiedStatementQuestion statements={condition.unverified_statements} canWrite={canWrite} /> : null}
         <TriageBlock condition={condition} canWrite={canWrite} mayApply={mayApply} />
         {canWrite && key != null ? (

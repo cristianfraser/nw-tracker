@@ -49,7 +49,7 @@ paths:
 `mortgage-agreed-payment-outdated:<loan>`, `mortgage-grace-missing:<loan>`, `mortgage-charged-outside-differs:<loan>`,
 `mortgage-fill-stopped:<loan>`,
 `fintual-login`, `fintual-goal-shares:<account>`, `fintual-goal-nav:<account>`, `fintual-goal-name:<name>`, `fintual-certificado:<goal id>`, `broker-fund-name:<broker>:<name>`, `broker-fund-name-contradicted:<broker>:<name>`, `pension-transfer:<account>`, `pension-history:<account>`, `pension-pair-contradicted:<movement>`, `retiro-unlisted:<movement>`, `deposit-unlisted:<movement>`, `deposit-line-tie:<movement>`, `card-payment-tie:<account>`, `card-payment-tie:<account>:relisted`, `card-closed-contradicted:<account>`, `broker-lines:<broker>`, `broker-lines:withdrawals`, `broker-lines:sent-back-wires`, `withdrawal-answer:<movement>`, `own-transfer:<account>`, `unemployment-fund:<account>`,
-`unemployment-fund-month:<account>`, `unemployment-fund-statements-waiting`, `unemployment-fund-payments-waiting`, `unemployment-fund-withdrawals-differ`, `dj1929-broker:<broker>:<tax year>`, `bank-interest:<tax year>`, `savings-row-kinds:<account>`,
+`unemployment-fund-month:<account>`, `unemployment-fund-statements-waiting`, `unemployment-fund-payments-waiting`, `unemployment-fund-withdrawals-differ`, `dj1929-broker:<broker>:<tax year>`, `bank-interest:<tax year>`, `savings-row-kinds:<account>`, `state-bonus:<movement>`,
 `late-document:<account>:<kind>:<currency>:<month>`, `late-document-check`, `reminder:<id>`,
 `shipment-carrier:<id>`, `grocery-receipt:<root>/<dir>`,
 `negative-units:<account>`, `position-opening:<broker>`, `split-notice:<account>:<ex date>`, `cash-opening:<broker>`, `checking-anchor:<account>`, `history-gaps:<account>`, `foreign-keys`, `flow-evidence`,

@@ -19,6 +19,8 @@
 import { addDaysIso, type FundAccountTransactionsApplyDetails, type FundAccountTransactionsPayload, type FundInvestment } from "nw-tracker-contracts";
 import { raiseConditionOnce, resolveAppMessages } from "./appMessages.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
+import { recordCertificadoSales, settleFundSales } from "./fintualFundSales.js";
+import { settleStateBonuses } from "./stateBonuses.js";
 import { db } from "./db.js";
 import { certPlanRows, cuotasOf, importFintualCertificado, loadExistingFlows, matchCertRowsToFlows, sameCuotas, type CertPlanRow, type FintualCertWait } from "./fintualCertImport.js";
 import { aggregateFintualCertificado } from "./fintualCertificadoTransacciones.js";
@@ -232,7 +234,13 @@ export function applyFundAccountTransactions(payload: FundAccountTransactionsPay
   const refused = new Map<string, FintualCertWait>();
   for (;;) {
     try {
-      return db.transaction(() => applyWithout(refused, payload, lookups))();
+      return db.transaction(() => {
+        const applied = applyWithout(refused, payload, lookups);
+        settleStateBonuses();
+        if (payload.automatic) recordCertificadoSales(payload.transactions);
+        settleFundSales();
+        return applied;
+      })();
     } catch (e) {
       if (!(e instanceof DeclaredGoalsDoNotClose)) throw e;
       forgetRolledBackSavepoint();

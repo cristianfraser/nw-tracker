@@ -309,6 +309,7 @@ export const queryKeys = {
   expenseLinePiecesAll: () => ["expenseLinePieces"] as const,
   expenseLinePieces: (source: string | null, lineId: number) => ["expenseLinePieces", source, lineId] as const,
   accountValuations: (accountId: number | string) => ["accountValuations", accountId] as const,
+  apvDeposits: (accountId: number | string) => ["apvDeposits", accountId] as const,
   savingsRowsAll: () => ["savingsRows"] as const,
   savingsRows: (accountId: number | string) => ["savingsRows", accountId] as const,
   accountImportSpecs: (accountId: number | string) => ["accountImportSpecs", accountId] as const,

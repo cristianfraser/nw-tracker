@@ -24,6 +24,7 @@ import { cartolaRowsOf } from "./checkingCartolaPartialReconcile.js";
 import { CHECKING_GASTOS_CASH_GROUP, isCheckingOwnTraspasoInflow } from "./checkingDescriptionPredicates.js";
 import { bankRowText, movementDescription, type BankRowText } from "./bankRowFacts.js";
 import { db } from "./db.js";
+import { DEPOSIT_FLOW_KIND_STATE } from "./depositFlowKind.js";
 import { MOVEMENT_CLP_LEG_SQL } from "./movementAmounts.js";
 import { signedNativeDeltaForAccountMovement, type MovementTransferRow } from "./movementTransfer.js";
 import {
@@ -505,6 +506,8 @@ function buildDepositMatchCandidates(): readonly DepositMatchCandidate[] {
   const byAccount = loadMergedDepositInflowEventsBankDatedWithTransferCounter(ids);
   // A deposit a person said someone else paid in was funded by no own debit.
   const paidByOthers = new Set(listOutsideDeposits().map((d) => d.movement_id));
+  // Nor was the State's bonus of an APV.
+  const stateBonuses = new Set(db.prepare(`SELECT id FROM movements WHERE flow_kind = '${DEPOSIT_FLOW_KIND_STATE}'`).pluck().all() as number[]);
   // A sale of coins stays in Buda's pesos: only an `abono` came from outside.
   const budaId = loadBudaBufferAccountId();
   const abonos = new Set(db.prepare(`SELECT movement_id FROM buda_wallet_movement_kinds WHERE kind = 'abono'`).pluck().all() as number[]);
@@ -517,7 +520,7 @@ function buildDepositMatchCandidates(): readonly DepositMatchCandidate[] {
       if (e.amt <= 0 || !Number.isFinite(e.amt)) continue;
       const identity = depositEventClaimIdentity(accountId, e);
       if (depositEventExplainedByTransfer(identity.claim_key)) continue;
-      if (identity.movement_id != null && paidByOthers.has(identity.movement_id)) continue;
+      if (identity.movement_id != null && (paidByOthers.has(identity.movement_id) || stateBonuses.has(identity.movement_id))) continue;
       if (accountId === budaId && identity.movement_id != null && !abonos.has(identity.movement_id)) continue;
       out.push({
         occurred_on: e.occurred_on,

@@ -54,6 +54,8 @@ end unless `--keep` is given.
   prices, rates and symbol facts, which the server fetches in a real installation. Which symbols it
   holds is personal, and it must be the capture's own installation: a symbol it lacks makes the server
   reach for its provider, and the replay fails.
+- **It is not empty of what the person answered** about their deposits (`PERSON_ANSWER_TABLES`): an answer names a deposit
+  by its day, pesos and cuotas, so it is booked when the documents bring the deposit, and nobody is asked again.
 - **Fintual's public series are the reference's own goals'**: their prices prove a goal of the certificado, but not
   that no other serie of Fintual's whole list has them too.
 - **A fund name nobody looked up while its answers were kept is not looked up**: unless a dividend mail prints its ticker or

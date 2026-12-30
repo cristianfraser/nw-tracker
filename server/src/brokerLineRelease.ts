@@ -17,6 +17,7 @@ import { movementExplained, printExplains } from "./brokerMoneyLines.js";
 import { heldByAPerson, openMailTransfers, recordedTransferLines, releaseTransferLine } from "./brokerMailTransfers.js";
 import type { BrokerSlug } from "./brokerSlug.js";
 import { db } from "./db.js";
+import { joinFundSale } from "./fintualFundSaleRows.js";
 import { movementArrival, oldestArrival, type FlowArrival } from "./flows/flowFirstSeen.js";
 import { brokerLineVerdicts, type BrokerLineSeeker } from "./matching/brokerLineVerdicts.js";
 import { bankPostedOn } from "./movementBankPostings.js";
@@ -169,7 +170,10 @@ export function releaseContestedLines(p: {
     if (hasLine ? verdict != null && "line" in verdict && verdict.line === s.transfer : verdict == null) continue;
     remember(s.message_id, s.transfer);
     if (hasLine) releaseTransferLine(s.transfer, true);
-    else deleteMovements([s.transfer]);
+    else {
+      joinFundSale(s.transfer);
+      deleteMovements([s.transfer]);
+    }
     released += 1;
     console.log(`${broker} transfer ${s.transfer}, of the mail of ${s.mail_day}: taken back, its mail is judged again with the others that fit its bank line`);
   }

@@ -41,6 +41,8 @@ import { settlePositionOpeningsAtCash } from "./positionOpeningHoldings.js";
 import { reportCashOpenings } from "./cashOpeningCondition.js";
 import { recordUnbookedCash, unbookedCashOfMails } from "./brokerUnbookedCash.js";
 import { settleCashOpeningsOfBroker } from "./cashOpeningBalances.js";
+import { settleFundSales } from "./fintualFundSales.js";
+import { settleStateBonuses } from "./stateBonuses.js";
 import { reportSplitNoticeDifferences } from "./splitNoticeCondition.js";
 
 /**
@@ -131,6 +133,8 @@ function applyFintualNotifications(payload: BrokerNotificationsPayload): BrokerN
   const paidMovementIds = applied.movement_ids.filter(
     (id, index): id is number => id != null && planned[index]!.source.kind === "withdrawal_paid"
   );
+  settleStateBonuses();
+  settleFundSales();
   const today = chileCalendarTodayYmd();
   reportUnlistedRetiros(judgeOverdueRetiros(today).unlisted);
   const pendingArrivals = notifyLatePendingArrivals(

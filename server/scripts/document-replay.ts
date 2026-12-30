@@ -3,7 +3,7 @@
  * meant to be run by hand). The database is `NW_TRACKER_TEST_DB`, an absolute path.
  *
  *   snapshot --reference=<db>    copy the reference database, only read, beside the replay's
- *   init                         build the empty database and copy the snapshot's public market data into it;
+ *   init                         build the empty database and copy the snapshot's public market data and the person's answers into it;
  *                                write what Fintual's public prices answer (`document-replay-fintual.ts`)
  *   sources --of=<reference|replay>  the sources the snapshot, or the replay's database, holds something of, their switches,
  *                                and its accounts that no document makes, after `DOCUMENT_REPLAY_RESULT_PREFIX`
@@ -34,6 +34,9 @@ const arg = (name: string): string => {
  */
 const REFERENCE_TABLES = [...DEMO_MARKET_TABLES, "fx_daily_bid_ask", "equity_splits", "rate_row_sources", "live_market_quotes", "market_symbols"] as const;
 
+/** What the person answered and no document states. Each names its subject by what the documents say of it, so it is booked when they arrive. */
+const PERSON_ANSWER_TABLES = ["state_bonus_answers"] as const;
+
 async function snapshot(): Promise<void> {
   const reference = new Database(arg("reference"), { readonly: true, fileMustExist: true });
   await reference.backup(referenceCopy);
@@ -46,8 +49,10 @@ async function init(): Promise<void> {
   const accounts = db.prepare("SELECT COUNT(*) AS n FROM accounts").get() as { n: number };
   if (accounts.n > 0) throw new Error(`${dbFile} already holds ${accounts.n} account(s): a replay starts from an empty database`);
   const columnsOf = (d: Database.Database, t: string) => (d.prepare("SELECT name FROM pragma_table_info(?)").all(t) as { name: string }[]).map((c) => c.name);
+  // A reference from before the answers were kept has none.
+  const answers = PERSON_ANSWER_TABLES.filter((t) => columnsOf(source, t).length > 0);
   db.transaction(() => {
-    for (const table of REFERENCE_TABLES) {
+    for (const table of [...REFERENCE_TABLES, ...answers]) {
       const columns = columnsOf(db, table);
       if (columns.length === 0 || columns.join() !== columnsOf(source, table).join()) throw new Error(`reference database: ${table} has other columns than this version's`);
       const names = columns.map((c) => `"${c}"`).join(", ");

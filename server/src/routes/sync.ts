@@ -3,6 +3,7 @@ import { withFundNameQuestions } from "../brokerFundNames.js";
 import { withCardSplitQuestions } from "../cards/cardAccountSplit.js";
 import { withUnverifiedStatements } from "../cards/statementAcceptance.js";
 import { withTriage } from "../conditionTriage/attention.js";
+import { withStateBonusQuestions } from "../stateBonuses.js";
 import express from "express";
 import {
   APP_MESSAGES_JOB_FILTERS,
@@ -300,7 +301,7 @@ app.get("/api/messages/unread-count", (_req, res) => {
 });
 
 app.get("/api/messages/attention", (_req, res) => {
-  const body: AppMessagesAttentionResponse = withCardSplitQuestions(withUnverifiedStatements(withFundNameQuestions(withTriage(appMessagesAttention()))));
+  const body: AppMessagesAttentionResponse = withStateBonusQuestions(withCardSplitQuestions(withUnverifiedStatements(withFundNameQuestions(withTriage(appMessagesAttention())))));
   res.json(body);
 });
 

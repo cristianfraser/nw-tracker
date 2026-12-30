@@ -133,6 +133,8 @@ export function joinFintualNamedGoalAccount(account: { id: number; name: string 
   nameFintualGoalFromCertificado(goalId, account.name);
   if (own != null) {
     repointMovementAccount(account.id, own.id);
+    // The dated sales of the goal go with their rows (`fintualFundSales.ts`): the account's deletion would forget them.
+    db.prepare(`UPDATE fund_sales SET goal_account_id = ? WHERE goal_account_id = ?`).run(own.id, account.id);
     removeAccountPlacement(account.id);
     db.prepare(`DELETE FROM accounts WHERE id = ?`).run(account.id);
   }

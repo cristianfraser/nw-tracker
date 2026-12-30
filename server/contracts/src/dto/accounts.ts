@@ -138,6 +138,8 @@ export interface AccountSummaryResponse {
   position: AccountPositionSnapshot | null;
   movement_create?: MovementCreateSchema;
   book_ledger_edit?: BookLedgerEditSchema;
+  /** An APV régimen A: its page lists its deposits, to mark the State's bonuses (`GET /api/accounts/:id/state-bonus`). */
+  apv_regime_a?: true;
   mortgage_payment_create?: MortgagePaymentCreateSchema;
   /** What the account holds a quantity of (server account profile): its units word, its ticker. */
   units_kind?: UnitsKind;

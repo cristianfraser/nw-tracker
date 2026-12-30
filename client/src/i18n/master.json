@@ -15167,6 +15167,68 @@
       "es": "Mapa de valor. El tamaño es el valor actual y el color el retorno."
     }
   },
+  "stateBonus": {
+    "question": {
+      "en": "Is this deposit the State's bonus?",
+      "es": "¿Este depósito es el aporte del Estado?"
+    },
+    "why": {
+      "en": "The State adds 15% of what you put in an APV régimen A, up to 6 UTM a year. No bank account you track lists this money leaving, and it is small enough to be that bonus. If you answer yes it counts as gain and not as money you put in. Until you answer it counts as your own.",
+      "es": "El Estado agrega un 15% de lo que aportas a un APV régimen A, hasta 6 UTM al año. Ninguna cuenta bancaria que sigues muestra la salida de esta plata, y por su monto puede ser ese aporte. Si respondes que sí, cuenta como ganancia y no como plata que pusiste. Mientras no respondas, cuenta como tuya."
+    },
+    "whyContradicted": {
+      "en": "You said this is your own money, and a document of the fund now names it as the State's bonus. It stays as yours unless you change it.",
+      "es": "Dijiste que esta plata es tuya, y ahora un documento del fondo la nombra como aporte del Estado. Sigue como tuya a menos que lo cambies."
+    },
+    "yes": {
+      "en": "Yes, it is the State's bonus",
+      "es": "Sí, es el aporte del Estado"
+    },
+    "no": {
+      "en": "No, it is my own deposit",
+      "es": "No, es un depósito mío"
+    },
+    "listTitle": {
+      "en": "Deposits and State bonus",
+      "es": "Depósitos y aporte del Estado"
+    },
+    "listHint": {
+      "en": "The State's bonus counts as gain, not as money you put in. Mark a deposit that is the bonus, or unmark one that is yours.",
+      "es": "El aporte del Estado cuenta como ganancia, no como plata que pusiste. Marca un depósito que sea ese aporte, o quita la marca de uno tuyo."
+    },
+    "listCount": {
+      "en": "{{count}} deposits",
+      "es": "{{count}} depósitos"
+    },
+    "isBonus": {
+      "en": "State bonus",
+      "es": "Aporte del Estado"
+    },
+    "isOwn": {
+      "en": "Your own deposit",
+      "es": "Depósito tuyo"
+    },
+    "isAsked": {
+      "en": "May be the State's bonus",
+      "es": "Puede ser el aporte del Estado"
+    },
+    "saidByYou": {
+      "en": "you said so",
+      "es": "lo dijiste tú"
+    },
+    "paidFromAccount": {
+      "en": "paid from your account",
+      "es": "pagado desde tu cuenta"
+    },
+    "mark": {
+      "en": "Mark as State bonus",
+      "es": "Marcar como aporte del Estado"
+    },
+    "unmark": {
+      "en": "It is my own deposit",
+      "es": "Es un depósito mío"
+    }
+  },
   "cardSplit": {
     "question": {
       "en": "Did card ·{{newer}} replace card ·{{older}}?",

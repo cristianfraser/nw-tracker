@@ -14,6 +14,8 @@ import { chileCalendarTodayYmd } from "./chileDate.js";
 import { transferDayOfLine } from "./bankLineDay.js";
 import { listedRowFoldConflict } from "./checkingCartolaRestate.js";
 import { db } from "./db.js";
+import { joinFundSale, recordFundSale, soldFromAccountSql } from "./fintualFundSaleRows.js";
+import { settleFundSales } from "./fintualFundSales.js";
 import { listUnconfirmedSyntheticRetiros, type OverdueSyntheticRetiro } from "./fintualSyntheticRetiros.js";
 import { findSplitBankCredits, matchRetiroCredits, promoteSplitCredits, type SplitCredit } from "./fintualWithdrawalPairing.js";
 import { keepEvidenceAsHistory } from "./flows/flowEvidence.js";
@@ -28,7 +30,7 @@ export type UnlistedRetiro = OverdueSyntheticRetiro & { why: string };
 
 function writtenRetiro(movementId: number): WrittenRetiro {
   const row = db
-    .prepare(`SELECT from_account_id, to_account_id, note, CAST(units_delta AS TEXT) AS units, flow_id FROM movements WHERE id = ?`)
+    .prepare(`SELECT ${soldFromAccountSql("m")} AS from_account_id, to_account_id, note, CAST(units_delta AS TEXT) AS units, flow_id FROM movements m WHERE id = ?`)
     .get(movementId) as { [K in keyof WrittenRetiro]: WrittenRetiro[K] | null } | undefined;
   if (row?.from_account_id == null || row.to_account_id == null || row.flow_id == null) {
     throw new Error(`mail-written retiro ${movementId}: not a transfer with its flow`);
@@ -78,6 +80,7 @@ export function settleSplitRetiros(today = chileCalendarTodayYmd()): SplitRetiro
   return movementWrite(() =>
     db.transaction(() => {
       for (const r of split) {
+        const sale = joinFundSale(r.movement_id);
         const written = writtenRetiro(r.movement_id);
         const kept = promoteSplitCredits(r.parts, {
           fromAccountId: written.from_account_id,
@@ -94,8 +97,10 @@ export function settleSplitRetiros(today = chileCalendarTodayYmd()): SplitRetiro
         db.prepare(`UPDATE movement_event_times SET movement_id = ? WHERE movement_id = ? AND NOT EXISTS (SELECT 1 FROM movement_event_times WHERE movement_id = ?)`).run(kept, r.movement_id, kept);
         repointMovementReferences(r.movement_id, kept);
         deleteMovements([r.movement_id]);
+        if (sale != null) recordFundSale(sale, r.parts.map((c) => c.id));
         console.log(`retiro of ${r.paid_on} (movement ${r.movement_id}) reached the bank as ${describeParts(r)}: they are its transfers now`);
       }
+      settleFundSales();
       return split;
     })()
   );

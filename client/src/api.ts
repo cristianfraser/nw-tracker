@@ -11,6 +11,7 @@ import type * as AccountsReq from "nw-tracker-contracts/requests/accounts";
 import type * as GroceriesReq from "nw-tracker-contracts/requests/groceries";
 import type { SetShipmentDateInput, SetShipmentTrackingInput } from "nw-tracker-contracts/requests/shipments";
 import type * as MovementsReq from "nw-tracker-contracts/requests/movements";
+import type { ApvDepositsResponse } from "nw-tracker-contracts/dto/stateBonus";
 import type { SavingsRowsResponse } from "nw-tracker-contracts/dto/savingsRows";
 import type * as MortgageReq from "nw-tracker-contracts/requests/mortgage";
 import type * as CreditCardReq from "nw-tracker-contracts/requests/creditCard";
@@ -860,6 +861,9 @@ export const api = {
   savingsRows: (id: string | number) => j<SavingsRowsResponse>(`/api/accounts/${id}/savings-rows`),
   setSavingsRowKind: (id: string | number, movementId: number, body: MovementsReq.SavingsRowKindUpdate) =>
     j<SavingsRowsResponse>(`/api/accounts/${id}/savings-rows/${movementId}`, { method: "PUT", body: JSON.stringify(body) }),
+  apvDeposits: (id: string | number) => j<ApvDepositsResponse>(`/api/accounts/${id}/state-bonus`),
+  answerStateBonus: (id: string | number, movementId: number, body: MovementsReq.StateBonusAnswer) =>
+    j<ApvDepositsResponse>(`/api/accounts/${id}/state-bonus/${movementId}`, { method: "PUT", body: JSON.stringify(body) }),
   accountValuations: (id: string | number) =>
     j<{ valuations: { id: number; as_of_date: string; value: number; currency: string }[] }>(
       `/api/accounts/${id}/valuations`

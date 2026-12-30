@@ -22,6 +22,8 @@ import { recordMovementEventTime } from "./movementEventTimes.js";
 import { movementWrite } from "./movementWrites.js";
 import { applyFintualPendingArrivals } from "./pendingArrivals.js";
 import { reportUnlistedRetiros } from "./retiroUnlistedCondition.js";
+import { settleFundSales } from "./fintualFundSales.js";
+import { settleStateBonuses } from "./stateBonuses.js";
 
 type StoredWithdrawal = {
   message_id: string;
@@ -102,6 +104,8 @@ export function stampMailTimes(planned: readonly FintualPlannedMovement[], movem
  * Call it at the end of whatever writes a peso account's lines from a bank document; it writes only what changed.
  */
 export function retryPaidWithdrawals(): void {
+  // Which deposits of an APV nobody's bank paid is read off the same documents.
+  settleStateBonuses();
   const mails = (selAll.all() as StoredWithdrawal[]).map(asMailed);
   if (mails.length === 0) return;
   movementWrite(() =>
@@ -117,6 +121,7 @@ export function retryPaidWithdrawals(): void {
         today
       );
       reportUnlistedRetiros(judgeOverdueRetiros(today).unlisted);
+      settleFundSales();
       settleCashOpeningsOfBroker("fintual");
       reportCashOpenings(["fintual"]);
     })()

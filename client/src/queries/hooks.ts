@@ -855,6 +855,17 @@ export function useCardSplitAnswerMutation() {
   });
 }
 
+/** Says whether a deposit of an APV régimen A is the State's bonus: the deposits, gains and returns of every page that counts it change. */
+export function useStateBonusAnswerMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { accountId: number; movementId: number; isBonus: boolean }) => api.answerStateBonus(v.accountId, v.movementId, { is_bonus: v.isBonus }),
+    onSuccess: () => {
+      void invalidateResources(queryClient, resources.everything());
+    },
+  });
+}
+
 export function useCardUnverifiedStatements(accountId: number) {
   return useQuery({ queryKey: queryKeys.cardUnverifiedStatements(accountId), queryFn: () => api.cardUnverifiedStatements(accountId) });
 }

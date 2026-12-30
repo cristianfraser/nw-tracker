@@ -5071,6 +5071,23 @@
     "linkedCards": "Credit cards",
     "ariaLabel": "Value map. Size is current value, colour is return."
   },
+  "stateBonus": {
+    "question": "Is this deposit the State's bonus?",
+    "why": "The State adds 15% of what you put in an APV régimen A, up to 6 UTM a year. No bank account you track lists this money leaving, and it is small enough to be that bonus. If you answer yes it counts as gain and not as money you put in. Until you answer it counts as your own.",
+    "whyContradicted": "You said this is your own money, and a document of the fund now names it as the State's bonus. It stays as yours unless you change it.",
+    "yes": "Yes, it is the State's bonus",
+    "no": "No, it is my own deposit",
+    "listTitle": "Deposits and State bonus",
+    "listHint": "The State's bonus counts as gain, not as money you put in. Mark a deposit that is the bonus, or unmark one that is yours.",
+    "listCount": "{{count}} deposits",
+    "isBonus": "State bonus",
+    "isOwn": "Your own deposit",
+    "isAsked": "May be the State's bonus",
+    "saidByYou": "you said so",
+    "paidFromAccount": "paid from your account",
+    "mark": "Mark as State bonus",
+    "unmark": "It is my own deposit"
+  },
   "cardSplit": {
     "question": "Did card ·{{newer}} replace card ·{{older}}?",
     "why": "Each has its own account, and the newer one may have carried the older one's debt on. What the older one owes after its last bill is not known: it counts in no total until you answer.",

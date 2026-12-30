@@ -16,6 +16,10 @@ export const savingsRowKindSchema = z.object({
 });
 export type SavingsRowKindUpdate = z.input<typeof savingsRowKindSchema>;
 
+/** `PUT /api/accounts/:id/state-bonus/:movementId`: whether a deposit of an APV régimen A is the State's bonus. */
+export const stateBonusAnswerSchema = z.object({ is_bonus: z.boolean({ error: "is_bonus must be true or false" }) });
+export type StateBonusAnswer = z.input<typeof stateBonusAnswerSchema>;
+
 /** `POST /api/accounts/:id/valuations`: a peso mark on a day (dates compare lexically downstream). */
 export const valuationUpsertSchema = z.object({
   as_of_date: z

@@ -37,6 +37,7 @@ import { HOME_CURRENCY, currencyMinorDigits } from "./displayUnits.js";
 import { listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts.js";
 import { bankLineDays, transferDayOfLine } from "./bankLineDay.js";
 import { bankPostedOn, recordBankPosting } from "./movementBankPostings.js";
+import { joinFundSale, soldFromAccountSql } from "./fintualFundSaleRows.js";
 import { fintualGoalAccountIds } from "./fintualNamedGoals.js";
 import { bankLineOf } from "./movementListingFacts.js";
 import { mirrorEligibleOutflowsOf, type MirrorPairLeg } from "./movementMirrorPairs.js";
@@ -94,7 +95,7 @@ export function recordedTransferLines(accountId: number, dbHandle: Database = db
     .prepare(
       `SELECT m.id, l.broker, COALESCE(c.message_id, t.message_id, '') AS message_id, l.mail_day, l.first_day, l.last_day, l.bank_day, l.description,
               CASE WHEN m.to_account_id = l.account_id THEN m.amount_minor ELSE -m.amount_minor END AS signed_coins,
-              CASE WHEN m.to_account_id = l.account_id THEN m.from_account_id ELSE m.to_account_id END AS other_account_id
+              CASE WHEN m.to_account_id = l.account_id THEN ${soldFromAccountSql("m")} ELSE m.to_account_id END AS other_account_id
        FROM broker_transfer_lines l JOIN movements m ON m.id = l.movement_id
        LEFT JOIN broker_deposit_mail_claims c ON c.movement_id = m.id LEFT JOIN movement_event_times t ON t.movement_id = m.id
        WHERE l.account_id = ? ORDER BY l.mail_day, m.id`
@@ -131,6 +132,7 @@ function splitPartsOf(messageId: string, balanceAccountId: number, amountMinor: 
  * their mail is planned again.
  */
 export function releaseTransferLine(movementId: number, restore: boolean, dbHandle: Database = db): void {
+  joinFundSale(movementId, dbHandle);
   const kept = dbHandle.prepare(`SELECT * FROM broker_transfer_lines WHERE movement_id = ?`).get(movementId) as TransferLine | undefined;
   if (kept == null) throw new Error(`transfer ${movementId}: no bank line on file to give back`);
   const t = dbHandle.prepare(`SELECT to_account_id, amount_minor, units_delta FROM movements WHERE id = ?`).get(movementId) as {
@@ -175,14 +177,14 @@ type GoalClaimRow = Pick<OpenMailTransfer, "id" | "broker" | "message_id" | "mai
 
 /**
  * The deposits on a goal alone that wait for their line, and the plain lines of any checking account that fit
- * each. One a person filed something on waits for no line, on either side.
+ * each. One a person filed something on, or said is the State's bonus (its kind), waits for no line, on either side.
  */
 export function goalRowsWithTheirLines(dbHandle: Database = db): { t: OpenMailTransfer; lines: MirrorPairLeg[] }[] {
   const waiting = dbHandle
     .prepare(
       `SELECT m.id, c.broker, c.message_id, c.unlisted_mail_day AS mail_day, c.unlisted_window_end AS last_day, m.amount_minor, m.account_id AS other_account_id
        FROM broker_deposit_mail_claims c JOIN movements m ON m.id = c.movement_id
-       WHERE c.unlisted_mail_day IS NOT NULL AND m.account_id IS NOT NULL
+       WHERE c.unlisted_mail_day IS NOT NULL AND m.account_id IS NOT NULL AND m.flow_kind IS NULL
          AND NOT EXISTS (SELECT 1 FROM flow_links k WHERE k.kind = 'funded_deposit' AND k.counterpart_flow_id = m.flow_id)
        ORDER BY c.unlisted_mail_day, m.id`
     )
@@ -246,7 +248,7 @@ export function openMailTransfers(accountId: number, dbHandle: Database = db): O
     .all(accountId) as (Pick<OpenMailTransfer, "id" | "broker" | "message_id" | "mail_day" | "last_day" | "other_account_id"> & { amount_minor: number })[];
   const retiros = dbHandle
     .prepare(
-      `SELECT m.id, s.message_id, s.paid_on AS mail_day, m.amount_minor, m.from_account_id AS other_account_id
+      `SELECT m.id, s.message_id, s.paid_on AS mail_day, m.amount_minor, ${soldFromAccountSql("m")} AS other_account_id
        FROM fintual_synthetic_retiro_transfers s JOIN movements m ON m.id = s.movement_id
        WHERE s.confirmed_on IS NULL AND m.to_account_id = ?
        ORDER BY s.paid_on, m.id`
@@ -295,6 +297,7 @@ export function applyMailTransferVerdicts(accountId: number, assigned: MailTrans
     // On its goal it stays, waiting: a line or a mail that comes later may settle it.
     if (line == null && t.goal_alone) continue;
     if (line == null) {
+      joinFundSale(t.id, dbHandle);
       deleteMovements([t.id], dbHandle);
       console.log(`${t.broker} transfer ${t.id}, written from its mail of ${t.mail_day}, withdrawn: several bank lines or transfers fit, so the mail is for a person`);
       continue;

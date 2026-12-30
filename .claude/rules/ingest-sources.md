@@ -1262,6 +1262,10 @@ paths:
 - **The certificado only adds** (`import:fintual-cert`; the inbox run only reports): it never deletes a person's row or changes
   what one states. It gives a movement the cuotas it lacks, and a kind only where its medio names one: some state bonuses
   read as a personal deposit in it.
+- **Whether an unnamed deposit of an APV régimen A is the State's bonus is asked, never decided** (`stateBonuses.ts`): no
+  document proves it, since another person's money looks the same. The person's answer names the deposit by what the
+  documents state, not by its row, and stands over them. A new writer of a goal's deposits ends with `settleStateBonuses`.
+  Deposits that come many times in half a year are left out of the asking by a guess, which may never mark one.
 - **A run's send of it (`--automatic`, `fintualCertificadoApply.ts`) declares goals and writes their ledgers**, only on
   `import:fintual|goal=` accounts and only when the ledger then closes on the cuotas it prints. A ledger from before the
   goals were declared from documents is a person's: a run reports on it and writes nothing.
@@ -1281,7 +1285,12 @@ paths:
 - **Several certificados are one** (`certificadoFile.ts`): the newest, with the days only an older one states. Install one
   only through it: it checks that each day's balance is the last plus the day's cuotas, and joins none that shares no
   investment with the one on file, since it prints no holder.
-- **A retiro is one ledger row, whichever side arrives first** (`fintualWithdrawalPairing.ts`,
+- **A retiro's sale and its money have a day each** (`fintualFundSales.ts`): two rows, through Fintual's peso balance, once the
+  certificado or the published prices prove an earlier sale; else one on the payment's day, recorded as not proven. What
+  gives a retiro's bank line back, or deletes it, joins the two first (`joinFundSale`), and what asks which goal a payment came
+  from reads `soldFromAccountSql`, not its `from_account_id`. Retiros from before the record wait for a person
+  (`npm run fintual:fund-sale-days`), never for a run.
+- **A retiro is one ledger row per payment, whichever side arrives first** (`fintualWithdrawalPairing.ts`,
   `fintualSyntheticRetiros.ts`). It is written from the mail because otherwise the NAV drop reads as a loss until the bank
   credit lands.
   - The destination is the account number the mail prints; an unknown one is `requires_manual`. With none, the only credit

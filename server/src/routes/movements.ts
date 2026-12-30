@@ -11,8 +11,10 @@ import { writeHandler } from "../inputError.js";
 import {
   movementCreateBodySchema,
   savingsRowKindSchema,
+  stateBonusAnswerSchema,
   valuationUpsertSchema,
 } from "nw-tracker-contracts/requests/movements";
+import { answerStateBonus, apvDepositsResponse } from "../stateBonuses.js";
 import { savingsRowsResponse, setSavingsRowKind } from "../savingsRows.js";
 import { cryptoEquityTickerForAccount } from "../cryptoValuation.js";
 
@@ -34,6 +36,14 @@ app.get("/api/accounts/:id/savings-rows", writeHandler((req, res) => {
 
 app.put("/api/accounts/:id/savings-rows/:movementId", writeHandler((req, res) => {
   res.json(setSavingsRowKind(accountIdFromReq(req), Number(req.params.movementId), parseBody(savingsRowKindSchema, req).kind));
+}));
+
+app.get("/api/accounts/:id/state-bonus", (req, res) => {
+  res.json(apvDepositsResponse(accountIdFromReq(req)));
+});
+
+app.put("/api/accounts/:id/state-bonus/:movementId", writeHandler((req, res) => {
+  res.json(answerStateBonus(accountIdFromReq(req), Number(req.params.movementId), parseBody(stateBonusAnswerSchema, req).is_bonus));
 }));
 
 app.get("/api/accounts/:id/valuations", (req, res) => {
