@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { accountHoldingQtyAt, accountValueAt, accountValueInUnitFromClp } from "./accountValue.js";
 import { accountTodayValue, todayValueInUnit } from "./accountTodayValue.js";
-import { clearAggregationCache, publishLiveInputChange } from "./cacheRegistry.js";
+import { clearAggregationCache, ensureCacheFresh, publishLiveInputChange } from "./cacheRegistry.js";
 import { chileCalendarAddDays, dateAtTimeZoneWallClock } from "./chileDate.js";
 import { buildDashboardAccountRow, buildDashboardNavContext } from "./dashboardAccounts.js";
 import { buildDashboardPageBundle } from "./dashboardPageBundle.js";
@@ -23,7 +23,7 @@ import { NYSE, nextMarketSessionYmd, priorMarketSessionYmd } from "./marketSessi
  * every unit — and from the open on, today's session against the close before it.
  */
 
-/** A NYSE stock of the test person, two consecutive sessions D → N with no movement of any stock around them. */
+/** A NYSE stock of the test person, two consecutive sessions D → N with no movement of it around them. */
 let accountId = 0;
 let ticker = "";
 let sessionD = "";
@@ -50,10 +50,8 @@ beforeAll(() => {
        WHERE m.market_kind = 'nyse' AND m.quote_currency = 'usd' AND m.instrument_type IN ('EQUITY', 'ETF') ORDER BY a.id`
     )
     .all() as { id: number; ticker: string }[];
-  // A group's day sums every stock's, so the days are quiet for all of them.
-  const stockMovement = db.prepare(
-    `SELECT 1 FROM movements m JOIN accounts a ON a.id IN (m.account_id, m.from_account_id, m.to_account_id)
-     WHERE a.equity_ticker IS NOT NULL AND m.occurred_on > ? AND m.occurred_on <= ? LIMIT 1`
+  const movementBetween = db.prepare(
+    `SELECT 1 FROM movements WHERE @id IN (account_id, from_account_id, to_account_id) AND occurred_on > @after AND occurred_on <= @through LIMIT 1`
   );
   for (const c of candidates) {
     const bars = db
@@ -69,7 +67,7 @@ beforeAll(() => {
       const held = qty(prev);
       if (!(held > 0)) continue;
       if ([chileCalendarAddDays(d, -1), d, chileCalendarAddDays(n, -1), n].some((y) => qty(y) !== held)) continue;
-      if (stockMovement.get(prev, n) !== undefined) continue;
+      if (movementBetween.get({ id: c.id, after: prev, through: n }) !== undefined) continue;
       const fx = (ymd: string) =>
         (db.prepare(`SELECT clp_per_usd AS r FROM fx_daily WHERE date <= ? ORDER BY date DESC LIMIT 1`).get(ymd) as { r: number } | undefined)?.r;
       if (fx(d) == null || fx(d) === fx(n)) continue;
@@ -96,6 +94,8 @@ afterAll(() => {
   forgetOffHoursPricesSettingForTest();
   vi.useRealTimers();
   clearAggregationCache();
+  // The caches learn that the transaction ended at a lookup outside it (`cacheRegistry.ts`).
+  ensureCacheFresh();
 });
 
 describe("the live day of a NYSE account", () => {
@@ -184,7 +184,8 @@ describe("the live day of a NYSE account", () => {
     expect(g.total.day_pct!).toBeLessThan(g.day.pct!);
     const close0 = g.total.value.value - dayOf(g.total).off_hours!.value;
     const pl0 = dayOf(g.total).pl!.value;
-    expect(g.total.day_pct!).toBeCloseTo(pl0 / (close0 - pl0 - dayOf(g.total).deposits!.value), 4);
+    // Over the capital at work: the prior close plus the day's deposits (`flowAdjustedPct`), so another stock may move that day.
+    expect(g.total.day_pct!).toBeCloseTo(pl0 / (close0 - pl0), 4);
   });
 
   it("before the open, the home bundle builds in every unit: headline, buckets, value map and rows agree to the coin", async () => {
