@@ -828,10 +828,10 @@ describe("the store's own page states a number (shipments_to_look_up)", () => {
       ordered_on: null,
       status: null,
       sent_at_chile: "2096-03-05 11:30",
-      shipments: [{ shipment_ref: "1", label: null, date: null, carrier: null, carrier_printed: "Chilexpress", tracking_ref: "VT709034930590" }],
+      shipments: [{ shipment_ref: "1", label: null, date: null, carrier: null, carrier_printed: "Chilexpress", tracking_ref: "VT990000000002" }],
     };
     expect(send(answer).status).toBe("applied");
-    expect(db.prepare(`SELECT tracking_ref, carrier, carrier_printed FROM shipments WHERE id = ?`).get(id)).toEqual({ tracking_ref: "VT709034930590", carrier: null, carrier_printed: "Chilexpress" });
+    expect(db.prepare(`SELECT tracking_ref, carrier, carrier_printed FROM shipments WHERE id = ?`).get(id)).toEqual({ tracking_ref: "VT990000000002", carrier: null, carrier_printed: "Chilexpress" });
     expect(listedIds("2096-03-06T12:00:00Z")).not.toContain(id);
     // Chilexpress has its 17TRACK code on file, so nobody is asked which carrier it is.
     expect(openCarrierQuestions(id)).toBe(0);
