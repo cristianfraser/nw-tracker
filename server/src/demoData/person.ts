@@ -973,7 +973,8 @@ export function testPerson(today: Ymd): Person {
     realBaseMonth: first,
     // Never later than the suite's oldest fixed-date fixtures: a start that moved with today took their rates away month by month.
     marketFromMonth: () => (back(22) < TEST_MARKET_FROM ? back(22) : TEST_MARKET_FROM),
-    opening: { account: "checking", clp: 2_500_000 },
+    // Enough for the first months whatever month the story starts in: with less, some starts overdraw checking and the build throws.
+    opening: { account: "checking", clp: 6_000_000 },
     checkingFrom: first,
     dadName: "PADRE PRUEBA",
     allowance: null,

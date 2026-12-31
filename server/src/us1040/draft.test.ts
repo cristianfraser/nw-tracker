@@ -412,10 +412,12 @@ describe("the 1040 by declared residency", () => {
   it("drafts a dual-status year: the resident part on the 1040, no standard deduction, the nonresident statement's US dividends at the withheld rate", () => {
     applyStubs(generatedStubs("2026-12-31"));
     declareMove("2026-07-01");
-    // The test's «today» is the year's last day, past the stored rates: a rate for it (Form 8621 marks the holdings that day).
+    // The test's «today» is the year's last day, past the stored rates until it comes: a rate for it (Form 8621 marks the holdings that day).
     const lastFx = db.prepare(`SELECT clp_per_usd FROM fx_daily ORDER BY date DESC LIMIT 1`).get() as { clp_per_usd: number };
-    db.prepare(`INSERT OR IGNORE INTO fx_daily (date, clp_per_usd) VALUES ('2026-12-31', ?)`).run(lastFx.clp_per_usd);
-    onTestFinished(() => void db.prepare(`DELETE FROM fx_daily WHERE date = '2026-12-31'`).run());
+    // From January on the day has its own rate, which stays.
+    if (db.prepare(`INSERT OR IGNORE INTO fx_daily (date, clp_per_usd) VALUES ('2026-12-31', ?)`).run(lastFx.clp_per_usd).changes > 0) {
+      onTestFinished(() => void db.prepare(`DELETE FROM fx_daily WHERE date = '2026-12-31'`).run());
+    }
     const d = buildF1040Draft(2026, "2026-12-31");
     expect(d.residency).toEqual({ kind: "dual_status", from: "2026-07-01" });
     expect(d.residentWindow).toEqual({ fromYmd: "2026-07-01", throughYmd: "2026-12-31" });

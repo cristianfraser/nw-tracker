@@ -278,8 +278,8 @@ describe("deptoAccountMarkClpAtYmd", () => {
     // Mark identity: value(d) = netEquityUf(d) × uf(d). Net equity can change inside the
     // window (a cuota paid after the prior month-end adds amortización equity), so each
     // date uses its own net UF — a single shared netUf made this calendar-date dependent.
-    expect(may!.value_clp).toBeCloseTo(netPrior * ufPrior, 0);
-    expect(now!.value_clp).toBeCloseTo(netNow * ufNow, 0);
+    expect(may!.value_clp).toBe(Math.round(netPrior * ufPrior));
+    expect(now!.value_clp).toBe(Math.round(netNow * ufNow));
     expect(now!.value_clp - may!.value_clp).toBeCloseTo(netNow * ufNow - netPrior * ufPrior, -2);
   });
 });
@@ -360,8 +360,8 @@ describe("accountMarkClpAtYmd property", () => {
       loadAllDeptoLedgers().flatMap((l) => l.rows)
     );
     expect(net.get(priorEnd)).toBeGreaterThan(0);
-    expect(current!.value_clp).toBeCloseTo(net.get(today)! * ufNow, 0);
-    expect(prior!.value_clp).toBeCloseTo(net.get(priorEnd)! * ufPrior, 0);
+    expect(current!.value_clp).toBe(Math.round(net.get(today)! * ufNow));
+    expect(prior!.value_clp).toBe(Math.round(net.get(priorEnd)! * ufPrior));
     expect(current!.value_clp).not.toBe(prior!.value_clp);
   });
 });

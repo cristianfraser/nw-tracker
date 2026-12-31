@@ -1,5 +1,5 @@
 import { minorAmountSql } from "./moneySql.js";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { facturacionRowFigures, type CcFacturacionRow } from "./ccBillingViews.js";
 import { db } from "./db.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
@@ -138,11 +138,15 @@ describe("a card billed in dollars (frame usd)", () => {
   });
 
   it("owes in its own frame on a day no dollar-to-peso rate exists", () => {
+    // While its September statement is the last one due: later the card's debt is not known, its statements having stopped.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-10-20T15:00:00Z"));
     db.prepare(`INSERT INTO cc_owed_anchors (account_id, as_of_date, currency, amount) VALUES (?, '2097-01-10', 'usd', 123.45)`).run(card);
     try {
       clearAggregationCache();
       expect(cardOwedInFrameAtYmd(card, "2097-01-15", "usd")).toBe(123.45);
     } finally {
+      vi.useRealTimers();
       db.prepare(`DELETE FROM cc_owed_anchors WHERE account_id = ?`).run(card);
     }
   });

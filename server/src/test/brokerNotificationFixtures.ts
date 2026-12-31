@@ -5,7 +5,8 @@ import { insertMovement } from "../movementWrites.js";
 /**
  * Canonical `broker.notifications` rows for server tests, as ingest would send them after
  * reading the mail (server tests never import ingest's classifier). Every field the
- * notification does not state is null; message ids are unique per call unless given.
+ * notification does not state is null; message ids are unique per call unless given, and sort in the order of
+ * the calls (they break ties between mails of one time).
  */
 let seq = 0;
 
@@ -14,7 +15,7 @@ export function brokerNotification(
 ): BrokerNotification {
   seq += 1;
   return {
-    message_id: `<vitest-broker-${seq}-${Date.now()}@test>`,
+    message_id: `<vitest-broker-${String(seq).padStart(6, "0")}-${Date.now()}@test>`,
     ticker: null,
     fund_name: null,
     goal_name: null,
