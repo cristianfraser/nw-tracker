@@ -171,6 +171,38 @@ export const shipmentsToTrackResultSchema = z
 export type ShipmentsToTrackResult = z.infer<typeof shipmentsToTrackResultSchema>;
 
 /**
+ * The shipments whose carrier and tracking number only the store's own page states
+ * (`POST /api/ingest/tasks/shipments_to_look_up`, server `shipments.ts`, docs/deliveries-plan.md D4
+ * step 3): Amazon's shipped mails print neither. Open, in transit, no number, tracking on and
+ * inside the tracking window; each at most once every two hours. The call marks those; with
+ * `dry_run` it answers the same list and writes nothing. A shipment with a number leaves the list:
+ * its carrier is read from then on.
+ */
+export const SHIPMENTS_TO_LOOK_UP_TASK = "shipments_to_look_up";
+
+export const shipmentsToLookUpRequestSchema = z.object({ dry_run: z.boolean().default(false) }).strict();
+
+export type ShipmentsToLookUpRequest = z.input<typeof shipmentsToLookUpRequestSchema>;
+
+export const shipmentsToLookUpResultSchema = z
+  .object({
+    shipments: z.array(
+      z
+        .object({
+          shipment_id: z.number().int().positive(),
+          /** The shipment's ref in its order, which the lookup's answer names it by. */
+          shipment_ref: z.string().min(1),
+          /** The store's order number, as the store prints it. */
+          order_ref: z.string().min(1),
+        })
+        .strict()
+    ),
+  })
+  .strict();
+
+export type ShipmentsToLookUpResult = z.infer<typeof shipmentsToLookUpResultSchema>;
+
+/**
  * The months a bank's accounts miss a statement for (`POST /api/ingest/tasks/bank_statement_gaps`,
  * server `bankStatementGaps.ts`): what a feeder signed in to that bank may download. Oldest first.
  */

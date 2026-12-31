@@ -19,6 +19,7 @@ import {
   shipmentLabelKey,
   setShipmentDateByHand,
   shipmentCarrierConditionKey,
+  shipmentsToLookUp,
   shipmentsToTrack,
   SHIPMENT_CARRIER_TITLE,
   TRACKING_WINDOW_DAYS,
@@ -800,5 +801,51 @@ describe("POST /api/shipments/:id/…", () => {
     expect(await delivered.json()).toEqual({ id, state: "delivered" });
     expect(stateOf(id)).toEqual({ state: "delivered", delivered_on: "2096-09-08", closed_by: "hand" });
     expect((await post(`${id}/cancel`, {})).status).toBe(409);
+  });
+});
+
+describe("the store's own page states a number (shipments_to_look_up)", () => {
+  const amazonShipped = (key: string): PurchaseShipmentsPayload =>
+    storeMail(key, {
+      store: "amazon",
+      order_ref: key,
+      status: "shipped",
+      shipments: [{ shipment_ref: "1", label: "3 items: Vitest pans", date: null, carrier: null, carrier_printed: null, tracking_ref: null }],
+    });
+  const listedIds = (now: string) => shipmentsToLookUp(new Date(now)).shipments.map((s) => s.shipment_id);
+
+  it("lists an in-transit Amazon shipment with no number once every two hours, until a number is on file", () => {
+    const key = orderKey();
+    send(amazonShipped(key));
+    const id = shipmentIdOf(key);
+    expect(shipmentsToLookUp(new Date("2096-03-05T12:00:00Z")).shipments).toContainEqual({ shipment_id: id, shipment_ref: "1", order_ref: key });
+    expect(listedIds("2096-03-05T13:30:00Z")).not.toContain(id);
+    expect(listedIds("2096-03-05T14:10:00Z")).toContain(id);
+
+    // The page's answer: the number and the carrier's printed name, by the shipment's ref.
+    const answer: PurchaseShipmentsPayload = {
+      ...amazonShipped(key),
+      ordered_on: null,
+      status: null,
+      sent_at_chile: "2096-03-05 11:30",
+      shipments: [{ shipment_ref: "1", label: null, date: null, carrier: null, carrier_printed: "Chilexpress", tracking_ref: "VT990000000002" }],
+    };
+    expect(send(answer).status).toBe("applied");
+    expect(db.prepare(`SELECT tracking_ref, carrier, carrier_printed FROM shipments WHERE id = ?`).get(id)).toEqual({ tracking_ref: "VT990000000002", carrier: null, carrier_printed: "Chilexpress" });
+    expect(listedIds("2096-03-06T12:00:00Z")).not.toContain(id);
+    // Chilexpress has its 17TRACK code on file, so nobody is asked which carrier it is.
+    expect(openCarrierQuestions(id)).toBe(0);
+  });
+
+  it("leaves out other stores, unshipped orders and shipments with tracking off", () => {
+    const other = orderKey();
+    send(storeMail(other, { store: "mercadolibre", order_ref: other, status: "shipped" }));
+    const unshipped = orderKey();
+    send({ ...amazonShipped(unshipped), status: null });
+    const off = orderKey();
+    send(amazonShipped(off));
+    db.prepare(`UPDATE shipments SET tracking_enabled = 0 WHERE id = ?`).run(shipmentIdOf(off));
+    const ids = listedIds("2096-03-07T12:00:00Z");
+    for (const key of [other, unshipped, off]) expect(ids).not.toContain(shipmentIdOf(key));
   });
 });
