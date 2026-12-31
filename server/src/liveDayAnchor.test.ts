@@ -12,7 +12,6 @@ import * as rnProxyValuationDay from "./rnProxyValuationDay.js";
 import { insertLiveMarketQuote } from "./liveMarketQuotesDb.js";
 import { isChileBusinessDay, priorChileBusinessDayYmd } from "./marketHolidays.js";
 import { forgetOffHoursPricesSettingForTest, offHoursLiveInputKey, setOffHoursPricesSetting } from "./offHoursPrices.js";
-import { snapshotTables } from "./test/snapshotTables.js";
 import { declareTestInstrument } from "./test/instrumentFixtures.js";
 import type { GroupGlanceRowDto } from "nw-tracker-contracts/dto/groups";
 import type { TsUnit } from "./rates.js";
@@ -24,13 +23,11 @@ import { NYSE, nextMarketSessionYmd, priorMarketSessionYmd } from "./marketSessi
  * every unit — and from the open on, today's session against the close before it.
  */
 
-/** A NYSE stock of the test person, two consecutive sessions D → N with no movement around them. */
+/** A NYSE stock of the test person, two consecutive sessions D → N with no movement of any stock around them. */
 let accountId = 0;
 let ticker = "";
 let sessionD = "";
 let sessionN = "";
-
-const restoreTables = snapshotTables(["live_market_quotes", "mark_input_changes"]);
 
 const UNITS: readonly TsUnit[] = ["clp", "usd", "eur"];
 
@@ -53,6 +50,11 @@ beforeAll(() => {
        WHERE m.market_kind = 'nyse' AND m.quote_currency = 'usd' AND m.instrument_type IN ('EQUITY', 'ETF') ORDER BY a.id`
     )
     .all() as { id: number; ticker: string }[];
+  // A group's day sums every stock's, so the days are quiet for all of them.
+  const stockMovement = db.prepare(
+    `SELECT 1 FROM movements m JOIN accounts a ON a.id IN (m.account_id, m.from_account_id, m.to_account_id)
+     WHERE a.equity_ticker IS NOT NULL AND m.occurred_on > ? AND m.occurred_on <= ? LIMIT 1`
+  );
   for (const c of candidates) {
     const bars = db
       .prepare(`SELECT trade_date AS d FROM equity_daily WHERE ticker = ? ORDER BY trade_date DESC LIMIT 60`)
@@ -67,7 +69,7 @@ beforeAll(() => {
       const held = qty(prev);
       if (!(held > 0)) continue;
       if ([chileCalendarAddDays(d, -1), d, chileCalendarAddDays(n, -1), n].some((y) => qty(y) !== held)) continue;
-      if (netDepositFlowBetween(c.id, prev, n, "clp") !== 0) continue;
+      if (stockMovement.get(prev, n) !== undefined) continue;
       const fx = (ymd: string) =>
         (db.prepare(`SELECT clp_per_usd AS r FROM fx_daily WHERE date <= ? ORDER BY date DESC LIMIT 1`).get(ymd) as { r: number } | undefined)?.r;
       if (fx(d) == null || fx(d) === fx(n)) continue;
@@ -80,13 +82,17 @@ beforeAll(() => {
     if (accountId !== 0) break;
   }
   if (accountId === 0) throw new Error("the test person holds no NYSE stock through two quiet sessions with a moving dollar");
+  // The clock goes back to N, so the person must too: a later purchase would read as money put in today
+  // (`displayLedgerCutoffYmd`) with no shares held yet. Rolled back after the file.
+  db.exec("BEGIN");
+  db.prepare(`DELETE FROM movements WHERE occurred_on > ?`).run(sessionN);
+  clearAggregationCache();
 });
 
 afterEach(() => clearAggregationCache());
 
 afterAll(() => {
-  restoreTables();
-  db.prepare(`UPDATE display_settings SET off_hours_prices = 0, updated_at = NULL WHERE id = 1`).run();
+  if (db.inTransaction) db.exec("ROLLBACK");
   forgetOffHoursPricesSettingForTest();
   vi.useRealTimers();
   clearAggregationCache();
