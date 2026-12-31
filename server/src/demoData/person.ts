@@ -954,6 +954,9 @@ export const DEMO_PERSON: Person = {
   ],
 };
 
+/** The first month of the Vitest market: fixtures dated from here on have rates and prices. */
+const TEST_MARKET_FROM: Month = "2025-02";
+
 /**
  * The Vitest person: the same engine on about twenty months ending today — a contrato job with
  * liquidaciones, then a contractor job paid in dollars; a rented apartment; two cards with cuotas
@@ -968,7 +971,8 @@ export function testPerson(today: Ymd): Person {
     seed: 4242,
     firstMonth: first,
     realBaseMonth: first,
-    marketFromMonth: () => back(22),
+    // Never later than the suite's oldest fixed-date fixtures: a start that moved with today took their rates away month by month.
+    marketFromMonth: () => (back(22) < TEST_MARKET_FROM ? back(22) : TEST_MARKET_FROM),
     opening: { account: "checking", clp: 2_500_000 },
     checkingFrom: first,
     dadName: "PADRE PRUEBA",

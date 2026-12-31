@@ -34,13 +34,15 @@ describe("«sin explicar» stays explained (I7)", () => {
     const month = judgedMonths().at(-1);
     const checking = cartolaCashAccountIdOptional("cuenta_corriente");
     if (month == null || checking == null) throw new Error("the synthetic person has no judged month or no checking account");
+    // The month's own rounding, up to some pesos.
+    const before = unexplainedFlowsByMonth().find((m) => m.month === month)!.residual;
     // A hand row on checking: no bank document states it, so no gastos or income line reads it.
     const id = insertMovement({ accountId: checking, amount: -50_000, currency: "clp", occurredOn: `${month}-15`, note: "vitest i7 unexplained", evidence: APP_EVIDENCE });
     clearAggregationCache();
     try {
       const v = checkUnexplainedFlows("2000-01");
       expect(v.findings.map((f) => f.key)).toEqual([`unexplained-flows:${month}`]);
-      expect(v.findings[0]?.body).toContain("-50000");
+      expect(v.findings[0]?.body).toContain(`moved ${Math.round(before - 50_000)} pesos`);
       // Judged from the start month only.
       expect(checkUnexplainedFlows(`${Number(month.slice(0, 4)) + 1}-01`).findings).toEqual([]);
     } finally {

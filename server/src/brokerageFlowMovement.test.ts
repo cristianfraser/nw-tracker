@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { compareFlowRowsForDisplay, intraDayFlowRank } from "./brokerageFlowMovement.js";
+import { db } from "./db.js";
+import { APP_EVIDENCE } from "./flows/movementEvidence.js";
+import { insertMovement } from "./movementWrites.js";
 
 type Row = { id: number; occurred_on: string; flow_kind: string | null };
 
@@ -43,10 +46,15 @@ describe("compareFlowRowsForDisplay", () => {
   });
 
   it("keeps id DESC as the tie-break within a rank", () => {
-    const rows: Row[] = [
-      { id: 5, occurred_on: "2097-07-01", flow_kind: "stock_buy" },
-      { id: 9, occurred_on: "2097-07-01", flow_kind: "stock_buy" },
-    ];
-    expect(sorted(rows)).toEqual([9, 5]);
+    // Two movements on file that state the same, so only their ids tell them apart.
+    const { id: accountId } = db.prepare(`SELECT id FROM accounts ORDER BY id LIMIT 1`).get() as { id: number };
+    const insert = () => insertMovement({ accountId, amount: 1_000, currency: "clp", occurredOn: "2097-07-01", note: "vitest-flow-order-tie", evidence: APP_EVIDENCE });
+    const [first, second] = [insert(), insert()];
+    try {
+      const rows: Row[] = [first, second].map((id) => ({ id, occurred_on: "2097-07-01", flow_kind: "stock_buy" }));
+      expect(sorted(rows)).toEqual([second, first]);
+    } finally {
+      db.prepare(`DELETE FROM movements WHERE id IN (?, ?)`).run(first, second);
+    }
   });
 });

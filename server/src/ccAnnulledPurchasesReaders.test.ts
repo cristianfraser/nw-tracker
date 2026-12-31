@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "./db.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { snapshotCardDerivedTables } from "./test/snapshotTables.js";
@@ -60,10 +60,13 @@ describe("annulled purchases: readers", () => {
   const owedClp = (day: string) => ccOwedByCurrencyAtYmd(accountId, day, { strictlyBefore: false })!.owed.clp;
 
   beforeEach(() => {
+    // The rows are pasted in their own month: two cycles later the open bucket would read them as backdated.
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-11-20T15:00:00Z") });
     accountId = createTempCardMaster({ issuer: "santander", last4: "7722", key: "vitest-annul-readers" });
   });
   afterEach(() => {
     deleteTempCardMaster(accountId);
+    vi.useRealTimers();
     clearAggregationCache();
   });
 
