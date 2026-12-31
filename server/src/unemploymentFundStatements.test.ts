@@ -9,10 +9,10 @@ import { buildDashboardAccountRow } from "./dashboardAccounts.js";
 import { db } from "./db.js";
 import { rolledBack } from "./ingestReceiver.js";
 import { minorAmountSql } from "./moneySql.js";
-import { maxFirstSeenSeq, movementArrival } from "./flows/flowFirstSeen.js";
+import { maxFirstSeenSeq, movementArrival, setFlowArrival, type FlowArrival } from "./flows/flowFirstSeen.js";
 import { insertMovement } from "./movementWrites.js";
 import { insertProvisionalFee } from "./unemploymentFundProvisionalFees.js";
-import { statementsValuedThrough } from "./unemploymentFundStatements.js";
+import { statementMovements, statementsValuedThrough } from "./unemploymentFundStatements.js";
 import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 /**
@@ -177,6 +177,82 @@ describe("an unemployment fund account with mailed statements alone", () => {
       send([], { ...certificate("2023-06"), legs: [...certificate("2023-06").legs, { ...certificate("2023-06").legs[0]!, period_month: "2023-05", paid_on: "2023-06-10" }], total: certificate("2023-06").total + 10_000 });
       expect(seqs("2021-01-01", "2023-04-30").every((s) => s <= last)).toBe(true);
       expect(seqs("2023-06-10", "2023-06-10").map((s) => s > last)).toEqual([true]);
+    });
+  });
+
+  describe("a statement's commission or gain, written over contributions the certificate brought before it", () => {
+    const stamped = (on: string): FlowArrival => ({ kind: "stamped", stamp: { on, at: `${on}T12:00:00.000Z`, seq: 1 } });
+    const OLD: FlowArrival = { kind: "before_stamps" };
+    /** The contributions alone, each on file since `arrival(its payment day)`. */
+    const certified = (arrival: (paidOn: string) => FlowArrival, cert = certificate("2023-06")): number => {
+      const id = send([], cert).account_id!;
+      const rows = db.prepare(`SELECT id, flow_id, occurred_on FROM movements WHERE account_id = ?`).all(id) as { id: number; flow_id: number; occurred_on: string }[];
+      for (const r of rows) setFlowArrival(r.flow_id, arrival(r.occurred_on));
+      return id;
+    };
+    const trueUps = (id: number) => Object.fromEntries(statementMovements(id).filter((m) => m.part === "true_up").map((m) => [m.day, movementArrival(m.id)]));
+    const isNew = (a: FlowArrival | undefined) => a?.kind === "stamped" && a.stamp.on >= "2026-01-01";
+    const LATE = [JAN_APR, MAY_AUG, YEAR_2021];
+
+    it("arrives as those contributions did, whichever statement comes first", () => {
+      for (const order of [[LATE], LATE.map((s) => [s]), [...LATE].reverse().map((s) => [s]), [[MAY_AUG], [YEAR_2021, JAN_APR]]]) {
+        for (const [arrival, wanted] of [
+          [() => OLD, OLD],
+          // All of the past in one read, long after it.
+          [() => stamped("2024-02-01"), stamped("2024-02-01")],
+        ] as const) {
+          rolledBack(() => {
+            const id = certified(arrival);
+            for (const s of order) expect(send(s).waiting).toBeUndefined();
+            expect(trueUps(id)).toEqual({ "2021-04-30": wanted, "2021-08-31": wanted, "2021-12-31": wanted });
+            const last = maxFirstSeenSeq();
+            expect(send(LATE).rows_written).toBe(0);
+            expect(maxFirstSeenSeq()).toBe(last);
+          });
+        }
+      }
+    });
+
+    it("is new for the newest statement of months followed as they were paid, and not once a later one is on file", () => {
+      rolledBack(() => {
+        const id = certified((paid) => stamped(paid));
+        send([JAN_APR]);
+        expect(isNew(trueUps(id)["2021-04-30"])).toBe(true);
+        send([YEAR_2021]);
+        expect(isNew(trueUps(id)["2021-12-31"])).toBe(true);
+      });
+      rolledBack(() => {
+        const id = certified((paid) => stamped(paid));
+        send([YEAR_2021]);
+        send([JAN_APR]);
+        expect(isNew(trueUps(id)["2021-12-31"])).toBe(true);
+        expect(isNew(trueUps(id)["2021-04-30"])).toBe(false);
+      });
+    });
+
+    it("takes the next contributions' arrival over months with none", () => {
+      rolledBack(() => {
+        const cert = certificate("2023-06");
+        const legs = cert.legs.filter((l) => l.paid_on < "2021-05-01" || l.paid_on > "2021-09-01");
+        const id = certified(() => OLD, { legs, total: legs.length * 10_000 });
+        const none = statement("2021-04-30", 92_500, "2021-08-31", [], 2_000, 500);
+        send([none]);
+        expect(trueUps(id)).toEqual({ "2021-04-30": OLD, "2021-08-31": OLD });
+      });
+    });
+
+    it("is new with the certificate's own first read, and beside the contributions only a statement brings", () => {
+      rolledBack(() => {
+        const id = send(LATE, certificate("2023-06")).account_id!;
+        expect(Object.values(trueUps(id)).map(isNew)).toEqual([true, true, true]);
+      });
+      rolledBack(() => {
+        const cert = certificate("2023-06");
+        const legs = cert.legs.filter((l) => l.paid_on > "2022-01-01");
+        const id = certified(() => OLD, { legs, total: legs.length * 10_000 });
+        send([JAN_APR]);
+        expect(statementMovements(id).map((m) => isNew(movementArrival(m.id)))).not.toContain(false);
+      });
     });
   });
 

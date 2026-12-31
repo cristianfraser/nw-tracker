@@ -400,9 +400,7 @@ export const ATOMS = {
     apply: form(DAILY, "AFC (apply)", "--apply"),
   }),
   /** The mailed cartolas alone, where the AFC's site is not signed in to: no source, so the mail switch's. */
-  afcMailedCartolas: defineAtom({ id: "afc-mailed-cartolas", script: "import:afc-cartolas", resource: "server", needs: ["cartola-mail"] }, {
-    apply: form(DAILY, "AFC mailed cartolas (apply)", "--apply"),
-  }),
+  afcMailedCartolas: defineAtom({ id: "afc-mailed-cartolas", script: "import:afc-cartolas", resource: "server", needs: ["cartola-mail"] }, applyDry(DAILY, "AFC mailed cartolas")),
   /**
    * The bank's «cuotas sin interés en todo» page, read in a real Chrome window of its own profile
    * (docs/history/santander-promos-calendar-plan.md). A failure is logged, never badged: the calendar is the surface.
