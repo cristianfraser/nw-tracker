@@ -18,7 +18,7 @@ import { chileCalendarTodayYmd } from "./chileDate.js";
 import { pickMonthlyPerfRowsByMonth } from "./accountPeriodMetrics.js";
 import { withCardDebtMarks } from "./cards/cardDebtGaps.js";
 import { rollupMonthlyPerfYearly, withRunningPlTotals } from "./monthlyPerfRollup.js";
-import { endChargedFlow, flowAdjustedPct, groupStartFrameFlow, periodPl } from "./perfKernel.js";
+import { endChargedFlow, flowAdjustedPct, groupStartFrameFlow, periodPl, zeroCloseEps } from "./perfKernel.js";
 import { monthEndCloseFromPerfRows } from "./accountPeriodMarks.js";
 import { priorCalendarMonthKey } from "./periodAnchorDates.js";
 import { isMovementBalanceCashCategory } from "./movementBalanceCashAccounts.js";
@@ -306,7 +306,9 @@ function returnViewOfMonthlyRows(
   const asc = [...rowsDesc].reverse().map((row): AccountMonthlyPerformanceRow => {
     const share = returnExcludedValueShare(accountId, row.as_of_date > today ? today : row.as_of_date);
     const excluded = row.closing_value * share;
-    const whole = share >= 1 && (prevShare >= 1 || row.prior_closing == null);
+    // Nothing counted before the shares left out: the running month's first row states a prior close of 0, a closed one's none.
+    const startsEmpty = Math.abs(row.prior_closing ?? 0) <= zeroCloseEps(unit) && Math.abs(row.net_capital_flow) <= zeroCloseEps(unit);
+    const whole = share >= 1 && (prevShare >= 1 || startsEmpty);
     const nominal = whole || row.nominal_pl == null ? null : row.nominal_pl - (excluded - prevExcluded);
     const prior = row.prior_closing == null ? null : row.prior_closing - prevExcluded;
     const out: AccountMonthlyPerformanceRow = {

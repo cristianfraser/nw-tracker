@@ -1,8 +1,8 @@
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { BrokerNotification } from "nw-tracker-contracts";
 import { accountsWithEquityTicker } from "./accountEquityTicker.js";
 import { applyBrokerNotifications } from "./brokerNotificationsApply.js";
-import { ensureCacheFresh } from "./cacheRegistry.js";
+import { clearAggregationCache, ensureCacheFresh } from "./cacheRegistry.js";
 import { checkingAccountId } from "./checkingCartolaImport.js";
 import { chileCalendarAddDays, chileCalendarTodayYmd } from "./chileDate.js";
 import { getBucketDailySeries } from "./dailySeries.js";
@@ -218,6 +218,30 @@ describe("a position with shares of unknown cost", () => {
       expect(sumPl(own)).not.toBe(0);
       expect(sumPl(complete)).toBeCloseTo(sumPl(alone) + sumPl(own), 4);
       expect(buildDashboardAccountRow(stock, "clp")?.return_excluded_value).toBeUndefined();
+    });
+  });
+
+  it("states no P/L of such a position in the month it opened, on any day of it, nor after", () => {
+    withTicker(() => {
+      // Opened on the 5th of the month before; read from that day through its last one and in the next month.
+      const monthEnd = priorMonthEndYmd(TODAY);
+      const opened = `${monthEnd.slice(0, 7)}-05`;
+      send([mail("s3", { kind: "sell", subject: `Vendiste US $150 dólares de 6 acciones de ${TICKER}`, amount: 150, units: "6", occurred_at: `${opened}T15:00:00Z` })]);
+      const stock = position();
+      supplyPositionOpeningByHand(stock, { units: 10, acquired_on: opened, cost: null, cost_currency: null });
+      vi.useFakeTimers({ toFake: ["Date"] });
+      try {
+        for (const day of [opened, `${monthEnd.slice(0, 7)}-20`, monthEnd, chileCalendarAddDays(monthEnd, 1)]) {
+          vi.setSystemTime(new Date(`${day}T15:00:00Z`));
+          clearAggregationCache();
+          for (const unit of ["clp", "usd"] as const) {
+            expect(buildDashboardAccountRow(stock, unit), `${day} ${unit}`).toMatchObject({ delta_total: null, delta_year: null, delta_month: null, pct_total: null });
+          }
+        }
+      } finally {
+        vi.useRealTimers();
+        clearAggregationCache();
+      }
     });
   });
 
