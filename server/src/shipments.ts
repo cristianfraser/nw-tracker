@@ -50,6 +50,7 @@ import {
   type ShipmentStage,
   type ShipmentTrackingApplyDetails,
   type ShipmentTrackingPayload,
+  type ShipmentsToLookUpResult,
   type ShipmentsToTrackResult,
 } from "nw-tracker-contracts";
 import type { ShipmentCarriersDto, ShipmentTrackingDto } from "nw-tracker-contracts/dto";
@@ -97,6 +98,8 @@ const STALE_AFTER_DAYS = 4;
  */
 const HOURLY_MS = 55 * 60 * 1000;
 const DAILY_MS = 23 * 60 * 60 * 1000;
+/** How often a store's page is asked for a number: each ask is a sign-in. */
+const LOOK_UP_EVERY_MS = 2 * 60 * 60 * 1000;
 const DUE_SOON_DAYS = 2;
 /**
  * How long after its last news a number is still worth asking about: DHL's developer support says
@@ -504,6 +507,30 @@ export function shipmentsToTrack(now: Date = new Date(), today: string = chileCa
     if (s.tracked_at != null && now.getTime() - Date.parse(s.tracked_at) < every) continue;
     const reader = trackingReaderOf(s)!;
     out.push({ shipment_id: s.id, carrier: reader, tracking_ref: s.tracking_ref!, track17_carrier: reader === "track17" ? track17CarrierOf(s) : null });
+  }
+  return { shipments: out };
+}
+
+/**
+ * The shipments whose number and carrier only the store's page states, at `now`: Amazon's, in
+ * transit with no number, tracking on, inside the window, not asked in the last two hours. Marks
+ * what it lists. A number set by hand, or one a mail states, takes a shipment off the list.
+ */
+export function shipmentsToLookUp(now: Date = new Date()): ShipmentsToLookUpResult {
+  const rows = db
+    .prepare(
+      `SELECT s.id, s.shipment_ref, s.looked_up_at, o.order_ref
+       FROM shipments s JOIN purchase_orders o ON o.id = s.order_id
+       WHERE o.store = 'amazon' AND s.state = 'in_transit' AND s.tracking_ref IS NULL AND s.tracking_enabled = 1
+         AND s.tracking_window_passed_on IS NULL
+       ORDER BY s.id`
+    )
+    .all() as { id: number; shipment_ref: string; looked_up_at: string | null; order_ref: string }[];
+  const out: ShipmentsToLookUpResult["shipments"] = [];
+  for (const r of rows) {
+    if (r.looked_up_at != null && now.getTime() - Date.parse(r.looked_up_at) < LOOK_UP_EVERY_MS) continue;
+    db.prepare(`UPDATE shipments SET looked_up_at = ? WHERE id = ?`).run(now.toISOString(), r.id);
+    out.push({ shipment_id: r.id, shipment_ref: r.shipment_ref, order_ref: r.order_ref });
   }
   return { shipments: out };
 }

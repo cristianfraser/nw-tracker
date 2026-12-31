@@ -30,6 +30,7 @@
     "import:mortgage-simulations": "tsx --import ./src/handRun/preload.ts src/mortgage/prepaymentSimulationsMain.ts",
     "import:term-deposits": "tsx --import ./src/handRun/preload.ts src/termDeposits/receiptsMain.ts",
     "import:shipment-mails": "tsx --import ./src/handRun/preload.ts src/shipments/shipmentMailsMain.ts",
+    "fetch:amazon-tracking": "tsx --import ./src/handRun/preload.ts src/amazon/lookupMain.ts",
     "track:shipments": "tsx --import ./src/handRun/preload.ts src/carriers/trackShipmentsMain.ts",
     "fetch:santander-promos": "tsx --import ./src/handRun/preload.ts src/santanderPromos/fetchMain.ts",
     "fetch:holiday-calendars": "tsx --import ./src/handRun/preload.ts src/holidays/fetchMain.ts",

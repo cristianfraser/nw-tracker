@@ -547,7 +547,7 @@ const INSERT_ASSIGNED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
  * (migration 470). The day a loan's field was stated moves with every reading of its lender.
  */
 const UNLOGGED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
-  shipments: ["tracked_at", "carrier_asked_at", "last_news_on", "tracking_window_passed_on"],
+  shipments: ["tracked_at", "carrier_asked_at", "last_news_on", "tracking_window_passed_on", "looked_up_at"],
   cc_statements: ["import_fingerprint"],
   loan_field_statements: ["stated_on"],
 };

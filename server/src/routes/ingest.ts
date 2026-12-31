@@ -19,7 +19,9 @@ import {
   MORTGAGE_HISTORY_ON_FILE_TASK,
   mortgageHistoryOnFileRequestSchema,
   CC_MANUAL_PAYMENT_TASK,
+  SHIPMENTS_TO_LOOK_UP_TASK,
   SHIPMENTS_TO_TRACK_TASK,
+  shipmentsToLookUpRequestSchema,
   shipmentsToTrackRequestSchema,
   ccManualPaymentRequestSchema,
   type IngestErrorBody,
@@ -35,7 +37,7 @@ import { completeIngestRun, ingestRunById, listRecentIngestRuns, recordHandRun, 
 import { runIngestTask } from "../ingestTasks.js";
 import { storeReportedSourceSwitches } from "../sourceSwitches.js";
 import { recordManualCardPayment } from "../ccManualPayments.js";
-import { shipmentsToTrack } from "../shipments.js";
+import { shipmentsToLookUp, shipmentsToTrack } from "../shipments.js";
 import { bankStatementGaps } from "../bankStatementGaps.js";
 import { accountsOnFile } from "../accountsOnFile.js";
 import { mortgageHistoryOnFile } from "../mortgageLenderReadings.js";
@@ -222,6 +224,21 @@ export function registerIngestRoutes(app: express.Express, options: IngestRoutes
       return;
     }
     console.log(`ingest-tasks: ${CC_MANUAL_PAYMENT_TASK} — ${result.detail}`);
+    res.json(result);
+  });
+
+  // The shipments whose number and carrier only the store's page states (shipments.ts): a list, not
+  // a report. Listing marks them, rolled back on a dry run.
+  router.post(`/tasks/${SHIPMENTS_TO_LOOK_UP_TASK}`, (req, res) => {
+    const jobId = requestJobId(req, res);
+    if (jobId === undefined) return;
+    const request = shipmentsToLookUpRequestSchema.safeParse(req.body ?? {});
+    if (!request.success) {
+      res.status(400).json({ error: "invalid_task_request", message: "Not a shipments-to-look-up request.", issues: request.error.issues } satisfies IngestErrorBody);
+      return;
+    }
+    const result = request.data.dry_run ? rolledBack(() => shipmentsToLookUp()) : shipmentsToLookUp();
+    console.log(`ingest-tasks: ${SHIPMENTS_TO_LOOK_UP_TASK} — ${result.shipments.length} shipment(s)`);
     res.json(result);
   });
 
