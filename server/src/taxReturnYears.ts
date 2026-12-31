@@ -9,10 +9,14 @@ import { availableF22TaxYears, filedTaxYears } from "./f22/payload.js";
 import { F22_DEADLINE_MM_DD, openIncomeYear } from "./taxDefaultYear.js";
 import { availableUsTaxYears } from "./us1040/draft.js";
 
-/** The return being prepared (the año tributario declares the previous calendar year). */
+/**
+ * The return being prepared (the año tributario declares the previous calendar year), among the years offered: a portfolio
+ * that started this year has none for last year's income.
+ */
 export function defaultF22TaxYear(todayYmd: string = chileWallClockNow().ymd): number {
   const filed = filedTaxYears();
-  return openIncomeYear(todayYmd, F22_DEADLINE_MM_DD, (income) => filed.includes(income + 1)) + 1;
+  const offered = availableF22TaxYears(todayYmd);
+  return openIncomeYear(todayYmd, F22_DEADLINE_MM_DD, (income) => filed.includes(income + 1) || !offered.includes(income + 1)) + 1;
 }
 
 export function buildTaxReturnYears(todayYmd: string = chileWallClockNow().ymd): TaxReturnYearsResponse {
