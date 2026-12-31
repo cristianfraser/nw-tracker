@@ -443,12 +443,16 @@ function contributionArrivals(accountId: number): BookedStretches["rows"] {
 /**
  * What the true-up of `i` arrives as when the ledger already held its months as history: the oldest of the contributions
  * paid in it, and in a stretch with none the next ones after it. The commission or gain states nothing the ledger had
- * not reached. Null (new) for the newest statement of months followed as they were paid (a contribution of its stretch
- * was on file by its closing), and where no contribution was paid in it or after.
+ * not reached. Null (new) for the newest statement of months followed as they were paid (a contribution of its stretch,
+ * or in a stretch with none the last one before it, was on file by its closing), and where no contribution was paid in
+ * it or after.
  */
 function historyArrival(contributions: BookedStretches["rows"], i: { from: string | null; to: string }, newest: boolean): FlowArrival | null {
-  const paidIn = contributions.filter((c) => c.on <= i.to && (i.from == null || c.on > i.from));
-  if (newest && paidIn.some((c) => c.arrival.kind === "stamped" && c.arrival.stamp.on <= i.to)) return null;
+  const through = contributions.filter((c) => c.on <= i.to);
+  const paidIn = through.filter((c) => i.from == null || c.on > i.from);
+  const last = through.map((c) => c.on).sort().at(-1);
+  const followed = paidIn.length > 0 ? paidIn : through.filter((c) => c.on === last);
+  if (newest && followed.some((c) => c.arrival.kind === "stamped" && c.arrival.stamp.on <= i.to)) return null;
   if (paidIn.length > 0) return oldestArrival(paidIn.map((c) => c.arrival));
   const after = contributions.filter((c) => c.on > i.to);
   const next = after.map((c) => c.on).sort()[0];

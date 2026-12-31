@@ -241,6 +241,20 @@ describe("an unemployment fund account with mailed statements alone", () => {
       });
     });
 
+    it("is new for the newest statement of followed months with no contribution, whether the next one was paid before it came or not", () => {
+      const cert = certificate("2023-06");
+      const none = statement("2021-04-30", 92_500, "2021-08-31", [], 2_000, 500);
+      for (const paidSince of [false, true]) {
+        rolledBack(() => {
+          const legs = cert.legs.filter((l) => l.paid_on < "2021-05-01" || (paidSince && l.paid_on > "2021-09-01" && l.paid_on < "2021-10-01"));
+          const id = certified((paid) => stamped(paid), { legs, total: legs.length * 10_000 });
+          send([JAN_APR]);
+          send([none]);
+          expect([paidSince, isNew(trueUps(id)["2021-08-31"])]).toEqual([paidSince, true]);
+        });
+      }
+    });
+
     it("is new with the certificate's own first read, and beside the contributions only a statement brings", () => {
       rolledBack(() => {
         const id = send(LATE, certificate("2023-06")).account_id!;
