@@ -29,7 +29,7 @@
  * by its day (`unemployment_fund_statement_movements`, one per printed saldo day); re-imports are idempotent and a changed printed amount is reported as a mismatch, never
  * overwritten.
  */
-import { bookedArrivalOn, movementArrivesAs, oldestArrival, type BookedStretches, type FlowArrival } from "./flows/flowFirstSeen.js";
+import { bookedArrivalOn, movementArrival, movementArrivesAs, oldestArrival, type BookedStretches, type FlowArrival } from "./flows/flowFirstSeen.js";
 import { minorAmountSql } from "./moneySql.js";
 import type { UnemploymentFundDocumentsApplyDetails, UnemploymentFundDocumentsPayload } from "nw-tracker-contracts";
 import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
@@ -433,6 +433,28 @@ export function statementContributionsMissing(accountId: number, f: Unemployment
     : `the ledger holds ${fmt(certified + own)} of the ${fmt(f.contributions)} pesos of contributions it prints for ${f.opened_on}..${f.closed_on}`;
 }
 
+/** The contributions on file, each with its arrival: the certificate's, on their payment days, and the ones only a statement states. */
+function contributionArrivals(accountId: number): BookedStretches["rows"] {
+  const certified = listAccountMovements(accountId).filter((m) => m.account_id === accountId && m.period_ym != null).map((m) => ({ id: m.id, day: m.occurred_on }));
+  const stated = statementMovements(accountId).filter((m) => m.part === "contributions" || m.part === "brought_forward");
+  return [...certified, ...stated].map((m) => ({ on: m.day, arrival: movementArrival(m.id) }));
+}
+
+/**
+ * What the true-up of `i` arrives as when the ledger already held its months as history: the oldest of the contributions
+ * paid in it, and in a stretch with none the next ones after it. The commission or gain states nothing the ledger had
+ * not reached. Null (new) for the newest statement of months followed as they were paid (a contribution of its stretch
+ * was on file by its closing), and where no contribution was paid in it or after.
+ */
+function historyArrival(contributions: BookedStretches["rows"], i: { from: string | null; to: string }, newest: boolean): FlowArrival | null {
+  const paidIn = contributions.filter((c) => c.on <= i.to && (i.from == null || c.on > i.from));
+  if (newest && paidIn.some((c) => c.arrival.kind === "stamped" && c.arrival.stamp.on <= i.to)) return null;
+  if (paidIn.length > 0) return oldestArrival(paidIn.map((c) => c.arrival));
+  const after = contributions.filter((c) => c.on > i.to);
+  const next = after.map((c) => c.on).sort()[0];
+  return oldestArrival(after.filter((c) => c.on === next).map((c) => c.arrival));
+}
+
 /**
  * The statements on a unit ledger, given that their contributions agree with it:
  * - the months of contributions the certificate does not reach, and what no other row states of a
@@ -483,10 +505,14 @@ export function applyStatements(
       written += b.inserted + b.updated + b.deleted;
       t = planAfcTrueUp(accountId, day, days.get(day)!);
     }
-    const covered = bookedArrivalOn(known.booked, day);
-    // A gain is not the commission a provisional row had booked.
-    const replaced = t.flow_kind === "cash_fee" ? known.provisional.filter((p) => p.on <= day && (i.from == null || p.on > i.from)) : [];
-    applyAfcTrueUp(accountId, t, oldestArrival([...(covered ? [covered] : []), ...replaced.map((p) => p.arrival)]));
+    let arrival: FlowArrival | null = null;
+    if (t.status === "insert") {
+      const history = historyArrival(contributionArrivals(accountId), i, !intervals.some((o) => o.to > day));
+      // A gain is not the commission a provisional row had booked.
+      const replaced = t.flow_kind === "cash_fee" ? known.provisional.filter((p) => p.on <= day && (i.from == null || p.on > i.from)) : [];
+      arrival = oldestArrival([bookedArrivalOn(known.booked, day), history, ...replaced.map((p) => p.arrival)].filter((a) => a !== null));
+    }
+    applyAfcTrueUp(accountId, t, arrival);
     if (t.status !== "unchanged" && t.status !== "none") written += 1;
     log(
       `${t.status.padEnd(10)} saldo ${day}  target ${t.target_units.toFixed(4)} cuotas, ledger ${t.ledger_units.toFixed(4)} → true-up ${t.units.toFixed(4)} cuotas = ${fmt(t.amount_clp)} CLP (${t.flow_kind ?? "—"})`
