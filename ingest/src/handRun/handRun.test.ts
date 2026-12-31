@@ -39,6 +39,8 @@ describe("a command run by hand", () => {
     expect(dry("fetch:buda")).toBe(true);
     expect(dry("import:buda-history")).toBe(true);
     expect(dry("fetch:buda", "--apply")).toBe(false);
+    expect(dry("import:afc-cartolas")).toBe(true);
+    expect(dry("import:afc-cartolas", "--apply")).toBe(false);
     expect(dry("import:santander-movements", "--dry-run")).toBe(true);
     // A command with no --apply writes by itself.
     expect(dry("import:santander-movements")).toBe(false);

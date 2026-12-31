@@ -1,12 +1,14 @@
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 import express from "express";
+import { addCalendarMonths, monthEndUtcYmd } from "nw-tracker-contracts/formats/months";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { totalDisplayDepositsClpForAccount } from "./accountDeposits.js";
 import { valuationSeriesMonthlyPerformance } from "./accountPerformance.js";
 import { placeAccount } from "./accountPlacement.js";
 import { accountTodayValue } from "./accountTodayValue.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
+import { chileCalendarTodayYmd } from "./chileDate.js";
 import { loadDepositMatchCandidates } from "./checkingCartolaLoaders.js";
 import { db } from "./db.js";
 import { syncExpenseLinksNow } from "./expenseAssignmentWrites.js";
@@ -25,8 +27,9 @@ import { stateListingFactsOfFixtures } from "./test/dailyListingFacts.js";
 import { APP_EVIDENCE } from "./flows/movementEvidence.js";
 
 /** A synthetic savings account beside the test person's checking one; each case is undone. */
-const MONTH = "2025-05";
-const DAY = "2025-05-31";
+/** A closed month inside the test person's ledger, which starts nineteen months before today's. */
+const MONTH = addCalendarMonths(chileCalendarTodayYmd().slice(0, 7), -12);
+const DAY = monthEndUtcYmd(MONTH);
 const AMOUNT = 731_357;
 let account = 0;
 let bank = 0;
@@ -53,8 +56,8 @@ const deposit = (amount = AMOUNT, note: string | null = "vitest deposit") =>
   insertSavingsRow({ accountId: account, amount, currency: "clp", occurredOn: DAY, note }, "deposit");
 /** A debit of the checking account that prints a wire to another bank, as its cartola lists it. */
 function wire(amount = AMOUNT): number {
-  const note = `import:cartola|${MONTH}|401|Transf. Internet a otro Bancos|on:2025-05-28|amt:${-amount}|idx:97`;
-  const id = insertMovement({ accountId: bank, amount: -amount, currency: "clp", occurredOn: "2025-05-28", note, evidence: APP_EVIDENCE });
+  const note = `import:cartola|${MONTH}|401|Transf. Internet a otro Bancos|on:${MONTH}-28|amt:${-amount}|idx:97`;
+  const id = insertMovement({ accountId: bank, amount: -amount, currency: "clp", occurredOn: `${MONTH}-28`, note, evidence: APP_EVIDENCE });
   stateListingFactsOfFixtures();
   return id;
 }

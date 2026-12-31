@@ -7,6 +7,8 @@
  * 8 % bracket from 30 to 50 UTA with a 1,74 UTA rebaja (1.392.000).
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { addDaysIso } from "nw-tracker-contracts/formats/dates";
+import { chileCalendarTodayYmd } from "../chileDate.js";
 import { db } from "../db.js";
 import { checkingAccountId } from "../checkingCartolaImport.js";
 import { deleteCheckingIncomeMovementOverride, upsertCheckingIncomeMovementOverride } from "../flowsCheckingIncomeOverrides.js";
@@ -400,8 +402,15 @@ describe("f22Year and f22TaxOnUsWindow under a declared departure", () => {
   const DEPARTURE = `${YEAR}-07-01`;
   let savedPeriods: Record<string, unknown>[] = [];
   let rentMovement = 0;
+  const carriedObservado: string[] = [];
 
   beforeAll(() => {
+    // This block's rows of the 2080s make every earlier day one inside the series: the person's own days after the last stored rate need theirs.
+    const last = db.prepare(`SELECT date, clp_per_usd FROM fx_daily_bcentral WHERE date <= ? ORDER BY date DESC LIMIT 1`).get(chileCalendarTodayYmd()) as { date: string; clp_per_usd: number };
+    for (let d = addDaysIso(last.date, 1); d <= chileCalendarTodayYmd(); d = addDaysIso(d, 1)) {
+      db.prepare(`INSERT INTO fx_daily_bcentral (date, clp_per_usd) VALUES (?, ?)`).run(d, last.clp_per_usd);
+      carriedObservado.push(d);
+    }
     savedPeriods = db.prepare(`SELECT * FROM tax_residency_periods ORDER BY id`).all() as Record<string, unknown>[];
     db.prepare(`DELETE FROM tax_residency_periods`).run();
     db.prepare(`INSERT INTO tax_residency_periods (jurisdiction, from_date, to_date, note) VALUES ('us', ?, NULL, 'vitest-f22-year')`).run(DEPARTURE);
@@ -424,6 +433,7 @@ describe("f22Year and f22TaxOnUsWindow under a declared departure", () => {
     db.prepare(`DELETE FROM expense_accounts WHERE slug = 'vitest_f22year_flat'`).run();
     db.prepare(`DELETE FROM utm_daily WHERE date = ?`).run(`${YEAR}-12-01`);
     db.prepare(`DELETE FROM fx_daily_bcentral WHERE date IN (?, ?, ?)`).run(`${YEAR}-01-02`, `${YEAR}-10-30`, `${TAX_YEAR}-01-02`);
+    for (const d of carriedObservado) db.prepare(`DELETE FROM fx_daily_bcentral WHERE date = ?`).run(d);
     db.prepare(`DELETE FROM tax_residency_periods`).run();
     for (const p of savedPeriods) {
       const cols = Object.keys(p);

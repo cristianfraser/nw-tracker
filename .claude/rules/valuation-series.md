@@ -53,7 +53,8 @@ paths:
 - **«Depositado», the aportes lines and dashboard deposits are personal capital only**
   (`movementCountsAsPersonalDeposit`): APV-A's state bonus is not a deposit. One no document names
   counts as one until the person says so (`stateBonuses.ts`).
-- **Test fixtures that a USD reader converts must sit inside the test person's market window** (about two years back).
+- **Test fixtures that a USD reader converts must sit inside the test person's market window** (`TEST_MARKET_FROM` on);
+  its ledger starts nineteen months before today and moves on, so a fixture in it is dated relative to today.
 - **Cash and checking flows are their deposit events, never balance − interest**, which would book the fx move on money
   held as a contribution. So the cuenta de ahorro's month rows require the events too.
 - **A debt entering or leaving a bucket is borrowing or repayment,** never a day's P/L.

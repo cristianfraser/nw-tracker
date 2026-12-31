@@ -32,6 +32,7 @@ describe("buildWealthPercentilePayload (synthetic DB)", () => {
     expect(payload.unit).toBe("clp");
     expect(usd.unit).toBe("usd");
 
+    const latestObservado = db.prepare(`SELECT MAX(date) FROM fx_daily_bcentral`).pluck();
     const startYear = Number(portfolioStartYmd().slice(0, 4));
     const currentYear = Number(chileCalendarTodayYmd().slice(0, 4));
     const years = Array.from({ length: currentYear - startYear + 1 }, (_, i) => startYear + i);
@@ -43,8 +44,10 @@ describe("buildWealthPercentilePayload (synthetic DB)", () => {
       expect(row.as_of_date.startsWith(String(row.year))).toBe(true);
       expect(row.distribution_year).toBe(Math.min(row.year, maxWealthDistributionYear()));
       expect(row.fx_clp_per_usd).toBeGreaterThan(0);
-      // A closed year converts at the next January's first observado, today's row at the latest one.
-      if (row.year < currentYear) expect(row.fx_date).toMatch(new RegExp(`^${row.year + 1}-01-0[2-5]$`));
+      // A closed year converts at the next January's first observado (until it is published, at the newest one), today's row at the latest one.
+      const newest = latestObservado.get() as string;
+      if (row.year < currentYear && newest > `${row.year}-12-31`) expect(row.fx_date).toMatch(new RegExp(`^${row.year + 1}-01-0[2-5]$`));
+      else if (row.year < currentYear) expect(row.fx_date).toBe(newest);
       else expect(row.fx_date <= row.as_of_date).toBe(true);
       // Financial NW excludes the real-estate bucket, so it never exceeds the total.
       expect(row.fin_net_worth).toBeLessThanOrEqual(row.net_worth);

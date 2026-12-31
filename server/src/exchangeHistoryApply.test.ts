@@ -1,11 +1,12 @@
 import { exchangeAccountHistoryKind, ingestEnvelopeSchema, type IngestEnvelope, type ExchangeAccountHistoryPayload, type ExchangeEvent, type ExchangeTrade } from "nw-tracker-contracts";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ensureCacheFresh } from "./cacheRegistry.js";
 import { checkingAccountId } from "./checkingCartolaImport.js";
 import { wholeYearWindow } from "./dateWindow.js";
 import { db } from "./db.js";
 import { planDepositDebits } from "./depositDebitPairs.js";
 import { applyExchangeAccountHistory, lacksCloses, prepareExchangeCoins, type ExchangeCoinFacts } from "./exchangeHistoryApply.js";
+import { monthlyPerfForAccountId } from "./groupMonthlyPerfConsolidation.js";
 import { INGEST_HANDLERS } from "./ingestHandlers.js";
 import { receiveIngestDocument, rolledBack } from "./ingestReceiver.js";
 import { recordCryptoMovementKind } from "./cryptoMovementKinds.js";
@@ -446,6 +447,20 @@ describe("exchange.account_history", () => {
       apply([{ type: "coin_receive", day: D(4), coin: "eth", units: "0.3" }, sell("vt-sell", 5)]);
       expect(valuationIncompleteOf(idOf(ETH))).toMatchObject({ reason: "coin_cost_unknown", from_day: D(4) });
       expect(() => cryptoDisposalFacts(wholeYearWindow(2012), { method: "fifo", feePolicy: "included" })).toThrow(CoinCostUnknownError);
+    });
+  });
+
+  it("keeps the month's result of bought coins sold before others of unknown cost came in", () => {
+    emptyInstall(() => {
+      vi.useFakeTimers({ toFake: ["Date"], now: new Date(`${D(20)}T15:00:00Z`) });
+      try {
+        // Bought for 300.000 pesos and sold whole for 297.600.
+        const all = sell("vt-all", 5);
+        apply([buy("vt-buy", 4), { ...all, units: "0.496", fee: "0", paid: { asset: "eth", amount: "0.496" }, received: { asset: "clp", amount: "297600" } }, { type: "coin_receive", day: D(12), coin: "eth", units: "0.3" }]);
+        expect(monthlyPerfForAccountId(idOf(ETH), "clp")?.monthly.map((m) => m.nominal_pl)).toEqual([-2_400]);
+      } finally {
+        vi.useRealTimers();
+      }
     });
   });
 
