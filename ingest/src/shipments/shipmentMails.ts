@@ -48,6 +48,7 @@ import {
 } from "nw-tracker-contracts";
 import type { MailStreamSpec } from "../email/mailCursor.js";
 import type { ArchivedMail } from "../email/mailFetcher.js";
+import { readAmazonArriving } from "../amazon/arriving.js";
 import { decodeEntities } from "../payments/paymentReceiptMails.js";
 
 export type ShipmentMailSource = {
@@ -476,21 +477,11 @@ export function decodeMercadoLibreShipment(mail: ArchivedMail): PurchaseShipment
 
 const AMAZON_ORDER_SUBJECT = /^Ordered(?::| \d+ items?:) /;
 const AMAZON_SHIPPED_SUBJECT = /^Shipped(?::| \d+ items?:) /;
-const ENGLISH_MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
-
-function englishMonth(mail: ArchivedMail, name: string): number {
-  const i = ENGLISH_MONTHS.indexOf(name.toLowerCase());
-  if (i < 0) fail(mail, `«${name}» is not a month`);
-  return i + 1;
-}
-
-/** «Arriving January 8» (a day) or «Arriving January 8 - January 12» / «… 8 - 12» (a range), no year. */
+/** The «Arriving …» day the mail prints (`amazon/arriving.ts`); one it cannot read throws. */
 function amazonArrival(mail: ArchivedMail, t: string): DeliveryDate {
-  const m = /\bArriving:? ([A-Z][a-z]+) (\d{1,2})(?: ?[-–] ?(?:([A-Z][a-z]+) )?(\d{1,2}))?(?!\d)/.exec(t);
-  if (!m) fail(mail, "no «Arriving <month> <day>»");
-  const from = { day: Number(m[2]), month: englishMonth(mail, m[1]!) };
-  if (m[4] == null) return readDeliveryDate({ kind: "yearless", date: from }, mailDay(mail));
-  return readDeliveryDate({ kind: "range", from, to: { day: Number(m[4]), month: m[3] ? englishMonth(mail, m[3]) : from.month } }, mailDay(mail));
+  const date = readAmazonArriving(t, mailDay(mail));
+  if (date == null) fail(mail, "no «Arriving <month> <day>»");
+  return date;
 }
 
 /** What the subject says is in it: the quoted item (cut by Amazon, «…»), or «3 items: <categories>». */
